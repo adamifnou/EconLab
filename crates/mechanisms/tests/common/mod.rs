@@ -3,8 +3,10 @@
 
 use econlab_kernel::{Change, Process, TransactionError};
 use econlab_kernel::{EntityId, Event, Tick, Value};
-use econlab_mechanisms::village;
-use econlab_model::{Category, EntityGroup, Interface, Manifest, Module, ModuleUse};
+use econlab_mechanisms::{catalogue, village};
+use econlab_model::{
+    Category, EntityGroup, Interface, Manifest, ManifestError, Model, Module, ModuleUse,
+};
 
 pub type Installed = Result<(), Box<dyn std::error::Error>>;
 
@@ -199,4 +201,97 @@ fn install_gift(setup: &mut econlab_model::Setup<'_>) -> Installed {
 /// A module that gives the bakery 10 loaves on day 2.
 pub fn gift() -> Module {
     module("gift", vec![], vec![], vec![], install_gift)
+}
+
+fn install_nothing(_: &mut econlab_model::Setup<'_>) -> Installed {
+    Ok(())
+}
+
+/// The village with only this module listed, its parameters as the village gives them and an
+/// empty world, so that nothing else can be refused first. `administrative_allocation` comes
+/// after a stub that provides `household_demand`, so that subsistence is never the refuser.
+fn alone(module: &str) -> (Manifest, Vec<Module>) {
+    let mut manifest = village();
+    let mut modules = catalogue();
+    let listed: Vec<ModuleUse> = manifest
+        .modules
+        .iter()
+        .filter(|used| used.id == module)
+        .cloned()
+        .collect();
+    manifest.modules = listed;
+    if module == "administrative_allocation" {
+        manifest.modules.insert(0, uses("demand_stub"));
+        modules.push(self::module(
+            "demand_stub",
+            vec![Category::Behavior],
+            vec![interface("household_demand")],
+            vec![],
+            install_nothing,
+        ));
+    }
+    let used: Vec<Category> = modules
+        .iter()
+        .filter(|m| manifest.modules.iter().any(|listed| listed.id == m.id))
+        .flat_map(|m| m.categories.clone())
+        .collect();
+    manifest.absent = ALL_CATEGORIES
+        .into_iter()
+        .filter(|category| !used.contains(category))
+        .collect();
+    manifest.initial = vec![];
+    (manifest, modules)
+}
+
+pub const ALL_CATEGORIES: [Category; 9] = [
+    Category::Behavior,
+    Category::Information,
+    Category::Demographics,
+    Category::Production,
+    Category::Allocation,
+    Category::Finance,
+    Category::Ownership,
+    Category::Institutions,
+    Category::ExternalSector,
+];
+
+/// Starts the module alone in the village after `change`, returning why it was refused, if so.
+pub fn refusal(module: &str, change: impl FnOnce(&mut Manifest)) -> Option<ManifestError> {
+    let (mut manifest, modules) = alone(module);
+    change(&mut manifest);
+    Model::start(manifest, &modules).err()
+}
+
+/// Asserts that `module` refuses to install after `change`, with a message naming `mentions`.
+pub fn assert_refused(
+    module: &str,
+    case: &str,
+    change: impl FnOnce(&mut Manifest),
+    mentions: &str,
+) {
+    match refusal(module, change) {
+        Some(ManifestError::Install {
+            module: refuser,
+            reason,
+        }) => {
+            assert_eq!(refuser, module, "{module}, {case}: {reason}");
+            assert!(
+                reason.contains(mentions),
+                "{module}, {case}: {reason:?} does not mention {mentions:?}"
+            );
+        }
+        other => panic!("{module}, {case}: expected an install refusal, got {other:?}"),
+    }
+}
+
+/// Removes a property from an entity type of the manifest.
+pub fn without_property(manifest: &mut Manifest, entity_type: &str, property: &str) {
+    let entity = manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == entity_type)
+        .unwrap();
+    entity
+        .properties
+        .retain(|declared| declared.name != property);
 }
