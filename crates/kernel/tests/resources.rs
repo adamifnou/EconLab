@@ -1,6 +1,6 @@
 use econlab_kernel::{
     Change, EntityType, RegistrationError, Resource, ResourceError, ResourceNature, Status,
-    StockFlow, TransactionInfo, World,
+    StockFlow, Transaction, TransactionError, TransactionInfo, World,
 };
 
 fn resource(name: &str, unit: &str, nature: ResourceNature, flags: [bool; 4]) -> Resource {
@@ -208,4 +208,131 @@ fn add_and_remove_change_stocks_and_are_recorded_in_order() {
         world.stock(ids[4], "gloop"),
         Err(ResourceError::UnknownEntity(ids[4]))
     );
+}
+
+#[test]
+fn refused_add_and_remove_change_nothing_and_block_the_commit() {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    for name in ["gloop", "bulk"] {
+        let r = resource(name, "gram", ResourceNature::Consumable, [true; 4]);
+        world.register_resource(r).unwrap();
+    }
+    let mut tx = world.begin(info("spawn", 1)).unwrap();
+    let [a, z, ended, archived] = [(); 4].map(|_| tx.create_entity("Zorp", &[]).unwrap());
+    tx.add(a, "gloop", 5).unwrap();
+    tx.set_status(ended, Status::Ended).unwrap();
+    tx.set_status(archived, Status::Ended).unwrap();
+    tx.set_status(archived, Status::Archived).unwrap();
+    tx.commit().unwrap();
+    let mut other = World::new();
+    other.register_type(zorp_type()).unwrap();
+    let mut tx = other.begin(info("spawn", 1)).unwrap();
+    let ids: Vec<_> = (0..9)
+        .map(|_| tx.create_entity("Zorp", &[]).unwrap())
+        .collect();
+    tx.commit().unwrap();
+    let unknown = ids[8];
+
+    let apply = |tx: &mut Transaction, add: bool, e, r: &str, n| match add {
+        true => tx.add(e, r, n),
+        false => tx.remove(e, r, n),
+    };
+    let flow = StockFlow {
+        inflows: 5,
+        outflows: 0,
+    };
+    let mut cases = vec![
+        (
+            a,
+            "nope",
+            1,
+            ResourceError::UnknownResource("nope".to_string()),
+        ),
+        (unknown, "gloop", 1, ResourceError::UnknownEntity(unknown)),
+        (ended, "gloop", 1, ResourceError::EntityClosed(ended)),
+        (archived, "gloop", 1, ResourceError::EntityClosed(archived)),
+    ];
+    for n in [0, -1, i64::MIN] {
+        cases.push((a, "gloop", n, ResourceError::AmountNotPositive(n)));
+    }
+    for add in [true, false] {
+        for (e, r, n, err) in &cases {
+            let mut tx = world.begin(info("bad", 1)).unwrap();
+            assert_eq!(
+                apply(&mut tx, add, *e, r, *n),
+                Err(err.clone()),
+                "{add} {r} {n}"
+            );
+            assert_eq!(tx.stock(a, "gloop"), Ok(5));
+            assert_eq!(tx.stock_flow("gloop"), Ok(flow.clone()));
+            assert_eq!(
+                tx.commit(),
+                Err(TransactionError::ResourceRefused(err.clone()))
+            );
+            assert_eq!(world.stock(a, "gloop"), Ok(5));
+            assert_eq!(world.stock_flow("gloop"), Ok(flow.clone()));
+        }
+    }
+
+    // Removing more than is held, including from an empty stock.
+    for (e, held, needed) in [(a, 5, 6), (z, 0, 1)] {
+        let err = ResourceError::NotEnough {
+            entity: e,
+            resource: "gloop".to_string(),
+            held,
+            needed,
+        };
+        let mut tx = world.begin(info("bad", 1)).unwrap();
+        assert_eq!(tx.remove(e, "gloop", needed), Err(err.clone()));
+        assert_eq!(tx.stock(e, "gloop"), Ok(held));
+        assert_eq!(tx.commit(), Err(TransactionError::ResourceRefused(err)));
+        assert_eq!(world.stock(e, "gloop"), Ok(held));
+        assert_eq!(world.stock_flow("gloop"), Ok(flow.clone()));
+    }
+
+    // Total inflows may not pass the i64 limit, even after the stock has left.
+    let over = || ResourceError::Overflow("bulk".to_string());
+    let mut tx = world.begin(info("big", 1)).unwrap();
+    tx.add(a, "bulk", i64::MAX).unwrap();
+    tx.commit().unwrap();
+    for leave in [false, true] {
+        if leave {
+            let mut tx = world.begin(info("leave", 1)).unwrap();
+            tx.remove(a, "bulk", i64::MAX).unwrap();
+            tx.commit().unwrap();
+        }
+        let mut tx = world.begin(info("bad", 1)).unwrap();
+        assert_eq!(tx.add(z, "bulk", 1), Err(over()));
+        assert_eq!(tx.stock(z, "bulk"), Ok(0));
+        assert_eq!(tx.commit(), Err(TransactionError::ResourceRefused(over())));
+        assert_eq!(world.stock(z, "bulk"), Ok(0));
+        let outflows = if leave { i64::MAX } else { 0 };
+        assert_eq!(
+            world.stock_flow("bulk"),
+            Ok(StockFlow {
+                inflows: i64::MAX,
+                outflows
+            })
+        );
+    }
+
+    // The first refusal, of either kind, decides the error; a later success does not unblock.
+    let mut tx = world.begin(info("mixed", 1)).unwrap();
+    let first = tx.set_status(a, Status::Created).unwrap_err();
+    assert_eq!(
+        tx.add(a, "nope", 1).unwrap_err(),
+        ResourceError::UnknownResource("nope".to_string())
+    );
+    tx.add(a, "gloop", 1).unwrap();
+    assert_eq!(tx.commit(), Err(TransactionError::Refused(first)));
+    let mut tx = world.begin(info("mixed", 1)).unwrap();
+    let bad = ResourceError::UnknownResource("nope".to_string());
+    assert_eq!(tx.add(a, "nope", 1), Err(bad.clone()));
+    tx.set_status(a, Status::Created).unwrap_err();
+    tx.set_status(a, Status::Active).unwrap();
+    tx.add(a, "gloop", 1).unwrap();
+    assert_eq!(tx.commit(), Err(TransactionError::ResourceRefused(bad)));
+    assert_eq!(world.stock(a, "gloop"), Ok(5));
+    assert_eq!(world.status(a), Ok(Status::Created));
 }
