@@ -1,6 +1,6 @@
 # 08: A first economy, without money
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** 07
 **SRS:** 2.1, 3.1 (Layer 4), 3.2, 4.4, 7.2, 8.1, 8.3, 9.1, 9.5, 12.2, FR-09, FR-10, FR-11, AC-01, AC-02, AC-05, AC-08, AC-13
