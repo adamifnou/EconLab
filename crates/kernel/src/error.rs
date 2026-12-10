@@ -31,6 +31,10 @@ pub enum RegistrationError {
         property: String,
         reason: ValueError,
     },
+    EmptyResourceName,
+    DuplicateResourceName(String),
+    /// The string is the resource.
+    EmptyUnit(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -49,6 +53,43 @@ pub enum EntityError {
         to: Status,
     },
     EntityClosed(EntityId),
+    /// Ending refused; the first resource held, in registration order.
+    HoldsStock {
+        entity: EntityId,
+        resource: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ResourceError {
+    UnknownResource(String),
+    UnknownEntity(EntityId),
+    EntityClosed(EntityId),
+    AmountNotPositive(i64),
+    /// A transfer to itself.
+    SameEntity(EntityId),
+    NotTransferable(String),
+    NotTransformable(String),
+    NoInputs,
+    NoOutputs,
+    /// Twice on the same side of a transform.
+    DuplicateResource(String),
+    NotEnough {
+        entity: EntityId,
+        resource: String,
+        held: i64,
+        needed: i64,
+    },
+    /// The resource.
+    Overflow(String),
+}
+
+/// A resource whose stocks do not sum to its inflows minus outflows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StockMismatch {
+    pub resource: String,
+    pub expected: i64,
+    pub actual: i128,
 }
 
 /// Why a transaction was refused.
@@ -65,6 +106,22 @@ pub enum TransactionError {
     NothingToCommit,
     /// The first refused operation.
     Refused(EntityError),
+    /// The first refused stock operation.
+    ResourceRefused(ResourceError),
+    /// A later tick while non-storable stock remains; the first such resource.
+    Unexpired(String),
+}
+
+impl From<EntityError> for TransactionError {
+    fn from(error: EntityError) -> Self {
+        Self::Refused(error)
+    }
+}
+
+impl From<ResourceError> for TransactionError {
+    fn from(error: ResourceError) -> Self {
+        Self::ResourceRefused(error)
+    }
 }
 
 impl fmt::Display for ValueError {
@@ -104,7 +161,57 @@ impl fmt::Display for RegistrationError {
             Self::InvalidDefault { property, reason } => {
                 write!(f, "the default of property {property} is invalid: {reason}")
             }
+            Self::EmptyResourceName => write!(f, "a resource needs a name"),
+            Self::DuplicateResourceName(name) => {
+                write!(f, "resource {name} is already registered")
+            }
+            Self::EmptyUnit(name) => write!(f, "resource {name} needs a unit"),
         }
+    }
+}
+
+impl fmt::Display for ResourceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownResource(name) => write!(f, "resource {name} is not registered"),
+            Self::UnknownEntity(id) => write!(f, "entity {} does not exist", id.0),
+            Self::EntityClosed(id) => write!(f, "entity {} has ended and cannot change", id.0),
+            Self::SameEntity(id) => write!(f, "entity {} cannot transfer to itself", id.0),
+            Self::NotTransferable(name) => write!(f, "resource {name} cannot be transferred"),
+            Self::NotTransformable(name) => write!(f, "resource {name} cannot be transformed"),
+            Self::NoInputs => write!(f, "a transform needs at least one input"),
+            Self::NoOutputs => write!(f, "a transform needs at least one output"),
+            Self::DuplicateResource(name) => {
+                write!(
+                    f,
+                    "resource {name} is listed twice on the same side of a transform"
+                )
+            }
+            Self::AmountNotPositive(amount) => {
+                write!(f, "an amount must be above zero, not {amount}")
+            }
+            Self::NotEnough {
+                entity,
+                resource,
+                held,
+                needed,
+            } => write!(
+                f,
+                "entity {} holds {held} of {resource} but {needed} are needed",
+                entity.0
+            ),
+            Self::Overflow(name) => write!(f, "the total inflows of {name} would overflow"),
+        }
+    }
+}
+
+impl fmt::Display for StockMismatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "the stocks of {} add up to {} but its flows say {}",
+            self.resource, self.actual, self.expected
+        )
     }
 }
 
@@ -123,6 +230,11 @@ impl fmt::Display for EntityError {
                 write!(f, "an entity cannot go from {from:?} to {to:?}")
             }
             Self::EntityClosed(id) => write!(f, "entity {} has ended and cannot be changed", id.0),
+            Self::HoldsStock { entity, resource } => write!(
+                f,
+                "entity {} still holds {resource}, so it cannot end until the stock is removed or transferred",
+                entity.0
+            ),
         }
     }
 }
@@ -141,6 +253,11 @@ impl fmt::Display for TransactionError {
             Self::UnknownCause(id) => write!(f, "cause {} is not a committed event", id.0),
             Self::NothingToCommit => write!(f, "the transaction made no changes"),
             Self::Refused(error) => write!(f, "an operation was refused: {error}"),
+            Self::Unexpired(name) => write!(
+                f,
+                "a later tick cannot begin while {name} is still held: expire it first"
+            ),
+            Self::ResourceRefused(error) => write!(f, "a stock operation was refused: {error}"),
         }
     }
 }
@@ -148,4 +265,6 @@ impl fmt::Display for TransactionError {
 impl std::error::Error for ValueError {}
 impl std::error::Error for RegistrationError {}
 impl std::error::Error for EntityError {}
+impl std::error::Error for ResourceError {}
+impl std::error::Error for StockMismatch {}
 impl std::error::Error for TransactionError {}

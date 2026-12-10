@@ -3,7 +3,7 @@
 use std::mem;
 use std::ops::Deref;
 
-use crate::error::{EntityError, TransactionError};
+use crate::error::{EntityError, ResourceError, TransactionError};
 use crate::schema::{EntityId, Status, Value};
 use crate::world::World;
 
@@ -44,6 +44,32 @@ pub enum Change {
         before: Status,
         after: Status,
     },
+    Added {
+        entity: EntityId,
+        resource: String,
+        amount: i64,
+    },
+    Removed {
+        entity: EntityId,
+        resource: String,
+        amount: i64,
+    },
+    Expired {
+        entity: EntityId,
+        resource: String,
+        amount: i64,
+    },
+    Transformed {
+        entity: EntityId,
+        inputs: Vec<(String, i64)>,
+        outputs: Vec<(String, i64)>,
+    },
+    Transferred {
+        from: EntityId,
+        to: EntityId,
+        resource: String,
+        amount: i64,
+    },
 }
 
 /// An open set of changes to a world. Dropping it without `commit` rolls everything back.
@@ -54,7 +80,7 @@ pub struct Transaction<'a> {
     info: TransactionInfo,
     changes: Vec<Change>,
     /// The first refused operation: it blocks the commit.
-    refused: Option<EntityError>,
+    refused: Option<TransactionError>,
 }
 
 impl World {
@@ -78,6 +104,11 @@ impl World {
         }
         if let Some(&id) = info.causes.iter().find(|id| id.0 >= self.next_event) {
             return Err(TransactionError::UnknownCause(id));
+        }
+        if info.tick > self.last_tick
+            && let Some(resource) = self.first_unexpired()
+        {
+            return Err(TransactionError::Unexpired(resource.to_string()));
         }
         Ok(Transaction {
             world: self,
@@ -159,17 +190,95 @@ impl Transaction<'_> {
         self.note(result)
     }
 
+    pub fn add(
+        &mut self,
+        entity: EntityId,
+        resource: &str,
+        amount: i64,
+    ) -> Result<(), ResourceError> {
+        let result = self.world.add_stock(entity, resource, amount);
+        if result.is_ok() {
+            self.changes.push(Change::Added {
+                entity,
+                resource: resource.to_string(),
+                amount,
+            });
+        }
+        self.note(result)
+    }
+
+    pub fn remove(
+        &mut self,
+        entity: EntityId,
+        resource: &str,
+        amount: i64,
+    ) -> Result<(), ResourceError> {
+        let result = self.world.remove_stock(entity, resource, amount);
+        if result.is_ok() {
+            self.changes.push(Change::Removed {
+                entity,
+                resource: resource.to_string(),
+                amount,
+            });
+        }
+        self.note(result)
+    }
+
+    pub fn transfer(
+        &mut self,
+        from: EntityId,
+        to: EntityId,
+        resource: &str,
+        amount: i64,
+    ) -> Result<(), ResourceError> {
+        let result = self.world.transfer_stock(from, to, resource, amount);
+        if result.is_ok() {
+            self.changes.push(Change::Transferred {
+                from,
+                to,
+                resource: resource.to_string(),
+                amount,
+            });
+        }
+        self.note(result)
+    }
+
+    pub fn transform(
+        &mut self,
+        entity: EntityId,
+        inputs: &[(&str, i64)],
+        outputs: &[(&str, i64)],
+    ) -> Result<(), ResourceError> {
+        let result = self.world.transform_stock(entity, inputs, outputs);
+        if result.is_ok() {
+            let owned =
+                |list: &[(&str, i64)]| list.iter().map(|&(r, n)| (r.to_string(), n)).collect();
+            self.changes.push(Change::Transformed {
+                entity,
+                inputs: owned(inputs),
+                outputs: owned(outputs),
+            });
+        }
+        self.note(result)
+    }
+
+    /// Removes all stock of every non-storable resource, one change per stock.
+    pub fn expire(&mut self) {
+        let expired = self.world.expire_stock();
+        self.changes.extend(expired);
+    }
+
     /// Passes a result through, keeping the first refusal.
-    fn note<T>(&mut self, result: Result<T, EntityError>) -> Result<T, EntityError> {
+    fn note<T, E: Clone + Into<TransactionError>>(&mut self, result: Result<T, E>) -> Result<T, E> {
         if let Err(error) = &result {
-            self.refused.get_or_insert_with(|| error.clone());
+            self.refused.get_or_insert_with(|| error.clone().into());
         }
         result
     }
 
     pub fn commit(mut self) -> Result<EventId, TransactionError> {
         if let Some(error) = self.refused.take() {
-            return Err(TransactionError::Refused(error));
+            return Err(error);
         }
         if self.changes.is_empty() {
             return Err(TransactionError::NothingToCommit);

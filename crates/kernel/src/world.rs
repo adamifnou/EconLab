@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::{EntityError, RegistrationError, ValueError};
+use crate::resource::ResourceEntry;
 use crate::schema::{EntityId, EntityType, Property, Status, Value, ValueType};
 use crate::store::Table;
 use crate::transaction::{Change, Event};
@@ -25,6 +26,9 @@ struct Record {
 pub struct World {
     types: Vec<TypeEntry>,
     type_index: BTreeMap<String, usize>,
+    /// In registration order.
+    pub(crate) resources: Vec<ResourceEntry>,
+    pub(crate) resource_index: BTreeMap<String, usize>,
     /// Indexed by entity id: ids are issued in creation order and never reused.
     entities: Vec<Record>,
     /// Committed events not yet taken, in commit order.
@@ -199,6 +203,14 @@ impl World {
         if !from.can_become(status) {
             return Err(EntityError::InvalidTransition { from, to: status });
         }
+        if status == Status::Ended
+            && let Some(resource) = self.first_held(id)
+        {
+            return Err(EntityError::HoldsStock {
+                entity: id,
+                resource: resource.to_string(),
+            });
+        }
         self.entities[index].status = status;
         Ok(())
     }
@@ -226,6 +238,32 @@ impl World {
                     self.types[type_index].table.set(column, row, before);
                 }
             }
+            Change::Added {
+                entity,
+                resource,
+                amount,
+            } => self.undo_stock(*entity, resource, *amount, true),
+            Change::Removed {
+                entity,
+                resource,
+                amount,
+            }
+            | Change::Expired {
+                entity,
+                resource,
+                amount,
+            } => self.undo_stock(*entity, resource, *amount, false),
+            Change::Transformed {
+                entity,
+                inputs,
+                outputs,
+            } => self.undo_transform(*entity, inputs, outputs),
+            Change::Transferred {
+                from,
+                to,
+                resource,
+                amount,
+            } => self.undo_transfer(*from, *to, resource, *amount),
             Change::Status { entity, before, .. } => {
                 if let Ok(index) = self.record_index(*entity) {
                     self.entities[index].status = *before;
