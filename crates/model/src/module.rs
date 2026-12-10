@@ -9,6 +9,7 @@ use crate::manifest::{Category, ModuleUse};
 /// setup random streams as `<module id>/<name>`.
 #[derive(Clone)]
 pub struct Module {
+    /// Unique within a catalogue.
     pub id: String,
     pub version: u32,
     /// Possibly none.
@@ -17,7 +18,9 @@ pub struct Module {
     pub requires: Vec<Interface>,
     /// Module ids.
     pub conflicts: Vec<String>,
+    /// Names are unique within a module.
     pub parameters: Vec<Parameter>,
+    /// Must check that any entity type, resource or property its parameters name exists.
     pub install: fn(&mut Setup<'_>) -> Result<(), Box<dyn std::error::Error>>,
 }
 
@@ -119,6 +122,7 @@ impl Module {
 }
 
 impl Setup<'_> {
+    /// The value of a declared parameter, defaults filled in; `None` if undeclared.
     pub fn parameter(&self, name: &str) -> Option<&Value> {
         self.parameters
             .iter()
@@ -126,6 +130,7 @@ impl Setup<'_> {
             .map(|(_, value)| value)
     }
 
+    /// The world, for changes at tick 0.
     pub fn world(&mut self) -> &mut World {
         self.world
     }
@@ -137,7 +142,10 @@ impl Setup<'_> {
 
     /// Adds a process, which the kernel sees as `<module id>/<process name>`.
     pub fn add_process(&mut self, mut process: Process) {
-        process.name = format!("{}/{}", self.module, process.name);
+        // An empty name stays empty so that the kernel refuses it, as it would any process.
+        if !process.name.is_empty() {
+            process.name = format!("{}/{}", self.module, process.name);
+        }
         self.processes.push(process);
     }
 }

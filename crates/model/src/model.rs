@@ -94,6 +94,7 @@ impl Model {
         })
     }
 
+    /// The manifest this model started from, with every parameter filled in.
     pub fn manifest(&self) -> &Manifest {
         &self.manifest
     }

@@ -38,7 +38,7 @@ pub struct EntityGroup {
     pub entity_type: String,
     pub count: u32,
     pub values: Vec<(String, Value)>,
-    /// Resource and the amount each entity holds.
+    /// Resource and the amount each entity holds. Non-storable stock expires as tick 0 closes.
     pub stocks: Vec<(String, i64)>,
 }
 

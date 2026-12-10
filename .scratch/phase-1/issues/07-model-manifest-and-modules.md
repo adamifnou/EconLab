@@ -240,3 +240,4 @@ impl Property {
 - [x] Module versions and interfaces are checked
 - [x] Conflicts, categories and the standard phases
 - [x] Whole models run, swap modules and repeat (already worked)
+- [x] Review findings resolved
