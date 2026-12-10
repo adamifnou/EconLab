@@ -1,6 +1,7 @@
 //! Engine kernel: economy-agnostic.
 
 mod error;
+mod random;
 mod resource;
 mod schema;
 mod simulation;
