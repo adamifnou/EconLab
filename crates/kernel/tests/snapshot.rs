@@ -605,3 +605,17 @@ fn a_refused_restore_into_a_stopped_simulation_leaves_it_stopped() {
         assert_eq!(sim.snapshot().err(), Some(error));
     }
 }
+
+#[test]
+fn restoring_into_a_simulation_that_has_stepped_leaves_no_events_to_take() {
+    let mut source = mini(opts());
+    source.step().unwrap();
+    let snapshot = source.snapshot().unwrap();
+    let mut target = mini(opts());
+    for _ in 0..4 {
+        target.step().unwrap();
+    }
+    target.restore(&snapshot).unwrap();
+    assert_eq!(target.tick(), 1);
+    assert!(target.take_events().is_empty());
+}

@@ -792,7 +792,7 @@ fn the_first_line_is_checked_before_the_version_before_the_checksum_before_the_j
 
 // ---- Exact values ----
 
-const FLOATS: [f64; 10] = [
+const FLOATS: [f64; 12] = [
     -0.0,
     0.1 + 0.2,
     f64::MIN_POSITIVE,
@@ -803,6 +803,8 @@ const FLOATS: [f64; 10] = [
     2.225_073_858_507_201e-308,
     1.0 / 3.0,
     0.0,
+    0.9719863718547629,
+    0.011935154727148345,
 ];
 
 const STRINGS: [&str; 8] = [
@@ -1008,18 +1010,21 @@ fn values_seeds_and_every_status_survive_the_text_exactly_and_random_numbers_car
             assert_eq!(exact(&got), exact(&Value::Float(*f)), "float {i}");
         }
         for (i, s) in STRINGS.iter().enumerate() {
-            let got = loaded.world().property(ids[13 + i], "s");
+            let got = loaded.world().property(ids[FLOATS.len() + 3 + i], "s");
             assert_eq!(got, Ok(Value::String(s.to_string())));
         }
         assert_eq!(
-            loaded.world().property(ids[10], "n"),
+            loaded.world().property(ids[FLOATS.len()], "n"),
             Ok(Value::Integer(i64::MIN))
         );
         assert_eq!(
-            loaded.world().property(ids[11], "n"),
+            loaded.world().property(ids[FLOATS.len() + 1], "n"),
             Ok(Value::Integer(i64::MAX))
         );
-        assert_eq!(loaded.world().property(ids[12], "n"), Ok(Value::Null));
+        assert_eq!(
+            loaded.world().property(ids[FLOATS.len() + 2], "n"),
+            Ok(Value::Null)
+        );
 
         for day in 4..=8 {
             assert_eq!(model.step(), Ok(day));
@@ -1226,4 +1231,47 @@ fn a_weekly_process_with_an_offset_runs_on_the_same_days_after_loading() {
         let expected: Vec<_> = all.iter().filter(|(_, d)| *d > saved_on).cloned().collect();
         assert_eq!(after, expected, "saved on day {saved_on}");
     }
+}
+
+#[test]
+fn a_saved_tick_or_event_number_above_i64_max_is_refused_and_exactly_i64_max_does_not_panic() {
+    let mut model = Model::start(values_manifest(5), &values_catalogue()).unwrap();
+    for _ in 0..3 {
+        model.step().unwrap();
+    }
+    let text = model.save().unwrap();
+    let body: serde_json::Value = serde_json::from_str(text.split_once('\n').unwrap().1).unwrap();
+    let too_big = [i64::MAX as u64 + 1, u64::MAX - 1, u64::MAX];
+    let mut bad = vec![];
+    for field in ["tick", "next_event"] {
+        for n in too_big {
+            let mut edited = body.clone();
+            edited["state"][field] = serde_json::json!(n);
+            let text = resealed(&edited.to_string());
+            let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                Model::load(&text, &values_catalogue()).map(|mut m| {
+                    let _ = m.step();
+                })
+            }));
+            match loaded {
+                Err(_) => bad.push(format!("{field} {n}: panicked")),
+                Ok(Ok(())) => bad.push(format!("{field} {n}: accepted")),
+                Ok(Err(LoadError::Restore(e))) if e.to_string().contains(&n.to_string()) => {}
+                Ok(Err(other)) => bad.push(format!("{field} {n}: {other:?}")),
+            }
+        }
+        // Exactly i64::MAX loads and steps without a panic.
+        let mut edited = body.clone();
+        edited["state"][field] = serde_json::json!(i64::MAX);
+        let text = resealed(&edited.to_string());
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut loaded = Model::load(&text, &values_catalogue()).unwrap();
+            let _ = loaded.step();
+            let _ = loaded.step();
+        }));
+        if ran.is_err() {
+            bad.push(format!("{field} i64::MAX: panicked"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
