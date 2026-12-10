@@ -1,0 +1,151 @@
+//! Saving a model as text and loading it again carries on exactly as if it had never stopped.
+
+use econlab_kernel::Value;
+use econlab_mechanisms::{catalogue, money_village, village};
+use econlab_model::{Manifest, Model};
+
+mod common;
+
+const DAYS: u64 = 365;
+
+fn show(v: &Value) -> String {
+    match v {
+        Value::Float(f) => format!("Float({:016x})", f.to_bits()),
+        other => format!("{other:?}"),
+    }
+}
+
+/// Everything observable about a model, floats by their bits.
+fn observe(model: &Model) -> Vec<String> {
+    let w = model.world();
+    let resources: Vec<&str> = model
+        .manifest()
+        .resources
+        .iter()
+        .map(|r| r.name.as_str())
+        .collect();
+    let mut out = vec![
+        format!("tick {}", model.tick()),
+        format!("{:?}", w.check_stocks()),
+        format!("{:?}", model.manifest()),
+    ];
+    for e in w.entity_ids() {
+        let kind = w.type_name(e).unwrap();
+        let props: Vec<String> = w
+            .entity_type(kind)
+            .unwrap()
+            .properties
+            .iter()
+            .map(|p| show(&w.property(e, &p.name).unwrap()))
+            .collect();
+        let stocks: Vec<String> = resources
+            .iter()
+            .map(|r| format!("{:?}", w.stock(e, r)))
+            .collect();
+        out.push(format!(
+            "{e:?} {kind} {} {:?} {props:?} {stocks:?}",
+            w.created_at(e).unwrap(),
+            w.status(e).unwrap(),
+        ));
+    }
+    for r in &resources {
+        out.push(format!("{r} {:?}", w.stock_flow(r)));
+    }
+    out
+}
+
+type Day = (Vec<String>, String);
+
+/// The uninterrupted run: what each day from 0 to 365 looked like, events taken every day.
+fn uninterrupted(manifest: &Manifest) -> Vec<Day> {
+    let mut model = Model::start(manifest.clone(), &catalogue()).unwrap();
+    let mut days = vec![(observe(&model), format!("{:?}", model.take_events()))];
+    for day in 1..=DAYS {
+        assert_eq!(model.step(), Ok(day));
+        days.push((observe(&model), format!("{:?}", model.take_events())));
+    }
+    days
+}
+
+fn step_and_compare(model: &mut Model, day: u64, expected: &[Day], name: &str) {
+    assert_eq!(model.step(), Ok(day), "{name}");
+    assert_eq!(
+        observe(model),
+        expected[day as usize].0,
+        "{name}: state on day {day}"
+    );
+    assert_eq!(
+        format!("{:?}", model.take_events()),
+        expected[day as usize].1,
+        "{name}: events on day {day}"
+    );
+}
+
+fn check_text(text: &str, name: &str) {
+    let (first, rest) = text
+        .split_once('\n')
+        .unwrap_or_else(|| panic!("{name}: one line"));
+    let sum = first
+        .strip_prefix("econlab-checkpoint 1 ")
+        .unwrap_or_else(|| panic!("{name}: first line {first:?}"));
+    assert!(
+        sum.len() == 16 && sum.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')),
+        "{name}: checksum {sum:?}"
+    );
+    assert!(!rest.is_empty(), "{name}");
+}
+
+/// Saves, checks the text, loads it, and checks the loaded model starts without events.
+fn save_and_load(model: &Model, name: &str) -> Model {
+    let text = model.save().unwrap();
+    check_text(&text, name);
+    assert_eq!(model.save().unwrap(), text, "{name}: saving twice");
+    let mut loaded = Model::load(&text, &catalogue()).unwrap();
+    assert_eq!(loaded.tick(), model.tick(), "{name}");
+    assert!(loaded.take_events().is_empty(), "{name}");
+    assert_eq!(
+        loaded.save().unwrap(),
+        text,
+        "{name}: loading and saving again"
+    );
+    loaded
+}
+
+#[test]
+fn a_saved_and_loaded_model_matches_an_uninterrupted_run_every_day() {
+    let short = common::village_with(&[5, 5, 5, 5, 5], 2);
+    let table = [
+        ("village", village()),
+        ("money_village", money_village()),
+        ("short of bread", short),
+    ];
+    for (name, manifest) in table {
+        let expected = uninterrupted(&manifest);
+
+        // Saved and loaded after day 100.
+        let mut model = Model::start(manifest.clone(), &catalogue()).unwrap();
+        for day in 1..=100 {
+            assert_eq!(model.step(), Ok(day));
+        }
+        assert_eq!(observe(&model), expected[100].0, "{name}");
+        let mut loaded = save_and_load(&model, name);
+        assert_eq!(observe(&loaded), expected[100].0, "{name}: loaded");
+        for day in 101..=DAYS {
+            step_and_compare(&mut loaded, day, &expected, name);
+        }
+
+        // Saved and loaded at day 0.
+        let model = Model::start(manifest.clone(), &catalogue()).unwrap();
+        let mut loaded = save_and_load(&model, name);
+        for day in 1..=DAYS {
+            step_and_compare(&mut loaded, day, &expected, name);
+        }
+
+        // Saved and loaded after every one of the first 30 days.
+        let mut model = Model::start(manifest, &catalogue()).unwrap();
+        for day in 1..=30 {
+            step_and_compare(&mut model, day, &expected, name);
+            model = save_and_load(&model, name);
+        }
+    }
+}
