@@ -145,3 +145,29 @@ fn a_module_allows_what_it_does_not_set_to_be_immutable_or_capped() {
     });
     assert_eq!(allocation, None);
 }
+
+#[test]
+fn a_module_refuses_two_types_or_two_resources_that_are_the_same() {
+    let same = |name: &str| Value::String(name.to_string());
+    assert_refused(
+        "administrative_allocation",
+        "household and producer the same type",
+        |manifest| {
+            let module = "administrative_allocation";
+            set_parameter(manifest, module, "household", same("household"));
+            set_parameter(manifest, module, "producer", same("household"));
+        },
+        "household",
+    );
+    for module in ["subsistence", "recipe", "administrative_allocation"] {
+        assert_refused(
+            module,
+            "labour and good the same resource",
+            |manifest| {
+                set_parameter(manifest, module, "labour", same("bread"));
+                set_parameter(manifest, module, "good", same("bread"));
+            },
+            "bread",
+        );
+    }
+}
