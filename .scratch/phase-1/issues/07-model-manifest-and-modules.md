@@ -63,7 +63,7 @@ In this order, stopping at the first refusal:
 3. Check that no two listed modules conflict. One of the two declaring it is enough.
 4. Check that every category is either used by a listed module or declared absent, and not both.
 5. Register the manifest's entity types, then its resources.
-6. Create the initial entities, make them active and add their stock, in one transaction of kind `"setup"` at tick 0. If there are none, no event is recorded.
+6. Create the initial entities, make them active and add their stock, in one transaction of kind `"setup"` at tick 0. If there are none, no event is recorded. A group with a count of 0 is still checked, as if it had one entity.
 7. Install the modules in manifest order.
 8. Call `Simulation::start`.
 
