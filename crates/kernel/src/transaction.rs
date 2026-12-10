@@ -73,11 +73,7 @@ impl World {
         {
             return Err(TransactionError::UnknownEntity(id));
         }
-        if let Some(&id) = info
-            .causes
-            .iter()
-            .find(|id| id.0 >= self.events.len() as u64)
-        {
+        if let Some(&id) = info.causes.iter().find(|id| id.0 >= self.next_event) {
             return Err(TransactionError::UnknownCause(id));
         }
         Ok(Transaction {
@@ -90,6 +86,11 @@ impl World {
 
     pub fn events(&self) -> &[Event] {
         &self.events
+    }
+
+    /// Hands the recorded events to the caller; identifiers and ticks carry on.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        mem::take(&mut self.events)
     }
 }
 
@@ -171,7 +172,8 @@ impl Transaction<'_> {
             return Err(TransactionError::NothingToCommit);
         }
         self.world.last_tick = self.info.tick;
-        let id = EventId(self.world.events.len() as u64);
+        let id = EventId(self.world.next_event);
+        self.world.next_event += 1;
         self.world.events.push(Event {
             id,
             info: self.info.clone(),
