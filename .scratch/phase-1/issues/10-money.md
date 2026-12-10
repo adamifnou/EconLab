@@ -154,3 +154,4 @@ Prices, wages and any module that pays; `village()`, which stays without money; 
 - `World::entity_types` lists types in registration order.
 - `Setup::add_invariant` adds a check named `<module id>/<name>`.
 - `fixed_money` refuses any transaction that changes the total, as the example table shows.
+- `fixed_money` refuses to install over an unsuitable property or too much money.

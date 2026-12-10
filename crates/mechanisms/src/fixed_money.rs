@@ -2,10 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use econlab_kernel::{Change, EntityId, Invariant, Status, Value, World};
+use econlab_kernel::{Change, EntityId, Invariant, Status, Value, ValueType, World};
 use econlab_model::{Category, Module};
 
-use crate::{interface, text, text_parameter};
+use crate::{Failure, check, interface, text, text_parameter};
 
 pub(crate) fn module() -> Module {
     Module {
@@ -18,6 +18,7 @@ pub(crate) fn module() -> Module {
         parameters: vec![text_parameter("property")],
         install: |setup| {
             let property = text(setup, "property")?;
+            starting_money(setup.world(), &property)?;
             setup.add_invariant(Invariant {
                 name: "supply".to_string(),
                 check: Box::new(move |world, changes| supply(world, changes, &property)),
@@ -25,6 +26,31 @@ pub(crate) fn module() -> Module {
             Ok(())
         },
     }
+}
+
+/// Every type with the property must hold it as a required, mutable whole number from exactly 0,
+/// and the starting money must fit in an `i64`.
+fn starting_money(world: &World, property: &str) -> Result<(), Failure> {
+    let mut found = false;
+    for entity_type in world.entity_types() {
+        let Some(declared) = entity_type.properties.iter().find(|p| p.name == property) else {
+            continue;
+        };
+        found = true;
+        let name = &entity_type.name;
+        check::entity_type(world, name, &[property], &[property])?;
+        if matches!(declared.value_type, ValueType::Integer { min: Some(min), .. } if min != 0) {
+            return Err(format!("property {property} of type {name} has a minimum above 0").into());
+        }
+    }
+    if !found {
+        return Err(format!("no type has the property {property}").into());
+    }
+    let total: i128 = world.entity_ids().map(|id| held(world, id, property)).sum();
+    if total > i128::from(i64::MAX) {
+        return Err(format!("the total of {property} is more than {}", i64::MAX).into());
+    }
+    Ok(())
 }
 
 /// What an entity holds; an entity whose type lacks the property always holds 0.
@@ -35,11 +61,7 @@ fn held(world: &World, id: EntityId, property: &str) -> i128 {
     }
 }
 
-fn supply(
-    world: &World,
-    changes: &[Change],
-    property: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
+fn supply(world: &World, changes: &[Change], property: &str) -> Result<(), Failure> {
     // Money each touched entity held before the transaction.
     let mut before: BTreeMap<EntityId, i128> = BTreeMap::new();
     for change in changes {
