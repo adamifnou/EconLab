@@ -207,3 +207,53 @@ fn entity_streams_match_the_calculation_outside_the_kernel() {
         vec![[0x1d0936531d1e43bc, 0xe46a3ec694422c07]]
     );
 }
+
+/// Exact values come from an independent Python calculation of Scope 4: (x >> 11) / 2^53.
+#[test]
+fn fraction_matches_the_calculation_and_is_in_range_and_unbiased() {
+    let mut luck = Random::new(11, "luck");
+    for want in [0.4245392185240736, 0.3768382114879305, 0.06164889104419813] {
+        assert_eq!(luck.fraction(), want);
+    }
+    let mut empty = Random::new(u64::MAX, "");
+    for want in [0.16061375877533568, 0.6588361825178456, 0.4632694191427944] {
+        assert_eq!(empty.fraction(), want);
+    }
+
+    const N: usize = 100_000;
+    let mean_of = |mut next: Box<dyn FnMut() -> f64>| {
+        let mut sum = 0.0;
+        for _ in 0..N {
+            let f = next();
+            assert!((0.0..1.0).contains(&f), "{f} out of range");
+            sum += f;
+        }
+        sum / N as f64
+    };
+    let mut random = Random::new(3, "mean");
+    let mean = mean_of(Box::new(move || random.fraction()));
+    assert!((mean - 0.5).abs() < 0.01, "mean {mean}");
+
+    // First draw of each of 100,000 neighbouring entities.
+    let mut world = World::new();
+    let kind = EntityType {
+        name: "Zorp".to_string(),
+        version: 1,
+        properties: vec![],
+    };
+    world.register_type(kind).unwrap();
+    let info = TransactionInfo {
+        kind: "setup".to_string(),
+        tick: 0,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    };
+    let mut tx = world.begin(info).unwrap();
+    let ids: Vec<_> = (0..N).map(|_| tx.create_entity("Zorp", &[]).unwrap()).collect();
+    tx.commit().unwrap();
+    let mut ids = ids.into_iter();
+    let parent = Random::new(3, "mean");
+    let mean = mean_of(Box::new(move || parent.for_entity(ids.next().unwrap()).fraction()));
+    assert!((mean - 0.5).abs() < 0.01, "entity mean {mean}");
+}
