@@ -154,5 +154,5 @@ Behaviours, in order:
 - [x] B4 bad beginnings and empty commits are refused
 - [x] B5 events can be taken out; identifiers and causes continue
 - [x] B6 errors are std errors whose messages say why
-- [ ] B7 same transactions twice give identical state and events
-- [ ] B8 ticket 02's tests use transactions; direct access is closed
+- [x] B7 same transactions twice give identical state and events
+- [x] B8 ticket 02's tests use transactions; direct access is closed

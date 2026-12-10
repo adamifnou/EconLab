@@ -27,7 +27,7 @@ pub struct World {
     type_index: BTreeMap<String, usize>,
     /// Indexed by entity id: ids are issued in creation order and never reused.
     entities: Vec<Record>,
-    /// Indexed by event id, in commit order.
+    /// Committed events not yet taken, in commit order.
     pub(crate) events: Vec<Event>,
     /// Next event id: ids are never reused, even after `take_events`.
     pub(crate) next_event: u64,
@@ -81,7 +81,7 @@ impl World {
         Some(&self.types[index].definition)
     }
 
-    pub fn create_entity(
+    pub(crate) fn create_entity(
         &mut self,
         type_name: &str,
         tick: u64,
@@ -172,7 +172,7 @@ impl World {
         Ok(self.types[record.type_index].table.get(column, record.row))
     }
 
-    pub fn set_property(
+    pub(crate) fn set_property(
         &mut self,
         id: EntityId,
         name: &str,
@@ -193,7 +193,7 @@ impl World {
         Ok(())
     }
 
-    pub fn set_status(&mut self, id: EntityId, status: Status) -> Result<(), EntityError> {
+    pub(crate) fn set_status(&mut self, id: EntityId, status: Status) -> Result<(), EntityError> {
         let index = self.record_index(id)?;
         let from = self.entities[index].status;
         if !from.can_become(status) {
