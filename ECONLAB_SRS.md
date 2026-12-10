@@ -1,8 +1,8 @@
 # Software Requirements Specification (SRS)
 # EconLab
 
-**Version:** 1.2  
-**Status:** Baseline specification, revised for internal consistency  
+**Version:** 1.3  
+**Status:** Baseline specification, revised for growth over decades  
 **Date:** December 10, 2026  
 **Product:** General-Purpose Reprogrammable Economics Simulation Framework
 
@@ -503,6 +503,15 @@ Money creation, settlement and monetary authority must be represented as separat
 
 The system must validate incompatible configurations before execution.
 
+### Institutions that issue money
+
+Under sovereign issuance, an institution named in the manifest, such as a central bank, can create and destroy money. The manifest must set:
+
+- How much it issues or withdraws, and when.
+- Who receives new money first, since this affects who gains from it.
+
+The total amount of money must always equal what institutions have issued minus what they have destroyed. Nothing else may create or destroy money, and each issue must be recorded in an event. Banks that create money by lending come later, with banking (6.4).
+
 ## 6.3 Settlement Mechanisms
 
 Initial settlement mechanisms:
@@ -662,6 +671,13 @@ The framework shall support:
 
 Life-cycle transitions must be configurable and scheduled.
 
+Where life-cycle mechanisms are active:
+
+- Each person is an entity with a birth date, and may belong to a household. A household is what shares a home and a budget.
+- The chances of birth and death depend on age, and are set in the manifest, so that real figures can be used.
+- When a person dies, everything they hold passes to heirs in the same transaction. Without heirs, it goes to a recipient the manifest names. Nothing may be lost or frozen.
+- Children are born with nothing, and a household with no members left closes.
+
 ---
 
 # 8. Production and Resource Transformation
@@ -734,6 +750,19 @@ Producers must be able to configure:
 - Spoilage.
 - Stock replenishment policies.
 
+## 8.5 Business Lifecycle
+
+The framework shall support businesses that:
+
+- Are founded, with starting money paid by their founders.
+- Have owners, who receive the profits.
+- Grow, by hiring more and investing in capacity.
+- Shrink, when sales fall.
+- Close, handing what is left to their owners.
+- Go bankrupt, when they cannot pay their debts (6.5).
+
+The conditions for each must be configurable. Until debts exist, a business can only close.
+
 ---
 
 # 9. Markets and Resource Allocation
@@ -773,6 +802,11 @@ Market profiles must prevent incompatible stage combinations.
 For example, a uniform-price auction must define its own allocation and price-discovery semantics.
 
 Advanced users may replace individual stages where the combination is explicitly supported.
+
+Price formation must include at least:
+
+- Fixed prices, set in the manifest.
+- Adjusting prices, which each seller raises when it sells out and lowers when goods are left unsold. Wages adjust in the same way.
 
 ## 9.3 Labor Markets
 
@@ -1016,6 +1050,8 @@ For example:
 - Rent payments: monthly.
 - Loan payments: monthly.
 - Demographic aging: annually.
+
+Modules must not assume that a tick is a day. The manifest sets the length of a tick and how often each process runs, and a rate must give equivalent results on average however often it is applied.
 
 ## 12.2 Phase Pipeline
 
@@ -1466,6 +1502,14 @@ Suggested initial benchmark tiers:
 
 These are proposed targets, not verified capabilities.
 
+### Long runs
+
+Simulations may cover several decades. Therefore:
+
+- The memory used by events must not grow with the length of the run. Older events are saved to disk or dropped.
+- Each tick's cost must depend on the entities now alive, not on all that ever lived.
+- Proposed target: 50 years of daily ticks, starting with 10,000 people and with every Phase 2 mechanism active, in under one hour on the user's Mac.
+
 ## 19.2 Reliability
 
 The engine must:
@@ -1529,6 +1573,13 @@ The implementation must avoid coupling user-interface code to economic execution
 | FR-25 | Ownership and property-rights module | P1 | 3 |
 | FR-26 | Manifest files: save and load | P1 | 2 |
 | FR-27 | Simple scenario editor | P1 | 2 |
+| FR-28 | Money issued by institutions | P1 | 2 |
+| FR-29 | Adjusting prices and wages | P1 | 2 |
+| FR-30 | Population: birth, aging, death and inheritance | P1 | 2 |
+| FR-31 | Business lifecycle | P1 | 2 (bankruptcy: 3) |
+| FR-32 | Runs of several decades | P1 | 2 |
+| FR-33 | Housing prices and city growth | P2 | 4 |
+| FR-34 | Historical data and calibration | P2 | 5 |
 
 Priority definitions:
 
@@ -1614,6 +1665,26 @@ A manifest saved to a file and loaded again is identical, and gives an identical
 
 A user can create, change, save, reload and run a scenario in the browser, using existing modules, without writing code. An invalid scenario shows why it is refused.
 
+## AC-16 — Issued Money
+
+Money grows and shrinks only through an institution the manifest authorizes, and the total always equals what it has issued minus what it has destroyed. Any other change is refused.
+
+## AC-17 — Adjusting Prices
+
+Prices and wages rise in a shortage and fall in a surplus, without anyone editing the manifest during the run.
+
+## AC-18 — Population
+
+Over 50 years, the population changes only through births, deaths and migration. The numbers of births and deaths agree with the rates in the manifest, within the range expected by chance. Nothing the dead held is lost.
+
+## AC-19 — Business Lifecycle
+
+Businesses are founded, grow, shrink and close during a run, and what they held always passes to someone. Once debts exist, they can go bankrupt.
+
+## AC-20 — Decades
+
+A 50-year run completes within the target in 19.1, with memory that does not grow with the length of the run.
+
 ---
 
 # 22. Implementation Roadmap
@@ -1676,15 +1747,21 @@ Implement:
 - Additional production functions.
 - Additional allocation mechanisms.
 - Basic declarative rules.
+- The mechanisms of growth: issued money, adjusting prices, population and business lifecycle.
 
 Build in this order:
 
-1. Saving and loading manifests as files.
-2. A simple scenario editor in the browser: choose modules and parameters, set entity types, resources and starting conditions, see why a manifest is refused, run it, and view basic results.
+1. Money issued by institutions (6.2). It comes first because a growing population with a fixed amount of money runs short of it.
+2. Adjusting prices and wages (9.2).
+3. Population, with processes that can run monthly or yearly (7.5, 12.1).
+4. Business lifecycle, without debts (8.5). Owners are simple links; full property rights wait for Phase 3.
+5. Long runs: event history, ended entities and the benchmark in 19.1.
+6. Saving and loading manifests as files.
+7. A simple scenario editor in the browser: choose modules and parameters, set entity types, resources and starting conditions, see why a manifest is refused, run it, and view basic results.
 
 The visual rule builder, institution editor and experiment manager stay in Phases 4 and 5.
 
-Exit criterion: Two materially different economic configurations, each saved as a file, run through the same kernel without modifying core engine code. A user can open either one in the editor, change it and run it without writing code.
+Exit criterion: Two materially different economic configurations, each saved as a file, run through the same kernel without modifying core engine code. A user can open either one in the editor, change it and run it without writing code. One of them runs for 50 years with a changing population, businesses, prices and money supply.
 
 ## Phase 3 — Financial and Institutional Systems
 
@@ -1698,7 +1775,7 @@ Implement:
 - Deposit creation.
 - Loans.
 - Interest.
-- Insolvency.
+- Insolvency, including the bankruptcy of businesses.
 - Debt resolution.
 - Taxation.
 - Subsidies.
@@ -1715,13 +1792,13 @@ Implement:
 - Visual rule builder.
 - Fuzzy logic.
 - Advanced rule conflict resolution.
-- Housing.
-- Spatial zones.
+- Housing: construction, rent, sales and changing prices.
+- Spatial zones and city growth.
 - Migration.
 - External economy.
 - Regional metrics.
 
-Exit criterion: A user can create a custom housing or institutional scenario without modifying engine code.
+Exit criterion: A user can create a custom housing or institutional scenario without modifying engine code. One such scenario simulates a city's growth and housing prices over 50 years.
 
 ## Phase 5 — Scientific Experimentation and Scaling
 
@@ -1733,6 +1810,7 @@ Implement:
 - Parameter sweeps.
 - Rule ablation.
 - Statistical analysis.
+- Historical data and calibration: fitting a model to a real place's past, then testing it against years it was not fitted to.
 - Event tracing.
 - Advanced checkpointing.
 - Remote persistence.
