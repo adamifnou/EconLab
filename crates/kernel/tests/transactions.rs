@@ -287,13 +287,33 @@ fn a_dropped_transaction_undoes_everything_and_uses_up_no_identifier() {
     tx.set_status(n1, Status::Active).unwrap();
     // Interleaved creations of two types, altered and archived within the transaction.
     let x = tx
-        .create_entity("Wide", &[("n", Value::Integer(50))])
+        .create_entity(
+            "Wide",
+            &[
+                ("flag", Value::Boolean(true)),
+                ("n", Value::Integer(50)),
+                ("r", Value::Float(9.5)),
+                ("s", Value::String("xs".to_string())),
+                ("e", Value::Enumeration("teal".to_string())),
+                ("link", Value::Reference(w2)),
+            ],
+        )
         .unwrap();
     let y = tx
         .create_entity("Narrow", &[("count", Value::Integer(99))])
         .unwrap();
     let z = tx
-        .create_entity("Wide", &[("link", Value::Reference(x))])
+        .create_entity(
+            "Wide",
+            &[
+                ("flag", Value::Boolean(true)),
+                ("n", Value::Integer(51)),
+                ("r", Value::Float(-3.25)),
+                ("s", Value::String("zs".to_string())),
+                ("e", Value::Enumeration("teal".to_string())),
+                ("link", Value::Reference(x)),
+            ],
+        )
         .unwrap();
     tx.set_property(y, "count", Value::Integer(100)).unwrap();
     tx.set_property(z, "s", Value::String("zz".to_string()))
@@ -505,6 +525,8 @@ fn bad_beginnings_are_refused_and_change_nothing() {
         .last()
         .unwrap();
     tx.commit().unwrap();
+    // The id this world would issue to its next event, taken from the other world.
+    let next_event = other.events()[1].id;
     let mut foreign_event = real_event;
     for tick in 7..10 {
         let mut tx = other.begin(info("more", tick)).unwrap();
@@ -545,6 +567,10 @@ fn bad_beginnings_are_refused_and_change_nothing() {
         (
             with(Some(a), vec![a, b, rolled_back], vec![]),
             TransactionError::UnknownEntity(rolled_back),
+        ),
+        (
+            with(None, vec![], vec![next_event]),
+            TransactionError::UnknownCause(next_event),
         ),
         (
             with(None, vec![], vec![foreign_event]),
