@@ -1,6 +1,6 @@
 # 04: Resources and stocks
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** 03
 **SRS:** 3.2, 4.4, 4.6, 8.3, 16.2, FR-03, AC-02
