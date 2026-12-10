@@ -1280,3 +1280,112 @@ fn ended_and_archived_entities_stay_readable_but_are_frozen_and_unreferenceable(
         );
     }
 }
+
+fn all_value_errors() -> Vec<ValueError> {
+    vec![
+        ValueError::NullNotAllowed,
+        ValueError::WrongType,
+        ValueError::NotFinite,
+        ValueError::OutOfRange,
+        ValueError::NotAllowed,
+        ValueError::ReferenceNotFound,
+        ValueError::ReferenceClosed,
+        ValueError::ReferenceDefault,
+    ]
+}
+
+fn message(error: &dyn std::error::Error) -> String {
+    error.to_string()
+}
+
+fn assert_non_empty_and_distinct(mut messages: Vec<String>) {
+    assert!(messages.iter().all(|m| !m.is_empty()), "{messages:?}");
+    let count = messages.len();
+    messages.sort();
+    messages.dedup();
+    assert_eq!(messages.len(), count, "duplicate messages: {messages:?}");
+}
+
+#[test]
+fn errors_are_std_errors_with_distinct_messages_that_say_why() {
+    let mut world = world_with_node();
+    let id = world.create_entity("Node", 1, &[]).unwrap();
+    let (ty, prop) = ("TypeX".to_string(), "prop_x".to_string());
+
+    let mut value_messages = Vec::new();
+    for error in all_value_errors() {
+        value_messages.push(message(&error));
+    }
+    assert_non_empty_and_distinct(value_messages);
+
+    let mut registration = vec![
+        (RegistrationError::EmptyTypeName, ""),
+        (RegistrationError::DuplicateTypeName(ty.clone()), "TypeX"),
+        (RegistrationError::EmptyPropertyName, ""),
+        (
+            RegistrationError::DuplicatePropertyName(prop.clone()),
+            "prop_x",
+        ),
+        (
+            RegistrationError::MinimumAboveMaximum(prop.clone()),
+            "prop_x",
+        ),
+        (RegistrationError::NonFiniteBound(prop.clone()), "prop_x"),
+        (
+            RegistrationError::NoEnumerationValues(prop.clone()),
+            "prop_x",
+        ),
+        (
+            RegistrationError::DuplicateEnumerationValue(prop.clone()),
+            "prop_x",
+        ),
+    ];
+    for reason in all_value_errors() {
+        let reason_message = reason.to_string();
+        let error = RegistrationError::InvalidDefault {
+            property: prop.clone(),
+            reason,
+        };
+        assert!(message(&error).contains(&reason_message), "{error:?}");
+        registration.push((error, "prop_x"));
+    }
+    let mut messages = Vec::new();
+    for (error, name) in &registration {
+        let text = message(error);
+        assert!(text.contains(name), "{error:?}: {text}");
+        messages.push(text);
+    }
+    assert_non_empty_and_distinct(messages);
+
+    let mut entity = vec![
+        (EntityError::UnknownType(ty), "TypeX"),
+        (EntityError::UnknownProperty(prop.clone()), "prop_x"),
+        (EntityError::UnknownEntity(id), ""),
+        (EntityError::DuplicateProperty(prop.clone()), "prop_x"),
+        (EntityError::ImmutableProperty(prop.clone()), "prop_x"),
+        (
+            EntityError::InvalidTransition {
+                from: Status::Created,
+                to: Status::Archived,
+            },
+            "",
+        ),
+        (EntityError::EntityClosed(id), ""),
+    ];
+    for reason in all_value_errors() {
+        let reason_message = reason.to_string();
+        let error = EntityError::InvalidValue {
+            property: prop.clone(),
+            reason,
+        };
+        assert!(message(&error).contains(&reason_message), "{error:?}");
+        entity.push((error, "prop_x"));
+    }
+    let mut messages = Vec::new();
+    for (error, name) in &entity {
+        let text = message(error);
+        assert!(text.contains(name), "{error:?}: {text}");
+        messages.push(text);
+    }
+    assert_non_empty_and_distinct(messages);
+}
