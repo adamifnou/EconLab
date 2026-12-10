@@ -1,5 +1,6 @@
 use econlab_kernel::{
-    Change, EntityId, EntityType, Event, Property, Status, TransactionInfo, Value, ValueType, World,
+    Change, EntityError, EntityId, EntityType, Event, Property, Status, Transaction,
+    TransactionError, TransactionInfo, Value, ValueError, ValueType, World,
 };
 
 fn zorp_world() -> World {
@@ -320,4 +321,158 @@ fn a_dropped_transaction_undoes_everything_and_uses_up_no_identifier() {
     };
     assert_eq!(follow_up(&mut world), follow_up(&mut control));
     assert_eq!(snapshot(&world), snapshot(&control));
+}
+
+/// A world with a baseline commit at tick 5: purses `a` (50) and `b` (95), balances limited to 0..=100.
+fn purse_baseline() -> (World, [EntityId; 2]) {
+    let mut world = World::new();
+    world
+        .register_type(EntityType {
+            name: "Purse".to_string(),
+            version: 1,
+            properties: vec![Property {
+                name: "balance".to_string(),
+                value_type: ValueType::Integer {
+                    min: Some(0),
+                    max: Some(100),
+                },
+                optional: false,
+                default: Value::Integer(10),
+                unit: None,
+                mutable: true,
+            }],
+        })
+        .unwrap();
+    let mut tx = world.begin(info("base", 5)).unwrap();
+    let a = tx
+        .create_entity("Purse", &[("balance", Value::Integer(50))])
+        .unwrap();
+    let b = tx
+        .create_entity("Purse", &[("balance", Value::Integer(95))])
+        .unwrap();
+    tx.commit().unwrap();
+    (world, [a, b])
+}
+
+fn too_much() -> EntityError {
+    EntityError::InvalidValue {
+        property: "balance".to_string(),
+        reason: ValueError::OutOfRange,
+    }
+}
+
+/// A fresh valid transaction commits normally, with the ids and event a never-disturbed world gives.
+fn assert_next_commit_matches_control(world: &mut World, control: &mut World) {
+    let follow_up = |world: &mut World| {
+        let mut tx = world.begin(info("next", 6)).unwrap();
+        let ids = [
+            tx.create_entity("Purse", &[]).unwrap(),
+            tx.create_entity("Purse", &[("balance", Value::Integer(1))])
+                .unwrap(),
+        ];
+        (ids, tx.commit().unwrap())
+    };
+    assert_eq!(follow_up(world), follow_up(control));
+    assert_eq!(snapshot(world), snapshot(control));
+}
+
+#[test]
+fn a_refused_transfer_cannot_commit_even_if_the_refusal_is_ignored() {
+    let (mut world, [a, b]) = purse_baseline();
+    let (mut control, _) = purse_baseline();
+    let before = snapshot(&world);
+
+    let mut tx = world.begin(info("transfer", 6)).unwrap();
+    assert_eq!(tx.set_property(a, "balance", Value::Integer(40)), Ok(()));
+    assert_eq!(
+        tx.set_property(b, "balance", Value::Integer(105)),
+        Err(too_much())
+    );
+    assert_eq!(tx.commit(), Err(TransactionError::Refused(too_much())));
+
+    assert_eq!(world.property(a, "balance"), Ok(Value::Integer(50)));
+    assert_eq!(world.property(b, "balance"), Ok(Value::Integer(95)));
+    assert_eq!(snapshot(&world), before);
+    assert_next_commit_matches_control(&mut world, &mut control);
+}
+
+/// Runs `body` in a transaction at tick 6; it returns the first refusal it caused.
+/// The commit must then return exactly that refusal and change nothing.
+fn assert_first_refusal_wins(
+    body: impl FnOnce(&mut Transaction<'_>, [EntityId; 2]) -> EntityError,
+) {
+    let (mut world, ids) = purse_baseline();
+    let (mut control, _) = purse_baseline();
+    let before = snapshot(&world);
+
+    let mut tx = world.begin(info("mixed", 6)).unwrap();
+    let first = body(&mut tx, ids);
+    assert_eq!(tx.commit(), Err(TransactionError::Refused(first)));
+
+    assert_eq!(snapshot(&world), before);
+    assert_next_commit_matches_control(&mut world, &mut control);
+}
+
+#[test]
+fn the_first_refusal_is_returned_whatever_the_operation_and_whatever_follows() {
+    let unknown_type = || EntityError::UnknownType("Nope".to_string());
+    let bad_step = || EntityError::InvalidTransition {
+        from: Status::Created,
+        to: Status::Archived,
+    };
+    let fine = |tx: &mut Transaction<'_>, a| {
+        assert_eq!(tx.set_property(a, "balance", Value::Integer(1)), Ok(()));
+    };
+
+    // The first refusal is a creation.
+    assert_first_refusal_wins(|tx, [a, b]| {
+        fine(tx, a);
+        assert_eq!(tx.create_entity("Nope", &[]), Err(unknown_type()));
+        fine(tx, a);
+        assert_eq!(
+            tx.set_property(b, "balance", Value::Integer(105)),
+            Err(too_much())
+        );
+        assert!(tx.create_entity("Purse", &[]).is_ok());
+        unknown_type()
+    });
+
+    // The first refusal is a property change.
+    assert_first_refusal_wins(|tx, [a, b]| {
+        fine(tx, a);
+        assert_eq!(
+            tx.set_property(b, "balance", Value::Integer(105)),
+            Err(too_much())
+        );
+        assert!(tx.create_entity("Purse", &[]).is_ok());
+        assert_eq!(tx.set_status(a, Status::Archived), Err(bad_step()));
+        assert_eq!(tx.create_entity("Nope", &[]), Err(unknown_type()));
+        too_much()
+    });
+
+    // The first refusal is a status change.
+    assert_first_refusal_wins(|tx, [a, b]| {
+        fine(tx, a);
+        assert_eq!(tx.set_status(b, Status::Archived), Err(bad_step()));
+        assert_eq!(tx.set_status(a, Status::Active), Ok(()));
+        assert_eq!(tx.create_entity("Nope", &[]), Err(unknown_type()));
+        assert_eq!(
+            tx.set_property(b, "balance", Value::Integer(105)),
+            Err(too_much())
+        );
+        bad_step()
+    });
+
+    // A refused operation alone is Refused, not NothingToCommit.
+    assert_first_refusal_wins(|tx, [_, b]| {
+        assert_eq!(
+            tx.set_property(b, "balance", Value::Integer(105)),
+            Err(too_much())
+        );
+        too_much()
+    });
+    assert_first_refusal_wins(|tx, _| {
+        assert_eq!(tx.create_entity("Nope", &[]), Err(unknown_type()));
+        unknown_type()
+    });
 }
