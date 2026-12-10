@@ -31,8 +31,8 @@ pub(crate) fn module() -> Module {
             check::entity_type(
                 world,
                 &household,
-                &["need", "hours", "wanted", "unmet"],
-                &["wanted", "unmet"],
+                &["need", "hours", "wanted", "urgent", "unmet"],
+                &["wanted", "urgent", "unmet"],
             )?;
             check::resource(world, &labour)?;
             check::resource(world, &good)?;

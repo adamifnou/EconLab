@@ -27,7 +27,7 @@ pub(crate) fn module() -> Module {
             let labour = text(setup, "labour")?;
             let good = text(setup, "good")?;
             let world = setup.world();
-            check::entity_type(world, &household, &["wanted"], &[])?;
+            check::entity_type(world, &household, &["wanted", "urgent"], &[])?;
             check::entity_type(world, &producer, &[], &[])?;
             check::transferable(world, &labour)?;
             check::transferable(world, &good)?;
