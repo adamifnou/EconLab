@@ -2,8 +2,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use econlab_kernel::{
-    Change, EntityError, EntityId, EntityType, Invariant, Property, RegistrationError, Resource,
-    ResourceNature, Status, StockFlow, TransactionError, TransactionInfo, Value, ValueType, World,
+    Calendar, Change, EntityError, EntityId, EntityType, Invariant, Process, Property,
+    RegistrationError, Resource, ResourceNature, Schedule, ScheduleError, Simulation, Status,
+    StepError, StockFlow, Tick, TransactionError, TransactionInfo, Value, ValueType, World,
 };
 
 fn info(kind: &str, tick: u64) -> TransactionInfo {
@@ -248,4 +249,122 @@ fn checks_see_the_changes_and_the_world_after_them_run_in_order_and_skip_refused
     let tx = world.begin(info("empty", 6)).unwrap();
     assert_eq!(tx.commit(), Err(TransactionError::NothingToCommit));
     assert!(seen.borrow().is_empty());
+}
+
+fn no_expiry(allow: bool) -> Invariant {
+    Invariant {
+        name: "no_expiry".to_string(),
+        check: Box::new(move |_, changes| {
+            let expires = changes.iter().any(|c| matches!(c, Change::Expired { .. }));
+            if expires && !allow {
+                Err("stock may not lapse".into())
+            } else {
+                Ok(())
+            }
+        }),
+    }
+}
+
+fn lapse_error() -> TransactionError {
+    TransactionError::Invariant {
+        name: "no_expiry".to_string(),
+        reason: "stock may not lapse".to_string(),
+    }
+}
+
+/// A world with one Zorp and the non-storable resource "mist"; the Zorp holds `held` of it.
+fn mist_world(held: i64, allow: bool) -> (World, EntityId) {
+    let mut world = World::new();
+    world
+        .register_type(EntityType {
+            name: "Zorp".to_string(),
+            version: 1,
+            properties: vec![],
+        })
+        .unwrap();
+    world
+        .register_resource(Resource {
+            name: "mist".to_string(),
+            unit: "drop".to_string(),
+            nature: ResourceNature::Consumable,
+            storable: false,
+            transformable: true,
+            transferable: true,
+            location_dependent: false,
+        })
+        .unwrap();
+    let mut tx = world.begin(info("setup", 0)).unwrap();
+    let z = tx.create_entity("Zorp", &[]).unwrap();
+    if held > 0 {
+        tx.add(z, "mist", held).unwrap();
+    }
+    tx.commit().unwrap();
+    world.add_invariant(no_expiry(allow)).unwrap();
+    (world, z)
+}
+
+/// A schedule whose one process adds `amount` mist at tick 1.
+fn mist_schedule(z: EntityId, amount: i64) -> Schedule {
+    Schedule {
+        calendar: Calendar {
+            unit: "day".to_string(),
+            periods: vec![],
+        },
+        phases: vec!["main".to_string()],
+        processes: vec![Process {
+            name: "make".to_string(),
+            phase: "main".to_string(),
+            every: "day".to_string(),
+            offset: 0,
+            run: Box::new(move |tick: &mut Tick<'_>| {
+                if tick.number() == 1 && amount > 0 {
+                    let mut tx = tick.begin("make", None, &[], &[])?;
+                    tx.add(z, "mist", amount)?;
+                    tx.commit()?;
+                }
+                Ok(())
+            }),
+        }],
+    }
+}
+
+#[test]
+fn a_check_that_refuses_expiry_stops_the_start_or_a_step_with_an_error_not_a_panic() {
+    // (a) Stock held at the start: the start is refused.
+    let (world, z) = mist_world(3, false);
+    let error = Simulation::start(world, mist_schedule(z, 0), 1)
+        .err()
+        .expect("start should be refused");
+    assert_eq!(error, ScheduleError::Refused(lapse_error()));
+    let text = error.to_string();
+    assert!(
+        text.contains("no_expiry") && text.contains("stock may not lapse"),
+        "{text}"
+    );
+
+    // (b) Stock made at tick 1: that step is refused, the tick does not advance, and it stays so.
+    let (world, z) = mist_world(0, false);
+    let mut sim = Simulation::start(world, mist_schedule(z, 2), 1).unwrap();
+    let error = sim.step().unwrap_err();
+    assert_eq!(
+        error,
+        StepError::Refused {
+            tick: 1,
+            error: lapse_error()
+        }
+    );
+    assert_eq!(sim.tick(), 0);
+    assert_eq!(sim.step(), Err(error.clone()));
+    let text = error.to_string();
+    assert!(
+        text.contains("no_expiry") && text.contains("stock may not lapse"),
+        "{text}"
+    );
+
+    // A check that allows expiry changes nothing: stock lapses as usual.
+    let (world, z) = mist_world(3, true);
+    let mut sim = Simulation::start(world, mist_schedule(z, 2), 1).unwrap();
+    assert_eq!(sim.world().stock(z, "mist"), Ok(0));
+    assert_eq!(sim.step(), Ok(1));
+    assert_eq!(sim.world().stock(z, "mist"), Ok(0));
 }
