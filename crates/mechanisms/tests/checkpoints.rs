@@ -113,7 +113,10 @@ fn save_and_load(model: &Model, name: &str) -> Model {
 
 #[test]
 fn a_saved_and_loaded_model_matches_an_uninterrupted_run_every_day() {
-    let short = common::village_with(&[5, 5, 5, 5, 5], 2);
+    // Five workers make 20 loaves a day for 30 wanted.
+    let mut groups: Vec<_> = (0..5).map(|_| common::household(6, 8, 0)).collect();
+    groups.push(common::bakery(0));
+    let short = common::village_of(groups);
     let table = [
         ("village", village()),
         ("money_village", money_village()),
@@ -121,6 +124,15 @@ fn a_saved_and_loaded_model_matches_an_uninterrupted_run_every_day() {
     ];
     for (name, manifest) in table {
         let expected = uninterrupted(&manifest);
+        if name == "short of bread" {
+            let mut probe = Model::start(manifest.clone(), &catalogue()).unwrap();
+            probe.step().unwrap();
+            let w = probe.world();
+            let went_short = w
+                .entity_ids()
+                .any(|e| matches!(w.property(e, "unmet"), Ok(Value::Integer(n)) if n > 0));
+            assert!(went_short, "someone should go short");
+        }
 
         // Saved and loaded after day 100.
         let mut model = Model::start(manifest.clone(), &catalogue()).unwrap();
@@ -143,6 +155,7 @@ fn a_saved_and_loaded_model_matches_an_uninterrupted_run_every_day() {
 
         // Saved and loaded after every one of the first 30 days.
         let mut model = Model::start(manifest, &catalogue()).unwrap();
+        model.take_events();
         for day in 1..=30 {
             step_and_compare(&mut model, day, &expected, name);
             model = save_and_load(&model, name);
