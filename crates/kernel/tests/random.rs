@@ -250,10 +250,14 @@ fn fraction_matches_the_calculation_and_is_in_range_and_unbiased() {
         causes: vec![],
     };
     let mut tx = world.begin(info).unwrap();
-    let ids: Vec<_> = (0..N).map(|_| tx.create_entity("Zorp", &[]).unwrap()).collect();
+    let ids: Vec<_> = (0..N)
+        .map(|_| tx.create_entity("Zorp", &[]).unwrap())
+        .collect();
     tx.commit().unwrap();
     let mut ids = ids.into_iter();
     let parent = Random::new(3, "mean");
-    let mean = mean_of(Box::new(move || parent.for_entity(ids.next().unwrap()).fraction()));
+    let mean = mean_of(Box::new(move || {
+        parent.for_entity(ids.next().unwrap()).fraction()
+    }));
     assert!((mean - 0.5).abs() < 0.01, "entity mean {mean}");
 }

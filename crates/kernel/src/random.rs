@@ -28,6 +28,11 @@ impl Random {
         }
     }
 
+    /// A number from 0 up to but not including 1, with 53 random bits.
+    pub fn fraction(&mut self) -> f64 {
+        (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
+    }
+
     /// The stream for one entity. It ignores how many numbers this stream has drawn, so an
     /// entity's luck does not shift with unrelated draws. Order matters for pairs:
     /// `for_entity(a).for_entity(b)` differs from `for_entity(b).for_entity(a)`.
