@@ -470,3 +470,243 @@ fn closing_a_tick_expires_non_storable_stock_and_records_nothing_when_there_is_n
     assert_eq!(sim.world().stock(e1, "gloop"), Ok(6));
     assert_eq!(sim.world().stock(e1, "wibble"), Ok(0));
 }
+
+type Run = Box<dyn Fn(&mut Tick<'_>) -> Result<(), Box<dyn std::error::Error>>>;
+
+fn custom(name: &str, phase: &str, every: &str, offset: u64, run: Run) -> Process {
+    Process {
+        name: name.to_string(),
+        phase: phase.to_string(),
+        every: every.to_string(),
+        offset,
+        run,
+    }
+}
+
+/// Commits one `add` of `amount` of `resource` to `e` on every tick.
+fn adder(
+    name: &str,
+    phase: &str,
+    e: econlab_kernel::EntityId,
+    resource: &'static str,
+    amount: i64,
+) -> Process {
+    let kind = name.to_string();
+    let run: Run = Box::new(move |tick| {
+        let mut tx = tick.begin(&kind, None, &[], &[])?;
+        tx.add(e, resource, amount)?;
+        tx.commit()?;
+        Ok(())
+    });
+    custom(name, phase, "day", 0, run)
+}
+
+fn kinds_and_ticks(events: Vec<econlab_kernel::Event>) -> Vec<(String, u64)> {
+    events
+        .into_iter()
+        .map(|ev| (ev.info.kind, ev.info.tick))
+        .collect()
+}
+
+fn gloop_wibble_world() -> (World, econlab_kernel::EntityId) {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    gloop_and_wibble(&mut world);
+    let mut tx = world
+        .begin(TransactionInfo {
+            kind: "setup".to_string(),
+            tick: 0,
+            source: None,
+            related: vec![],
+            causes: vec![],
+        })
+        .unwrap();
+    let e = tx.create_entity("Zorp", &[]).unwrap();
+    tx.commit().unwrap();
+    (world, e)
+}
+
+#[test]
+fn a_process_error_stops_the_step_keeps_earlier_commits_and_stops_the_simulation() {
+    use econlab_kernel::StepError;
+    let (world, e) = gloop_wibble_world();
+    let p2: Run = Box::new(move |tick| {
+        let mut tx = tick.begin("p2", None, &[], &[])?;
+        tx.add(e, "gloop", 1)?;
+        tx.commit()?;
+        if tick.number() == 2 {
+            let mut open = tick.begin("open", None, &[], &[])?;
+            open.add(e, "gloop", 10)?;
+            return Err("boom".into());
+        }
+        Ok(())
+    });
+    let processes = vec![
+        adder("p1", "alpha", e, "wibble", 2),
+        custom("p2", "alpha", "day", 0, p2),
+        adder("p3", "beta", e, "gloop", 100),
+    ];
+    let mut sim =
+        Simulation::start(world, schedule("day", &[], &["alpha", "beta"], processes)).unwrap();
+    assert_eq!(sim.step(), Ok(1));
+    let want = [("p1", 1), ("p2", 1), ("p3", 1), ("expire", 1)].map(|(k, t)| (k.to_string(), t));
+    assert_eq!(kinds_and_ticks(sim.take_events())[1..], want);
+
+    let error = StepError::Process {
+        tick: 2,
+        phase: "alpha".to_string(),
+        process: "p2".to_string(),
+        reason: "boom".to_string(),
+    };
+    assert_eq!(sim.step(), Err(error.clone()));
+    let message = error.to_string();
+    assert!(
+        ["2", "alpha", "p2", "boom"]
+            .iter()
+            .all(|n| message.contains(n)),
+        "{message}"
+    );
+    // p1 and p2's commit stay; the open transaction, p3 and the expiry did not happen.
+    let want = [("p1", 2), ("p2", 2)].map(|(k, t)| (k.to_string(), t));
+    assert_eq!(kinds_and_ticks(sim.take_events()), want);
+    assert_eq!(sim.world().stock(e, "gloop"), Ok(102));
+    assert_eq!(sim.world().stock(e, "wibble"), Ok(2));
+    for _ in 0..2 {
+        assert_eq!(sim.step(), Err(error.clone()));
+    }
+    assert!(sim.take_events().is_empty());
+    assert_eq!(sim.tick(), 1);
+    assert_eq!(sim.world().stock(e, "gloop"), Ok(102));
+}
+
+#[test]
+fn refused_and_uncommitted_transactions_change_nothing_and_do_not_stop_the_run() {
+    use econlab_kernel::TransactionError;
+    let (world, e) = gloop_wibble_world();
+    let handler: Run = Box::new(move |tick| {
+        let mut tx = tick.begin("dropped", None, &[], &[])?;
+        tx.add(e, "gloop", 5)?;
+        drop(tx);
+        let mut tx = tick.begin("refused", None, &[], &[])?;
+        assert!(tx.add(e, "nope", 1).is_err());
+        assert!(tx.commit().is_err());
+        let tx = tick.begin("empty", None, &[], &[])?;
+        assert_eq!(tx.commit().err(), Some(TransactionError::NothingToCommit));
+        assert_eq!(
+            tick.begin("", None, &[], &[]).err(),
+            Some(TransactionError::EmptyKind)
+        );
+        assert_eq!(tick.stock(e, "gloop"), Ok(tick.number() as i64 - 1));
+        Ok(())
+    });
+    let processes = vec![
+        custom("handler", "alpha", "day", 0, handler),
+        adder("after", "beta", e, "gloop", 1),
+    ];
+    let mut sim =
+        Simulation::start(world, schedule("day", &[], &["alpha", "beta"], processes)).unwrap();
+    sim.take_events();
+    for t in 1..=3u64 {
+        assert_eq!(sim.step(), Ok(t));
+        assert_eq!(
+            kinds_and_ticks(sim.take_events()),
+            vec![("after".to_string(), t)]
+        );
+    }
+    assert_eq!(sim.world().stock(e, "gloop"), Ok(3));
+    let flow = sim.world().stock_flow("gloop").unwrap();
+    assert_eq!((flow.inflows, flow.outflows), (3, 0));
+}
+
+fn long_model(
+    take_each_step: bool,
+) -> (
+    Vec<i64>,
+    Vec<econlab_kernel::StockFlow>,
+    Vec<econlab_kernel::Event>,
+) {
+    let (world, _) = gloop_wibble_world();
+    let pick = |tick: &Tick<'_>| {
+        let ids: Vec<_> = tick.entity_ids().collect();
+        ids[tick.number() as usize % ids.len()]
+    };
+    let work: Run = Box::new(move |tick| {
+        let (e, n) = (pick(tick), tick.number() as i64 % 5 + 1);
+        let mut tx = tick.begin("work", None, &[], &[])?;
+        tx.add(e, "wibble", n)?;
+        tx.commit()?;
+        Ok(())
+    });
+    let bake: Run = Box::new(move |tick| {
+        let e = pick(tick);
+        let mut tx = tick.begin("bake", Some(e), &[], &[])?;
+        tx.transform(e, &[("wibble", 1)], &[("gloop", 2)])?;
+        tx.commit()?;
+        Ok(())
+    });
+    let give: Run = Box::new(move |tick| {
+        let ids: Vec<_> = tick.entity_ids().collect();
+        let mut tx = tick.begin("give", None, &[], &[])?;
+        let _ = tx.transfer(ids[0], ids[ids.len() - 1], "gloop", 1);
+        let _ = tx.commit();
+        Ok(())
+    });
+    let spawn: Run = Box::new(move |tick| {
+        let mut tx = tick.begin("spawn", None, &[], &[])?;
+        tx.create_entity("Zorp", &[])?;
+        tx.commit()?;
+        Ok(())
+    });
+    let greedy: Run = Box::new(move |tick| {
+        let e = pick(tick);
+        let mut tx = tick.begin("greedy", None, &[], &[])?;
+        assert!(tx.remove(e, "gloop", 1000).is_err());
+        assert!(tx.commit().is_err());
+        Ok(())
+    });
+    let processes = vec![
+        custom("work", "alpha", "day", 0, work),
+        custom("bake", "beta", "week", 2, bake),
+        custom("give", "beta", "week", 0, give),
+        custom("spawn", "gamma", "month", 0, spawn),
+        custom("greedy", "gamma", "month", 1, greedy),
+    ];
+    let periods = [("week", 7), ("month", 30)];
+    let plan = schedule("day", &periods, &["alpha", "beta", "gamma"], processes);
+    let mut sim = Simulation::start(world, plan).unwrap();
+    let mut events = vec![];
+    for t in 1..=70u64 {
+        assert_eq!(sim.step(), Ok(t));
+        if take_each_step {
+            events.extend(sim.take_events());
+        }
+    }
+    events.extend(sim.take_events());
+    assert_eq!(sim.world().check_stocks(), Ok(()));
+    let world = sim.world();
+    let stocks = world
+        .entity_ids()
+        .flat_map(|e| ["gloop", "wibble"].map(|r| world.stock(e, r).unwrap()))
+        .collect();
+    let flows = ["gloop", "wibble"]
+        .map(|r| world.stock_flow(r).unwrap())
+        .to_vec();
+    (stocks, flows, events)
+}
+
+#[test]
+fn the_same_model_gives_identical_results_whether_or_not_events_are_taken_along_the_way() {
+    let (stocks, flows, events) = long_model(false);
+    assert_eq!(
+        stocks.len(),
+        2 * 3,
+        "setup entity plus spawns at ticks 30 and 60"
+    );
+    assert!(flows[0].inflows > 0 && flows[1].inflows > 0, "{flows:?}");
+    assert!(events.iter().any(|ev| ev.info.kind == "expire"));
+    assert_eq!(
+        long_model(false),
+        (stocks.clone(), flows.clone(), events.clone())
+    );
+    assert_eq!(long_model(true), (stocks, flows, events));
+}
