@@ -201,7 +201,6 @@ fn bad_parameters_are_refused_with_messages_naming_module_and_parameter() {
             reason,
         })
     };
-    let named = |module: &str, parameter: &str| (module.to_string(), parameter.to_string());
 
     let owner = some_entity();
     let cases: Vec<(Manifest, Option<ManifestError>)> = vec![
@@ -306,37 +305,34 @@ fn bad_parameters_are_refused_with_messages_naming_module_and_parameter() {
         ),
     ];
 
-    let mut messages = vec![];
+    let mut refusals: Vec<(ManifestError, String)> = vec![];
     for (index, (manifest, expected)) in cases.into_iter().enumerate() {
         let error = start(manifest);
         assert_eq!(error, expected, "case {index}");
         if let Some(error) = error {
-            messages.push(error.to_string());
+            if !refusals.iter().any(|(seen, _)| *seen == error) {
+                refusals.push((error.clone(), error.to_string()));
+            }
+            let (module, parameter) = match &error {
+                ManifestError::UnknownParameter { module, parameter }
+                | ManifestError::DuplicateParameter { module, parameter }
+                | ManifestError::MissingParameter { module, parameter }
+                | ManifestError::InvalidParameter {
+                    module, parameter, ..
+                } => (module, parameter),
+                other => panic!("case {index}: unexpected {other:?}"),
+            };
+            let message = error.to_string();
+            assert!(message.contains(module.as_str()), "{message}");
+            assert!(message.contains(parameter.as_str()), "{message}");
         }
     }
     // Only the one good case started.
     assert_eq!(INSTALLED.load(Ordering::SeqCst), 1);
 
-    let expected_names = [
-        named("dairy", "zzz"),
-        named("dairy", "units"),
-        named("dairy", "units"),
-        named("dairy", "units"),
-        named("dairy", "units"),
-        named("dairy", "units"),
-        named("dairy", "breed"),
-        named("dairy", "units"),
-        named("dairy", "share"),
-        named("dairy", "owner"),
-        named("faulty", "cap"),
-        named("dairy", "units"),
-    ];
-    for (message, (module, parameter)) in messages.iter().zip(expected_names.iter()) {
-        assert!(message.contains(module.as_str()), "{message}");
-        assert!(message.contains(parameter.as_str()), "{message}");
-    }
-    for (i, a) in messages.iter().enumerate() {
-        for b in &messages[i + 1..] {
+    // Different errors give different messages.
+    for (i, (_, a)) in refusals.iter().enumerate() {
+        for (_, b) in &refusals[i + 1..] {
             assert_ne!(a, b);
         }
     }
