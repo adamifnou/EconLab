@@ -262,14 +262,6 @@ fn defaults_that_break_their_own_property_are_refused() {
     use ValueError::{NotAllowed, NotFinite, NullNotAllowed, OutOfRange, WrongType};
 
     let mut world = World::new();
-    let int_any = || ValueType::Integer {
-        min: None,
-        max: None,
-    };
-    let float_any = || ValueType::Float {
-        min: None,
-        max: None,
-    };
     let colours = || enumeration(&["red", "teal"]);
     let s = |text: &str| text.to_string();
 
@@ -1502,4 +1494,221 @@ fn the_same_operations_on_two_fresh_worlds_give_identical_results() {
     assert_eq!(first, second);
     assert!(first.iter().any(|line| line.starts_with("Ok(")));
     assert!(first.iter().any(|line| line.starts_with("Err(")));
+}
+
+fn lower_bounded(min: bool) -> [ValueType; 2] {
+    if min {
+        [
+            ValueType::Integer {
+                min: Some(5),
+                max: None,
+            },
+            ValueType::Float {
+                min: Some(1.5),
+                max: None,
+            },
+        ]
+    } else {
+        [
+            ValueType::Integer {
+                min: None,
+                max: Some(5),
+            },
+            ValueType::Float {
+                min: None,
+                max: Some(1.5),
+            },
+        ]
+    }
+}
+
+#[test]
+fn one_sided_bounds_are_enforced_on_one_side_only() {
+    let mut world = World::new();
+    let [int_min, flt_min] = lower_bounded(true);
+    let [int_max, flt_max] = lower_bounded(false);
+    let kinds = [
+        ("int_min", int_min, Value::Integer(5)),
+        ("flt_min", flt_min, Value::Float(1.5)),
+        ("int_max", int_max, Value::Integer(5)),
+        ("flt_max", flt_max, Value::Float(1.5)),
+    ];
+
+    // Defaults: the bound itself is fine, the far side is fine, beyond the bound is refused.
+    let fields = |defaults: [Value; 4]| -> Vec<Property> {
+        kinds
+            .iter()
+            .zip(defaults)
+            .map(|((name, value_type, _), default)| field(name, value_type.clone(), false, default))
+            .collect()
+    };
+    let at_bound = [
+        Value::Integer(5),
+        Value::Float(1.5),
+        Value::Integer(5),
+        Value::Float(1.5),
+    ];
+    let far_side = [
+        Value::Integer(i64::MAX),
+        Value::Float(f64::MAX),
+        Value::Integer(i64::MIN),
+        Value::Float(f64::MIN),
+    ];
+    let beyond = [
+        Value::Integer(4),
+        Value::Float(1.4),
+        Value::Integer(6),
+        Value::Float(1.6),
+    ];
+    world
+        .register_type(entity_type("AtBound", 1, fields(at_bound.clone())))
+        .unwrap();
+    world
+        .register_type(entity_type("FarSide", 1, fields(far_side.clone())))
+        .unwrap();
+    for (index, (name, value_type, _)) in kinds.iter().enumerate() {
+        let result = world.register_type(entity_type(
+            "Beyond",
+            1,
+            vec![field(
+                name,
+                value_type.clone(),
+                false,
+                beyond[index].clone(),
+            )],
+        ));
+        let error = RegistrationError::InvalidDefault {
+            property: name.to_string(),
+            reason: ValueError::OutOfRange,
+        };
+        assert_eq!(result, Err(error), "{name}");
+        assert_eq!(world.entity_type("Beyond"), None, "{name}");
+    }
+
+    // Creation and change: bound and far side accepted, beyond refused.
+    let invalid = |name: &str| EntityError::InvalidValue {
+        property: name.to_string(),
+        reason: ValueError::OutOfRange,
+    };
+    for (index, (name, _, _)) in kinds.iter().enumerate() {
+        for accepted in [at_bound[index].clone(), far_side[index].clone()] {
+            let id = world
+                .create_entity("AtBound", 1, &[(name, accepted.clone())])
+                .unwrap();
+            assert_eq!(world.property(id, name), Ok(accepted.clone()), "{name}");
+            world
+                .set_property(id, name, at_bound[index].clone())
+                .unwrap();
+            world.set_property(id, name, accepted.clone()).unwrap();
+            assert_eq!(world.property(id, name), Ok(accepted), "{name}");
+        }
+        let id = world.create_entity("AtBound", 1, &[]).unwrap();
+        let ids_before: Vec<EntityId> = world.entity_ids().collect();
+        assert_eq!(
+            world.create_entity("AtBound", 1, &[(name, beyond[index].clone())]),
+            Err(invalid(name)),
+            "{name}"
+        );
+        assert_eq!(world.entity_ids().collect::<Vec<_>>(), ids_before, "{name}");
+        assert_eq!(
+            world.set_property(id, name, beyond[index].clone()),
+            Err(invalid(name)),
+            "{name}"
+        );
+        assert_eq!(
+            world.property(id, name),
+            Ok(at_bound[index].clone()),
+            "{name}"
+        );
+    }
+
+    // A lone non-finite bound is refused.
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for (min, max) in [(Some(bad), None), (None, Some(bad))] {
+            let result = world.register_type(entity_type(
+                "Lone",
+                1,
+                vec![constrained(ValueType::Float { min, max }, Value::Null)],
+            ));
+            assert_eq!(
+                result,
+                Err(RegistrationError::NonFiniteBound("p".to_string())),
+                "{min:?} {max:?}"
+            );
+            assert_eq!(world.entity_type("Lone"), None);
+        }
+    }
+}
+
+#[test]
+fn types_with_different_layouts_validate_and_store_their_own_values() {
+    let mut world = World::new();
+    let a_fields = ["x", "v"];
+    let b_fields = ["w", "u", "v"];
+    world
+        .register_type(entity_type(
+            "A",
+            1,
+            vec![
+                field("x", ValueType::Boolean, false, Value::Boolean(false)),
+                field("v", int_range(), false, Value::Integer(1)),
+            ],
+        ))
+        .unwrap();
+    world
+        .register_type(entity_type(
+            "B",
+            1,
+            vec![
+                field("w", ValueType::Boolean, false, Value::Boolean(true)),
+                field("u", float_any(), false, Value::Float(0.5)),
+                field(
+                    "v",
+                    ValueType::Integer {
+                        min: Some(100),
+                        max: Some(200),
+                    },
+                    false,
+                    Value::Integer(150),
+                ),
+            ],
+        ))
+        .unwrap();
+    let a1 = world.create_entity("A", 1, &[]).unwrap();
+    let a2 = world.create_entity("A", 1, &[]).unwrap();
+    let b1 = world.create_entity("B", 1, &[]).unwrap();
+    let b2 = world.create_entity("B", 1, &[]).unwrap();
+
+    let snapshot = |world: &World| {
+        vec![
+            read(world, a1, &a_fields),
+            read(world, a2, &a_fields),
+            read(world, b1, &b_fields),
+            read(world, b2, &b_fields),
+        ]
+    };
+    let out_of_range = EntityError::InvalidValue {
+        property: "v".to_string(),
+        reason: ValueError::OutOfRange,
+    };
+
+    let before = snapshot(&world);
+    world.set_property(b1, "v", Value::Integer(120)).unwrap();
+    let mut expected = before.clone();
+    expected[2][2] = Value::Integer(120);
+    assert_eq!(snapshot(&world), expected);
+
+    world.set_property(a1, "v", Value::Integer(5)).unwrap();
+    expected[0][1] = Value::Integer(5);
+    assert_eq!(snapshot(&world), expected);
+
+    assert_eq!(
+        world.set_property(a1, "v", Value::Integer(120)),
+        Err(out_of_range.clone())
+    );
+    assert_eq!(
+        world.set_property(b1, "v", Value::Integer(5)),
+        Err(out_of_range)
+    );
+    assert_eq!(snapshot(&world), expected);
 }
