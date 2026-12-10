@@ -212,6 +212,11 @@ pub enum RestoreError {
         entity: EntityId,
     },
     Stocks(StockMismatch),
+    /// The saved tick or next event number is above `i64::MAX`.
+    NumberTooBig {
+        what: &'static str,
+        number: u64,
+    },
 }
 
 impl fmt::Display for RestoreError {
@@ -269,6 +274,9 @@ impl fmt::Display for RestoreError {
                 write!(f, "entity {} has ended but holds {resource}", entity.0)
             }
             Self::Stocks(mismatch) => write!(f, "{mismatch}"),
+            Self::NumberTooBig { what, number } => {
+                write!(f, "the saved {what} {number} is above {}", i64::MAX)
+            }
         }
     }
 }

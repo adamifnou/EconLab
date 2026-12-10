@@ -89,6 +89,14 @@ impl Simulation {
 
     /// Replaces the state, or changes nothing and says why not.
     pub fn restore(&mut self, snapshot: &Snapshot) -> Result<(), RestoreError> {
+        for (what, number) in [
+            ("tick", snapshot.tick),
+            ("next event number", snapshot.next_event),
+        ] {
+            if i64::try_from(number).is_err() {
+                return Err(RestoreError::NumberTooBig { what, number });
+            }
+        }
         let world = &self.world;
         check_types(world, snapshot)?;
         let (tables, records) = build_entities(world, snapshot)?;
@@ -215,7 +223,10 @@ fn build_resources(
                 resource: saved.name.clone(),
                 entity,
             };
-            let Some(record) = records.get(entity.0 as usize) else {
+            let Some(record) = usize::try_from(entity.0)
+                .ok()
+                .and_then(|index| records.get(index))
+            else {
                 return Err(RestoreError::UnknownEntity(entity));
             };
             if amount <= 0 || last.is_some_and(|last| entity <= last) {

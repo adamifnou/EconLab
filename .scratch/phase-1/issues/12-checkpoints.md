@@ -115,7 +115,7 @@ Reading and writing files on disk; manifest files and how people edit them; auto
 
 ## Known limits
 
-- The engine's version is still `0.0.0`, so until it changes, a save cannot tell that the engine did.
+- The engine's version is still `0.1.0`, so until it changes, a save cannot tell that the engine did.
 - The checksum catches accidents, not tampering. Someone who edits a save and fixes its checksum could change the amount of money.
 - Text is larger than a binary format. It is easier to inspect, and a later format can replace it.
 
@@ -142,3 +142,4 @@ Reading and writing files on disk; manifest files and how people edit them; auto
 - [x] 3. Saves with unknown, repeated or missing fields are refused (tests/checkpoints.rs in the model)
 - [x] 4. Invalid states are refused (tests/checkpoints.rs in the model)
 - [x] 5. Tests for the remaining criteria; all passed at once
+- [x] 6. Review findings: decimals held exact by a test; counters near the limit and huge ids refused
