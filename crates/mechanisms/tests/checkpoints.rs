@@ -117,13 +117,54 @@ fn a_saved_and_loaded_model_matches_an_uninterrupted_run_every_day() {
     let mut groups: Vec<_> = (0..5).map(|_| common::household(6, 8, 0)).collect();
     groups.push(common::bakery(0));
     let short = common::village_of(groups);
+    // Households start with unequal money and keep a bread reserve, so money and bread stay
+    // with them overnight and day 100 differs from day 0.
+    let mut overnight = money_village();
+    let template = overnight.initial[0].clone();
+    let households: Vec<_> = (0..10)
+        .map(|i| {
+            let mut group = template.clone();
+            group.count = 1;
+            for (name, value) in &mut group.values {
+                if name == "money" {
+                    *value = Value::Integer(5 * i);
+                }
+            }
+            group
+        })
+        .collect();
+    overnight.initial.splice(0..1, households);
+    common::set_parameter(&mut overnight, "subsistence", "reserve", Value::Integer(2));
     let table = [
         ("village", village()),
+        (
+            "money village with money and bread kept overnight",
+            overnight,
+        ),
         ("money_village", money_village()),
         ("short of bread", short),
     ];
     for (name, manifest) in table {
         let expected = uninterrupted(&manifest);
+        if name.starts_with("money village with") {
+            let mut model = Model::start(manifest.clone(), &catalogue()).unwrap();
+            let money = |model: &Model| -> Vec<String> {
+                let w = model.world();
+                w.entity_ids()
+                    .map(|e| show(&w.property(e, "money").unwrap()))
+                    .collect()
+            };
+            let at_start = money(&model);
+            for _ in 0..100 {
+                model.step().unwrap();
+            }
+            assert_ne!(money(&model), at_start);
+            let w = model.world();
+            assert!(
+                w.entity_ids()
+                    .any(|e| w.stock(e, "bread").unwrap() > 0 && w.property(e, "need").is_ok())
+            );
+        }
         if name == "short of bread" {
             let mut probe = Model::start(manifest.clone(), &catalogue()).unwrap();
             probe.step().unwrap();
