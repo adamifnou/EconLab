@@ -5,18 +5,20 @@ mod random;
 mod resource;
 mod schema;
 mod simulation;
+mod snapshot;
 mod store;
 mod transaction;
 mod world;
 
 pub use error::{
-    EntityError, RandomError, RegistrationError, ResourceError, ScheduleError, StepError,
-    StockMismatch, TransactionError, ValueError,
+    EntityError, RandomError, RegistrationError, ResourceError, RestoreError, ScheduleError,
+    StepError, StockMismatch, TransactionError, ValueError,
 };
 pub use random::Random;
 pub use resource::{Resource, ResourceNature, StockFlow};
 pub use schema::{EntityId, EntityType, Property, Status, Value, ValueType};
 pub use simulation::{Calendar, Period, Process, Schedule, Simulation, Tick};
+pub use snapshot::Snapshot;
 pub use transaction::{Change, Event, EventId, Transaction, TransactionInfo};
 pub use world::{Invariant, World};
 

@@ -136,3 +136,5 @@ Reading and writing files on disk; manifest files and how people edit them; auto
 - [ ] `npm run check` passes.
 
 ## Progress
+
+- [x] 1. Kernel: `snapshot` and `restore` carry on exactly (tests/snapshot.rs in the kernel)

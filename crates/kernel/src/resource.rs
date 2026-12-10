@@ -35,14 +35,14 @@ pub struct StockFlow {
 /// A registered resource and everything held of it.
 #[derive(Debug)]
 pub(crate) struct ResourceEntry {
-    definition: Resource,
+    pub(crate) definition: Resource,
     // Invariant: every stock is >= 0 and the stocks sum to inflows - outflows <= i64::MAX,
     // so arithmetic that keeps to that cannot overflow.
     /// By entity id; an entity past the end holds zero. Grows only when a stock is set.
     stocks: Vec<i64>,
     /// How many stocks are non-zero, so emptiness needs no search.
     holders: usize,
-    flow: StockFlow,
+    pub(crate) flow: StockFlow,
 }
 
 impl World {
@@ -313,7 +313,7 @@ impl World {
 }
 
 impl ResourceEntry {
-    fn set(&mut self, entity: EntityId, amount: i64) {
+    pub(crate) fn set(&mut self, entity: EntityId, amount: i64) {
         let old = self.held(entity);
         if old == 0 && amount == 0 {
             return;
@@ -327,10 +327,23 @@ impl ResourceEntry {
     }
 
     /// Non-zero stocks, in entity-id order.
-    fn nonzero(&self) -> impl Iterator<Item = (EntityId, i64)> + '_ {
+    pub(crate) fn nonzero(&self) -> impl Iterator<Item = (EntityId, i64)> + '_ {
         let held = self.stocks.iter().enumerate();
         held.filter(|&(_, &n)| n != 0)
             .map(|(i, &n)| (EntityId(i as u64), n))
+    }
+
+    /// The same resource with nothing held and no flows.
+    pub(crate) fn emptied(&self) -> Self {
+        Self {
+            definition: self.definition.clone(),
+            stocks: Vec::new(),
+            holders: 0,
+            flow: StockFlow {
+                inflows: 0,
+                outflows: 0,
+            },
+        }
     }
 
     fn held(&self, entity: EntityId) -> i64 {

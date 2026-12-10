@@ -176,6 +176,31 @@ pub enum StepError {
     Refused { tick: u64, error: TransactionError },
 }
 
+/// Why a snapshot cannot be restored.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RestoreError {
+    UnknownType(String),
+    UnknownResource(String),
+    UnknownEntity(EntityId),
+    /// An entity does not have one value per property of its type.
+    WrongValueCount(EntityId),
+}
+
+impl fmt::Display for RestoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownType(name) => write!(f, "entity type {name} is not registered"),
+            Self::UnknownResource(name) => write!(f, "resource {name} is not registered"),
+            Self::UnknownEntity(id) => write!(f, "entity {} is not in the snapshot", id.0),
+            Self::WrongValueCount(id) => {
+                write!(f, "entity {} does not have one value per property", id.0)
+            }
+        }
+    }
+}
+
+impl std::error::Error for RestoreError {}
+
 impl From<EntityError> for TransactionError {
     fn from(error: EntityError) -> Self {
         Self::Refused(error)
