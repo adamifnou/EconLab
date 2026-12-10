@@ -22,6 +22,22 @@ struct Record {
     status: Status,
 }
 
+/// A named check that a transaction's changes must pass to commit.
+pub struct Invariant {
+    pub name: String,
+    /// Says why the changes are refused. Receives the world with the changes already made.
+    pub check: Box<dyn Fn(&World, &[Change]) -> Result<(), Box<dyn std::error::Error>>>,
+}
+
+// A closure has no Debug, so show the name only.
+impl std::fmt::Debug for Invariant {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Invariant")
+            .field("name", &self.name)
+            .finish()
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct World {
     types: Vec<TypeEntry>,
@@ -37,6 +53,8 @@ pub struct World {
     pub(crate) next_event: u64,
     /// Tick of the last committed transaction; kept apart so taking events leaves it.
     pub(crate) last_tick: u64,
+    /// In registration order.
+    pub(crate) invariants: Vec<Invariant>,
 }
 
 impl World {
@@ -76,6 +94,11 @@ impl World {
             definition: entity_type,
             table,
         });
+        Ok(())
+    }
+
+    pub fn add_invariant(&mut self, invariant: Invariant) -> Result<(), RegistrationError> {
+        self.invariants.push(invariant);
         Ok(())
     }
 

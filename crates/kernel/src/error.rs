@@ -115,6 +115,11 @@ pub enum TransactionError {
     ResourceRefused(ResourceError),
     /// A later tick while non-storable stock remains; the first such resource.
     Unexpired(String),
+    /// The first failing check and its reason.
+    Invariant {
+        name: String,
+        reason: String,
+    },
 }
 
 /// Why a schedule was refused.
@@ -311,6 +316,9 @@ impl fmt::Display for TransactionError {
                 "a later tick cannot begin while {name} is still held: expire it first"
             ),
             Self::ResourceRefused(error) => write!(f, "a stock operation was refused: {error}"),
+            Self::Invariant { name, reason } => {
+                write!(f, "invariant {name} refused the transaction: {reason}")
+            }
         }
     }
 }

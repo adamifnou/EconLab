@@ -1,6 +1,6 @@
 use econlab_kernel::{
-    Change, EntityId, EntityType, Invariant, Property, Resource, ResourceNature, Status,
-    StockFlow, TransactionError, TransactionInfo, Value, ValueType, World,
+    Change, EntityId, EntityType, Invariant, Property, Resource, ResourceNature, Status, StockFlow,
+    TransactionError, TransactionInfo, Value, ValueType, World,
 };
 
 fn info(kind: &str, tick: u64) -> TransactionInfo {
@@ -115,7 +115,9 @@ fn a_refused_transaction_changes_nothing_and_a_later_valid_one_commits_as_if_it_
     // The refused tick 9 did not move the earliest allowed tick, and nothing was used up.
     let follow_up = |world: &mut World| {
         let mut tx = world.begin(info("next", 6)).unwrap();
-        let id = tx.create_entity("Zorp", &[("count", Value::Integer(2))]).unwrap();
+        let id = tx
+            .create_entity("Zorp", &[("count", Value::Integer(2))])
+            .unwrap();
         tx.set_property(z, "count", Value::Integer(3)).unwrap();
         (id, tx.commit().unwrap())
     };

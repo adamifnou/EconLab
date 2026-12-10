@@ -146,3 +146,5 @@ Prices, wages and any module that pays; `village()`, which stays without money; 
 - [ ] `npm run check` passes.
 
 ## Progress
+
+- Invariants: a failing check undoes the transaction and returns its name and reason.
