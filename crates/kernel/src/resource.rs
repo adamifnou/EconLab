@@ -89,6 +89,26 @@ impl World {
             .ok_or_else(|| ResourceError::UnknownResource(name.to_string()))
     }
 
+    /// The shared checks of every operation, in order; returns the resource's index.
+    fn check_operand(
+        &self,
+        entity: EntityId,
+        resource: &str,
+        amount: i64,
+    ) -> Result<usize, ResourceError> {
+        let index = self.resource_at(resource)?;
+        let status = self
+            .status(entity)
+            .map_err(|_| ResourceError::UnknownEntity(entity))?;
+        if status.is_closed() {
+            return Err(ResourceError::EntityClosed(entity));
+        }
+        if amount <= 0 {
+            return Err(ResourceError::AmountNotPositive(amount));
+        }
+        Ok(index)
+    }
+
     /// Checks everything before changing anything.
     pub(crate) fn add_stock(
         &mut self,
@@ -96,17 +116,15 @@ impl World {
         resource: &str,
         amount: i64,
     ) -> Result<(), ResourceError> {
-        let held = self.stock(entity, resource)?;
-        if amount <= 0 {
-            return Err(ResourceError::AmountNotPositive(amount));
-        }
-        let entry = &mut self.resources[self.resource_index[resource]];
+        let index = self.check_operand(entity, resource, amount)?;
+        let entry = &mut self.resources[index];
         let overflow = || ResourceError::Overflow(resource.to_string());
         let inflows = entry
             .flow
             .inflows
             .checked_add(amount)
             .ok_or_else(overflow)?;
+        let held = entry.stocks.get(&entity).copied().unwrap_or(0);
         let new = held.checked_add(amount).ok_or_else(overflow)?;
         entry.flow.inflows = inflows;
         entry.set(entity, new);
@@ -119,16 +137,9 @@ impl World {
         resource: &str,
         amount: i64,
     ) -> Result<(), ResourceError> {
-        let held = self.stock(entity, resource)?;
-        if amount <= 0 {
-            return Err(ResourceError::AmountNotPositive(amount));
-        }
-        let entry = &mut self.resources[self.resource_index[resource]];
-        let outflows = entry
-            .flow
-            .outflows
-            .checked_add(amount)
-            .ok_or_else(|| ResourceError::Overflow(resource.to_string()))?;
+        let index = self.check_operand(entity, resource, amount)?;
+        let entry = &mut self.resources[index];
+        let held = entry.stocks.get(&entity).copied().unwrap_or(0);
         let new = held
             .checked_sub(amount)
             .filter(|new| *new >= 0)
@@ -138,6 +149,11 @@ impl World {
                 held,
                 needed: amount,
             })?;
+        let outflows = entry
+            .flow
+            .outflows
+            .checked_add(amount)
+            .ok_or_else(|| ResourceError::Overflow(resource.to_string()))?;
         entry.flow.outflows = outflows;
         entry.set(entity, new);
         Ok(())

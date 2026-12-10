@@ -64,7 +64,7 @@ pub struct Transaction<'a> {
     info: TransactionInfo,
     changes: Vec<Change>,
     /// The first refused operation: it blocks the commit.
-    refused: Option<EntityError>,
+    refused: Option<TransactionError>,
 }
 
 impl World {
@@ -175,13 +175,15 @@ impl Transaction<'_> {
         resource: &str,
         amount: i64,
     ) -> Result<(), ResourceError> {
-        self.world.add_stock(entity, resource, amount)?;
-        self.changes.push(Change::Added {
-            entity,
-            resource: resource.to_string(),
-            amount,
-        });
-        Ok(())
+        let result = self.world.add_stock(entity, resource, amount);
+        if result.is_ok() {
+            self.changes.push(Change::Added {
+                entity,
+                resource: resource.to_string(),
+                amount,
+            });
+        }
+        self.note(result)
     }
 
     pub fn remove(
@@ -190,26 +192,28 @@ impl Transaction<'_> {
         resource: &str,
         amount: i64,
     ) -> Result<(), ResourceError> {
-        self.world.remove_stock(entity, resource, amount)?;
-        self.changes.push(Change::Removed {
-            entity,
-            resource: resource.to_string(),
-            amount,
-        });
-        Ok(())
+        let result = self.world.remove_stock(entity, resource, amount);
+        if result.is_ok() {
+            self.changes.push(Change::Removed {
+                entity,
+                resource: resource.to_string(),
+                amount,
+            });
+        }
+        self.note(result)
     }
 
     /// Passes a result through, keeping the first refusal.
-    fn note<T>(&mut self, result: Result<T, EntityError>) -> Result<T, EntityError> {
+    fn note<T, E: Clone + Into<TransactionError>>(&mut self, result: Result<T, E>) -> Result<T, E> {
         if let Err(error) = &result {
-            self.refused.get_or_insert_with(|| error.clone());
+            self.refused.get_or_insert_with(|| error.clone().into());
         }
         result
     }
 
     pub fn commit(mut self) -> Result<EventId, TransactionError> {
         if let Some(error) = self.refused.take() {
-            return Err(TransactionError::Refused(error));
+            return Err(error);
         }
         if self.changes.is_empty() {
             return Err(TransactionError::NothingToCommit);

@@ -59,6 +59,7 @@ pub enum EntityError {
 pub enum ResourceError {
     UnknownResource(String),
     UnknownEntity(EntityId),
+    EntityClosed(EntityId),
     AmountNotPositive(i64),
     NotEnough {
         entity: EntityId,
@@ -84,6 +85,20 @@ pub enum TransactionError {
     NothingToCommit,
     /// The first refused operation.
     Refused(EntityError),
+    /// The first refused stock operation.
+    ResourceRefused(ResourceError),
+}
+
+impl From<EntityError> for TransactionError {
+    fn from(error: EntityError) -> Self {
+        Self::Refused(error)
+    }
+}
+
+impl From<ResourceError> for TransactionError {
+    fn from(error: ResourceError) -> Self {
+        Self::ResourceRefused(error)
+    }
 }
 
 impl fmt::Display for ValueError {
@@ -137,6 +152,7 @@ impl fmt::Display for ResourceError {
         match self {
             Self::UnknownResource(name) => write!(f, "resource {name} is not registered"),
             Self::UnknownEntity(id) => write!(f, "entity {} does not exist", id.0),
+            Self::EntityClosed(id) => write!(f, "entity {} has ended and cannot change", id.0),
             Self::AmountNotPositive(amount) => {
                 write!(f, "an amount must be above zero, not {amount}")
             }
@@ -188,6 +204,7 @@ impl fmt::Display for TransactionError {
             Self::UnknownCause(id) => write!(f, "cause {} is not a committed event", id.0),
             Self::NothingToCommit => write!(f, "the transaction made no changes"),
             Self::Refused(error) => write!(f, "an operation was refused: {error}"),
+            Self::ResourceRefused(error) => write!(f, "a stock operation was refused: {error}"),
         }
     }
 }
