@@ -1,6 +1,6 @@
 # 11: Wages and prices
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 10
 **SRS:** 3.1 (Layer 4), 3.2, 5.3, 6.3, 9.1, 9.2, 9.3, 9.5, 16.1, 16.3, 16.4, 17.2, FR-05, FR-06, FR-11, AC-02, AC-03, AC-04, AC-05, AC-08, AC-13
@@ -152,18 +152,18 @@ Prices or wages that change, or differ between producers; profits paid out to ow
 
 ## Acceptance criteria
 
-- [ ] `money_village()` matches Scope 3's table after each of 365 days, with a total of 60 in money every day.
-- [ ] Prices of 3 and 1 give the outcomes in Scope 3's table.
-- [ ] The household and producer examples in Scope 1 give the shares and payments shown, for every `u`.
-- [ ] When producers cannot afford all the labour offered, hours are shared in proportion to those offered. When they can, all are hired. With several producers, hours are shared in proportion to what each can afford.
-- [ ] Nobody gets more than it wants or can afford, or sells more than it holds. Nobody's money falls below 0. Money that does not buy a whole unit is kept.
-- [ ] In each market, the labour or good and the money change hands in one transaction. A normal day records exactly `work`, `hire`, `produce`, `sell` and `consume`, in that order.
-- [ ] Inactive entities take no part and keep their money. With no producers, no households, no labour, no bread or no money, the day still completes.
-- [ ] Amounts near the `i64` limit trade correctly, and a total above it stops the simulation with an error, not a panic.
-- [ ] Each reason to refuse installation returns `ManifestError::Install` with a message naming the cause. Listing the module before `fixed_money` or `subsistence` returns `MissingInterface`, and listing it with `administrative_allocation` returns `Conflict`.
-- [ ] Two runs with the same seed are identical, and another seed differs in a shortage.
-- [ ] `econlab-kernel` and `econlab-model` are unchanged, `village()` behaves as before, and all of tickets 02 to 10's behaviours still hold.
-- [ ] `npm run check` passes.
+- [x] `money_village()` matches Scope 3's table after each of 365 days, with a total of 60 in money every day.
+- [x] Prices of 3 and 1 give the outcomes in Scope 3's table.
+- [x] The household and producer examples in Scope 1 give the shares and payments shown, for every `u`.
+- [x] When producers cannot afford all the labour offered, hours are shared in proportion to those offered. When they can, all are hired. With several producers, hours are shared in proportion to what each can afford.
+- [x] Nobody gets more than it wants or can afford, or sells more than it holds. Nobody's money falls below 0. Money that does not buy a whole unit is kept.
+- [x] In each market, the labour or good and the money change hands in one transaction. A normal day records exactly `work`, `hire`, `produce`, `sell` and `consume`, in that order.
+- [x] Inactive entities take no part and keep their money. With no producers, no households, no labour, no bread or no money, the day still completes.
+- [x] Amounts near the `i64` limit trade correctly, and a total above it stops the simulation with an error, not a panic.
+- [x] Each reason to refuse installation returns `ManifestError::Install` with a message naming the cause. Listing the module before `fixed_money` or `subsistence` returns `MissingInterface`, and listing it with `administrative_allocation` returns `Conflict`.
+- [x] Two runs with the same seed are identical, and another seed differs in a shortage.
+- [x] `econlab-kernel` and `econlab-model` are unchanged, `village()` behaves as before, and all of tickets 02 to 10's behaviours still hold.
+- [x] `npm run check` passes.
 
 ## Progress
 
