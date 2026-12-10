@@ -1753,3 +1753,193 @@ fn types_with_different_layouts_validate_and_store_their_own_values() {
     );
     assert_eq!(snapshot(&world), expected);
 }
+
+#[test]
+fn check_value_agrees_with_entity_creation() {
+    use ValueError::*;
+    let s = |text: &str| text.to_string();
+    let colours = || enumeration(&["red", "blue"]);
+    let cases: Vec<(Property, Value, Result<(), ValueError>)> = vec![
+        (
+            property(ValueType::Boolean, false, Value::Boolean(false)),
+            Value::Boolean(true),
+            Ok(()),
+        ),
+        (
+            property(ValueType::Boolean, false, Value::Boolean(false)),
+            Value::Integer(1),
+            Err(WrongType),
+        ),
+        (
+            property(ValueType::Boolean, false, Value::Boolean(false)),
+            Value::Null,
+            Err(NullNotAllowed),
+        ),
+        (
+            property(ValueType::Boolean, true, Value::Null),
+            Value::Null,
+            Ok(()),
+        ),
+        (
+            property(int_range(), false, Value::Integer(1)),
+            Value::Integer(0),
+            Ok(()),
+        ),
+        (
+            property(int_range(), false, Value::Integer(1)),
+            Value::Integer(10),
+            Ok(()),
+        ),
+        (
+            property(int_range(), false, Value::Integer(1)),
+            Value::Integer(11),
+            Err(OutOfRange),
+        ),
+        (
+            property(int_range(), false, Value::Integer(1)),
+            Value::Integer(-1),
+            Err(OutOfRange),
+        ),
+        (
+            property(int_range(), false, Value::Integer(1)),
+            Value::Float(1.0),
+            Err(WrongType),
+        ),
+        (
+            property(int_range(), false, Value::Integer(1)),
+            Value::Null,
+            Err(NullNotAllowed),
+        ),
+        (
+            property(int_range(), true, Value::Null),
+            Value::Null,
+            Ok(()),
+        ),
+        (
+            property(int_any(), false, Value::Integer(0)),
+            Value::Integer(i64::MIN),
+            Ok(()),
+        ),
+        (
+            property(float_bounds(0.5, 1.5), false, Value::Float(1.0)),
+            Value::Float(1.5),
+            Ok(()),
+        ),
+        (
+            property(float_bounds(0.5, 1.5), false, Value::Float(1.0)),
+            Value::Float(1.6),
+            Err(OutOfRange),
+        ),
+        (
+            property(float_bounds(0.5, 1.5), false, Value::Float(1.0)),
+            Value::Float(f64::NAN),
+            Err(NotFinite),
+        ),
+        (
+            property(float_any(), false, Value::Float(0.0)),
+            Value::Float(f64::INFINITY),
+            Err(NotFinite),
+        ),
+        (
+            property(float_any(), false, Value::Float(0.0)),
+            Value::Float(-2.5),
+            Ok(()),
+        ),
+        (
+            property(float_any(), false, Value::Float(0.0)),
+            Value::Integer(1),
+            Err(WrongType),
+        ),
+        (
+            property(float_any(), true, Value::Null),
+            Value::Null,
+            Ok(()),
+        ),
+        (
+            property(ValueType::String, false, Value::String(s(""))),
+            Value::String(s("hi")),
+            Ok(()),
+        ),
+        (
+            property(ValueType::String, false, Value::String(s(""))),
+            Value::Enumeration(s("hi")),
+            Err(WrongType),
+        ),
+        (
+            property(ValueType::String, false, Value::String(s(""))),
+            Value::Null,
+            Err(NullNotAllowed),
+        ),
+        (
+            property(ValueType::String, true, Value::Null),
+            Value::Null,
+            Ok(()),
+        ),
+        (
+            property(colours(), false, Value::Enumeration(s("red"))),
+            Value::Enumeration(s("blue")),
+            Ok(()),
+        ),
+        (
+            property(colours(), false, Value::Enumeration(s("red"))),
+            Value::Enumeration(s("green")),
+            Err(NotAllowed),
+        ),
+        (
+            property(colours(), false, Value::Enumeration(s("red"))),
+            Value::String(s("red")),
+            Err(WrongType),
+        ),
+        (
+            property(colours(), false, Value::Enumeration(s("red"))),
+            Value::Null,
+            Err(NullNotAllowed),
+        ),
+        (property(colours(), true, Value::Null), Value::Null, Ok(())),
+        (
+            property(ValueType::Reference, true, Value::Null),
+            Value::Null,
+            Ok(()),
+        ),
+        (
+            property(ValueType::Reference, true, Value::Null),
+            Value::Integer(1),
+            Err(WrongType),
+        ),
+    ];
+
+    for (index, (prop, value, expected)) in cases.into_iter().enumerate() {
+        let case = format!("case {index}: {prop:?} given {value:?}");
+        assert_eq!(prop.check_value(&value), expected, "{case}");
+
+        let mut world = World::new();
+        world
+            .register_type(entity_type(
+                "T",
+                1,
+                vec![field(
+                    "p",
+                    prop.value_type.clone(),
+                    prop.optional,
+                    prop.default.clone(),
+                )],
+            ))
+            .unwrap();
+        let created = create(&mut world, "T", 0, &[("p", value)]).map(|_| ());
+        let wanted = expected.map_err(|reason| EntityError::InvalidValue {
+            property: s("p"),
+            reason,
+        });
+        assert_eq!(created, wanted, "{case}");
+    }
+
+    // An actual entity's id: creation accepts it, check_value refuses it as a default.
+    let mut world = world_with_node();
+    let target = create(&mut world, "Node", 0, &[]).unwrap();
+    let link = field("link", ValueType::Reference, true, Value::Null);
+    assert_eq!(
+        link.check_value(&Value::Reference(target)),
+        Err(ReferenceDefault)
+    );
+    create(&mut world, "Node", 0, &[("link", Value::Reference(target))]).unwrap();
+}

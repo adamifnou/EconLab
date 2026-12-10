@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/kernel", "crates/wasm"]
+members = ["crates/kernel", "crates/model", "crates/wasm"]
 
 [profile.release]
 overflow-checks = true
