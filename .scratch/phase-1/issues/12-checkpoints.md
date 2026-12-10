@@ -1,6 +1,6 @@
-# 20: Saving and resuming a simulation
+# 12: Saving and resuming a simulation
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** 11
 **SRS:** 3.2, 5.1, 15.1, 15.3, 17.1, 18.2, 18.3, 19.2, 19.3, FR-24, AC-05, AC-10, AC-13
