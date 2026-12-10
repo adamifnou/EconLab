@@ -1,0 +1,115 @@
+//! Typed errors for refused operations, with plain-English messages.
+
+use std::fmt;
+
+use crate::schema::{EntityId, Status};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ValueError {
+    NullNotAllowed,
+    WrongType,
+    NotFinite,
+    OutOfRange,
+    NotAllowed,
+    ReferenceNotFound,
+    ReferenceClosed,
+    ReferenceDefault,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum RegistrationError {
+    EmptyTypeName,
+    DuplicateTypeName(String),
+    EmptyPropertyName,
+    DuplicatePropertyName(String),
+    MinimumAboveMaximum(String),
+    NonFiniteBound(String),
+    NoEnumerationValues(String),
+    DuplicateEnumerationValue(String),
+    InvalidDefault {
+        property: String,
+        reason: ValueError,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum EntityError {
+    UnknownType(String),
+    UnknownProperty(String),
+    UnknownEntity(EntityId),
+    DuplicateProperty(String),
+    ImmutableProperty(String),
+    InvalidValue {
+        property: String,
+        reason: ValueError,
+    },
+    InvalidTransition {
+        from: Status,
+        to: Status,
+    },
+    EntityClosed(EntityId),
+}
+
+impl fmt::Display for ValueError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NullNotAllowed => "null is not allowed for a required property",
+            Self::WrongType => "the value has the wrong type for this property",
+            Self::NotFinite => "floating-point values must be finite",
+            Self::OutOfRange => "the value is outside the property's minimum and maximum",
+            Self::NotAllowed => "the value is not one of the enumeration's allowed values",
+            Self::ReferenceNotFound => "the referenced entity does not exist",
+            Self::ReferenceClosed => "the referenced entity has ended or been archived",
+            Self::ReferenceDefault => "the default of a reference property must be null",
+        })
+    }
+}
+
+impl fmt::Display for RegistrationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EmptyTypeName => write!(f, "an entity type needs a name"),
+            Self::DuplicateTypeName(name) => write!(f, "entity type {name} is already registered"),
+            Self::EmptyPropertyName => write!(f, "a property needs a name"),
+            Self::DuplicatePropertyName(name) => write!(f, "property {name} is declared twice"),
+            Self::MinimumAboveMaximum(name) => {
+                write!(f, "property {name} has a minimum above its maximum")
+            }
+            Self::NonFiniteBound(name) => {
+                write!(f, "property {name} has a bound that is not finite")
+            }
+            Self::NoEnumerationValues(name) => {
+                write!(f, "enumeration property {name} has no allowed values")
+            }
+            Self::DuplicateEnumerationValue(name) => {
+                write!(f, "enumeration property {name} lists a value twice")
+            }
+            Self::InvalidDefault { property, reason } => {
+                write!(f, "the default of property {property} is invalid: {reason}")
+            }
+        }
+    }
+}
+
+impl fmt::Display for EntityError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownType(name) => write!(f, "entity type {name} is not registered"),
+            Self::UnknownProperty(name) => write!(f, "there is no property named {name}"),
+            Self::UnknownEntity(id) => write!(f, "entity {} does not exist", id.0),
+            Self::DuplicateProperty(name) => write!(f, "property {name} was given twice"),
+            Self::ImmutableProperty(name) => write!(f, "property {name} cannot be changed"),
+            Self::InvalidValue { property, reason } => {
+                write!(f, "invalid value for property {property}: {reason}")
+            }
+            Self::InvalidTransition { from, to } => {
+                write!(f, "an entity cannot go from {from:?} to {to:?}")
+            }
+            Self::EntityClosed(id) => write!(f, "entity {} has ended and cannot be changed", id.0),
+        }
+    }
+}
+
+impl std::error::Error for ValueError {}
+impl std::error::Error for RegistrationError {}
+impl std::error::Error for EntityError {}

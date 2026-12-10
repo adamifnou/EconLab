@@ -1,0 +1,301 @@
+//! The simulated world: registered entity types, and the entities created from them.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::error::{EntityError, RegistrationError, ValueError};
+use crate::schema::{EntityId, EntityType, Property, Status, Value, ValueType};
+use crate::store::Table;
+
+#[derive(Debug)]
+struct TypeEntry {
+    definition: EntityType,
+    table: Table,
+}
+
+#[derive(Debug)]
+struct Record {
+    type_index: usize,
+    row: usize,
+    created_at: u64,
+    status: Status,
+}
+
+#[derive(Debug, Default)]
+pub struct World {
+    types: Vec<TypeEntry>,
+    type_index: BTreeMap<String, usize>,
+    /// Indexed by entity id: ids are issued in creation order and never reused.
+    entities: Vec<Record>,
+}
+
+impl World {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn register_type(&mut self, entity_type: EntityType) -> Result<(), RegistrationError> {
+        if entity_type.name.is_empty() {
+            return Err(RegistrationError::EmptyTypeName);
+        }
+        if self.type_index.contains_key(&entity_type.name) {
+            return Err(RegistrationError::DuplicateTypeName(entity_type.name));
+        }
+        let mut seen = BTreeSet::new();
+        for property in &entity_type.properties {
+            if property.name.is_empty() {
+                return Err(RegistrationError::EmptyPropertyName);
+            }
+            if !seen.insert(property.name.as_str()) {
+                return Err(RegistrationError::DuplicatePropertyName(
+                    property.name.clone(),
+                ));
+            }
+            check_constraints(&property.name, &property.value_type)?;
+            check_value(property, &property.default, |_| {
+                Err(ValueError::ReferenceDefault)
+            })
+            .map_err(|reason| RegistrationError::InvalidDefault {
+                property: property.name.clone(),
+                reason,
+            })?;
+        }
+        let table = Table::new(entity_type.properties.iter().map(|p| &p.value_type));
+        self.type_index
+            .insert(entity_type.name.clone(), self.types.len());
+        self.types.push(TypeEntry {
+            definition: entity_type,
+            table,
+        });
+        Ok(())
+    }
+
+    pub fn entity_type(&self, name: &str) -> Option<&EntityType> {
+        let index = *self.type_index.get(name)?;
+        Some(&self.types[index].definition)
+    }
+
+    pub fn create_entity(
+        &mut self,
+        type_name: &str,
+        tick: u64,
+        values: &[(&str, Value)],
+    ) -> Result<EntityId, EntityError> {
+        let type_index = *self
+            .type_index
+            .get(type_name)
+            .ok_or_else(|| EntityError::UnknownType(type_name.to_string()))?;
+        let given = self.validate_given(type_index, values)?;
+        let entry = &mut self.types[type_index];
+        let row =
+            entry
+                .table
+                .push_row(entry.definition.properties.iter().zip(given).map(
+                    |(property, given)| given.map_or(&property.default, |index| &values[index].1),
+                ));
+        let id = EntityId(self.entities.len() as u64);
+        self.entities.push(Record {
+            type_index,
+            row,
+            created_at: tick,
+            status: Status::Created,
+        });
+        Ok(id)
+    }
+
+    /// Checks every given value; returns, per property, the index in `values` that sets it.
+    fn validate_given(
+        &self,
+        type_index: usize,
+        values: &[(&str, Value)],
+    ) -> Result<Vec<Option<usize>>, EntityError> {
+        let properties = &self.types[type_index].definition.properties;
+        let mut given = vec![None; properties.len()];
+        for (index, (name, value)) in values.iter().enumerate() {
+            let slot = properties
+                .iter()
+                .position(|p| p.name == *name)
+                .ok_or_else(|| EntityError::UnknownProperty(name.to_string()))?;
+            self.validate_value(&properties[slot], value)?;
+            if given[slot].is_some() {
+                return Err(EntityError::DuplicateProperty(name.to_string()));
+            }
+            given[slot] = Some(index);
+        }
+        Ok(given)
+    }
+
+    fn validate_value(&self, property: &Property, value: &Value) -> Result<(), EntityError> {
+        check_value(property, value, |id| self.check_reference(id)).map_err(|reason| {
+            EntityError::InvalidValue {
+                property: property.name.clone(),
+                reason,
+            }
+        })
+    }
+
+    fn check_reference(&self, id: EntityId) -> Result<(), ValueError> {
+        match self.record(id).map(|record| record.status) {
+            Err(_) => Err(ValueError::ReferenceNotFound),
+            Ok(status) if status.is_closed() => Err(ValueError::ReferenceClosed),
+            Ok(_) => Ok(()),
+        }
+    }
+
+    /// In identifier order.
+    pub fn entity_ids(&self) -> impl Iterator<Item = EntityId> {
+        (0..self.entities.len() as u64).map(EntityId)
+    }
+
+    pub fn type_name(&self, id: EntityId) -> Result<&str, EntityError> {
+        let record = self.record(id)?;
+        Ok(&self.types[record.type_index].definition.name)
+    }
+
+    pub fn created_at(&self, id: EntityId) -> Result<u64, EntityError> {
+        Ok(self.record(id)?.created_at)
+    }
+
+    pub fn status(&self, id: EntityId) -> Result<Status, EntityError> {
+        Ok(self.record(id)?.status)
+    }
+
+    pub fn property(&self, id: EntityId, name: &str) -> Result<Value, EntityError> {
+        let record = self.record(id)?;
+        let column = self.column_of(record, name)?;
+        Ok(self.types[record.type_index].table.get(column, record.row))
+    }
+
+    pub fn set_property(
+        &mut self,
+        id: EntityId,
+        name: &str,
+        value: Value,
+    ) -> Result<(), EntityError> {
+        let record = self.record(id)?;
+        if record.status.is_closed() {
+            return Err(EntityError::EntityClosed(id));
+        }
+        let column = self.column_of(record, name)?;
+        let (type_index, row) = (record.type_index, record.row);
+        let property = &self.types[type_index].definition.properties[column];
+        if !property.mutable {
+            return Err(EntityError::ImmutableProperty(name.to_string()));
+        }
+        self.validate_value(property, &value)?;
+        self.types[type_index].table.set(column, row, &value);
+        Ok(())
+    }
+
+    pub fn set_status(&mut self, id: EntityId, status: Status) -> Result<(), EntityError> {
+        let index = self.record_index(id)?;
+        let from = self.entities[index].status;
+        if !from.can_become(status) {
+            return Err(EntityError::InvalidTransition { from, to: status });
+        }
+        self.entities[index].status = status;
+        Ok(())
+    }
+
+    fn column_of(&self, record: &Record, name: &str) -> Result<usize, EntityError> {
+        self.types[record.type_index]
+            .definition
+            .properties
+            .iter()
+            .position(|p| p.name == name)
+            .ok_or_else(|| EntityError::UnknownProperty(name.to_string()))
+    }
+
+    fn record(&self, id: EntityId) -> Result<&Record, EntityError> {
+        Ok(&self.entities[self.record_index(id)?])
+    }
+
+    fn record_index(&self, id: EntityId) -> Result<usize, EntityError> {
+        usize::try_from(id.0)
+            .ok()
+            .filter(|index| *index < self.entities.len())
+            .ok_or(EntityError::UnknownEntity(id))
+    }
+}
+
+fn check_constraints(property: &str, value_type: &ValueType) -> Result<(), RegistrationError> {
+    let name = || property.to_string();
+    match value_type {
+        ValueType::Integer {
+            min: Some(min),
+            max: Some(max),
+        } if min > max => Err(RegistrationError::MinimumAboveMaximum(name())),
+        ValueType::Float { min, max } => {
+            if [min, max]
+                .into_iter()
+                .flatten()
+                .any(|bound| !bound.is_finite())
+            {
+                return Err(RegistrationError::NonFiniteBound(name()));
+            }
+            match (min, max) {
+                (Some(min), Some(max)) if min > max => {
+                    Err(RegistrationError::MinimumAboveMaximum(name()))
+                }
+                _ => Ok(()),
+            }
+        }
+        ValueType::Enumeration { allowed } => {
+            if allowed.is_empty() {
+                return Err(RegistrationError::NoEnumerationValues(name()));
+            }
+            let mut seen = BTreeSet::new();
+            if allowed.iter().all(|value| seen.insert(value)) {
+                Ok(())
+            } else {
+                Err(RegistrationError::DuplicateEnumerationValue(name()))
+            }
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Checks a value against its property's type and constraints.
+///
+/// `reference` judges an entity reference, which depends on where the value is used.
+fn check_value(
+    property: &Property,
+    value: &Value,
+    reference: impl Fn(EntityId) -> Result<(), ValueError>,
+) -> Result<(), ValueError> {
+    if *value == Value::Null {
+        return if property.optional {
+            Ok(())
+        } else {
+            Err(ValueError::NullNotAllowed)
+        };
+    }
+    match (&property.value_type, value) {
+        (ValueType::Boolean, Value::Boolean(_)) | (ValueType::String, Value::String(_)) => Ok(()),
+        (ValueType::Integer { min, max }, Value::Integer(v)) => {
+            in_range(v, min.as_ref(), max.as_ref())
+        }
+        (ValueType::Float { min, max }, Value::Float(v)) => {
+            if !v.is_finite() {
+                return Err(ValueError::NotFinite);
+            }
+            in_range(v, min.as_ref(), max.as_ref())
+        }
+        (ValueType::Enumeration { allowed }, Value::Enumeration(v)) => {
+            if allowed.contains(v) {
+                Ok(())
+            } else {
+                Err(ValueError::NotAllowed)
+            }
+        }
+        (ValueType::Reference, Value::Reference(id)) => reference(*id),
+        _ => Err(ValueError::WrongType),
+    }
+}
+
+fn in_range<T: PartialOrd>(value: &T, min: Option<&T>, max: Option<&T>) -> Result<(), ValueError> {
+    if min.is_some_and(|min| value < min) || max.is_some_and(|max| value > max) {
+        Err(ValueError::OutOfRange)
+    } else {
+        Ok(())
+    }
+}
