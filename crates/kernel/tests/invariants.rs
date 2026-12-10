@@ -1,6 +1,9 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use econlab_kernel::{
-    Change, EntityId, EntityType, Invariant, Property, RegistrationError, Resource, ResourceNature,
-    Status, StockFlow, TransactionError, TransactionInfo, Value, ValueType, World,
+    Change, EntityError, EntityId, EntityType, Invariant, Property, RegistrationError, Resource,
+    ResourceNature, Status, StockFlow, TransactionError, TransactionInfo, Value, ValueType, World,
 };
 
 fn info(kind: &str, tick: u64) -> TransactionInfo {
@@ -162,4 +165,87 @@ fn an_empty_or_repeated_invariant_name_is_refused_and_its_check_never_runs() {
         tx.commit(),
         Err(TransactionError::Invariant { name, .. }) if name == "no_gifts"
     ));
+}
+
+type Seen = Rc<RefCell<Vec<(String, Vec<Change>, Value, i64)>>>;
+
+/// A check that records what it saw (changes, `count` and `gloop` of `z` in the world) and then gives `verdict`.
+fn recorder(name: &str, z: EntityId, seen: &Seen, verdict: Option<&'static str>) -> Invariant {
+    let (seen, label) = (Rc::clone(seen), name.to_string());
+    Invariant {
+        name: name.to_string(),
+        check: Box::new(move |world, changes| {
+            seen.borrow_mut().push((
+                label.clone(),
+                changes.to_vec(),
+                world.property(z, "count").unwrap(),
+                world.stock(z, "gloop").unwrap(),
+            ));
+            verdict.map_or(Ok(()), |reason| Err(reason.into()))
+        }),
+    }
+}
+
+#[test]
+fn checks_see_the_changes_and_the_world_after_them_run_in_order_and_skip_refused_operations() {
+    let (mut world, z) = baseline();
+    let seen: Seen = Rc::default();
+    world
+        .add_invariant(recorder("first", z, &seen, None))
+        .unwrap();
+    world
+        .add_invariant(recorder("second", z, &seen, Some("second says no")))
+        .unwrap();
+    world
+        .add_invariant(recorder("third", z, &seen, Some("third says no")))
+        .unwrap();
+
+    let mut tx = world.begin(info("go", 6)).unwrap();
+    tx.set_property(z, "count", Value::Integer(9)).unwrap();
+    tx.add(z, "gloop", 2).unwrap();
+    assert_eq!(
+        tx.commit(),
+        Err(TransactionError::Invariant {
+            name: "second".to_string(),
+            reason: "second says no".to_string(),
+        })
+    );
+
+    // Registration order, stopping at the first failure: "third" never ran.
+    let changes = vec![
+        Change::Property {
+            entity: z,
+            name: "count".to_string(),
+            before: Value::Integer(1),
+            after: Value::Integer(9),
+        },
+        Change::Added {
+            entity: z,
+            resource: "gloop".to_string(),
+            amount: 2,
+        },
+    ];
+    let expected: Vec<_> = ["first", "second"]
+        .iter()
+        .map(|n| (n.to_string(), changes.clone(), Value::Integer(9), 6))
+        .collect();
+    assert_eq!(*seen.borrow(), expected);
+    // The refusal undid it.
+    assert_eq!(world.property(z, "count"), Ok(Value::Integer(1)));
+    assert_eq!(world.stock(z, "gloop"), Ok(4));
+
+    // A refused operation, and an empty transaction, give their existing errors with no check run.
+    seen.borrow_mut().clear();
+    let mut tx = world.begin(info("bad", 6)).unwrap();
+    tx.set_property(z, "count", Value::Integer(5)).unwrap();
+    assert!(tx.create_entity("Nope", &[]).is_err());
+    assert_eq!(
+        tx.commit(),
+        Err(TransactionError::Refused(EntityError::UnknownType(
+            "Nope".to_string()
+        )))
+    );
+    let tx = world.begin(info("empty", 6)).unwrap();
+    assert_eq!(tx.commit(), Err(TransactionError::NothingToCommit));
+    assert!(seen.borrow().is_empty());
 }
