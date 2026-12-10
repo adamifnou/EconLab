@@ -1,8 +1,8 @@
 # Software Requirements Specification (SRS)
 # EconLab
 
-**Version:** 1.3 (draft)  
-**Status:** Proposed revision: growth over decades  
+**Version:** 1.3  
+**Status:** Baseline specification, revised for growth over decades  
 **Date:** December 10, 2026  
 **Product:** General-Purpose Reprogrammable Economics Simulation Framework
 
