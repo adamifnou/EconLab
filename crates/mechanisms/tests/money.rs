@@ -1,7 +1,10 @@
 //! The module `fixed_money`: SRS 6.2's fixed supply, row by row.
 
+use std::cell::Cell;
+
 use econlab_kernel::{
-    EntityId, EntityType, Property, Status, StepError, Transaction, Value, ValueType,
+    EntityId, EntityType, Property, Resource, ResourceNature, Status, StepError, Transaction,
+    Value, ValueType,
 };
 use econlab_mechanisms::{catalogue, village};
 use econlab_model::{Category, EntityGroup, Interface, Manifest, ManifestError, Model, Parameter};
@@ -517,5 +520,282 @@ fn fixed_money_installs_with_exactly_the_most_money_no_entities_or_other_types()
             vec![plain_holder, holders("sound", 1, 7)]
         )
         .is_ok()
+    );
+}
+
+type Scenario = fn(&mut Transaction<'_>, &[EntityId]) -> Installed;
+
+thread_local! {
+    static SCENARIO: Cell<Option<Scenario>> = const { Cell::new(None) };
+}
+
+/// A test module whose tick-1 process runs the scenario chosen before the model starts.
+fn scenario_module() -> econlab_model::Module {
+    module("scenario", vec![], vec![], vec![], |setup| {
+        let run = SCENARIO.get().expect("a scenario was chosen");
+        setup.add_process(daily("go", "settlement", move |tick| {
+            if tick.number() == 1 {
+                let ids: Vec<EntityId> = tick.entity_ids().collect();
+                let mut tx = tick.begin("go", None, &[], &[])?;
+                run(&mut tx, &ids)?;
+                tx.commit()?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+fn purse_group(amount: i64) -> EntityGroup {
+    EntityGroup {
+        entity_type: "purse".to_string(),
+        count: 1,
+        values: vec![("money".to_string(), Value::Integer(amount))],
+        stocks: vec![],
+    }
+}
+
+fn rock_type() -> EntityType {
+    kind(
+        "rock",
+        vec![Property {
+            name: "weight".to_string(),
+            value_type: whole_from(None, None),
+            optional: false,
+            default: Value::Integer(0),
+            unit: None,
+            mutable: true,
+        }],
+    )
+}
+
+fn gold() -> Resource {
+    Resource {
+        name: "gold".to_string(),
+        unit: "g".to_string(),
+        nature: ResourceNature::Durable,
+        storable: true,
+        transformable: true,
+        transferable: true,
+        location_dependent: false,
+    }
+}
+
+/// Starts `fixed_money` (guarding "money") and the scenario over these entities, runs one step.
+fn run_scenario(
+    types: Vec<EntityType>,
+    initial: Vec<EntityGroup>,
+    run: Scenario,
+) -> (Model, Result<u64, StepError>) {
+    SCENARIO.set(Some(run));
+    let mut manifest = manifest(0);
+    manifest.modules[1] = common::uses("scenario");
+    manifest.entity_types = types;
+    manifest.resources = vec![gold()];
+    manifest.initial = initial;
+    let mut modules = catalogue();
+    modules.push(scenario_module());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let result = model.step();
+    (model, result)
+}
+
+fn all_money(model: &Model) -> Vec<i64> {
+    model
+        .world()
+        .entity_ids()
+        .filter_map(|id| match model.world().property(id, "money") {
+            Ok(Value::Integer(n)) => Some(n),
+            _ => None,
+        })
+        .collect()
+}
+
+fn accepted(types: Vec<EntityType>, initial: Vec<EntityGroup>, run: Scenario) -> Model {
+    let (model, result) = run_scenario(types, initial, run);
+    assert_eq!(result, Ok(1));
+    model
+}
+
+/// Refused by the supply check, leaving `money` as it was.
+fn refused_by_supply(initial: Vec<EntityGroup>, run: Scenario, mentions: &[&str], money: &[i64]) {
+    let (model, result) = run_scenario(vec![purse_type()], initial, run);
+    let Err(StepError::Process { reason, .. }) = result else {
+        panic!("expected a refusal, got {result:?}");
+    };
+    assert!(reason.contains("fixed_money/supply"), "{reason}");
+    for word in mentions {
+        assert!(reason.contains(word), "{reason}");
+    }
+    assert_eq!(all_money(&model), money);
+}
+
+fn first_two(ids: &[EntityId]) -> (EntityId, EntityId) {
+    (ids[0], ids[1])
+}
+
+#[test]
+fn several_changes_to_one_entity_count_only_overall() {
+    let start = || vec![purse_group(10), purse_group(5)];
+
+    // A 10 -> 3 -> 8 is -2, B 5 -> 7 is +2.
+    let model = accepted(vec![purse_type()], start(), |tx, ids| {
+        let (a, b) = first_two(ids);
+        set(tx, a, 3)?;
+        set(tx, a, 8)?;
+        set(tx, b, 7)
+    });
+    assert_eq!(all_money(&model), [8, 7]);
+
+    // The same on A alone is a net -2.
+    refused_by_supply(
+        start(),
+        |tx, ids| {
+            set(tx, ids[0], 3)?;
+            set(tx, ids[0], 8)
+        },
+        &["-2"],
+        &[10, 5],
+    );
+
+    // A created entity changed afterwards, up and down, and one paid up, then ended at 0.
+    let model = accepted(vec![purse_type()], start(), |tx, ids| {
+        set(tx, ids[0], 5)?;
+        let d = new_purse(tx, 0)?;
+        set(tx, d, 3)?;
+        set(tx, d, 5)
+    });
+    assert_eq!(all_money(&model), [5, 5, 5]);
+    let model = accepted(vec![purse_type()], start(), |tx, _| {
+        let d = new_purse(tx, 5)?;
+        set(tx, d, 0)
+    });
+    assert_eq!(all_money(&model), [10, 5, 0]);
+    let model = accepted(vec![purse_type()], start(), |tx, ids| {
+        let (a, b) = first_two(ids);
+        let n = new_purse(tx, 0)?;
+        set(tx, a, 5)?;
+        set(tx, n, 5)?;
+        set(tx, n, 0)?;
+        set(tx, b, 10)?;
+        tx.set_status(n, Status::Ended)?;
+        Ok(())
+    });
+    assert_eq!(all_money(&model), [5, 10, 0]);
+    let n = model.world().entity_ids().last().unwrap();
+    assert_eq!(model.world().status(n), Ok(Status::Ended));
+}
+
+fn rocks(tx: &mut Transaction<'_>, ids: &[EntityId]) -> Installed {
+    let r = ids[2];
+    tx.set_property(r, "weight", Value::Integer(9))?;
+    tx.add(r, "gold", 3)?;
+    tx.remove(r, "gold", 3)?;
+    let n = tx.create_entity("rock", &[("weight", Value::Integer(4))])?;
+    tx.set_status(n, Status::Active)?;
+    tx.add(n, "gold", 2)?;
+    tx.remove(n, "gold", 2)?;
+    tx.set_status(n, Status::Ended)?;
+    tx.set_status(r, Status::Ended)?;
+    Ok(())
+}
+
+#[test]
+fn entities_without_the_money_property_are_unaffected_alone_or_beside_payments() {
+    let types = || vec![purse_type(), rock_type()];
+    let start = || {
+        let rock = EntityGroup {
+            entity_type: "rock".to_string(),
+            count: 1,
+            values: vec![("weight".to_string(), Value::Integer(1))],
+            stocks: vec![],
+        };
+        vec![purse_group(10), purse_group(5), rock]
+    };
+    let check = |model: &Model, money: &[i64]| {
+        let world = model.world();
+        let ids: Vec<EntityId> = world.entity_ids().collect();
+        assert_eq!(all_money(model), money);
+        assert_eq!(ids.len(), 4);
+        assert_eq!(world.property(ids[2], "weight"), Ok(Value::Integer(9)));
+        assert_eq!(world.status(ids[2]), Ok(Status::Ended));
+        assert_eq!(world.status(ids[3]), Ok(Status::Ended));
+        assert_eq!(world.property(ids[3], "weight"), Ok(Value::Integer(4)));
+    };
+    check(&accepted(types(), start(), rocks), &[10, 5]);
+    let mixed = accepted(types(), start(), |tx, ids| {
+        rocks(tx, ids)?;
+        set(tx, ids[0], 7)?;
+        set(tx, ids[1], 8)
+    });
+    check(&mixed, &[7, 8]);
+}
+
+#[test]
+fn money_near_the_i64_limit_never_overflows_and_can_be_paid_in_full() {
+    let model = accepted(
+        vec![purse_type()],
+        vec![purse_group(i64::MAX), purse_group(0)],
+        |tx, ids| {
+            set(tx, ids[0], 0)?;
+            set(tx, ids[1], i64::MAX)
+        },
+    );
+    assert_eq!(all_money(&model), [0, i64::MAX]);
+    let model = accepted(
+        vec![purse_type()],
+        vec![purse_group(0), purse_group(i64::MAX)],
+        |tx, ids| {
+            set(tx, ids[1], 0)?;
+            set(tx, ids[0], i64::MAX)
+        },
+    );
+    assert_eq!(all_money(&model), [i64::MAX, 0]);
+
+    let start = || {
+        vec![
+            purse_group(i64::MAX),
+            purse_group(0),
+            purse_group(0),
+            purse_group(0),
+        ]
+    };
+    let unchanged = [i64::MAX, 0, 0, 0];
+    // Many entities each gaining i64::MAX: the sum is far beyond i64.
+    refused_by_supply(
+        start(),
+        |tx, ids| {
+            for id in &ids[1..] {
+                set(tx, *id, i64::MAX)?;
+            }
+            Ok(())
+        },
+        &[],
+        &unchanged,
+    );
+    // The same while the holder loses all of it: still a net gain of 2 * i64::MAX.
+    refused_by_supply(
+        start(),
+        |tx, ids| {
+            set(tx, ids[0], 0)?;
+            for id in &ids[1..] {
+                set(tx, *id, i64::MAX)?;
+            }
+            Ok(())
+        },
+        &[],
+        &unchanged,
+    );
+    // Ten entities created holding i64::MAX each.
+    refused_by_supply(
+        start(),
+        |tx, _| {
+            for _ in 0..10 {
+                new_purse(tx, i64::MAX)?;
+            }
+            Ok(())
+        },
+        &[],
+        &unchanged,
     );
 }

@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 use econlab_kernel::{Change, Process, TransactionError};
-use econlab_kernel::{EntityId, Event, Tick, Value};
+use econlab_kernel::{EntityId, Event, StockFlow, Tick, Value, World};
 use econlab_mechanisms::{catalogue, village};
 use econlab_model::{
     Category, EntityGroup, Interface, Manifest, ManifestError, Model, Module, ModuleUse,
@@ -336,4 +336,33 @@ pub fn change_property(
         .find(|declared| declared.name == property)
         .unwrap();
     change(declared);
+}
+
+/// Ticket 08's table for the village after `day` days: the bakery's bread, nobody's leftovers,
+/// no labour held, and the running totals of labour and bread.
+pub fn assert_village_day(world: &World, bakery: EntityId, households: &[EntityId], day: i64) {
+    assert_eq!(world.stock(bakery, "bread"), Ok(10 * day), "day {day}");
+    let mut labour_held = world.stock(bakery, "labour").unwrap();
+    for id in households {
+        assert_eq!(world.stock(*id, "bread"), Ok(0), "day {day}");
+        assert_eq!(world.property(*id, "unmet"), Ok(Value::Integer(0)));
+        labour_held += world.stock(*id, "labour").unwrap();
+    }
+    assert_eq!(labour_held, 0, "day {day}");
+    assert_eq!(
+        world.stock_flow("labour"),
+        Ok(StockFlow {
+            inflows: 80 * day,
+            outflows: 80 * day
+        }),
+        "day {day}"
+    );
+    assert_eq!(
+        world.stock_flow("bread"),
+        Ok(StockFlow {
+            inflows: 40 * day,
+            outflows: 30 * day
+        }),
+        "day {day}"
+    );
 }
