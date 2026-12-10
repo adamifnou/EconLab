@@ -9,15 +9,18 @@ use crate::random::Random;
 use crate::schema::EntityId;
 use crate::transaction::{Event, EventId, Transaction, TransactionInfo};
 use crate::world::World;
+use serde::{Deserialize, Serialize};
 
 /// The length of one tick and the longer periods, in ticks.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Calendar {
     pub unit: String,
     pub periods: Vec<Period>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Period {
     pub name: String,
     pub ticks: u64,
@@ -44,12 +47,12 @@ pub struct Schedule {
 pub struct Simulation {
     pub(crate) world: World,
     plan: Vec<Planned>,
-    tick: u64,
+    pub(crate) tick: u64,
     seed: u64,
     /// Events of earlier ticks, moved out of the world as a tick starts.
-    log: Vec<Event>,
+    pub(crate) log: Vec<Event>,
     /// The failure that stopped the simulation; every later step returns it.
-    stopped: Option<StepError>,
+    pub(crate) stopped: Option<StepError>,
 }
 
 /// A process with its period length resolved, in the order it runs within a tick.

@@ -9,17 +9,17 @@ use crate::store::Table;
 use crate::transaction::{Change, Event};
 
 #[derive(Debug)]
-struct TypeEntry {
-    definition: EntityType,
-    table: Table,
+pub(crate) struct TypeEntry {
+    pub(crate) definition: EntityType,
+    pub(crate) table: Table,
 }
 
 #[derive(Debug)]
-struct Record {
-    type_index: usize,
-    row: usize,
-    created_at: u64,
-    status: Status,
+pub(crate) struct Record {
+    pub(crate) type_index: usize,
+    pub(crate) row: usize,
+    pub(crate) created_at: u64,
+    pub(crate) status: Status,
 }
 
 type InvariantFn = dyn Fn(&World, &[Change]) -> Result<(), Box<dyn std::error::Error>>;
@@ -42,13 +42,13 @@ impl std::fmt::Debug for Invariant {
 
 #[derive(Debug, Default)]
 pub struct World {
-    types: Vec<TypeEntry>,
-    type_index: BTreeMap<String, usize>,
+    pub(crate) types: Vec<TypeEntry>,
+    pub(crate) type_index: BTreeMap<String, usize>,
     /// In registration order.
     pub(crate) resources: Vec<ResourceEntry>,
     pub(crate) resource_index: BTreeMap<String, usize>,
     /// Indexed by entity id: ids are issued in creation order and never reused.
-    entities: Vec<Record>,
+    pub(crate) entities: Vec<Record>,
     /// Committed events not yet taken, in commit order.
     pub(crate) events: Vec<Event>,
     /// Next event id: ids are never reused, even after `take_events`.
@@ -376,7 +376,7 @@ impl Property {
 /// Checks a value against its property's type and constraints.
 ///
 /// `reference` judges an entity reference, which depends on where the value is used.
-fn check_value_with(
+pub(crate) fn check_value_with(
     property: &Property,
     value: &Value,
     reference: impl Fn(EntityId) -> Result<(), ValueError>,
