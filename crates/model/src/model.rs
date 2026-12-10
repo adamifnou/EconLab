@@ -8,7 +8,7 @@ use econlab_kernel::{
 
 use crate::error::ManifestError;
 use crate::manifest::{EntityGroup, Manifest};
-use crate::module::Module;
+use crate::module::{Module, Setup};
 
 /// A running simulation and the manifest it was started from.
 pub struct Model {
@@ -18,7 +18,7 @@ pub struct Model {
 
 impl Model {
     /// Starts the manifest, or refuses it saying why.
-    pub fn start(manifest: Manifest, _catalogue: &[Module]) -> Result<Model, ManifestError> {
+    pub fn start(manifest: Manifest, catalogue: &[Module]) -> Result<Model, ManifestError> {
         if manifest.name.is_empty() {
             return Err(ManifestError::EmptyName);
         }
@@ -28,6 +28,16 @@ impl Model {
                 running: engine_version().to_string(),
             });
         }
+        let modules = manifest
+            .modules
+            .iter()
+            .map(|used| {
+                catalogue
+                    .iter()
+                    .find(|module| module.id == used.id)
+                    .ok_or_else(|| ManifestError::UnknownModule(used.id.clone()))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let mut world = World::new();
         for entity_type in &manifest.entity_types {
             world
@@ -40,10 +50,23 @@ impl Model {
                 .map_err(ManifestError::Registration)?;
         }
         create_initial(&mut world, &manifest.initial).map_err(ManifestError::Initial)?;
+        let mut processes = vec![];
+        for module in modules {
+            let mut setup = Setup {
+                world: &mut world,
+                seed: manifest.seed,
+                module: &module.id,
+                processes: &mut processes,
+            };
+            (module.install)(&mut setup).map_err(|reason| ManifestError::Install {
+                module: module.id.clone(),
+                reason: reason.to_string(),
+            })?;
+        }
         let schedule = Schedule {
             calendar: manifest.calendar.clone(),
             phases: manifest.phases.clone(),
-            processes: vec![],
+            processes,
         };
         let simulation =
             Simulation::start(world, schedule, manifest.seed).map_err(ManifestError::Schedule)?;

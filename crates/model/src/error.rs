@@ -6,6 +6,8 @@ use econlab_kernel::{RegistrationError, ScheduleError, TransactionError};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ManifestError {
+    UnknownModule(String),
+    Install { module: String, reason: String },
     EmptyName,
     WrongEngine { wanted: String, running: String },
     Registration(RegistrationError),
@@ -28,6 +30,10 @@ impl fmt::Display for ManifestError {
                 )
             }
             Self::Initial(reason) => write!(f, "the initial entities cannot be created: {reason}"),
+            Self::UnknownModule(id) => write!(f, "module {id} is not in the catalogue"),
+            Self::Install { module, reason } => {
+                write!(f, "module {module} failed to install: {reason}")
+            }
             Self::Schedule(reason) => {
                 write!(f, "the calendar, phases or processes are invalid: {reason}")
             }

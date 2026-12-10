@@ -1,6 +1,6 @@
 //! What a module declares, and what it sees while installing.
 
-use econlab_kernel::{Value, ValueType, World};
+use econlab_kernel::{Process, Random, Value, ValueType, World};
 
 use crate::manifest::Category;
 
@@ -39,10 +39,26 @@ pub struct Parameter {
 /// What a module sees while installing.
 pub struct Setup<'a> {
     pub(crate) world: &'a mut World,
+    pub(crate) seed: u64,
+    pub(crate) module: &'a str,
+    pub(crate) processes: &'a mut Vec<Process>,
 }
 
 impl Setup<'_> {
     pub fn world(&mut self) -> &mut World {
         self.world
+    }
+}
+
+impl Setup<'_> {
+    /// A random stream for setup, named `<module id>/<stream>` so modules cannot clash.
+    pub fn random(&self, stream: &str) -> Random {
+        Random::new(self.seed, &format!("{}/{stream}", self.module))
+    }
+
+    /// Adds a process, which the kernel sees as `<module id>/<process name>`.
+    pub fn add_process(&mut self, mut process: Process) {
+        process.name = format!("{}/{}", self.module, process.name);
+        self.processes.push(process);
     }
 }
