@@ -175,13 +175,9 @@ fn meals_are_shared_before_savings_in_each_case_of_the_two_rounds() {
 fn the_leftover_loaf_of_the_second_round_goes_by_the_draw() {
     // Needs 1 and 5, reserve 5: meals of 1 and 5, then 1 loaf for claims of 5 and 5, so T is 10.
     let seeds = seeds_by_u();
-    for u in 0..10 {
+    for (u, seed) in seeds.into_iter().enumerate() {
         let expected = if u < 5 { [1, 6] } else { [2, 5] };
-        assert_eq!(
-            shares_with_reserve(&[1, 5], 7, 5, seeds[u]),
-            expected,
-            "u {u}"
-        );
+        assert_eq!(shares_with_reserve(&[1, 5], 7, 5, seed), expected, "u {u}");
     }
 }
 
