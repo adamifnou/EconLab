@@ -2,11 +2,32 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::schema::{EntityType, Property, RegistrationError, Value, ValueError, ValueType};
+use crate::schema::{
+    EntityError, EntityId, EntityType, Property, RegistrationError, Status, Value, ValueError,
+    ValueType,
+};
+use crate::store::Table;
+
+#[derive(Debug)]
+struct TypeEntry {
+    definition: EntityType,
+    table: Table,
+}
+
+#[derive(Debug)]
+struct Record {
+    type_index: usize,
+    row: usize,
+    created_at: u64,
+    status: Status,
+}
 
 #[derive(Debug, Default)]
 pub struct World {
-    types: BTreeMap<String, EntityType>,
+    types: Vec<TypeEntry>,
+    type_index: BTreeMap<String, usize>,
+    /// Indexed by entity id: ids are issued in creation order and never reused.
+    entities: Vec<Record>,
 }
 
 impl World {
@@ -18,7 +39,7 @@ impl World {
         if entity_type.name.is_empty() {
             return Err(RegistrationError::EmptyTypeName);
         }
-        if self.types.contains_key(&entity_type.name) {
+        if self.type_index.contains_key(&entity_type.name) {
             return Err(RegistrationError::DuplicateTypeName(entity_type.name));
         }
         let mut seen = BTreeSet::new();
@@ -39,12 +60,86 @@ impl World {
                 }
             })?;
         }
-        self.types.insert(entity_type.name.clone(), entity_type);
+        let table = Table::new(entity_type.properties.iter().map(|p| &p.value_type));
+        self.type_index
+            .insert(entity_type.name.clone(), self.types.len());
+        self.types.push(TypeEntry {
+            definition: entity_type,
+            table,
+        });
         Ok(())
     }
 
     pub fn entity_type(&self, name: &str) -> Option<&EntityType> {
-        self.types.get(name)
+        let index = *self.type_index.get(name)?;
+        Some(&self.types[index].definition)
+    }
+
+    // shortcut: values are not validated and unknown property names are ignored; B6 adds that.
+    pub fn create_entity(
+        &mut self,
+        type_name: &str,
+        tick: u64,
+        values: &[(&str, Value)],
+    ) -> Result<EntityId, EntityError> {
+        let type_index = *self
+            .type_index
+            .get(type_name)
+            .ok_or_else(|| EntityError::UnknownType(type_name.to_string()))?;
+        let entry = &mut self.types[type_index];
+        let row = entry
+            .table
+            .push_row(entry.definition.properties.iter().map(|p| {
+                values
+                    .iter()
+                    .find(|(name, _)| *name == p.name)
+                    .map_or(&p.default, |(_, value)| value)
+            }));
+        let id = EntityId(self.entities.len() as u64);
+        self.entities.push(Record {
+            type_index,
+            row,
+            created_at: tick,
+            status: Status::Created,
+        });
+        Ok(id)
+    }
+
+    /// In identifier order.
+    pub fn entity_ids(&self) -> impl Iterator<Item = EntityId> {
+        (0..self.entities.len() as u64).map(EntityId)
+    }
+
+    pub fn type_name(&self, id: EntityId) -> Result<&str, EntityError> {
+        let record = self.record(id)?;
+        Ok(&self.types[record.type_index].definition.name)
+    }
+
+    pub fn created_at(&self, id: EntityId) -> Result<u64, EntityError> {
+        Ok(self.record(id)?.created_at)
+    }
+
+    pub fn status(&self, id: EntityId) -> Result<Status, EntityError> {
+        Ok(self.record(id)?.status)
+    }
+
+    pub fn property(&self, id: EntityId, name: &str) -> Result<Value, EntityError> {
+        let record = self.record(id)?;
+        let entry = &self.types[record.type_index];
+        let column = entry
+            .definition
+            .properties
+            .iter()
+            .position(|p| p.name == name)
+            .ok_or_else(|| EntityError::UnknownProperty(name.to_string()))?;
+        Ok(entry.table.get(column, record.row))
+    }
+
+    fn record(&self, id: EntityId) -> Result<&Record, EntityError> {
+        usize::try_from(id.0)
+            .ok()
+            .and_then(|index| self.entities.get(index))
+            .ok_or(EntityError::UnknownEntity(id))
     }
 }
 

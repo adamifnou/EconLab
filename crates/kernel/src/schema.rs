@@ -2,7 +2,7 @@
 
 /// Opaque identifier issued by a `World`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct EntityId(u64);
+pub struct EntityId(pub(crate) u64);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EntityType {
@@ -68,4 +68,31 @@ pub enum RegistrationError {
         property: String,
         reason: ValueError,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Created,
+    Active,
+    Inactive,
+    Ended,
+    Archived,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum EntityError {
+    UnknownType(String),
+    UnknownProperty(String),
+    UnknownEntity(EntityId),
+    DuplicateProperty(String),
+    ImmutableProperty(String),
+    InvalidValue {
+        property: String,
+        reason: ValueError,
+    },
+    InvalidTransition {
+        from: Status,
+        to: Status,
+    },
+    EntityClosed(EntityId),
 }
