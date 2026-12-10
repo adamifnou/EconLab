@@ -98,6 +98,11 @@ pub enum EntityError {
 }
 
 impl Status {
+    /// Ended and archived entities stay readable but are frozen.
+    pub(crate) fn is_closed(self) -> bool {
+        matches!(self, Status::Ended | Status::Archived)
+    }
+
     pub(crate) fn can_become(self, next: Status) -> bool {
         use Status::{Active, Archived, Created, Ended, Inactive};
         matches!(

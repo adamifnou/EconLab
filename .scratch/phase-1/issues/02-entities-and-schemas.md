@@ -171,5 +171,5 @@ Behaviours, in order:
 - [x] B6 refused creations (unknown type/property, duplicate, bad values) leave state and ids unchanged
 - [x] B7 change mutable properties; refuse bad changes, leaving state unchanged
 - [x] B8 lifecycle table; ids not reused; every other transition refused
-- [ ] B9 ended and archived entities are readable, not changeable, not referenceable
+- [x] B9 ended and archived entities are readable, not changeable, not referenceable
 - [ ] B10 same operations twice give identical results

@@ -136,9 +136,11 @@ impl World {
     }
 
     fn check_reference(&self, id: EntityId) -> Result<(), ValueError> {
-        self.record(id)
-            .map(|_| ())
-            .map_err(|_| ValueError::ReferenceNotFound)
+        match self.record(id).map(|record| record.status) {
+            Err(_) => Err(ValueError::ReferenceNotFound),
+            Ok(status) if status.is_closed() => Err(ValueError::ReferenceClosed),
+            Ok(_) => Ok(()),
+        }
     }
 
     /// In identifier order.
@@ -172,6 +174,9 @@ impl World {
         value: Value,
     ) -> Result<(), EntityError> {
         let record = self.record(id)?;
+        if record.status.is_closed() {
+            return Err(EntityError::EntityClosed(id));
+        }
         let column = self.column_of(record, name)?;
         let (type_index, row) = (record.type_index, record.row);
         let property = &self.types[type_index].definition.properties[column];
