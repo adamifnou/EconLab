@@ -3,7 +3,7 @@
 use std::mem;
 use std::ops::Deref;
 
-use crate::error::{EntityError, TransactionError};
+use crate::error::{EntityError, ResourceError, TransactionError};
 use crate::schema::{EntityId, Status, Value};
 use crate::world::World;
 
@@ -43,6 +43,16 @@ pub enum Change {
         entity: EntityId,
         before: Status,
         after: Status,
+    },
+    Added {
+        entity: EntityId,
+        resource: String,
+        amount: i64,
+    },
+    Removed {
+        entity: EntityId,
+        resource: String,
+        amount: i64,
     },
 }
 
@@ -157,6 +167,36 @@ impl Transaction<'_> {
             });
         }
         self.note(result)
+    }
+
+    pub fn add(
+        &mut self,
+        entity: EntityId,
+        resource: &str,
+        amount: i64,
+    ) -> Result<(), ResourceError> {
+        self.world.add_stock(entity, resource, amount)?;
+        self.changes.push(Change::Added {
+            entity,
+            resource: resource.to_string(),
+            amount,
+        });
+        Ok(())
+    }
+
+    pub fn remove(
+        &mut self,
+        entity: EntityId,
+        resource: &str,
+        amount: i64,
+    ) -> Result<(), ResourceError> {
+        self.world.remove_stock(entity, resource, amount)?;
+        self.changes.push(Change::Removed {
+            entity,
+            resource: resource.to_string(),
+            amount,
+        });
+        Ok(())
     }
 
     /// Passes a result through, keeping the first refusal.

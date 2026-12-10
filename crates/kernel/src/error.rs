@@ -55,6 +55,21 @@ pub enum EntityError {
     EntityClosed(EntityId),
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum ResourceError {
+    UnknownResource(String),
+    UnknownEntity(EntityId),
+    AmountNotPositive(i64),
+    NotEnough {
+        entity: EntityId,
+        resource: String,
+        held: i64,
+        needed: i64,
+    },
+    /// The resource.
+    Overflow(String),
+}
+
 /// Why a transaction was refused.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TransactionError {
@@ -117,6 +132,29 @@ impl fmt::Display for RegistrationError {
     }
 }
 
+impl fmt::Display for ResourceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownResource(name) => write!(f, "resource {name} is not registered"),
+            Self::UnknownEntity(id) => write!(f, "entity {} does not exist", id.0),
+            Self::AmountNotPositive(amount) => {
+                write!(f, "an amount must be above zero, not {amount}")
+            }
+            Self::NotEnough {
+                entity,
+                resource,
+                held,
+                needed,
+            } => write!(
+                f,
+                "entity {} holds {held} of {resource} but {needed} are needed",
+                entity.0
+            ),
+            Self::Overflow(name) => write!(f, "the total inflows of {name} would overflow"),
+        }
+    }
+}
+
 impl fmt::Display for EntityError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -157,4 +195,5 @@ impl fmt::Display for TransactionError {
 impl std::error::Error for ValueError {}
 impl std::error::Error for RegistrationError {}
 impl std::error::Error for EntityError {}
+impl std::error::Error for ResourceError {}
 impl std::error::Error for TransactionError {}

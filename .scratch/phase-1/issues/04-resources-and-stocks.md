@@ -161,3 +161,4 @@ Assets and holders, ownership, storage capacity, spoilage rules, recipes and pro
 ## Progress
 
 - [x] Resources register and read back
+- [x] Add and remove change stocks and flows, and are recorded
