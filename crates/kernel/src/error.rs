@@ -3,6 +3,7 @@
 use std::fmt;
 
 use crate::schema::{EntityId, Status};
+use crate::transaction::EventId;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ValueError {
@@ -53,6 +54,15 @@ pub enum EntityError {
 /// Why a transaction was refused.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TransactionError {
+    EmptyKind,
+    TickInPast {
+        last: u64,
+        given: u64,
+    },
+    /// A source or related entity.
+    UnknownEntity(EntityId),
+    UnknownCause(EventId),
+    NothingToCommit,
     /// The first refused operation.
     Refused(EntityError),
 }

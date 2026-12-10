@@ -29,6 +29,8 @@ pub struct World {
     entities: Vec<Record>,
     /// Indexed by event id, in commit order.
     pub(crate) events: Vec<Event>,
+    /// Tick of the last committed transaction; kept apart so taking events leaves it.
+    pub(crate) last_tick: u64,
 }
 
 impl World {

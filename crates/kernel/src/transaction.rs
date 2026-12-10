@@ -56,6 +56,30 @@ pub struct Transaction<'a> {
 
 impl World {
     pub fn begin(&mut self, info: TransactionInfo) -> Result<Transaction<'_>, TransactionError> {
+        if info.kind.is_empty() {
+            return Err(TransactionError::EmptyKind);
+        }
+        if info.tick < self.last_tick {
+            return Err(TransactionError::TickInPast {
+                last: self.last_tick,
+                given: info.tick,
+            });
+        }
+        if let Some(&id) = info
+            .source
+            .iter()
+            .chain(&info.related)
+            .find(|&&id| self.status(id).is_err())
+        {
+            return Err(TransactionError::UnknownEntity(id));
+        }
+        if let Some(&id) = info
+            .causes
+            .iter()
+            .find(|id| id.0 >= self.events.len() as u64)
+        {
+            return Err(TransactionError::UnknownCause(id));
+        }
         Ok(Transaction {
             world: self,
             info,
@@ -143,6 +167,10 @@ impl Transaction<'_> {
         if let Some(error) = self.refused.take() {
             return Err(TransactionError::Refused(error));
         }
+        if self.changes.is_empty() {
+            return Err(TransactionError::NothingToCommit);
+        }
+        self.world.last_tick = self.info.tick;
         let id = EventId(self.world.events.len() as u64);
         self.world.events.push(Event {
             id,
