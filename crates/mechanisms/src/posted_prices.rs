@@ -1,10 +1,10 @@
 //! Hires labour and sells the good at prices the manifest posts.
 
-use econlab_kernel::{EntityId, Tick};
+use econlab_kernel::Tick;
 use econlab_model::{Category, Module};
 
 use crate::{
-    Failure, OVERFLOW, active, commit, daily, integer, interface, set_whole,
+    Failure, OVERFLOW, active, check, commit, daily, integer, interface, set_whole,
     share::{split, sum},
     text, text_parameter, whole, whole_parameter,
 };
@@ -33,41 +33,70 @@ pub(crate) fn module() -> Module {
             let good = text(setup, "good")?;
             let money = text(setup, "money")?;
             let (wage, price) = (whole(setup, "wage")?, whole(setup, "price")?);
-            let (h, p, m) = (household.clone(), producer.clone(), money.clone());
-            setup.add_process(daily("labour", "planning", move |tick| {
-                market(tick, &p, &h, &labour, &m, wage, None, "hire")
-            }));
+            if money == "wanted" {
+                return Err("parameter money names the property wanted".into());
+            }
+            let world = setup.world();
+            check::entity_type(world, &household, &["wanted", &money], &[&money])?;
+            check::entity_type(world, &producer, &[&money], &[&money])?;
+            check::transferable(world, &labour)?;
+            check::transferable(world, &good)?;
+            check::different("type", ("household", &household), ("producer", &producer))?;
+            check::different("resource", ("labour", &labour), ("good", &good))?;
+            let hire = Market {
+                buyers: producer.clone(),
+                sellers: household.clone(),
+                resource: labour,
+                money: money.clone(),
+                price: wage,
+                wanted: None,
+                kind: "hire",
+            };
+            let sell = Market {
+                buyers: household,
+                sellers: producer,
+                resource: good,
+                money,
+                price,
+                wanted: Some("wanted"),
+                kind: "sell",
+            };
+            setup.add_process(daily("labour", "planning", move |tick| market(tick, &hire)));
             setup.add_process(daily("goods", "allocation", move |tick| {
-                market(
-                    tick,
-                    &household,
-                    &producer,
-                    &good,
-                    &money,
-                    price,
-                    Some("wanted"),
-                    "sell",
-                )
+                market(tick, &sell)
             }));
             Ok(())
         },
     }
 }
 
+/// What one of the two daily markets trades, and at what price.
+struct Market {
+    buyers: String,
+    sellers: String,
+    resource: String,
+    money: String,
+    price: i64,
+    /// A property capping what each buyer demands, besides what it can afford.
+    wanted: Option<&'static str>,
+    /// The kind of event the market records.
+    kind: &'static str,
+}
+
 /// One day's market: `sellers` offer all they hold of `resource`; `buyers` demand what they can
 /// afford (and no more than their `wanted` property, if given). The smaller side trades in full,
 /// the other is rationed by chance, and goods and money change hands in one transaction.
-#[allow(clippy::too_many_arguments)]
-fn market(
-    tick: &mut Tick<'_>,
-    buyer_type: &str,
-    seller_type: &str,
-    resource: &str,
-    money: &str,
-    price: i64,
-    wanted: Option<&str>,
-    kind: &str,
-) -> Result<(), Failure> {
+fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure> {
+    let Market {
+        buyers: buyer_type,
+        sellers: seller_type,
+        resource,
+        money,
+        price,
+        wanted,
+        kind,
+    } = market;
+    let price = *price;
     let (mut buyers, mut cash, mut demands) = (vec![], vec![], vec![]);
     for id in active(tick, buyer_type) {
         let held = integer(tick, id, money)?;
@@ -97,17 +126,27 @@ fn market(
         offers = split(&offers, demanded, u);
     }
 
+    // Both sides now trade everything left, at the same price.
     let mut tx = tick.begin(kind, None, &[], &[])?;
-    let mut paid: Vec<(EntityId, i64)> = vec![];
-    let mut earned: Vec<(EntityId, i64)> = vec![];
+    for ((id, held), amount) in buyers.iter().zip(&cash).zip(&demands) {
+        let cost = amount.checked_mul(price).ok_or(OVERFLOW)?;
+        set_whole(&mut tx, *id, money, held.checked_sub(cost).ok_or(OVERFLOW)?)?;
+    }
+    for (id, amount) in sellers.iter().zip(&offers) {
+        let income = amount.checked_mul(price).ok_or(OVERFLOW)?;
+        let held = integer(&tx, *id, money)?;
+        set_whole(
+            &mut tx,
+            *id,
+            money,
+            held.checked_add(income).ok_or(OVERFLOW)?,
+        )?;
+    }
     let (mut b, mut s) = (0, 0);
     while b < buyers.len() && s < sellers.len() {
         let amount = demands[b].min(offers[s]);
         if amount > 0 {
             tx.transfer(sellers[s], buyers[b], resource, amount)?;
-            let value = amount.checked_mul(price).ok_or(OVERFLOW)?;
-            add(&mut paid, buyers[b], value)?;
-            add(&mut earned, sellers[s], value)?;
         }
         demands[b] -= amount;
         offers[s] -= amount;
@@ -118,23 +157,5 @@ fn market(
             s += 1;
         }
     }
-    // Each entity's money is set once, from its total.
-    for (id, value) in paid {
-        let at = buyers.binary_search(&id).expect("a buyer");
-        set_whole(&mut tx, id, money, cash[at] - value)?;
-    }
-    for (id, value) in earned {
-        let now = integer(&tx, id, money)?;
-        set_whole(&mut tx, id, money, now.checked_add(value).ok_or(OVERFLOW)?)?;
-    }
     commit(tx)
-}
-
-/// Adds to the last entry if it is for `id`: the walk visits each entity in one run.
-fn add(totals: &mut Vec<(EntityId, i64)>, id: EntityId, value: i64) -> Result<(), Failure> {
-    match totals.last_mut() {
-        Some((last, total)) if *last == id => *total = total.checked_add(value).ok_or(OVERFLOW)?,
-        _ => totals.push((id, value)),
-    }
-    Ok(())
 }

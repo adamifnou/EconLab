@@ -132,7 +132,6 @@ pub fn village() -> Manifest {
 /// The village with money: the bakery pays wages, and households buy their bread.
 pub fn money_village() -> Manifest {
     let mut manifest = village();
-    manifest.name = "money_village".to_string();
     let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
     let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
     manifest.modules[1].parameters = vec![
