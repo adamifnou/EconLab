@@ -1,8 +1,8 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use econlab_kernel::{
-    EntityId, EntityType, Property, Random, Resource, ResourceNature, ScheduleError, StepError,
-    Tick, TransactionInfo, Value, ValueType,
+    Change, EntityId, EntityType, Invariant, Property, Random, RegistrationError, Resource,
+    ResourceNature, ScheduleError, StepError, Tick, TransactionInfo, Value, ValueType,
 };
 mod common;
 use common::{Installed, bare_manifest, module, process, uses};
@@ -330,4 +330,127 @@ fn a_process_without_a_name_is_refused_as_the_kernel_refuses_it() {
         ManifestError::Schedule(ScheduleError::EmptyProcessName)
     );
     assert!(!error.to_string().is_empty());
+}
+
+/// An invariant that refuses any change that sets the note to `bad`, saying `reason`.
+fn refuses_note(name: &str, bad: &'static str, reason: &'static str) -> Invariant {
+    Invariant {
+        name: name.to_string(),
+        check: Box::new(move |_, changes| {
+            let refused = changes.iter().any(|change| {
+                matches!(change, Change::Property { name, after: Value::String(text), .. }
+                    if name == "note" && text == bad)
+            });
+            if refused { Err(reason.into()) } else { Ok(()) }
+        }),
+    }
+}
+
+fn install_limit_a(setup: &mut Setup<'_>) -> Installed {
+    setup.add_invariant(refuses_note("limit", "x", "a refuses x"))?;
+    Ok(())
+}
+
+fn install_limit_b(setup: &mut Setup<'_>) -> Installed {
+    setup.add_invariant(refuses_note("limit", "y", "b refuses y"))?;
+    Ok(())
+}
+
+/// Adds a process that sets the first entity's note to `text` at tick 1.
+fn add_poke(setup: &mut Setup<'_>, text: &'static str) {
+    setup.add_process(process(
+        "poke",
+        "first",
+        "day",
+        0,
+        move |tick: &mut Tick<'_>| {
+            if tick.number() == 1 {
+                let pot = tick.entity_ids().next().unwrap();
+                let mut tx = tick.begin("poke", None, &[], &[])?;
+                tx.set_property(pot, "note", Value::String(text.to_string()))?;
+                tx.commit()?;
+            }
+            Ok(())
+        },
+    ));
+}
+
+fn install_poke_x(setup: &mut Setup<'_>) -> Installed {
+    add_poke(setup, "x");
+    Ok(())
+}
+
+fn install_poke_y(setup: &mut Setup<'_>) -> Installed {
+    add_poke(setup, "y");
+    Ok(())
+}
+
+fn install_poke_z(setup: &mut Setup<'_>) -> Installed {
+    add_poke(setup, "z");
+    Ok(())
+}
+
+/// Steps a model of `modules` once and returns the failure text, if any.
+fn first_step(modules: &[&str], catalogue: &[Module]) -> Result<u64, String> {
+    let mut model = Model::start(manifest(modules, vec![pot_type()], 1), catalogue).unwrap();
+    model.step().map_err(|error| match error {
+        StepError::Process {
+            tick: 1, reason, ..
+        } => reason,
+        other => panic!("unexpected {other:?}"),
+    })
+}
+
+#[test]
+fn two_modules_can_use_the_same_invariant_name_and_both_checks_are_active() {
+    let catalogue = [
+        module("a", install_limit_a),
+        module("b", install_limit_b),
+        module("px", install_poke_x),
+        module("py", install_poke_y),
+        module("pz", install_poke_z),
+    ];
+    let refused_x = first_step(&["a", "b", "px"], &catalogue).unwrap_err();
+    assert!(refused_x.contains("a/limit"), "{refused_x}");
+    assert!(refused_x.contains("a refuses x"), "{refused_x}");
+
+    let refused_y = first_step(&["a", "b", "py"], &catalogue).unwrap_err();
+    assert!(refused_y.contains("b/limit"), "{refused_y}");
+    assert!(refused_y.contains("b refuses y"), "{refused_y}");
+
+    assert_eq!(first_step(&["a", "b", "pz"], &catalogue), Ok(1));
+}
+
+fn install_repeats_and_blanks(setup: &mut Setup<'_>) -> Installed {
+    setup.add_invariant(refuses_note("limit", "x", "d refuses x"))?;
+    let refuse_all = |name: &str| Invariant {
+        name: name.to_string(),
+        check: Box::new(|_, _| Err("the repeat refuses everything".into())),
+    };
+    assert_eq!(
+        setup.add_invariant(refuse_all("limit")),
+        Err(RegistrationError::DuplicateInvariant("d/limit".to_string()))
+    );
+    // An empty name stays empty, as for processes.
+    assert_eq!(
+        setup.add_invariant(refuse_all("")),
+        Err(RegistrationError::EmptyInvariantName)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_module_repeating_or_blanking_an_invariant_name_is_refused_and_the_first_still_works() {
+    let catalogue = [
+        module("d", install_repeats_and_blanks),
+        module("px", install_poke_x),
+        module("pz", install_poke_z),
+    ];
+    // The refused checks are not active; the first one is.
+    assert_eq!(first_step(&["d", "pz"], &catalogue), Ok(1));
+    let refused = first_step(&["d", "px"], &catalogue).unwrap_err();
+    assert!(
+        refused.contains("d/limit") && refused.contains("d refuses x"),
+        "{refused}"
+    );
 }

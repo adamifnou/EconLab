@@ -40,6 +40,8 @@ pub enum RegistrationError {
     DuplicateResourceName(String),
     /// The string is the resource.
     EmptyUnit(String),
+    EmptyInvariantName,
+    DuplicateInvariant(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -115,6 +117,11 @@ pub enum TransactionError {
     ResourceRefused(ResourceError),
     /// A later tick while non-storable stock remains; the first such resource.
     Unexpired(String),
+    /// The first failing check and its reason.
+    Invariant {
+        name: String,
+        reason: String,
+    },
 }
 
 /// Why a schedule was refused.
@@ -149,6 +156,8 @@ pub enum ScheduleError {
     },
     /// Closing tick 0.
     Stocks(StockMismatch),
+    /// Closing tick 0: a check refused the expiry.
+    Refused(TransactionError),
 }
 
 /// Why a step failed.
@@ -163,6 +172,8 @@ pub enum StepError {
     },
     /// Closing the tick found a mismatch.
     Stocks { tick: u64, mismatch: StockMismatch },
+    /// Closing the tick: a check refused the expiry.
+    Refused { tick: u64, error: TransactionError },
 }
 
 impl From<EntityError> for TransactionError {
@@ -219,6 +230,8 @@ impl fmt::Display for RegistrationError {
                 write!(f, "resource {name} is already registered")
             }
             Self::EmptyUnit(name) => write!(f, "resource {name} needs a unit"),
+            Self::EmptyInvariantName => write!(f, "an invariant needs a name"),
+            Self::DuplicateInvariant(name) => write!(f, "invariant {name} is already registered"),
         }
     }
 }
@@ -311,6 +324,9 @@ impl fmt::Display for TransactionError {
                 "a later tick cannot begin while {name} is still held: expire it first"
             ),
             Self::ResourceRefused(error) => write!(f, "a stock operation was refused: {error}"),
+            Self::Invariant { name, reason } => {
+                write!(f, "invariant {name} refused the transaction: {reason}")
+            }
         }
     }
 }
@@ -367,6 +383,7 @@ impl fmt::Display for ScheduleError {
                 "the world already has a transaction at tick {last}; only tick 0 may be set up"
             ),
             Self::Stocks(mismatch) => write!(f, "closing tick 0 failed: {mismatch}"),
+            Self::Refused(error) => write!(f, "closing tick 0 was refused: {error}"),
         }
     }
 }
@@ -385,6 +402,9 @@ impl fmt::Display for StepError {
             ),
             Self::Stocks { tick, mismatch } => {
                 write!(f, "closing tick {tick} failed: {mismatch}")
+            }
+            Self::Refused { tick, error } => {
+                write!(f, "closing tick {tick} was refused: {error}")
             }
         }
     }

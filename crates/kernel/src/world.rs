@@ -22,6 +22,24 @@ struct Record {
     status: Status,
 }
 
+type InvariantFn = dyn Fn(&World, &[Change]) -> Result<(), Box<dyn std::error::Error>>;
+
+/// A named check that a transaction's changes must pass to commit.
+pub struct Invariant {
+    pub name: String,
+    /// Says why the changes are refused. Receives the world with the changes already made.
+    pub check: Box<InvariantFn>,
+}
+
+// A closure has no Debug, so show the name only.
+impl std::fmt::Debug for Invariant {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Invariant")
+            .field("name", &self.name)
+            .finish()
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct World {
     types: Vec<TypeEntry>,
@@ -37,6 +55,8 @@ pub struct World {
     pub(crate) next_event: u64,
     /// Tick of the last committed transaction; kept apart so taking events leaves it.
     pub(crate) last_tick: u64,
+    /// In registration order.
+    pub(crate) invariants: Vec<Invariant>,
 }
 
 impl World {
@@ -79,9 +99,25 @@ impl World {
         Ok(())
     }
 
+    pub fn add_invariant(&mut self, invariant: Invariant) -> Result<(), RegistrationError> {
+        if invariant.name.is_empty() {
+            return Err(RegistrationError::EmptyInvariantName);
+        }
+        if self.invariants.iter().any(|i| i.name == invariant.name) {
+            return Err(RegistrationError::DuplicateInvariant(invariant.name));
+        }
+        self.invariants.push(invariant);
+        Ok(())
+    }
+
     pub fn entity_type(&self, name: &str) -> Option<&EntityType> {
         let index = *self.type_index.get(name)?;
         Some(&self.types[index].definition)
+    }
+
+    /// In registration order.
+    pub fn entity_types(&self) -> impl Iterator<Item = &EntityType> {
+        self.types.iter().map(|entry| &entry.definition)
     }
 
     pub(crate) fn create_entity(

@@ -1943,3 +1943,25 @@ fn check_value_agrees_with_entity_creation() {
     );
     create(&mut world, "Node", 0, &[("link", Value::Reference(target))]).unwrap();
 }
+
+#[test]
+fn entity_types_come_back_in_registration_order_without_refused_ones() {
+    let kind = |name: &str| EntityType {
+        name: name.to_string(),
+        version: 1,
+        properties: vec![],
+    };
+    let mut world = World::new();
+    assert_eq!(world.entity_types().count(), 0);
+
+    let (zorp, apple, mango) = (kind("Zorp"), kind("Apple"), kind("Mango"));
+    for t in [&zorp, &apple] {
+        world.register_type(t.clone()).unwrap();
+    }
+    assert!(world.register_type(kind("")).is_err());
+    assert!(world.register_type(kind("Zorp")).is_err());
+    world.register_type(mango.clone()).unwrap();
+
+    let types: Vec<&EntityType> = world.entity_types().collect();
+    assert_eq!(types, [&zorp, &apple, &mango]);
+}

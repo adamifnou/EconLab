@@ -144,7 +144,10 @@ impl Simulation {
             });
         }
         plan.sort_by_key(|(phase, _)| *phase); // stable: listed order holds within a phase
-        close_tick(&mut world, 0).map_err(ScheduleError::Stocks)?;
+        close_tick(&mut world, 0).map_err(|error| match error {
+            CloseError::Stocks(mismatch) => ScheduleError::Stocks(mismatch),
+            CloseError::Refused(error) => ScheduleError::Refused(error),
+        })?;
         Ok(Simulation {
             world,
             plan: plan.into_iter().map(|(_, planned)| planned).collect(),
@@ -187,9 +190,15 @@ impl Simulation {
                 reason: error.to_string(),
             })?;
         }
-        close_tick(&mut self.world, number).map_err(|mismatch| StepError::Stocks {
-            tick: number,
-            mismatch,
+        close_tick(&mut self.world, number).map_err(|error| match error {
+            CloseError::Stocks(mismatch) => StepError::Stocks {
+                tick: number,
+                mismatch,
+            },
+            CloseError::Refused(error) => StepError::Refused {
+                tick: number,
+                error,
+            },
         })?;
         self.tick = number;
         Ok(number)
@@ -217,8 +226,13 @@ impl Simulation {
     }
 }
 
+enum CloseError {
+    Stocks(StockMismatch),
+    Refused(TransactionError),
+}
+
 /// Expires all non-storable stock in one transaction (a tick with none records nothing), then checks stocks.
-fn close_tick(world: &mut World, tick: u64) -> Result<(), StockMismatch> {
+fn close_tick(world: &mut World, tick: u64) -> Result<(), CloseError> {
     let info = TransactionInfo {
         kind: "expire".to_string(),
         tick,
@@ -228,19 +242,20 @@ fn close_tick(world: &mut World, tick: u64) -> Result<(), StockMismatch> {
     };
     if let Err(refused) = expire_all(world, info) {
         // Unexpired stock behind a refusal is a corrupted amount: report that first.
-        world.check_stocks()?;
-        // Only a leaked transaction, which Transaction's docs forbid, gets here.
-        panic!("closing tick {tick} was refused: {refused}");
+        world.check_stocks().map_err(CloseError::Stocks)?;
+        return Err(CloseError::Refused(refused));
     }
-    world.check_stocks()
+    world.check_stocks().map_err(CloseError::Stocks)
 }
 
 fn expire_all(world: &mut World, info: TransactionInfo) -> Result<(), TransactionError> {
     let mut tx = world.begin(info)?;
     tx.expire();
-    // NothingToCommit is the ordinary "none to expire" case.
-    let _ = tx.commit();
-    Ok(())
+    match tx.commit() {
+        // The ordinary "none to expire" case.
+        Ok(_) | Err(TransactionError::NothingToCommit) => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 impl Deref for Tick<'_> {

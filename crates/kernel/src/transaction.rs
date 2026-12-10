@@ -283,6 +283,14 @@ impl Transaction<'_> {
         if self.changes.is_empty() {
             return Err(TransactionError::NothingToCommit);
         }
+        for invariant in &self.world.invariants {
+            (invariant.check)(self.world, &self.changes).map_err(|reason| {
+                TransactionError::Invariant {
+                    name: invariant.name.clone(),
+                    reason: reason.to_string(),
+                }
+            })?;
+        }
         self.world.last_tick = self.info.tick;
         let id = EventId(self.world.next_event);
         self.world.next_event += 1;
