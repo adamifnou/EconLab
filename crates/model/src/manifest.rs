@@ -36,6 +36,7 @@ pub struct ModuleUse {
 #[derive(Debug, Clone, PartialEq)]
 pub struct EntityGroup {
     pub entity_type: String,
+    /// 0 creates nothing, but the group must still be valid.
     pub count: u32,
     pub values: Vec<(String, Value)>,
     /// Resource and the amount each entity holds. Non-storable stock expires as tick 0 closes.

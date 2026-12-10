@@ -241,6 +241,52 @@ fn no_entities_means_no_setup_event() {
 }
 
 #[test]
+fn an_empty_initial_group_is_checked_like_the_same_group_with_one_entity() {
+    let bad_groups = |count: u32| {
+        [
+            group("Ghost", count, &[], &[]),
+            group("Farm", count, &[("nope", Value::Integer(1))], &[]),
+            group("Farm", count, &[("acres", Value::Integer(101))], &[]),
+            group("Farm", count, &[], &[("gold", 1)]),
+        ]
+    };
+    let populated = || group("Mill", 2, &[], &[]);
+
+    for (index, one) in bad_groups(1).into_iter().enumerate() {
+        let expected = Model::start(manifest_with(vec![one]), &[]).err().unwrap();
+        let empty = bad_groups(0).into_iter().nth(index).unwrap();
+
+        let alone = Model::start(manifest_with(vec![empty.clone()]), &[]).err();
+        assert_eq!(alone, Some(expected.clone()), "bad group {index} alone");
+
+        let beside = Model::start(manifest_with(vec![populated(), empty]), &[]).err();
+        assert_eq!(beside, Some(expected), "bad group {index} beside");
+    }
+
+    let ghost = Model::start(manifest_with(vec![group("Ghost", 0, &[], &[])]), &[]).err();
+    assert_eq!(
+        ghost,
+        Some(ManifestError::Initial(TransactionError::Refused(
+            EntityError::UnknownType("Ghost".to_string())
+        )))
+    );
+
+    let valid = || group("Farm", 0, &[("acres", Value::Integer(40))], &[("grain", 3)]);
+    let model = Model::start(manifest_with(vec![valid()]), &[]).unwrap();
+    assert_eq!(model.world().entity_ids().count(), 0);
+    assert!(model.world().events().is_empty());
+
+    let model = Model::start(manifest_with(vec![populated(), valid()]), &[]).unwrap();
+    assert_eq!(model.world().entity_ids().count(), 2);
+    assert_eq!(model.world().events().len(), 1);
+    let only_populated = Model::start(manifest_with(vec![populated()]), &[]).unwrap();
+    assert_eq!(
+        model.world().events()[0].changes,
+        only_populated.world().events()[0].changes
+    );
+}
+
+#[test]
 fn bad_registrations_and_bad_initial_groups_are_refused_with_messages_that_name_them() {
     let start = |manifest: Manifest| Model::start(manifest, &[]).err().unwrap();
 

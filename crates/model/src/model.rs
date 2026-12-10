@@ -3,7 +3,8 @@
 use std::ops::{Deref, DerefMut};
 
 use econlab_kernel::{
-    Schedule, Simulation, Status, TransactionError, TransactionInfo, Value, World, engine_version,
+    Schedule, Simulation, Status, Transaction, TransactionError, TransactionInfo, Value, World,
+    engine_version,
 };
 
 use crate::error::ManifestError;
@@ -115,32 +116,51 @@ impl DerefMut for Model {
 }
 
 /// Creates every group's entities, active and stocked, in one `"setup"` transaction at tick 0.
+/// An empty group creates nothing but is checked as if it had one entity.
 fn create_initial(world: &mut World, groups: &[EntityGroup]) -> Result<(), TransactionError> {
-    if groups.iter().all(|group| group.count == 0) {
-        return Ok(());
-    }
-    let mut setup = world.begin(TransactionInfo {
+    let info = || TransactionInfo {
         kind: "setup".to_string(),
         tick: 0,
         source: None,
         related: vec![],
         causes: vec![],
-    })?;
-    for group in groups {
-        let values: Vec<(&str, Value)> = group
-            .values
-            .iter()
-            .map(|(name, value)| (name.as_str(), value.clone()))
-            .collect();
-        for _ in 0..group.count {
-            let entity = setup.create_entity(&group.entity_type, &values)?;
-            setup.set_status(entity, Status::Active)?;
-            for (resource, amount) in &group.stocks {
-                setup.add(entity, resource, *amount)?;
-            }
+    };
+    if groups.iter().any(|group| group.count == 0) {
+        // Dropped without commit, so the trial entities and their event vanish.
+        let mut trial = world.begin(info())?;
+        for group in groups.iter().filter(|group| group.count == 0) {
+            create_entities(&mut trial, group, 1)?;
         }
     }
+    if groups.iter().all(|group| group.count == 0) {
+        return Ok(());
+    }
+    let mut setup = world.begin(info())?;
+    for group in groups {
+        create_entities(&mut setup, group, group.count)?;
+    }
     setup.commit()?;
+    Ok(())
+}
+
+/// Adds `count` active, stocked entities of the group to the transaction.
+fn create_entities(
+    setup: &mut Transaction<'_>,
+    group: &EntityGroup,
+    count: u32,
+) -> Result<(), TransactionError> {
+    let values: Vec<(&str, Value)> = group
+        .values
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.clone()))
+        .collect();
+    for _ in 0..count {
+        let entity = setup.create_entity(&group.entity_type, &values)?;
+        setup.set_status(entity, Status::Active)?;
+        for (resource, amount) in &group.stocks {
+            setup.add(entity, resource, *amount)?;
+        }
+    }
     Ok(())
 }
 
