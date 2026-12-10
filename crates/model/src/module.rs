@@ -48,22 +48,37 @@ pub struct Setup<'a> {
 }
 
 impl Module {
+    /// The first required interface that no earlier module provides.
+    pub(crate) fn check_requires(&self, provided: &[Interface]) -> Result<(), ManifestError> {
+        match self
+            .requires
+            .iter()
+            .find(|wanted| !provided.contains(wanted))
+        {
+            Some(interface) => Err(ManifestError::MissingInterface {
+                module: self.id.clone(),
+                interface: interface.clone(),
+            }),
+            None => Ok(()),
+        }
+    }
+
     /// The parameters `used` sets, with defaults filled in, in declared order.
     pub(crate) fn resolve(&self, used: &ModuleUse) -> Result<Vec<(String, Value)>, ManifestError> {
-        let refuse = |parameter: &str, make: fn(String, String) -> ManifestError| {
-            make(self.id.clone(), parameter.to_string())
-        };
+        let module = || self.id.clone();
         let mut seen: Vec<&str> = vec![];
         for (name, _) in &used.parameters {
             if !self.parameters.iter().any(|p| p.name == *name) {
-                return Err(refuse(name, |module, parameter| {
-                    ManifestError::UnknownParameter { module, parameter }
-                }));
+                return Err(ManifestError::UnknownParameter {
+                    module: module(),
+                    parameter: name.clone(),
+                });
             }
             if seen.contains(&name.as_str()) {
-                return Err(refuse(name, |module, parameter| {
-                    ManifestError::DuplicateParameter { module, parameter }
-                }));
+                return Err(ManifestError::DuplicateParameter {
+                    module: module(),
+                    parameter: name.clone(),
+                });
             }
             seen.push(name);
         }
@@ -76,9 +91,10 @@ impl Module {
             let value = match (given, &declared.default) {
                 (Some((_, value)), _) | (None, Some(value)) => value.clone(),
                 (None, None) => {
-                    return Err(refuse(&declared.name, |module, parameter| {
-                        ManifestError::MissingParameter { module, parameter }
-                    }));
+                    return Err(ManifestError::MissingParameter {
+                        module: module(),
+                        parameter: declared.name.clone(),
+                    });
                 }
             };
             let property = Property {
@@ -92,7 +108,7 @@ impl Module {
             property
                 .check_value(&value)
                 .map_err(|reason| ManifestError::InvalidParameter {
-                    module: self.id.clone(),
+                    module: module(),
                     parameter: declared.name.clone(),
                     reason,
                 })?;
@@ -113,9 +129,7 @@ impl Setup<'_> {
     pub fn world(&mut self) -> &mut World {
         self.world
     }
-}
 
-impl Setup<'_> {
     /// A random stream for setup, named `<module id>/<stream>` so modules cannot clash.
     pub fn random(&self, stream: &str) -> Random {
         Random::new(self.seed, &format!("{}/{stream}", self.module))

@@ -29,12 +29,28 @@ impl Model {
             });
         }
         let mut modules = vec![];
+        let mut provided = vec![];
         for used in &mut manifest.modules {
             let module = catalogue
                 .iter()
                 .find(|module| module.id == used.id)
                 .ok_or_else(|| ManifestError::UnknownModule(used.id.clone()))?;
+            if module.version != used.version {
+                return Err(ManifestError::WrongModuleVersion {
+                    module: module.id.clone(),
+                    wanted: used.version,
+                    available: module.version,
+                });
+            }
+            if modules
+                .iter()
+                .any(|earlier: &&Module| earlier.id == module.id)
+            {
+                return Err(ManifestError::DuplicateModule(module.id.clone()));
+            }
+            module.check_requires(&provided)?;
             used.parameters = module.resolve(used)?;
+            provided.extend(module.provides.iter().cloned());
             modules.push(module);
         }
         let mut world = World::new();

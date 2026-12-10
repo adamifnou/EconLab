@@ -2,11 +2,22 @@
 
 use std::fmt;
 
+use crate::module::Interface;
 use econlab_kernel::{RegistrationError, ScheduleError, TransactionError, ValueError};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ManifestError {
     UnknownModule(String),
+    WrongModuleVersion {
+        module: String,
+        wanted: u32,
+        available: u32,
+    },
+    DuplicateModule(String),
+    MissingInterface {
+        module: String,
+        interface: Interface,
+    },
     UnknownParameter {
         module: String,
         parameter: String,
@@ -54,6 +65,20 @@ impl fmt::Display for ManifestError {
             }
             Self::Initial(reason) => write!(f, "the initial entities cannot be created: {reason}"),
             Self::UnknownModule(id) => write!(f, "module {id} is not in the catalogue"),
+            Self::WrongModuleVersion {
+                module,
+                wanted,
+                available,
+            } => write!(
+                f,
+                "module {module} is asked for at version {wanted} but the catalogue has version {available}"
+            ),
+            Self::DuplicateModule(id) => write!(f, "module {id} is listed more than once"),
+            Self::MissingInterface { module, interface } => write!(
+                f,
+                "module {module} requires interface {} version {}, which no earlier module provides",
+                interface.name, interface.version
+            ),
             Self::UnknownParameter { module, parameter } => {
                 write!(f, "module {module} has no parameter {parameter}")
             }
