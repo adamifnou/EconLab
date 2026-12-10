@@ -1,6 +1,6 @@
 # 10: Money that cannot leak
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** 09
 **SRS:** 2.1, 2.3, 3.1 (Layer 3), 3.2, 4.6, 5.3, 6.1, 6.2, 16.1, 16.3, FR-05, FR-06, AC-03, AC-04, AC-13
