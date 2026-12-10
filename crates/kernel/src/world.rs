@@ -1,4 +1,4 @@
-//! The simulated world: registered entity types and, later, the entities.
+//! The simulated world: registered entity types, and the entities created from them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
