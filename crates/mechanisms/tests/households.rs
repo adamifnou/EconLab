@@ -9,7 +9,7 @@ use common::{bakery, gift, household, set_parameter, transfers, uses, village_of
 
 #[test]
 fn unmet_is_the_need_not_eaten_in_a_shortage_and_returns_to_zero_once_there_is_enough() {
-    let mut manifest = village_with(&[5, 3, 2], 7);
+    let mut manifest = village_with(&[4, 2, 2], 4);
     manifest.modules.push(uses("gift"));
     let mut modules = catalogue();
     modules.push(gift());
@@ -21,10 +21,10 @@ fn unmet_is_the_need_not_eaten_in_a_shortage_and_returns_to_zero_once_there_is_e
             .map(|id| model.world().property(*id, "unmet").unwrap())
             .collect()
     };
-    // Day 1: 7 loaves are shared 4, 2 and 1, so each household is 1 short.
+    // Day 1: 4 loaves for claims of 4, 2 and 2 are shared exactly 2, 1 and 1, so each is short by half.
     model.step().unwrap();
-    assert_eq!(unmet(&model), [1, 1, 1].map(Value::Integer));
-    // Day 2: 10 loaves arrive for households wanting 5, 3 and 2.
+    assert_eq!(unmet(&model), [2, 1, 1].map(Value::Integer));
+    // Day 2: 10 loaves arrive for households wanting 4, 2 and 2.
     model.step().unwrap();
     assert_eq!(unmet(&model), [0, 0, 0].map(Value::Integer));
 }
