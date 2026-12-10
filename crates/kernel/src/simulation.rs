@@ -1,6 +1,7 @@
 //! The scheduler: advances a world one tick at a time, in a fixed order.
 
 use std::collections::BTreeSet;
+use std::mem;
 use std::ops::Deref;
 
 use crate::error::{ScheduleError, StepError, StockMismatch, TransactionError};
@@ -43,6 +44,8 @@ pub struct Simulation {
     pub(crate) world: World,
     plan: Vec<Planned>,
     tick: u64,
+    /// Events of earlier ticks, moved out of the world as a tick starts.
+    log: Vec<Event>,
     /// The failure that stopped the simulation; every later step returns it.
     stopped: Option<StepError>,
 }
@@ -54,6 +57,9 @@ struct Planned {
 }
 
 /// What a process sees: the world to read, and transactions at the current tick.
+///
+/// `events()` through a tick holds only the current tick's events so far, whether or not
+/// the host has taken earlier ones.
 pub struct Tick<'a> {
     world: &'a mut World,
     number: u64,
@@ -135,6 +141,7 @@ impl Simulation {
             world,
             plan: plan.into_iter().map(|(_, planned)| planned).collect(),
             tick: 0,
+            log: Vec::new(),
             stopped: None,
         })
     }
@@ -153,6 +160,7 @@ impl Simulation {
 
     fn run_tick(&mut self) -> Result<u64, StepError> {
         let number = self.tick + 1;
+        self.log.append(&mut self.world.events);
         for Planned { length, process } in &self.plan {
             if number % length != process.offset {
                 continue;
@@ -185,26 +193,39 @@ impl Simulation {
         &self.world
     }
 
+    /// Hands over every event not yet taken, oldest first. `world().events()` holds only the
+    /// latest tick's untaken events, since earlier ones move to a private log as a tick starts.
     pub fn take_events(&mut self) -> Vec<Event> {
-        self.world.take_events()
+        let mut events = mem::take(&mut self.log);
+        events.append(&mut self.world.events);
+        events
     }
 }
 
 /// Expires all non-storable stock in one transaction (a tick with none records nothing), then checks stocks.
 fn close_tick(world: &mut World, tick: u64) -> Result<(), StockMismatch> {
-    let mut tx = world
-        .begin(TransactionInfo {
-            kind: "expire".to_string(),
-            tick,
-            source: None,
-            related: vec![],
-            causes: vec![],
-        })
-        .expect("closing the current tick is never in the past or blocked by unexpired stock");
+    let info = TransactionInfo {
+        kind: "expire".to_string(),
+        tick,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    };
+    if let Err(refused) = expire_all(world, info) {
+        // Unexpired stock behind a refusal is a corrupted amount: report that first.
+        world.check_stocks()?;
+        // Only a leaked transaction, which Transaction's docs forbid, gets here.
+        panic!("closing tick {tick} was refused: {refused}");
+    }
+    world.check_stocks()
+}
+
+fn expire_all(world: &mut World, info: TransactionInfo) -> Result<(), TransactionError> {
+    let mut tx = world.begin(info)?;
     tx.expire();
     // NothingToCommit is the ordinary "none to expire" case.
     let _ = tx.commit();
-    world.check_stocks()
+    Ok(())
 }
 
 impl Deref for Tick<'_> {

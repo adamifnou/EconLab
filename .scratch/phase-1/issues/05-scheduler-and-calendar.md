@@ -166,3 +166,4 @@ Commands scheduled for a future tick, the default phase sequence, the Model Mani
 - [x] Closing a tick expires non-storable stock
 - [x] Closing a tick checks the stocks; a failed step stops the simulation
 - [x] Process errors, refusals and repeatability are covered by tests (already worked)
+- [x] Review: processes see only the current tick's events; corrupted non-storable stock reports the mismatch
