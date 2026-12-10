@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::{EntityError, RegistrationError, ValueError};
+use crate::resource::Resource;
 use crate::schema::{EntityId, EntityType, Property, Status, Value, ValueType};
 use crate::store::Table;
 use crate::transaction::{Change, Event};
@@ -25,6 +26,9 @@ struct Record {
 pub struct World {
     types: Vec<TypeEntry>,
     type_index: BTreeMap<String, usize>,
+    /// In registration order.
+    pub(crate) resources: Vec<Resource>,
+    pub(crate) resource_index: BTreeMap<String, usize>,
     /// Indexed by entity id: ids are issued in creation order and never reused.
     entities: Vec<Record>,
     /// Committed events not yet taken, in commit order.

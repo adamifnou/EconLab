@@ -1,12 +1,14 @@
 //! Engine kernel: economy-agnostic.
 
 mod error;
+mod resource;
 mod schema;
 mod store;
 mod transaction;
 mod world;
 
 pub use error::{EntityError, RegistrationError, TransactionError, ValueError};
+pub use resource::{Resource, ResourceNature};
 pub use schema::{EntityId, EntityType, Property, Status, Value, ValueType};
 pub use transaction::{Change, Event, EventId, Transaction, TransactionInfo};
 pub use world::World;

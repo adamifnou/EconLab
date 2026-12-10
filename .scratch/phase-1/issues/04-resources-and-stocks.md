@@ -157,3 +157,7 @@ Assets and holders, ownership, storage capacity, spoilage rules, recipes and pro
 - [ ] All of ticket 02's and 03's behaviours still hold.
 - [ ] The same sequence run twice gives identical stocks, flows and events.
 - [ ] `npm run check` passes.
+
+## Progress
+
+- [x] Resources register and read back

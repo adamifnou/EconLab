@@ -31,6 +31,10 @@ pub enum RegistrationError {
         property: String,
         reason: ValueError,
     },
+    EmptyResourceName,
+    DuplicateResourceName(String),
+    /// The string is the resource.
+    EmptyUnit(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -104,6 +108,11 @@ impl fmt::Display for RegistrationError {
             Self::InvalidDefault { property, reason } => {
                 write!(f, "the default of property {property} is invalid: {reason}")
             }
+            Self::EmptyResourceName => write!(f, "a resource needs a name"),
+            Self::DuplicateResourceName(name) => {
+                write!(f, "resource {name} is already registered")
+            }
+            Self::EmptyUnit(name) => write!(f, "resource {name} needs a unit"),
         }
     }
 }
