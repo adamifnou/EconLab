@@ -1,6 +1,6 @@
 # 05: Scheduler and calendar
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 04
 **SRS:** 2.4, 3.2, 4.6, 5.1, 12.1, 12.2, 12.3, 16.2, 19.2, FR-07, AC-05
@@ -31,6 +31,7 @@ A model can declare its own time units, an ordered list of phases and the proces
 - It is due on each tick where `tick % length == offset`. With a 30-tick month, offset 0 is the last day (30, 60, ...) and offset 1 the first (1, 31, ...).
 - Each tick runs the phases in order and, inside a phase, the due processes in the order they were listed. A phase with nothing due is skipped.
 - A process can read the world and begin transactions, always at the current tick. It cannot register types or resources, or take events.
+- The events a process can read are those committed so far in the current tick, so results never depend on when the host takes events. (Added in review.) `take_events` still returns every untaken event.
 - A process keeps no state of its own, because a checkpoint could not save it. What it needs to remember goes into the world.
 
 ### 3. Starting
@@ -144,19 +145,19 @@ Commands scheduled for a future tick, the default phase sequence, the Model Mani
 
 ## Acceptance criteria
 
-- [ ] Phases run in declared order and processes in listed order within a phase, whatever order the phases' processes were listed in.
-- [ ] Daily, weekly and monthly processes run on exactly the right ticks over at least two months, including with offsets.
-- [ ] A process reads what earlier processes committed in the same tick, and its events carry the current tick.
-- [ ] Each bad schedule, and a world that has already run, returns the right error.
-- [ ] Non-storable stock left at setup or in any tick expires as that tick closes, storable stock does not, and the next tick runs. A tick with none records no expiry.
-- [ ] A refused or uncommitted transaction in a process changes nothing and does not stop the run.
-- [ ] A process error stops the step, keeps earlier commits, skips the rest of the tick, and makes every later step return the same error.
-- [ ] A deliberately corrupted amount fails the step with the mismatch.
-- [ ] Events taken between ticks leave the simulation running correctly.
-- [ ] Every error has a message saying why.
-- [ ] All of tickets 02 to 04's behaviours still hold.
-- [ ] The same model run twice gives identical stocks, flows and events.
-- [ ] `npm run check` passes.
+- [x] Phases run in declared order and processes in listed order within a phase, whatever order the phases' processes were listed in.
+- [x] Daily, weekly and monthly processes run on exactly the right ticks over at least two months, including with offsets.
+- [x] A process reads what earlier processes committed in the same tick, and its events carry the current tick.
+- [x] Each bad schedule, and a world that has already run, returns the right error.
+- [x] Non-storable stock left at setup or in any tick expires as that tick closes, storable stock does not, and the next tick runs. A tick with none records no expiry.
+- [x] A refused or uncommitted transaction in a process changes nothing and does not stop the run.
+- [x] A process error stops the step, keeps earlier commits, skips the rest of the tick, and makes every later step return the same error.
+- [x] A deliberately corrupted amount fails the step with the mismatch.
+- [x] Events taken between ticks leave the simulation running correctly.
+- [x] Every error has a message saying why.
+- [x] All of tickets 02 to 04's behaviours still hold.
+- [x] The same model run twice gives identical stocks, flows and events.
+- [x] `npm run check` passes.
 
 ## Progress
 
@@ -167,3 +168,4 @@ Commands scheduled for a future tick, the default phase sequence, the Model Mani
 - [x] Closing a tick checks the stocks; a failed step stops the simulation
 - [x] Process errors, refusals and repeatability are covered by tests (already worked)
 - [x] Review: processes see only the current tick's events; corrupted non-storable stock reports the mismatch
+- [x] Review and verification passed
