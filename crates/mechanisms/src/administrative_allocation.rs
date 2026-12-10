@@ -1,5 +1,7 @@
 //! Assigns labour to producers and shares out the good, by rule instead of by price.
 
+use std::cmp::Reverse;
+
 use econlab_kernel::{EntityId, Tick};
 use econlab_model::{Category, Module};
 
@@ -84,7 +86,12 @@ fn allocate(
     }
     if available < wanted {
         let amounts: Vec<i64> = wants.iter().map(|(_, want)| *want).collect();
-        for ((_, want), share) in wants.iter_mut().zip(split(&amounts, available)?) {
+        let ties = tick.random("ties");
+        let draws: Vec<u64> = wants
+            .iter()
+            .map(|(id, _)| ties.for_entity(*id).next_u64())
+            .collect();
+        for ((_, want), share) in wants.iter_mut().zip(split(&amounts, &draws, available)?) {
             *want = share;
         }
     }
@@ -114,8 +121,8 @@ fn allocate(
 }
 
 /// Shares `available` in proportion to `wants` (whose sum exceeds it), rounded down. The units
-/// left over go one each to the largest remainders, the earliest entry first on a tie.
-fn split(wants: &[i64], available: i64) -> Result<Vec<i64>, Failure> {
+/// left over go one each to the largest remainders, then the highest draw, then the earliest entry.
+fn split(wants: &[i64], draws: &[u64], available: i64) -> Result<Vec<i64>, Failure> {
     let total: i128 = wants.iter().map(|w| i128::from(*w)).sum();
     let exact = |want: i64| i128::from(want) * i128::from(available);
     let mut shares: Vec<i64> = wants
@@ -124,7 +131,7 @@ fn split(wants: &[i64], available: i64) -> Result<Vec<i64>, Failure> {
         .collect::<Result<_, _>>()?;
     let given: i64 = shares.iter().sum();
     let mut order: Vec<usize> = (0..wants.len()).collect();
-    order.sort_by_key(|i| std::cmp::Reverse(exact(wants[*i]) % total));
+    order.sort_by_cached_key(|i| (Reverse(exact(wants[*i]) % total), Reverse(draws[*i]), *i));
     let leftover = usize::try_from(available - given)?;
     for i in order.into_iter().take(leftover) {
         shares[i] += 1;
