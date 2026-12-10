@@ -1,11 +1,11 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use econlab_kernel::{
-    Calendar, EntityId, EntityType, Period, Process, Property, Random, Resource, ResourceNature,
-    ScheduleError, StepError, Tick, TransactionInfo, Value, ValueType, engine_version,
+    EntityId, EntityType, Property, Random, Resource, ResourceNature, ScheduleError, StepError,
+    Tick, TransactionInfo, Value, ValueType,
 };
 mod common;
-use common::{ALL_CATEGORIES, Installed, module, uses};
+use common::{Installed, bare_manifest, module, process, uses};
 use econlab_model::{EntityGroup, Manifest, ManifestError, Model, Module, Setup};
 
 fn optional(name: &str, value_type: ValueType) -> Property {
@@ -30,11 +30,7 @@ fn whole() -> ValueType {
 fn manifest(modules: &[&str], types: Vec<EntityType>, pots: u32) -> Manifest {
     let first = types[0].name.clone();
     Manifest {
-        name: "m".to_string(),
-        version: 1,
-        engine: engine_version().to_string(),
         modules: modules.iter().map(|id| uses(id)).collect(),
-        absent: ALL_CATEGORIES.to_vec(),
         entity_types: types,
         resources: vec![Resource {
             name: "gold".to_string(),
@@ -51,15 +47,7 @@ fn manifest(modules: &[&str], types: Vec<EntityType>, pots: u32) -> Manifest {
             values: vec![],
             stocks: vec![("gold".to_string(), 1)],
         }],
-        calendar: Calendar {
-            unit: "day".to_string(),
-            periods: vec![Period {
-                name: "week".to_string(),
-                ticks: 7,
-            }],
-        },
-        phases: ["first", "second"].map(String::from).to_vec(),
-        seed: 42,
+        ..bare_manifest()
     }
 }
 
@@ -97,22 +85,6 @@ fn tag(setup: &mut Setup<'_>, id: &str) -> Installed {
     tx.set_property(pot, "note", Value::String(old + id))?;
     tx.commit()?;
     Ok(())
-}
-
-fn process(
-    name: &str,
-    phase: &str,
-    every: &str,
-    offset: u64,
-    run: impl Fn(&mut Tick<'_>) -> Installed + 'static,
-) -> Process {
-    Process {
-        name: name.to_string(),
-        phase: phase.to_string(),
-        every: every.to_string(),
-        offset,
-        run: Box::new(run),
-    }
 }
 
 /// Adds as much gold as the first entity holds, so it doubles.
@@ -340,4 +312,22 @@ fn same_named_setup_streams_of_two_modules_draw_different_numbers() {
         Ok(Value::Integer(Random::new(42, "b/s").next_u64() as i64))
     );
     assert_ne!(a, b);
+}
+
+fn install_unnamed(setup: &mut Setup<'_>) -> Installed {
+    setup.add_process(process("", "first", "day", 0, |_| Ok(())));
+    Ok(())
+}
+
+#[test]
+fn a_process_without_a_name_is_refused_as_the_kernel_refuses_it() {
+    let catalogue = [module("m", install_unnamed)];
+    let error = Model::start(manifest(&["m"], vec![pot_type()], 0), &catalogue)
+        .err()
+        .unwrap();
+    assert_eq!(
+        error,
+        ManifestError::Schedule(ScheduleError::EmptyProcessName)
+    );
+    assert!(!error.to_string().is_empty());
 }

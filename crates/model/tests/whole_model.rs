@@ -1,34 +1,20 @@
 //! Whole models built from invented modules: grain grows on farms, and is eaten weekly.
 
 use econlab_kernel::{
-    EntityType, Event, Process, Resource, ResourceNature, StockFlow, Tick, Value, ValueType,
+    EntityType, Event, Resource, ResourceNature, StockFlow, Tick, Value, ValueType,
 };
 use econlab_model::{
-    EntityGroup, Interface, Manifest, Model, Module, ModuleUse, Parameter, Setup, standard_phases,
+    Category, EntityGroup, Interface, Manifest, Model, Module, ModuleUse, Parameter, Setup,
+    standard_phases,
 };
 
 mod common;
-use common::{Installed, bare_manifest, module};
+use common::{ALL_CATEGORIES, Installed, bare_manifest, module, process};
 
 fn grain_supply() -> Interface {
     Interface {
         name: "grain_supply".to_string(),
         version: 1,
-    }
-}
-
-fn process(
-    name: &str,
-    phase: &str,
-    every: &str,
-    run: impl Fn(&mut Tick<'_>) -> Installed + 'static,
-) -> Process {
-    Process {
-        name: name.to_string(),
-        phase: phase.to_string(),
-        every: every.to_string(),
-        offset: 0,
-        run: Box::new(run),
     }
 }
 
@@ -52,7 +38,7 @@ fn install_grower(setup: &mut Setup<'_>) -> Installed {
     let Some(Value::Integer(rate)) = setup.parameter("rate").cloned() else {
         return Err("rate".into());
     };
-    setup.add_process(process("grow", "production", "day", move |tick| {
+    setup.add_process(process("grow", "production", "day", 0, move |tick| {
         grow_by(tick, |_, _| rate)
     }));
     Ok(())
@@ -60,7 +46,7 @@ fn install_grower(setup: &mut Setup<'_>) -> Installed {
 
 // Provides grain_supply too, but adds 4 a day and has no parameters.
 fn install_fertile(setup: &mut Setup<'_>) -> Installed {
-    setup.add_process(process("grow", "production", "day", |tick| {
+    setup.add_process(process("grow", "production", "day", 0, |tick| {
         grow_by(tick, |_, _| 4)
     }));
     Ok(())
@@ -68,7 +54,7 @@ fn install_fertile(setup: &mut Setup<'_>) -> Installed {
 
 // Requires grain_supply: every week each entity eats 5 grain.
 fn install_eater(setup: &mut Setup<'_>) -> Installed {
-    setup.add_process(process("eat", "settlement", "week", |tick| {
+    setup.add_process(process("eat", "settlement", "week", 0, |tick| {
         let ids: Vec<_> = tick.entity_ids().collect();
         let mut tx = tick.begin("eat", None, &[], &[])?;
         for id in ids {
@@ -93,7 +79,7 @@ fn install_weather(setup: &mut Setup<'_>) -> Installed {
     })?;
     tx.add(first, "grain", gift)?;
     tx.commit()?;
-    setup.add_process(process("rain", "production", "day", |tick| {
+    setup.add_process(process("rain", "production", "day", 0, |tick| {
         let random = tick.random("rain");
         grow_by(tick, move |_, id| {
             random.for_entity(id).between(1, 5).unwrap()
@@ -104,6 +90,7 @@ fn install_weather(setup: &mut Setup<'_>) -> Installed {
 
 fn catalogue() -> Vec<Module> {
     let grower = Module {
+        categories: vec![Category::Production],
         provides: vec![grain_supply()],
         parameters: vec![Parameter {
             name: "rate".to_string(),
@@ -117,14 +104,20 @@ fn catalogue() -> Vec<Module> {
         ..module("grower", install_grower)
     };
     let fertile = Module {
+        categories: vec![Category::Production],
         provides: vec![grain_supply()],
         ..module("fertile", install_fertile)
     };
     let eater = Module {
+        categories: vec![Category::Behavior],
         requires: vec![grain_supply()],
         ..module("eater", install_eater)
     };
-    vec![eater, module("weather", install_weather), fertile, grower]
+    let weather = Module {
+        categories: vec![Category::ExternalSector],
+        ..module("weather", install_weather)
+    };
+    vec![eater, weather, fertile, grower]
 }
 
 fn using(id: &str, parameters: &[(&str, Value)]) -> ModuleUse {
@@ -139,7 +132,18 @@ fn using(id: &str, parameters: &[(&str, Value)]) -> ModuleUse {
 }
 
 fn manifest(modules: Vec<ModuleUse>, seed: u64) -> Manifest {
+    // Every category is absent unless a listed module uses it.
+    let used: Vec<Category> = catalogue()
+        .iter()
+        .filter(|module| modules.iter().any(|listed| listed.id == module.id))
+        .flat_map(|module| module.categories.clone())
+        .collect();
+    let absent = ALL_CATEGORIES
+        .into_iter()
+        .filter(|category| !used.contains(category))
+        .collect();
     Manifest {
+        absent,
         modules,
         entity_types: vec![EntityType {
             name: "Farm".to_string(),

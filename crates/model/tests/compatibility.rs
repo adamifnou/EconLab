@@ -58,7 +58,7 @@ fn mentions(error: &ManifestError, words: &[&str]) {
 
 #[test]
 fn module_versions_must_match_exactly_and_each_module_is_listed_once() {
-    let catalogue = [made("cow", 52, &[], &[])];
+    let catalogue = [made("cow", 52, &[], &[]), made("pig", 1, &[], &[])];
 
     let below = start(&[("cow", 51)], &catalogue).unwrap();
     assert_eq!(
@@ -88,6 +88,8 @@ fn module_versions_must_match_exactly_and_each_module_is_listed_once() {
     let twice = start(&[("cow", 52), ("cow", 52)], &catalogue).unwrap();
     assert_eq!(twice, ManifestError::DuplicateModule("cow".to_string()));
     mentions(&twice, &["cow"]);
+    let apart = start(&[("cow", 52), ("pig", 1), ("cow", 52)], &catalogue);
+    assert_eq!(apart, Some(twice));
 }
 
 #[test]

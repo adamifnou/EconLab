@@ -46,7 +46,7 @@ fn manifest_using(id: &str, parameters: &[(&str, Value)]) -> Manifest {
     }
 }
 
-// Declared in this order: flag, count, label, kind, ratio.
+// Declared in this order: flag, count, label, kind, ratio, motto.
 fn declared() -> Vec<Parameter> {
     let mut count = param("count", between(0, 10), Some(Value::Integer(3)));
     count.unit = Some("sheep".to_string());
@@ -63,12 +63,13 @@ fn declared() -> Vec<Parameter> {
             },
             Some(Value::Float(0.25)),
         ),
+        param("motto", ValueType::String, None),
     ]
 }
 
 fn report(setup: &mut Setup<'_>) -> Installed {
-    let seen =
-        ["flag", "count", "label", "kind", "ratio", "nope"].map(|name| setup.parameter(name));
+    let seen = ["flag", "count", "label", "kind", "ratio", "motto", "nope"]
+        .map(|name| setup.parameter(name));
     Err(format!("{seen:?}").into())
 }
 
@@ -89,6 +90,7 @@ fn some_given() -> Vec<(&'static str, Value)> {
         ("kind", Value::Enumeration("water".to_string())),
         ("ratio", Value::Float(0.75)),
         ("flag", Value::Boolean(true)),
+        ("motto", Value::String("moo".to_string())),
     ]
 }
 
@@ -107,7 +109,7 @@ fn parameters_given_defaulted_and_null_reach_install_and_the_manifest_comes_back
         ManifestError::Install {
             module: "seen".to_string(),
             reason: "[Some(Boolean(true)), Some(Integer(3)), Some(Null), \
-                     Some(Enumeration(\"water\")), Some(Float(0.75)), None]"
+                     Some(Enumeration(\"water\")), Some(Float(0.75)), Some(String(\"moo\")), None]"
                 .to_string(),
         }
     );
@@ -124,6 +126,7 @@ fn parameters_given_defaulted_and_null_reach_install_and_the_manifest_comes_back
                 ("label", Value::Null),
                 ("kind", Value::Enumeration("water".to_string())),
                 ("ratio", Value::Float(0.75)),
+                ("motto", Value::String("moo".to_string())),
             ]),
         }],
         ..manifest

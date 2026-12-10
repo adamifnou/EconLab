@@ -1,7 +1,7 @@
 //! Helpers shared by the test files; each file uses only some of them.
 #![allow(dead_code)]
 
-use econlab_kernel::{Calendar, Period, engine_version};
+use econlab_kernel::{Calendar, Period, Process, Tick, engine_version};
 use econlab_model::{Category, Manifest, Module, ModuleUse, Setup};
 
 pub type Installed = Result<(), Box<dyn std::error::Error>>;
@@ -60,5 +60,22 @@ pub fn uses(id: &str) -> ModuleUse {
         id: id.to_string(),
         version: 1,
         parameters: vec![],
+    }
+}
+
+/// A process that does what `run` says, from `offset` in every `every`.
+pub fn process(
+    name: &str,
+    phase: &str,
+    every: &str,
+    offset: u64,
+    run: impl Fn(&mut Tick<'_>) -> Installed + 'static,
+) -> Process {
+    Process {
+        name: name.to_string(),
+        phase: phase.to_string(),
+        every: every.to_string(),
+        offset,
+        run: Box::new(run),
     }
 }
