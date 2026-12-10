@@ -4,7 +4,7 @@ use econlab_kernel::{
     EntityId, EntityType, Property, Status, StepError, Transaction, Value, ValueType,
 };
 use econlab_mechanisms::{catalogue, village};
-use econlab_model::{Category, EntityGroup, Interface, Manifest, Model, Parameter};
+use econlab_model::{Category, EntityGroup, Interface, Manifest, ManifestError, Model, Parameter};
 
 mod common;
 use common::{ALL_CATEGORIES, Installed, daily, module};
@@ -335,5 +335,187 @@ fn fixed_money_declares_version_1_category_finance_and_provides_money_1() {
             name: "money".to_string(),
             version: 1
         }]
+    );
+}
+
+const CASH: &str = "purse_cash";
+
+fn cash(value_type: ValueType, optional: bool, mutable: bool, default: Value) -> Property {
+    Property {
+        name: CASH.to_string(),
+        value_type,
+        optional,
+        default,
+        unit: None,
+        mutable,
+    }
+}
+
+fn whole_from(min: Option<i64>, max: Option<i64>) -> ValueType {
+    ValueType::Integer { min, max }
+}
+
+/// The accepted shape: a required, mutable whole number from 0 with no maximum.
+fn good_cash() -> Property {
+    cash(whole_from(Some(0), None), false, true, Value::Integer(0))
+}
+
+fn kind(name: &str, properties: Vec<Property>) -> EntityType {
+    EntityType {
+        name: name.to_string(),
+        version: 1,
+        properties,
+    }
+}
+
+fn holders(kind: &str, count: u32, amount: i64) -> EntityGroup {
+    EntityGroup {
+        entity_type: kind.to_string(),
+        count,
+        values: vec![(CASH.to_string(), Value::Integer(amount))],
+        stocks: vec![],
+    }
+}
+
+/// Only `fixed_money`, guarding `purse_cash`, over these types and entities.
+fn install(types: Vec<EntityType>, initial: Vec<EntityGroup>) -> Result<Model, ManifestError> {
+    let mut money = common::uses("fixed_money");
+    money.parameters = vec![("property".to_string(), Value::String(CASH.to_string()))];
+    let manifest = Manifest {
+        modules: vec![money],
+        absent: ALL_CATEGORIES
+            .into_iter()
+            .filter(|category| *category != Category::Finance)
+            .collect(),
+        entity_types: types,
+        resources: vec![],
+        initial,
+        ..village()
+    };
+    Model::start(manifest, &catalogue())
+}
+
+fn assert_refused_mentioning(
+    case: &str,
+    types: Vec<EntityType>,
+    initial: Vec<EntityGroup>,
+    mentions: &[&str],
+) {
+    match install(types, initial).err() {
+        Some(ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "fixed_money", "{case}: {reason}");
+            for word in mentions {
+                assert!(reason.contains(word), "{case}: {reason:?} lacks {word:?}");
+            }
+        }
+        other => panic!("{case}: expected an install refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn fixed_money_refuses_to_install_when_the_property_or_the_total_is_unsuitable() {
+    let unrelated = || kind("plain", vec![]);
+    assert_refused_mentioning("no types", vec![], vec![], &[CASH]);
+    assert_refused_mentioning("no type has it", vec![unrelated()], vec![], &[CASH]);
+
+    // The second of two types is the bad one; the message names it too.
+    let bad_shapes = [
+        (
+            "not a whole number",
+            cash(ValueType::String, false, true, Value::String(String::new())),
+        ),
+        (
+            "float",
+            cash(
+                ValueType::Float {
+                    min: Some(0.0),
+                    max: None,
+                },
+                false,
+                true,
+                Value::Float(0.0),
+            ),
+        ),
+        (
+            "optional",
+            cash(whole_from(Some(0), None), true, true, Value::Null),
+        ),
+        (
+            "immutable",
+            cash(whole_from(Some(0), None), false, false, Value::Integer(0)),
+        ),
+        (
+            "no minimum",
+            cash(whole_from(None, None), false, true, Value::Integer(0)),
+        ),
+        (
+            "minimum -1",
+            cash(whole_from(Some(-1), None), false, true, Value::Integer(0)),
+        ),
+        (
+            "minimum 1",
+            cash(whole_from(Some(1), None), false, true, Value::Integer(1)),
+        ),
+        (
+            "a maximum",
+            cash(
+                whole_from(Some(0), Some(100)),
+                false,
+                true,
+                Value::Integer(0),
+            ),
+        ),
+    ];
+    for (case, bad) in bad_shapes {
+        assert_refused_mentioning(
+            case,
+            vec![kind("sound", vec![good_cash()]), kind("flawed", vec![bad])],
+            vec![],
+            &[CASH, "flawed"],
+        );
+    }
+
+    // Too much money: i64::MAX and 1, and several i64::MAX (beyond u64 as well).
+    let sound = || vec![kind("sound", vec![good_cash()])];
+    assert_refused_mentioning(
+        "MAX and 1",
+        sound(),
+        vec![holders("sound", 1, i64::MAX), holders("sound", 1, 1)],
+        &[CASH],
+    );
+    assert_refused_mentioning(
+        "three MAX",
+        sound(),
+        vec![holders("sound", 3, i64::MAX)],
+        &[CASH],
+    );
+}
+
+#[test]
+fn fixed_money_installs_with_exactly_the_most_money_no_entities_or_other_types() {
+    let sound = || kind("sound", vec![good_cash()]);
+    let plain = || kind("plain", vec![]);
+    assert!(install(vec![sound()], vec![]).is_ok());
+    assert!(install(vec![plain(), sound()], vec![]).is_ok());
+    assert!(install(vec![sound()], vec![holders("sound", 1, i64::MAX)]).is_ok());
+    assert!(
+        install(
+            vec![sound()],
+            vec![holders("sound", 1, i64::MAX - 1), holders("sound", 1, 1)]
+        )
+        .is_ok()
+    );
+    let plain_holder = EntityGroup {
+        entity_type: "plain".to_string(),
+        count: 2,
+        values: vec![],
+        stocks: vec![],
+    };
+    assert!(
+        install(
+            vec![sound(), plain()],
+            vec![plain_holder, holders("sound", 1, 7)]
+        )
+        .is_ok()
     );
 }
