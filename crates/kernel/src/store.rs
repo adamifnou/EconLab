@@ -9,9 +9,19 @@ struct Cells<T> {
 }
 
 impl<T: Default> Cells<T> {
-    fn push(&mut self, value: Option<T>) {
-        self.nulls.push(value.is_none());
-        self.values.push(value.unwrap_or_default());
+    /// Overwrites `row`, or appends when `row` is `None`.
+    fn put(&mut self, row: Option<usize>, value: Option<T>) {
+        let (is_null, value) = (value.is_none(), value.unwrap_or_default());
+        match row {
+            Some(row) => {
+                self.nulls[row] = is_null;
+                self.values[row] = value;
+            }
+            None => {
+                self.nulls.push(is_null);
+                self.values.push(value);
+            }
+        }
     }
 
     fn get(&self, row: usize) -> Option<&T> {
@@ -42,20 +52,20 @@ impl Column {
     }
 
     // Any other value is null: wrong types are refused before they reach storage.
-    fn push(&mut self, value: &Value) {
+    fn write(&mut self, row: Option<usize>, value: &Value) {
         match (self, value) {
-            (Self::Boolean(c), Value::Boolean(v)) => c.push(Some(*v)),
-            (Self::Integer(c), Value::Integer(v)) => c.push(Some(*v)),
-            (Self::Float(c), Value::Float(v)) => c.push(Some(*v)),
-            (Self::String(c), Value::String(v)) => c.push(Some(v.clone())),
-            (Self::Enumeration(c), Value::Enumeration(v)) => c.push(Some(v.clone())),
-            (Self::Reference(c), Value::Reference(v)) => c.push(Some(v.0)),
-            (Self::Boolean(c), _) => c.push(None),
-            (Self::Integer(c), _) => c.push(None),
-            (Self::Float(c), _) => c.push(None),
-            (Self::String(c), _) => c.push(None),
-            (Self::Enumeration(c), _) => c.push(None),
-            (Self::Reference(c), _) => c.push(None),
+            (Self::Boolean(c), Value::Boolean(v)) => c.put(row, Some(*v)),
+            (Self::Integer(c), Value::Integer(v)) => c.put(row, Some(*v)),
+            (Self::Float(c), Value::Float(v)) => c.put(row, Some(*v)),
+            (Self::String(c), Value::String(v)) => c.put(row, Some(v.clone())),
+            (Self::Enumeration(c), Value::Enumeration(v)) => c.put(row, Some(v.clone())),
+            (Self::Reference(c), Value::Reference(v)) => c.put(row, Some(v.0)),
+            (Self::Boolean(c), _) => c.put(row, None),
+            (Self::Integer(c), _) => c.put(row, None),
+            (Self::Float(c), _) => c.put(row, None),
+            (Self::String(c), _) => c.put(row, None),
+            (Self::Enumeration(c), _) => c.put(row, None),
+            (Self::Reference(c), _) => c.put(row, None),
         }
     }
 
@@ -93,10 +103,14 @@ impl Table {
     /// Appends a row, one value per column in order; returns its row number.
     pub(crate) fn push_row<'a>(&mut self, values: impl Iterator<Item = &'a Value>) -> usize {
         for (column, value) in self.columns.iter_mut().zip(values) {
-            column.push(value);
+            column.write(None, value);
         }
         self.rows += 1;
         self.rows - 1
+    }
+
+    pub(crate) fn set(&mut self, column: usize, row: usize, value: &Value) {
+        self.columns[column].write(Some(row), value);
     }
 
     pub(crate) fn get(&self, column: usize, row: usize) -> Value {

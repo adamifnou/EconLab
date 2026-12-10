@@ -117,18 +117,22 @@ impl World {
                 .iter()
                 .position(|p| p.name == *name)
                 .ok_or_else(|| EntityError::UnknownProperty(name.to_string()))?;
-            check_value(&properties[slot], value, |id| self.check_reference(id)).map_err(
-                |reason| EntityError::InvalidValue {
-                    property: name.to_string(),
-                    reason,
-                },
-            )?;
+            self.validate_value(&properties[slot], value)?;
             if given[slot].is_some() {
                 return Err(EntityError::DuplicateProperty(name.to_string()));
             }
             given[slot] = Some(index);
         }
         Ok(given)
+    }
+
+    fn validate_value(&self, property: &Property, value: &Value) -> Result<(), EntityError> {
+        check_value(property, value, |id| self.check_reference(id)).map_err(|reason| {
+            EntityError::InvalidValue {
+                property: property.name.clone(),
+                reason,
+            }
+        })
     }
 
     fn check_reference(&self, id: EntityId) -> Result<(), ValueError> {
@@ -157,14 +161,35 @@ impl World {
 
     pub fn property(&self, id: EntityId, name: &str) -> Result<Value, EntityError> {
         let record = self.record(id)?;
-        let entry = &self.types[record.type_index];
-        let column = entry
+        let column = self.column_of(record, name)?;
+        Ok(self.types[record.type_index].table.get(column, record.row))
+    }
+
+    pub fn set_property(
+        &mut self,
+        id: EntityId,
+        name: &str,
+        value: Value,
+    ) -> Result<(), EntityError> {
+        let record = self.record(id)?;
+        let column = self.column_of(record, name)?;
+        let (type_index, row) = (record.type_index, record.row);
+        let property = &self.types[type_index].definition.properties[column];
+        if !property.mutable {
+            return Err(EntityError::ImmutableProperty(name.to_string()));
+        }
+        self.validate_value(property, &value)?;
+        self.types[type_index].table.set(column, row, &value);
+        Ok(())
+    }
+
+    fn column_of(&self, record: &Record, name: &str) -> Result<usize, EntityError> {
+        self.types[record.type_index]
             .definition
             .properties
             .iter()
             .position(|p| p.name == name)
-            .ok_or_else(|| EntityError::UnknownProperty(name.to_string()))?;
-        Ok(entry.table.get(column, record.row))
+            .ok_or_else(|| EntityError::UnknownProperty(name.to_string()))
     }
 
     fn record(&self, id: EntityId) -> Result<&Record, EntityError> {
