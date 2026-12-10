@@ -7,7 +7,9 @@ mod store;
 mod transaction;
 mod world;
 
-pub use error::{EntityError, RegistrationError, ResourceError, TransactionError, ValueError};
+pub use error::{
+    EntityError, RegistrationError, ResourceError, StockMismatch, TransactionError, ValueError,
+};
 pub use resource::{Resource, ResourceNature, StockFlow};
 pub use schema::{EntityId, EntityType, Property, Status, Value, ValueType};
 pub use transaction::{Change, Event, EventId, Transaction, TransactionInfo};

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::error::{RegistrationError, ResourceError};
+use crate::error::{RegistrationError, ResourceError, StockMismatch};
 use crate::schema::EntityId;
 use crate::transaction::Change;
 use crate::world::World;
@@ -117,6 +117,24 @@ impl World {
             }
         }
         changes
+    }
+
+    /// Confirms, for every resource, that the stocks sum to inflows minus outflows.
+    /// Reports the first mismatch in registration order.
+    pub fn check_stocks(&self) -> Result<(), StockMismatch> {
+        for entry in &self.resources {
+            let actual: i128 = entry.stocks.values().map(|&n| i128::from(n)).sum();
+            let expected = i128::from(entry.flow.inflows) - i128::from(entry.flow.outflows);
+            if actual != expected {
+                return Err(StockMismatch {
+                    resource: entry.definition.name.clone(),
+                    // The difference of two i64 may not fit one when a total is corrupted.
+                    expected: expected.clamp(i64::MIN.into(), i64::MAX.into()) as i64,
+                    actual,
+                });
+            }
+        }
+        Ok(())
     }
 
     fn resource_at(&self, name: &str) -> Result<usize, ResourceError> {
@@ -276,11 +294,6 @@ impl World {
             entry.set(from, from_held + amount);
             entry.set(to, to_held - amount);
         }
-    }
-
-    /// Reverses a recorded `expire` of one stock.
-    pub(crate) fn undo_expire(&mut self, entity: EntityId, resource: &str, amount: i64) {
-        self.undo_stock(entity, resource, amount, false);
     }
 
     /// Reverses a recorded `add` or `remove`; the old state was valid, so no checks.

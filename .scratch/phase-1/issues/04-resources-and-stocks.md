@@ -167,3 +167,4 @@ Assets and holders, ownership, storage capacity, spoilage rules, recipes and pro
 - [x] Transform turns inputs into outputs, all or nothing
 - [x] An entity holding stock cannot end
 - [x] Non-storable stock blocks a later tick until it expires
+- [x] check_stocks reports the first resource whose stocks and flows disagree

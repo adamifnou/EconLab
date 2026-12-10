@@ -84,6 +84,14 @@ pub enum ResourceError {
     Overflow(String),
 }
 
+/// A resource whose stocks do not sum to its inflows minus outflows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StockMismatch {
+    pub resource: String,
+    pub expected: i64,
+    pub actual: i128,
+}
+
 /// Why a transaction was refused.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TransactionError {
@@ -197,6 +205,16 @@ impl fmt::Display for ResourceError {
     }
 }
 
+impl fmt::Display for StockMismatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "the stocks of {} add up to {} but its flows say {}",
+            self.resource, self.actual, self.expected
+        )
+    }
+}
+
 impl fmt::Display for EntityError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -248,4 +266,5 @@ impl std::error::Error for ValueError {}
 impl std::error::Error for RegistrationError {}
 impl std::error::Error for EntityError {}
 impl std::error::Error for ResourceError {}
+impl std::error::Error for StockMismatch {}
 impl std::error::Error for TransactionError {}
