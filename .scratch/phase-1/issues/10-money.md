@@ -150,3 +150,4 @@ Prices, wages and any module that pays; `village()`, which stays without money; 
 - Invariants: a failing check undoes the transaction and returns its name and reason.
 - An empty or repeated invariant name is refused.
 - Checks see the changes and the world after them, in order (passed at once).
+- A check that refuses expiry stops the start or a step with an error.
