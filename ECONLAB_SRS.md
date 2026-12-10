@@ -1,7 +1,7 @@
 # Software Requirements Specification (SRS)
 # EconLab
 
-**Version:** 1.1  
+**Version:** 1.2  
 **Status:** Baseline specification, revised for internal consistency  
 **Date:** December 10, 2026  
 **Product:** General-Purpose Reprogrammable Economics Simulation Framework
@@ -1174,6 +1174,8 @@ A mechanism category that is not used must be declared as absent rather than omi
 
 The manifest must be exportable and inspectable.
 
+A manifest must be loadable from a file, and saving and reloading it must preserve every value exactly, including whole numbers too large for a floating-point number. A loaded file is checked like any other manifest before a simulation starts.
+
 ## 15.2 Module Descriptors
 
 Every module must declare:
@@ -1525,6 +1527,8 @@ The implementation must avoid coupling user-interface code to economic execution
 | FR-23 | Remote persistence | P2 | 5 |
 | FR-24 | Basic checkpointing | P0 | 1 |
 | FR-25 | Ownership and property-rights module | P1 | 3 |
+| FR-26 | Manifest files: save and load | P1 | 2 |
+| FR-27 | Simple scenario editor | P1 | 2 |
 
 Priority definitions:
 
@@ -1602,6 +1606,14 @@ The engine can distinguish invalid states from warnings and model-dependent econ
 
 The minimal economy of AC-01 runs with no monetary, accounting, property-rights, market or banking module loaded, using administrative allocation, on an unmodified kernel.
 
+## AC-14 — Manifest Files
+
+A manifest saved to a file and loaded again is identical, and gives an identical simulation. A malformed file is refused with a reason, before execution.
+
+## AC-15 — Configuration Without Code
+
+A user can create, change, save, reload and run a scenario in the browser, using existing modules, without writing code. An invalid scenario shows why it is refused.
+
 ---
 
 # 22. Implementation Roadmap
@@ -1665,7 +1677,14 @@ Implement:
 - Additional allocation mechanisms.
 - Basic declarative rules.
 
-Exit criterion: Two materially different economic configurations run through the same kernel without modifying core engine code.
+Build in this order:
+
+1. Saving and loading manifests as files.
+2. A simple scenario editor in the browser: choose modules and parameters, set entity types, resources and starting conditions, see why a manifest is refused, run it, and view basic results.
+
+The visual rule builder, institution editor and experiment manager stay in Phases 4 and 5.
+
+Exit criterion: Two materially different economic configurations, each saved as a file, run through the same kernel without modifying core engine code. A user can open either one in the editor, change it and run it without writing code.
 
 ## Phase 3 — Financial and Institutional Systems
 
