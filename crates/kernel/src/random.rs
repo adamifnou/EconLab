@@ -1,5 +1,39 @@
 //! Seeded random numbers.
 
+/// A stream of random numbers. Each number is calculated from the stream's key and its place
+/// in the stream, so nothing is shared with any other stream.
+#[derive(Debug, Clone)]
+pub struct Random {
+    key: [u64; 2],
+    drawn: u64,
+}
+
+impl Random {
+    /// The stream for a model's setup, before a `Simulation` exists.
+    pub fn new(seed: u64, stream: &str) -> Random {
+        let mut message = Vec::new();
+        push_text(&mut message, ""); // no process
+        push_text(&mut message, stream);
+        message.extend_from_slice(&0u64.to_le_bytes()); // tick 0
+        Random {
+            key: [0, 1].map(|n| sip(seed, n, &message)),
+            drawn: 0,
+        }
+    }
+
+    pub fn next_u64(&mut self) -> u64 {
+        let x = sip(self.key[0], self.key[1], &self.drawn.to_le_bytes());
+        self.drawn = self.drawn.wrapping_add(1);
+        x
+    }
+}
+
+/// Text is its byte length followed by its UTF-8 bytes.
+fn push_text(message: &mut Vec<u8>, text: &str) {
+    message.extend_from_slice(&(text.len() as u64).to_le_bytes());
+    message.extend_from_slice(text.as_bytes());
+}
+
 /// SipHash-2-4 with 64-bit output. Written out, not taken from `std`, whose hasher may change.
 fn sip(k0: u64, k1: u64, message: &[u8]) -> u64 {
     let mut v = [
