@@ -1,6 +1,6 @@
 # 09: Fairer sharing in a shortage
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 08
 **SRS:** 7.2, 7.4, 9.1, 9.5, 17.2, FR-09, FR-11, AC-01, AC-02, AC-05, AC-08, AC-13
@@ -110,19 +110,19 @@ Labour and batch sizes (see Why now); remembering what a household was owed; mor
 
 ## Acceptance criteria
 
-- [ ] For claims of 5, 3 and 2 with 7 loaves, and 3, 3, 3 and 1 with 3 loaves, every `u` from 0 to 9 gives the shares in Scope 1's tables.
-- [ ] In any shortage, all the good is handed out, each household gets its exact share rounded up or down, and nobody gets more than `wanted`. This includes claims near the `i64` limit.
-- [ ] With needs of 3, 3, 3 and 1 and 3 loaves a day for 365 days, the last household eats on exactly the days when `u` is 0, 1 or 2, and between 75 and 145 loaves in all.
-- [ ] Both `reserve` examples in Scope 2 give the shares shown. While meals are not all covered, nobody receives anything for their reserve.
-- [ ] A loaf short of every meal, exactly every meal, and exactly everything wanted each give the right case of Scope 2.
-- [ ] A household holding part of today's need asks urgently for only the rest, and one holding all of it asks urgently for nothing.
-- [ ] An `urgent` above `wanted`, set by a test module, stops the simulation with an error, not a panic.
-- [ ] A missing `urgent`, or one of the wrong form, is refused at install by each module that uses it, naming the property. Listing a version 1 `household_demand` provider returns `MissingInterface`.
-- [ ] Inactive entities still take no part in either round.
-- [ ] Two runs with the same seed are identical, and another seed differs.
-- [ ] The village still matches ticket 08's table for 365 days, and all of tickets 02 to 08's other behaviours still hold.
-- [ ] `econlab-kernel` and `econlab-model` are unchanged.
-- [ ] `npm run check` passes.
+- [x] For claims of 5, 3 and 2 with 7 loaves, and 3, 3, 3 and 1 with 3 loaves, every `u` from 0 to 9 gives the shares in Scope 1's tables.
+- [x] In any shortage, all the good is handed out, each household gets its exact share rounded up or down, and nobody gets more than `wanted`. This includes claims near the `i64` limit.
+- [x] With needs of 3, 3, 3 and 1 and 3 loaves a day for 365 days, the last household eats on exactly the days when `u` is 0, 1 or 2, and between 75 and 145 loaves in all.
+- [x] Both `reserve` examples in Scope 2 give the shares shown. While meals are not all covered, nobody receives anything for their reserve.
+- [x] A loaf short of every meal, exactly every meal, and exactly everything wanted each give the right case of Scope 2.
+- [x] A household holding part of today's need asks urgently for only the rest, and one holding all of it asks urgently for nothing.
+- [x] An `urgent` above `wanted`, set by a test module, stops the simulation with an error, not a panic.
+- [x] A missing `urgent`, or one of the wrong form, is refused at install by each module that uses it, naming the property. Listing a version 1 `household_demand` provider returns `MissingInterface`.
+- [x] Inactive entities still take no part in either round.
+- [x] Two runs with the same seed are identical, and another seed differs.
+- [x] The village still matches ticket 08's table for 365 days, and all of tickets 02 to 08's other behaviours still hold.
+- [x] `econlab-kernel` and `econlab-model` are unchanged.
+- [x] `npm run check` passes.
 
 ## Progress
 
@@ -132,4 +132,4 @@ Labour and batch sizes (see Why now); remembering what a household was owed; mor
 - [x] An urgent above wanted stops the simulation with an error.
 - [x] Both modules check urgent at install.
 - [x] Versions are 2, and a version 1 household_demand provider is refused.
-- [x] Protection tests for shortages, 365 days, inactive entities and seeds. In review.
+- [x] Protection tests for shortages, 365 days, inactive entities and seeds. Reviewed and verified.
