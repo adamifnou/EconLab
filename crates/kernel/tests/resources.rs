@@ -1,6 +1,7 @@
 use econlab_kernel::{
-    Change, EntityError, EntityType, RegistrationError, Resource, ResourceError, ResourceNature,
-    Status, StockFlow, Transaction, TransactionError, TransactionInfo, World,
+    Change, EntityError, EntityId, EntityType, Event, RegistrationError, Resource, ResourceError,
+    ResourceNature, Status, StockFlow, StockMismatch, Transaction, TransactionError,
+    TransactionInfo, World,
 };
 
 fn resource(name: &str, unit: &str, nature: ResourceNature, flags: [bool; 4]) -> Resource {
@@ -868,4 +869,254 @@ fn non_storable_stock_blocks_a_later_tick_until_expire_commits() {
     tx.transform(e2, &[("alpha", 3)], &[("keep", 3)]).unwrap();
     tx.commit().unwrap();
     assert_eq!(begin(&mut world, 3), None);
+}
+
+#[test]
+fn every_error_has_a_message_that_says_why() {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    let mut tx = world.begin(info("spawn", 1)).unwrap();
+    let e: EntityId = tx.create_entity("Zorp", &[]).unwrap();
+    tx.commit().unwrap();
+    let g = || "gloop".to_string();
+    let errors: Vec<(Box<dyn std::error::Error>, Vec<&str>)> = vec![
+        (Box::new(RegistrationError::EmptyResourceName), vec![]),
+        (
+            Box::new(RegistrationError::DuplicateResourceName(g())),
+            vec!["gloop"],
+        ),
+        (Box::new(RegistrationError::EmptyUnit(g())), vec!["gloop"]),
+        (Box::new(ResourceError::UnknownResource(g())), vec!["gloop"]),
+        (Box::new(ResourceError::UnknownEntity(e)), vec![]),
+        (Box::new(ResourceError::EntityClosed(e)), vec![]),
+        (
+            Box::new(ResourceError::AmountNotPositive(-4711)),
+            vec!["-4711"],
+        ),
+        (
+            Box::new(ResourceError::NotEnough {
+                entity: e,
+                resource: g(),
+                held: 7351,
+                needed: 9462,
+            }),
+            vec!["gloop", "7351", "9462"],
+        ),
+        (Box::new(ResourceError::SameEntity(e)), vec![]),
+        (Box::new(ResourceError::NotTransferable(g())), vec!["gloop"]),
+        (
+            Box::new(ResourceError::NotTransformable(g())),
+            vec!["gloop"],
+        ),
+        (Box::new(ResourceError::NoInputs), vec![]),
+        (Box::new(ResourceError::NoOutputs), vec![]),
+        (
+            Box::new(ResourceError::DuplicateResource(g())),
+            vec!["gloop"],
+        ),
+        (Box::new(ResourceError::Overflow(g())), vec!["gloop"]),
+        (
+            Box::new(EntityError::HoldsStock {
+                entity: e,
+                resource: g(),
+            }),
+            vec!["gloop"],
+        ),
+        (
+            Box::new(TransactionError::ResourceRefused(
+                ResourceError::UnknownResource(g()),
+            )),
+            vec!["gloop"],
+        ),
+        (Box::new(TransactionError::Unexpired(g())), vec!["gloop"]),
+        (
+            Box::new(StockMismatch {
+                resource: g(),
+                expected: 7351,
+                actual: 9462,
+            }),
+            vec!["gloop", "7351", "9462"],
+        ),
+    ];
+    for (error, needles) in errors {
+        let message = error.to_string();
+        assert!(
+            !message.is_empty() && message != format!("{error:?}"),
+            "{error:?}"
+        );
+        assert!(
+            needles.iter().all(|n| message.contains(n)),
+            "{error:?}: {message}"
+        );
+    }
+}
+
+const NAMES: [&str; 4] = ["wheat", "oil", "labour", "gem"];
+
+#[derive(Clone)]
+struct Model {
+    ids: Vec<EntityId>,
+    alive: Vec<bool>,
+    stock: Vec<[i64; 4]>,
+    inflow: [i64; 4],
+    outflow: [i64; 4],
+}
+
+/// A few hundred mixed transactions, checked against an independent model after each one.
+fn long_run() -> (Vec<i64>, Vec<StockFlow>, Vec<Event>) {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    for name in NAMES {
+        let flags = [name != "labour", name != "gem", true, false];
+        world
+            .register_resource(resource(name, "gram", ResourceNature::Durable, flags))
+            .unwrap();
+    }
+    let mut seed = 12345u64;
+    let mut next = |n: usize| {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((seed >> 33) % n as u64) as usize
+    };
+    let mut tx = world.begin(info("spawn", 1)).unwrap();
+    let ids = [(); 2].map(|_| tx.create_entity("Zorp", &[]).unwrap());
+    tx.commit().unwrap();
+    let mut m = Model {
+        ids: ids.to_vec(),
+        alive: vec![true; 2],
+        stock: vec![[0; 4]; 2],
+        inflow: [0; 4],
+        outflow: [0; 4],
+    };
+    // Committed operations 0..7 (create, add, remove, transfer, transform, expire, end), refusals, drops.
+    let (mut seen, mut tick) = ([0; 9], 1);
+    for n in 0..400 {
+        if n % 25 == 24 {
+            let mut tx = world.begin(info("expire", tick)).unwrap();
+            tx.expire();
+            let has = m.stock.iter().any(|s| s[2] > 0);
+            assert_eq!(tx.commit().is_ok(), has);
+            for s in &mut m.stock {
+                m.outflow[2] += s[2];
+                s[2] = 0;
+            }
+            seen[5] += has as usize;
+            tick += 1;
+        }
+        let mut tx = world.begin(info("t", tick)).unwrap();
+        let (mut p, mut refused, mut changed, mut used) = (m.clone(), false, false, [false; 7]);
+        for _ in 0..1 + next(4) {
+            let (op, len) = (next(7), p.ids.len());
+            let (i, j, a, b) = (next(len), next(len), next(4), next(4));
+            let (x, y) = (1 + next(6) as i64, 1 + next(6) as i64);
+            let (id, id2) = (p.ids[i], p.ids[j]);
+            let (want, ok) = match op {
+                0 => {
+                    p.ids.push(tx.create_entity("Zorp", &[]).unwrap());
+                    p.alive.push(true);
+                    p.stock.push([0; 4]);
+                    (true, true)
+                }
+                1 => {
+                    let ok = tx.add(id, NAMES[a], x).is_ok();
+                    if ok {
+                        p.stock[i][a] += x;
+                        p.inflow[a] += x;
+                    }
+                    (p.alive[i], ok)
+                }
+                2 => {
+                    let want = p.alive[i] && p.stock[i][a] >= x;
+                    let ok = tx.remove(id, NAMES[a], x).is_ok();
+                    if ok {
+                        p.stock[i][a] -= x;
+                        p.outflow[a] += x;
+                    }
+                    (want, ok)
+                }
+                3 => {
+                    let want = p.alive[i] && p.alive[j] && i != j && p.stock[i][a] >= x;
+                    let ok = tx.transfer(id, id2, NAMES[a], x).is_ok();
+                    if ok {
+                        p.stock[i][a] -= x;
+                        p.stock[j][a] += x;
+                    }
+                    (want, ok)
+                }
+                4 => {
+                    let want = p.alive[i] && a != 3 && p.stock[i][a] >= x;
+                    let ok = tx.transform(id, &[(NAMES[a], x)], &[(NAMES[b], y)]).is_ok();
+                    if ok {
+                        p.stock[i][a] -= x;
+                        p.outflow[a] += x;
+                        p.stock[i][b] += y;
+                        p.inflow[b] += y;
+                    }
+                    (want, ok)
+                }
+                5 => {
+                    let has = p.stock.iter().any(|s| s[2] > 0);
+                    tx.expire();
+                    for s in &mut p.stock {
+                        p.outflow[2] += s[2];
+                        s[2] = 0;
+                    }
+                    (has, has)
+                }
+                _ => {
+                    let want = p.alive[i] && p.stock[i] == [0; 4];
+                    let ok = tx.set_status(id, Status::Ended).is_ok();
+                    p.alive[i] &= !ok;
+                    (want, ok)
+                }
+            };
+            assert_eq!(ok, want, "transaction {n}, operation {op}");
+            (changed, refused, used[op]) =
+                (changed | ok, refused | (!ok && op != 5), used[op] | ok);
+        }
+        seen[7] += refused as usize;
+        if next(10) < 7 {
+            assert_eq!(tx.commit().is_ok(), !refused && changed, "transaction {n}");
+            if !refused && changed {
+                m = p;
+                (0..7).for_each(|k| seen[k] += used[k] as usize);
+            }
+        } else {
+            drop(tx);
+            seen[8] += 1;
+        }
+        for r in 0..4 {
+            let f = world.stock_flow(NAMES[r]).unwrap();
+            assert_eq!(
+                (f.inflows, f.outflows),
+                (m.inflow[r], m.outflow[r]),
+                "transaction {n}"
+            );
+            let mut sum = 0;
+            for (k, id) in m.ids.iter().enumerate() {
+                let held = world.stock(*id, NAMES[r]).unwrap();
+                assert!(held >= 0 && held == m.stock[k][r], "transaction {n}");
+                sum += held;
+            }
+            assert_eq!(sum, f.inflows - f.outflows);
+        }
+        assert!(world.check_stocks().is_ok());
+    }
+    assert!(seen.iter().all(|&k| k > 0), "{seen:?}");
+    let stocks = m
+        .ids
+        .iter()
+        .flat_map(|e| NAMES.map(|r| world.stock(*e, r).unwrap()))
+        .collect();
+    (
+        stocks,
+        NAMES.map(|r| world.stock_flow(r).unwrap()).to_vec(),
+        world.events().to_vec(),
+    )
+}
+
+#[test]
+fn a_long_mixed_sequence_matches_an_independent_model_and_repeats_exactly() {
+    assert_eq!(long_run(), long_run());
 }

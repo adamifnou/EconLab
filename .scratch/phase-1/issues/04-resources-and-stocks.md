@@ -168,3 +168,4 @@ Assets and holders, ownership, storage capacity, spoilage rules, recipes and pro
 - [x] An entity holding stock cannot end
 - [x] Non-storable stock blocks a later tick until it expires
 - [x] check_stocks reports the first resource whose stocks and flows disagree
+- [x] Errors say why; a long mixed sequence balances and repeats exactly
