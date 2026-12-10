@@ -1,4 +1,6 @@
-use econlab_kernel::{Calendar, Process, Random, Schedule, Simulation, Tick, World};
+use econlab_kernel::{
+    Calendar, EntityType, Process, Random, Schedule, Simulation, Tick, TransactionInfo, World,
+};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -114,4 +116,82 @@ fn process_streams_match_the_calculation_outside_the_kernel() {
         ),
     ];
     assert_eq!(*seen.borrow(), want);
+}
+
+fn two_entities() -> (World, econlab_kernel::EntityId, econlab_kernel::EntityId) {
+    let mut world = World::new();
+    let kind = EntityType {
+        name: "Zorp".to_string(),
+        version: 1,
+        properties: vec![],
+    };
+    world.register_type(kind).unwrap();
+    let info = TransactionInfo {
+        kind: "setup".to_string(),
+        tick: 0,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    };
+    let mut tx = world.begin(info).unwrap();
+    let a = tx.create_entity("Zorp", &[]).unwrap();
+    let b = tx.create_entity("Zorp", &[]).unwrap();
+    tx.commit().unwrap();
+    (world, a, b)
+}
+
+fn two(random: &mut Random) -> [u64; 2] {
+    [random.next_u64(), random.next_u64()]
+}
+
+/// Expected values come from an independent Python calculation of Scope 4.
+#[test]
+fn entity_streams_match_the_calculation_outside_the_kernel() {
+    let (world, a, b) = two_entities();
+
+    let parent = Random::new(5, "herd");
+    assert_eq!(two(&mut parent.for_entity(a)), [0xf636d783749f1f4b, 0x110b46d99123501c]);
+    assert_eq!(two(&mut parent.for_entity(b)), [0x217952741420dcf2, 0xfac2c91627dd3eaf]);
+    // Order matters for pairs.
+    let ab = two(&mut parent.for_entity(a).for_entity(b));
+    let ba = two(&mut parent.for_entity(b).for_entity(a));
+    assert_eq!(ab, [0x29382c3673ed8654, 0xdbed0fcf331cb4a6]);
+    assert_eq!(ba, [0x185a6e723b8ff686, 0x7c3049680252d28f]);
+    // The parent's earlier draws make no difference.
+    let mut used = Random::new(5, "herd");
+    for _ in 0..10 {
+        used.next_u64();
+    }
+    assert_eq!(two(&mut used.for_entity(a)), [0xf636d783749f1f4b, 0x110b46d99123501c]);
+
+    // An entity stream taken from a process stream (process "alpha", tick 3).
+    let seen: Rc<RefCell<Vec<[u64; 2]>>> = Rc::default();
+    let sink = seen.clone();
+    let process = Process {
+        name: "alpha".to_string(),
+        phase: "main".to_string(),
+        every: "day".to_string(),
+        offset: 0,
+        run: Box::new(move |tick: &mut Tick<'_>| {
+            if tick.number() == 3 {
+                let mut parent = tick.random("herd");
+                parent.next_u64();
+                sink.borrow_mut().push(two(&mut parent.for_entity(b)));
+            }
+            Ok(())
+        }),
+    };
+    let schedule = Schedule {
+        calendar: Calendar {
+            unit: "day".to_string(),
+            periods: vec![],
+        },
+        phases: vec!["main".to_string()],
+        processes: vec![process],
+    };
+    let mut sim = Simulation::start(world, schedule, 5).unwrap();
+    for _ in 0..3 {
+        sim.step().unwrap();
+    }
+    assert_eq!(*seen.borrow(), vec![[0x1d0936531d1e43bc, 0xe46a3ec694422c07]]);
 }
