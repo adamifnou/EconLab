@@ -1,5 +1,5 @@
 use econlab_kernel::{Calendar, Period, engine_version};
-use econlab_model::{Category, Manifest, Model};
+use econlab_model::{Category, Manifest, ManifestError, Model};
 
 const ALL_CATEGORIES: [Category; 9] = [
     Category::Behavior,
@@ -46,4 +46,40 @@ fn a_manifest_with_no_modules_and_every_category_absent_starts_and_steps() {
     assert_eq!(model.seed(), 42);
     assert!(model.world().events().is_empty());
     assert_eq!(model.manifest(), &manifest);
+}
+
+#[test]
+fn the_model_name_and_engine_version_are_checked_first() {
+    let running = engine_version();
+    let start = |name: &str, engine: &str| {
+        let manifest = Manifest {
+            name: name.to_string(),
+            engine: engine.to_string(),
+            ..bare_manifest()
+        };
+        Model::start(manifest, &[]).err()
+    };
+
+    let empty = start("", running).unwrap();
+    assert_eq!(empty, ManifestError::EmptyName);
+
+    let wrong = start("bare", "999.0.0").unwrap();
+    assert_eq!(
+        wrong,
+        ManifestError::WrongEngine {
+            wanted: "999.0.0".to_string(),
+            running: running.to_string(),
+        }
+    );
+
+    assert_eq!(start("", "999.0.0"), Some(ManifestError::EmptyName));
+    assert_eq!(start("bare", running), None);
+
+    let empty_message = empty.to_string();
+    let wrong_message = wrong.to_string();
+    assert!(!empty_message.is_empty());
+    assert_ne!(empty_message, wrong_message);
+    assert!(wrong_message.contains("999.0.0"), "{wrong_message}");
+    assert!(wrong_message.contains(running), "{wrong_message}");
+    let _: &dyn std::error::Error = &wrong;
 }
