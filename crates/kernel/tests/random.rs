@@ -1,8 +1,9 @@
 use econlab_kernel::{
-    Calendar, EntityType, Process, Random, RandomError, Schedule, Simulation, Tick,
-    TransactionInfo, World,
+    Calendar, EntityType, Event, Process, Random, RandomError, Resource, ResourceNature, Schedule,
+    Simulation, StockFlow, Tick, TransactionInfo, World,
 };
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 #[test]
@@ -364,4 +365,223 @@ fn shuffle_matches_the_calculation_and_gives_every_order_equally() {
         counts.values().all(|c| (9_500..=10_500).contains(c)),
         "{counts:?}"
     );
+}
+
+type Records = Rc<RefCell<BTreeMap<(String, u64, &'static str), [u64; 3]>>>;
+
+fn three(random: &mut Random) -> [u64; 3] {
+    [random.next_u64(), random.next_u64(), random.next_u64()]
+}
+
+fn single_schedule(processes: Vec<Process>) -> Schedule {
+    Schedule {
+        calendar: Calendar {
+            unit: "day".to_string(),
+            periods: vec![],
+        },
+        phases: vec!["main".to_string()],
+        processes,
+    }
+}
+
+fn process_running(name: &str, run: impl Fn(&mut Tick<'_>) + 'static) -> Process {
+    Process {
+        name: name.to_string(),
+        phase: "main".to_string(),
+        every: "day".to_string(),
+        offset: 0,
+        run: Box::new(move |tick: &mut Tick<'_>| {
+            run(tick);
+            Ok(())
+        }),
+    }
+}
+
+#[test]
+fn changing_any_one_of_seed_process_stream_tick_or_entity_changes_the_numbers() {
+    // First draw of the stream, as seen by `process` at `tick`, optionally narrowed to an entity.
+    let observe = |seed: u64, process: &str, stream: &str, tick: u64, entity: Option<usize>| {
+        let (world, a, b) = two_entities();
+        let ids = [a, b];
+        let seen: Rc<RefCell<Option<u64>>> = Rc::default();
+        let sink = seen.clone();
+        let stream = stream.to_string();
+        let run = move |t: &mut Tick<'_>| {
+            if t.number() == tick {
+                let random = t.random(&stream);
+                let mut random = entity.map_or(random.clone(), |i| random.for_entity(ids[i]));
+                *sink.borrow_mut() = Some(random.next_u64());
+            }
+        };
+        let schedule = single_schedule(vec![process_running(process, run)]);
+        let mut sim = Simulation::start(world, schedule, seed).unwrap();
+        for _ in 0..tick {
+            sim.step().unwrap();
+        }
+        let drawn = seen.borrow().unwrap();
+        drawn
+    };
+    let values = [
+        observe(1, "alpha", "x", 2, None),    // baseline
+        observe(2, "alpha", "x", 2, None),    // seed
+        observe(1, "beta", "x", 2, None),     // process
+        observe(1, "alpha", "y", 2, None),    // stream name
+        observe(1, "alpha", "x", 3, None),    // tick
+        observe(1, "alpha", "x", 2, Some(0)), // entity: none versus one
+        observe(1, "alpha", "x", 2, Some(1)), // entity: one versus another
+        observe(1, "ab", "c", 2, None),       // the text boundary: ("ab", "c") ...
+        observe(1, "a", "bc", 2, None),       // ... versus ("a", "bc")
+        Random::new(1, "x").next_u64(),       // setup versus a process
+    ];
+    for (i, a) in values.iter().enumerate() {
+        for (j, b) in values.iter().enumerate().skip(i + 1) {
+            assert_ne!(a, b, "cases {i} and {j} gave the same number");
+        }
+    }
+}
+
+#[test]
+fn extra_draws_and_a_new_process_leave_every_other_stream_unchanged() {
+    // Each process records its "y" stream and the "y" stream of entity b. With `burn`, the first
+    // process first draws a lot from "x" and from entity a's "y" stream.
+    let drawing =
+        |name: &str, burn: bool, records: &Records, ids: [econlab_kernel::EntityId; 2]| {
+            let (name, records) = (name.to_string(), records.clone());
+            process_running(&name.clone(), move |tick| {
+                let mut x = tick.random("x");
+                let y = tick.random("y");
+                if burn {
+                    (0..7).for_each(|_| _ = x.next_u64());
+                    let mut ya = y.for_entity(ids[0]);
+                    (0..5).for_each(|_| _ = ya.next_u64());
+                }
+                let put = |label: &'static str, draws: [u64; 3]| {
+                    records
+                        .borrow_mut()
+                        .insert((name.clone(), tick.number(), label), draws);
+                };
+                put("y", three(&mut y.clone()));
+                put("yb", three(&mut y.for_entity(ids[1])));
+                if !burn {
+                    put("x", three(&mut x));
+                    put("ya", three(&mut y.for_entity(ids[0])));
+                }
+            })
+        };
+    let run = |burn: bool, extra_process: bool| {
+        let (world, a, b) = two_entities();
+        let records: Records = Rc::default();
+        let mut processes = vec![];
+        if extra_process {
+            processes.push(drawing("gamma", false, &records, [a, b]));
+        }
+        processes.push(drawing("alpha", burn, &records, [a, b]));
+        processes.push(drawing("beta", false, &records, [a, b]));
+        let mut sim = Simulation::start(world, single_schedule(processes), 4).unwrap();
+        sim.step().unwrap();
+        sim.step().unwrap();
+        let mut records = records.take();
+        records.retain(|key, _| key.0 != "gamma");
+        records
+    };
+    let baseline = run(false, false);
+    let mut want = baseline.clone();
+    // Alpha's own burned streams are not compared: only "y" and "yb" are, which burning must not touch.
+    want.retain(|key, _| !(key.0 == "alpha" && (key.2 == "x" || key.2 == "ya")));
+    let mut burned = run(true, false);
+    assert_eq!(burned, want, "extra draws moved other numbers");
+    burned = run(false, true);
+    assert_eq!(burned, baseline, "adding a process moved other numbers");
+}
+
+/// Entities, stocks, transfers and births all depend on random numbers.
+fn run_model(seed: u64) -> (Vec<i64>, StockFlow, Vec<Event>) {
+    let mut world = World::new();
+    let kind = EntityType {
+        name: "Zorp".to_string(),
+        version: 1,
+        properties: vec![],
+    };
+    world.register_type(kind).unwrap();
+    let gloop = Resource {
+        name: "gloop".to_string(),
+        unit: "gram".to_string(),
+        nature: ResourceNature::Durable,
+        storable: true,
+        transformable: true,
+        transferable: true,
+        location_dependent: false,
+    };
+    world.register_resource(gloop).unwrap();
+    let info = TransactionInfo {
+        kind: "setup".to_string(),
+        tick: 0,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    };
+    let mut tx = world.begin(info).unwrap();
+    for _ in 0..3 {
+        let e = tx.create_entity("Zorp", &[]).unwrap();
+        tx.add(e, "gloop", 100).unwrap();
+    }
+    tx.commit().unwrap();
+
+    let trade = Process {
+        name: "trade".to_string(),
+        phase: "main".to_string(),
+        every: "day".to_string(),
+        offset: 0,
+        run: Box::new(|tick: &mut Tick<'_>| {
+            let ids: Vec<_> = tick.entity_ids().take(3).collect();
+            let mut random = tick.random("trade");
+            let i = random.between(0, 2)? as usize;
+            let from = ids[i];
+            let to = ids[(i + random.between(1, 2)? as usize) % 3];
+            let amount = random.between(1, 3)?;
+            let mut tx = tick.begin("trade", Some(from), &[to], &[])?;
+            tx.transfer(from, to, "gloop", amount)?;
+            tx.add(to, "gloop", random.between(1, 5)?)?;
+            tx.commit()?;
+            Ok(())
+        }),
+    };
+    let birth = Process {
+        name: "birth".to_string(),
+        phase: "main".to_string(),
+        every: "day".to_string(),
+        offset: 0,
+        run: Box::new(|tick: &mut Tick<'_>| {
+            let mut random = tick.random("birth");
+            if random.fraction() < 0.5 {
+                let mut tx = tick.begin("birth", None, &[], &[])?;
+                let e = tx.create_entity("Zorp", &[])?;
+                tx.add(e, "gloop", random.between(1, 9)?)?;
+                tx.commit()?;
+            }
+            Ok(())
+        }),
+    };
+    let mut sim = Simulation::start(world, single_schedule(vec![trade, birth]), seed).unwrap();
+    for _ in 0..20 {
+        sim.step().unwrap();
+    }
+    let world = sim.world();
+    let stocks = world
+        .entity_ids()
+        .map(|e| world.stock(e, "gloop").unwrap())
+        .collect();
+    let flow = world.stock_flow("gloop").unwrap();
+    (stocks, flow, sim.take_events())
+}
+
+#[test]
+fn a_model_using_random_numbers_repeats_with_one_seed_and_differs_with_another() {
+    let first = run_model(17);
+    assert_eq!(first, run_model(17));
+    let other = run_model(18);
+    assert_ne!(first.0, other.0, "stocks");
+    assert_ne!(first.2, other.2, "events");
+    // The model really does create entities and move stock.
+    assert!(first.0.len() > 3);
 }
