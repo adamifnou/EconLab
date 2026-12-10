@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::error::{EntityError, RegistrationError, ValueError};
 use crate::schema::{EntityId, EntityType, Property, Status, Value, ValueType};
 use crate::store::Table;
+use crate::transaction::{Change, Event};
 
 #[derive(Debug)]
 struct TypeEntry {
@@ -26,6 +27,12 @@ pub struct World {
     type_index: BTreeMap<String, usize>,
     /// Indexed by entity id: ids are issued in creation order and never reused.
     entities: Vec<Record>,
+    /// Committed events not yet taken, in commit order.
+    pub(crate) events: Vec<Event>,
+    /// Next event id: ids are never reused, even after `take_events`.
+    pub(crate) next_event: u64,
+    /// Tick of the last committed transaction; kept apart so taking events leaves it.
+    pub(crate) last_tick: u64,
 }
 
 impl World {
@@ -74,7 +81,7 @@ impl World {
         Some(&self.types[index].definition)
     }
 
-    pub fn create_entity(
+    pub(crate) fn create_entity(
         &mut self,
         type_name: &str,
         tick: u64,
@@ -165,7 +172,7 @@ impl World {
         Ok(self.types[record.type_index].table.get(column, record.row))
     }
 
-    pub fn set_property(
+    pub(crate) fn set_property(
         &mut self,
         id: EntityId,
         name: &str,
@@ -186,7 +193,7 @@ impl World {
         Ok(())
     }
 
-    pub fn set_status(&mut self, id: EntityId, status: Status) -> Result<(), EntityError> {
+    pub(crate) fn set_status(&mut self, id: EntityId, status: Status) -> Result<(), EntityError> {
         let index = self.record_index(id)?;
         let from = self.entities[index].status;
         if !from.can_become(status) {
@@ -194,6 +201,37 @@ impl World {
         }
         self.entities[index].status = status;
         Ok(())
+    }
+
+    /// Reverses a change made by a transaction. Changes must be undone newest first.
+    /// Skips validation: the old state was valid, and entities may have closed since.
+    pub(crate) fn undo(&mut self, change: &Change) {
+        match change {
+            Change::Created { entity } => {
+                if let Some(record) = self.entities.pop() {
+                    debug_assert_eq!(entity.0 as usize, self.entities.len());
+                    self.types[record.type_index].table.pop_row();
+                }
+            }
+            Change::Property {
+                entity,
+                name,
+                before,
+                ..
+            } => {
+                if let Ok(record) = self.record(*entity)
+                    && let Ok(column) = self.column_of(record, name)
+                {
+                    let (type_index, row) = (record.type_index, record.row);
+                    self.types[type_index].table.set(column, row, before);
+                }
+            }
+            Change::Status { entity, before, .. } => {
+                if let Ok(index) = self.record_index(*entity) {
+                    self.entities[index].status = *before;
+                }
+            }
+        }
     }
 
     fn column_of(&self, record: &Record, name: &str) -> Result<usize, EntityError> {

@@ -1,0 +1,187 @@
+//! Transactions: the changes made to a world, recorded as one permanent event.
+
+use std::mem;
+use std::ops::Deref;
+
+use crate::error::{EntityError, TransactionError};
+use crate::schema::{EntityId, Status, Value};
+use crate::world::World;
+
+/// Opaque identifier issued by a `World`, in commit order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct EventId(pub(crate) u64);
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TransactionInfo {
+    pub kind: String,
+    pub tick: u64,
+    pub source: Option<EntityId>,
+    pub related: Vec<EntityId>,
+    pub causes: Vec<EventId>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Event {
+    pub id: EventId,
+    pub info: TransactionInfo,
+    pub changes: Vec<Change>,
+}
+
+/// Each change keeps the values before it, so the list can drive an undo.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Change {
+    Created {
+        entity: EntityId,
+    },
+    Property {
+        entity: EntityId,
+        name: String,
+        before: Value,
+        after: Value,
+    },
+    Status {
+        entity: EntityId,
+        before: Status,
+        after: Status,
+    },
+}
+
+/// An open set of changes to a world. Dropping it without `commit` rolls everything back.
+///
+/// Never leak it (`mem::forget`): that skips the rollback and keeps changes no event records.
+pub struct Transaction<'a> {
+    world: &'a mut World,
+    info: TransactionInfo,
+    changes: Vec<Change>,
+    /// The first refused operation: it blocks the commit.
+    refused: Option<EntityError>,
+}
+
+impl World {
+    pub fn begin(&mut self, info: TransactionInfo) -> Result<Transaction<'_>, TransactionError> {
+        if info.kind.is_empty() {
+            return Err(TransactionError::EmptyKind);
+        }
+        if info.tick < self.last_tick {
+            return Err(TransactionError::TickInPast {
+                last: self.last_tick,
+                given: info.tick,
+            });
+        }
+        if let Some(&id) = info
+            .source
+            .iter()
+            .chain(&info.related)
+            .find(|&&id| self.status(id).is_err())
+        {
+            return Err(TransactionError::UnknownEntity(id));
+        }
+        if let Some(&id) = info.causes.iter().find(|id| id.0 >= self.next_event) {
+            return Err(TransactionError::UnknownCause(id));
+        }
+        Ok(Transaction {
+            world: self,
+            info,
+            changes: Vec::new(),
+            refused: None,
+        })
+    }
+
+    pub fn events(&self) -> &[Event] {
+        &self.events
+    }
+
+    /// Hands the recorded events to the caller; identifiers and ticks carry on.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        mem::take(&mut self.events)
+    }
+}
+
+impl Deref for Transaction<'_> {
+    type Target = World;
+
+    fn deref(&self) -> &World {
+        self.world
+    }
+}
+
+impl Drop for Transaction<'_> {
+    /// Undoes whatever is still uncommitted, newest change first.
+    fn drop(&mut self) {
+        for change in self.changes.iter().rev() {
+            self.world.undo(change);
+        }
+    }
+}
+
+impl Transaction<'_> {
+    pub fn create_entity(
+        &mut self,
+        type_name: &str,
+        values: &[(&str, Value)],
+    ) -> Result<EntityId, EntityError> {
+        let result = self.world.create_entity(type_name, self.info.tick, values);
+        if let Ok(entity) = result {
+            self.changes.push(Change::Created { entity });
+        }
+        self.note(result)
+    }
+
+    pub fn set_property(
+        &mut self,
+        id: EntityId,
+        name: &str,
+        value: Value,
+    ) -> Result<(), EntityError> {
+        let before = self.world.property(id, name);
+        let result = self.world.set_property(id, name, value.clone());
+        if let (Ok(()), Ok(before)) = (&result, before) {
+            self.changes.push(Change::Property {
+                entity: id,
+                name: name.to_string(),
+                before,
+                after: value,
+            });
+        }
+        self.note(result)
+    }
+
+    pub fn set_status(&mut self, id: EntityId, status: Status) -> Result<(), EntityError> {
+        let before = self.world.status(id);
+        let result = self.world.set_status(id, status);
+        if let (Ok(()), Ok(before)) = (&result, before) {
+            self.changes.push(Change::Status {
+                entity: id,
+                before,
+                after: status,
+            });
+        }
+        self.note(result)
+    }
+
+    /// Passes a result through, keeping the first refusal.
+    fn note<T>(&mut self, result: Result<T, EntityError>) -> Result<T, EntityError> {
+        if let Err(error) = &result {
+            self.refused.get_or_insert_with(|| error.clone());
+        }
+        result
+    }
+
+    pub fn commit(mut self) -> Result<EventId, TransactionError> {
+        if let Some(error) = self.refused.take() {
+            return Err(TransactionError::Refused(error));
+        }
+        if self.changes.is_empty() {
+            return Err(TransactionError::NothingToCommit);
+        }
+        self.world.last_tick = self.info.tick;
+        let id = EventId(self.world.next_event);
+        self.world.next_event += 1;
+        self.world.events.push(Event {
+            id,
+            info: self.info.clone(),
+            changes: mem::take(&mut self.changes),
+        });
+        Ok(id)
+    }
+}
