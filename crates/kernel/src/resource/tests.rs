@@ -54,7 +54,7 @@ fn check_stocks_reports_the_first_resource_whose_stock_disagrees_with_its_flows(
     assert_eq!(world.check_stocks(), Ok(()));
 
     // One corrupted stock: zeta holds 1234 where flows say 7.
-    entry(&mut world, "zeta").stocks.insert(a, 1234);
+    entry(&mut world, "zeta").set(a, 1234);
     let mismatch = world.check_stocks().unwrap_err();
     assert_eq!(
         mismatch,
@@ -69,9 +69,9 @@ fn check_stocks_reports_the_first_resource_whose_stock_disagrees_with_its_flows(
     assert!(["zeta", "7", "1234"].iter().all(|s| message.contains(s)));
 
     // Two corrupted resources: the first in registration order, not alphabetical order.
-    entry(&mut world, "alpha").stocks.insert(b, 9);
+    entry(&mut world, "alpha").set(b, 9);
     assert_eq!(world.check_stocks().unwrap_err().resource, "zeta");
-    entry(&mut world, "zeta").stocks.insert(a, 7);
+    entry(&mut world, "zeta").set(a, 7);
     assert_eq!(
         world.check_stocks(),
         Err(StockMismatch {
@@ -80,12 +80,12 @@ fn check_stocks_reports_the_first_resource_whose_stock_disagrees_with_its_flows(
             actual: 12
         })
     );
-    entry(&mut world, "alpha").stocks.insert(b, 2);
+    entry(&mut world, "alpha").set(b, 2);
     assert_eq!(world.check_stocks(), Ok(()));
 
     // Two holders of i64::MAX: the actual total is the i128 sum, with no overflow.
-    entry(&mut world, "mid").stocks.insert(a, i64::MAX);
-    entry(&mut world, "mid").stocks.insert(b, i64::MAX);
+    entry(&mut world, "mid").set(a, i64::MAX);
+    entry(&mut world, "mid").set(b, i64::MAX);
     assert_eq!(
         world.check_stocks(),
         Err(StockMismatch {
@@ -94,8 +94,8 @@ fn check_stocks_reports_the_first_resource_whose_stock_disagrees_with_its_flows(
             actual: 2 * i64::MAX as i128
         })
     );
-    entry(&mut world, "mid").stocks.insert(a, 4);
-    entry(&mut world, "mid").stocks.remove(&b);
+    entry(&mut world, "mid").set(a, 4);
+    entry(&mut world, "mid").set(b, 0);
     assert_eq!(world.check_stocks(), Ok(()));
 
     // A corrupted flow total is reported too.
