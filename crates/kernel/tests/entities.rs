@@ -623,7 +623,7 @@ fn refused_creations_change_nothing_and_use_up_no_id() {
 
     // An id issued by a bigger world that this world never issued.
     let mut other = world_with_guarded();
-    let ghost = (0..5)
+    let ghost = (0..100)
         .map(|_| other.create_entity("Guarded", 1, &[]).unwrap())
         .last()
         .unwrap();
