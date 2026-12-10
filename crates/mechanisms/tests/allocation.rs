@@ -192,6 +192,9 @@ fn household_demand_is_version_two_so_a_version_one_provider_is_refused() {
         [interface_at("household_demand", 2)]
     );
 
+    assert_eq!(found("posted_prices").version, 1);
+    assert_eq!(found("posted_prices").provides, [interface("allocation")]);
+
     let listed: Vec<_> = village()
         .modules
         .into_iter()

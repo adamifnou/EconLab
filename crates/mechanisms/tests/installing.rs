@@ -169,14 +169,13 @@ fn a_module_allows_what_it_does_not_set_to_be_immutable_or_capped() {
 
 #[test]
 fn a_module_refuses_two_types_or_two_resources_that_are_the_same() {
-    let same = |name: &str| Value::String(name.to_string());
     assert_refused(
         "administrative_allocation",
         "household and producer the same type",
         |manifest| {
             let module = "administrative_allocation";
-            set_parameter(manifest, module, "household", same("household"));
-            set_parameter(manifest, module, "producer", same("household"));
+            set_parameter(manifest, module, "household", text("household"));
+            set_parameter(manifest, module, "producer", text("household"));
         },
         "household",
     );
@@ -185,8 +184,8 @@ fn a_module_refuses_two_types_or_two_resources_that_are_the_same() {
             module,
             "labour and good the same resource",
             |manifest| {
-                set_parameter(manifest, module, "labour", same("bread"));
-                set_parameter(manifest, module, "good", same("bread"));
+                set_parameter(manifest, module, "labour", text("bread"));
+                set_parameter(manifest, module, "good", text("bread"));
             },
             "bread",
         );
@@ -280,4 +279,220 @@ fn a_module_allows_the_flags_it_does_not_use_to_be_off() {
         }
     });
     assert_eq!(subsistence, None);
+}
+
+fn text(name: &str) -> Value {
+    Value::String(name.to_string())
+}
+
+#[test]
+fn posted_prices_refuses_what_it_cannot_use_and_installs_without_urgent() {
+    let module = "posted_prices";
+    // Unknown types and resources, and an unknown money property.
+    for name in ["household", "producer", "labour", "good", "money"] {
+        assert_refused(
+            module,
+            &format!("{name} unknown"),
+            |manifest| set_parameter(manifest, module, name, text("nowhere")),
+            "nowhere",
+        );
+    }
+    // Missing properties: wanted on households, money on either type.
+    assert_refused(
+        module,
+        "wanted missing",
+        |manifest| without_property(manifest, "household", "wanted"),
+        "wanted",
+    );
+    for entity in ["household", "bakery"] {
+        assert_refused(
+            module,
+            &format!("money missing on {entity}"),
+            |manifest| without_property(manifest, entity, "money"),
+            "money",
+        );
+    }
+    // Wrong forms: wanted must be required, whole and from 0; money also mutable, with no maximum.
+    let wrong_forms: [(&str, &str, Change); 4] = [
+        (
+            "not a whole number",
+            "whole number",
+            Box::new(|p| {
+                p.value_type = ValueType::Float {
+                    min: Some(0.0),
+                    max: None,
+                };
+                p.default = Value::Float(0.0);
+            }),
+        ),
+        ("optional", "optional", Box::new(|p| p.optional = true)),
+        (
+            "no minimum",
+            "minimum",
+            Box::new(|p| p.value_type = whole(None, None)),
+        ),
+        (
+            "minimum -1",
+            "minimum",
+            Box::new(|p| p.value_type = whole(Some(-1), None)),
+        ),
+    ];
+    for (case, cause, wrong) in wrong_forms {
+        assert_refused_because(
+            module,
+            &format!("wanted {case}"),
+            |manifest| change_property(manifest, "household", "wanted", wrong),
+            "wanted",
+            cause,
+        );
+    }
+    for entity in ["household", "bakery"] {
+        let wrong_forms: [(&str, &str, Change); 6] = [
+            (
+                "not a whole number",
+                "whole number",
+                Box::new(|p| {
+                    p.value_type = ValueType::Float {
+                        min: Some(0.0),
+                        max: None,
+                    };
+                    p.default = Value::Float(0.0);
+                }),
+            ),
+            ("optional", "optional", Box::new(|p| p.optional = true)),
+            ("immutable", "immutable", Box::new(|p| p.mutable = false)),
+            (
+                "no minimum",
+                "minimum",
+                Box::new(|p| p.value_type = whole(None, None)),
+            ),
+            (
+                "minimum -1",
+                "minimum",
+                Box::new(|p| p.value_type = whole(Some(-1), None)),
+            ),
+            (
+                "a maximum",
+                "maximum",
+                Box::new(|p| p.value_type = whole(Some(0), Some(100))),
+            ),
+        ];
+        for (case, cause, wrong) in wrong_forms {
+            assert_refused_because(
+                module,
+                &format!("money on {entity} {case}"),
+                |manifest| change_property(manifest, entity, "money", wrong),
+                "money",
+                cause,
+            );
+        }
+    }
+    // The same type or resource twice, and a resource that cannot change hands.
+    assert_refused(
+        module,
+        "household and producer the same type",
+        |manifest| set_parameter(manifest, module, "producer", text("household")),
+        "household",
+    );
+    assert_refused(
+        module,
+        "labour and good the same resource",
+        |manifest| set_parameter(manifest, module, "good", text("labour")),
+        "labour",
+    );
+    for resource in ["labour", "bread"] {
+        assert_refused_because(
+            module,
+            &format!("{resource} not transferable"),
+            |manifest| flag(manifest, resource, |r| r.transferable = false),
+            resource,
+            "transferable",
+        );
+    }
+    assert_refused_because(
+        module,
+        "money named wanted",
+        |manifest| set_parameter(manifest, module, "money", text("wanted")),
+        "wanted",
+        "money",
+    );
+    // Wage and price: from 1, and no default.
+    for parameter in ["wage", "price"] {
+        let refused = refusal(module, |manifest| {
+            set_parameter(manifest, module, parameter, Value::Integer(0));
+        });
+        assert!(
+            matches!(
+                &refused,
+                Some(ManifestError::InvalidParameter { module: m, parameter: p, .. })
+                    if m == module && p == parameter
+            ),
+            "{parameter} 0: {refused:?}"
+        );
+        let refused = refusal(module, |manifest| {
+            let used = manifest.modules.iter_mut().find(|m| m.id == module);
+            used.unwrap()
+                .parameters
+                .retain(|(name, _)| name != parameter);
+        });
+        assert!(
+            matches!(
+                &refused,
+                Some(ManifestError::MissingParameter { module: m, parameter: p })
+                    if m == module && p == parameter
+            ),
+            "{parameter} missing: {refused:?}"
+        );
+    }
+    // It does not need urgent.
+    let installed = refusal(module, |manifest| {
+        without_property(manifest, "household", "urgent");
+    });
+    assert_eq!(installed, None);
+}
+
+#[test]
+fn posted_prices_needs_money_and_demand_listed_before_it_and_conflicts_with_the_other_allocation() {
+    use econlab_mechanisms::{catalogue, money_village, village};
+    use econlab_model::Model;
+    let position = |manifest: &econlab_model::Manifest, id: &str| {
+        manifest.modules.iter().position(|m| m.id == id).unwrap()
+    };
+    for (before, interface) in [
+        ("fixed_money", "money"),
+        ("subsistence", "household_demand"),
+    ] {
+        let mut manifest = money_village();
+        let prices = manifest
+            .modules
+            .remove(position(&manifest, "posted_prices"));
+        let at = position(&manifest, before);
+        manifest.modules.insert(at, prices);
+        // Keep the other provider in front, so only this one is missing.
+        if before == "subsistence" {
+            let at = position(&manifest, "subsistence");
+            let used = manifest.modules.remove(at);
+            let first = position(&manifest, "posted_prices");
+            manifest.modules.insert(first + 1, used);
+            let money = manifest.modules.remove(position(&manifest, "fixed_money"));
+            manifest.modules.insert(0, money);
+        }
+        let refused = Model::start(manifest, &catalogue()).err();
+        assert!(
+            matches!(
+                &refused,
+                Some(ManifestError::MissingInterface { module, interface: i })
+                    if module == "posted_prices" && i.name == interface
+            ),
+            "before {before}: {refused:?}"
+        );
+    }
+
+    let mut manifest = money_village();
+    manifest.modules.push(village().modules[2].clone());
+    let refused = Model::start(manifest, &catalogue()).err();
+    assert!(
+        matches!(&refused, Some(ManifestError::Conflict { .. })),
+        "{refused:?}"
+    );
 }
