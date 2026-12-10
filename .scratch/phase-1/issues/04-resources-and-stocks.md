@@ -163,3 +163,4 @@ Assets and holders, ownership, storage capacity, spoilage rules, recipes and pro
 - [x] Resources register and read back
 - [x] Add and remove change stocks and flows, and are recorded
 - [x] Refused add and remove change nothing and block the commit
+- [x] Transfer moves stock, conserves totals and is not a flow

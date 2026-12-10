@@ -240,6 +240,12 @@ impl World {
                 resource,
                 amount,
             } => self.undo_stock(*entity, resource, *amount, false),
+            Change::Transferred {
+                from,
+                to,
+                resource,
+                amount,
+            } => self.undo_transfer(*from, *to, resource, *amount),
             Change::Status { entity, before, .. } => {
                 if let Ok(index) = self.record_index(*entity) {
                     self.entities[index].status = *before;

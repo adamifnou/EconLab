@@ -139,16 +139,7 @@ impl World {
     ) -> Result<(), ResourceError> {
         let index = self.check_operand(entity, resource, amount)?;
         let entry = &mut self.resources[index];
-        let held = entry.stocks.get(&entity).copied().unwrap_or(0);
-        let new = held
-            .checked_sub(amount)
-            .filter(|new| *new >= 0)
-            .ok_or_else(|| ResourceError::NotEnough {
-                entity,
-                resource: resource.to_string(),
-                held,
-                needed: amount,
-            })?;
+        let new = entry.after_taking(entity, resource, amount)?;
         let outflows = entry
             .flow
             .outflows
@@ -157,6 +148,48 @@ impl World {
         entry.flow.outflows = outflows;
         entry.set(entity, new);
         Ok(())
+    }
+
+    pub(crate) fn transfer_stock(
+        &mut self,
+        from: EntityId,
+        to: EntityId,
+        resource: &str,
+        amount: i64,
+    ) -> Result<(), ResourceError> {
+        let index = self.check_operand(from, resource, amount)?;
+        self.check_operand(to, resource, amount)?;
+        if from == to {
+            return Err(ResourceError::SameEntity(from));
+        }
+        let entry = &mut self.resources[index];
+        if !entry.definition.transferable {
+            return Err(ResourceError::NotTransferable(resource.to_string()));
+        }
+        let left = entry.after_taking(from, resource, amount)?;
+        let received = entry
+            .held(to)
+            .checked_add(amount)
+            .ok_or_else(|| ResourceError::Overflow(resource.to_string()))?;
+        entry.set(from, left);
+        entry.set(to, received);
+        Ok(())
+    }
+
+    /// Reverses a recorded `transfer`.
+    pub(crate) fn undo_transfer(
+        &mut self,
+        from: EntityId,
+        to: EntityId,
+        resource: &str,
+        amount: i64,
+    ) {
+        if let Some(&index) = self.resource_index.get(resource) {
+            let entry = &mut self.resources[index];
+            let (from_held, to_held) = (entry.held(from), entry.held(to));
+            entry.set(from, from_held + amount);
+            entry.set(to, to_held - amount);
+        }
     }
 
     /// Reverses a recorded `add` or `remove`; the old state was valid, so no checks.
@@ -182,6 +215,28 @@ impl World {
 }
 
 impl ResourceEntry {
+    fn held(&self, entity: EntityId) -> i64 {
+        self.stocks.get(&entity).copied().unwrap_or(0)
+    }
+
+    /// What `entity` would hold after giving up `amount`, or `NotEnough`.
+    fn after_taking(
+        &self,
+        entity: EntityId,
+        resource: &str,
+        amount: i64,
+    ) -> Result<i64, ResourceError> {
+        let held = self.held(entity);
+        held.checked_sub(amount)
+            .filter(|left| *left >= 0)
+            .ok_or_else(|| ResourceError::NotEnough {
+                entity,
+                resource: resource.to_string(),
+                held,
+                needed: amount,
+            })
+    }
+
     fn set(&mut self, entity: EntityId, amount: i64) {
         if amount == 0 {
             self.stocks.remove(&entity);

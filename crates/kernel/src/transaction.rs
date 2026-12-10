@@ -54,6 +54,12 @@ pub enum Change {
         resource: String,
         amount: i64,
     },
+    Transferred {
+        from: EntityId,
+        to: EntityId,
+        resource: String,
+        amount: i64,
+    },
 }
 
 /// An open set of changes to a world. Dropping it without `commit` rolls everything back.
@@ -196,6 +202,25 @@ impl Transaction<'_> {
         if result.is_ok() {
             self.changes.push(Change::Removed {
                 entity,
+                resource: resource.to_string(),
+                amount,
+            });
+        }
+        self.note(result)
+    }
+
+    pub fn transfer(
+        &mut self,
+        from: EntityId,
+        to: EntityId,
+        resource: &str,
+        amount: i64,
+    ) -> Result<(), ResourceError> {
+        let result = self.world.transfer_stock(from, to, resource, amount);
+        if result.is_ok() {
+            self.changes.push(Change::Transferred {
+                from,
+                to,
                 resource: resource.to_string(),
                 amount,
             });

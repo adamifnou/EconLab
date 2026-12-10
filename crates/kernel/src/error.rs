@@ -61,6 +61,9 @@ pub enum ResourceError {
     UnknownEntity(EntityId),
     EntityClosed(EntityId),
     AmountNotPositive(i64),
+    /// A transfer to itself.
+    SameEntity(EntityId),
+    NotTransferable(String),
     NotEnough {
         entity: EntityId,
         resource: String,
@@ -153,6 +156,8 @@ impl fmt::Display for ResourceError {
             Self::UnknownResource(name) => write!(f, "resource {name} is not registered"),
             Self::UnknownEntity(id) => write!(f, "entity {} does not exist", id.0),
             Self::EntityClosed(id) => write!(f, "entity {} has ended and cannot change", id.0),
+            Self::SameEntity(id) => write!(f, "entity {} cannot transfer to itself", id.0),
+            Self::NotTransferable(name) => write!(f, "resource {name} cannot be transferred"),
             Self::AmountNotPositive(amount) => {
                 write!(f, "an amount must be above zero, not {amount}")
             }
