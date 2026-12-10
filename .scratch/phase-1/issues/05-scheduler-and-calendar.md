@@ -161,3 +161,4 @@ Commands scheduled for a future tick, the default phase sequence, the Model Mani
 ## Progress
 
 - [x] Phases and processes run in order, one tick at a time
+- [x] Processes run on the ticks their period and offset give

@@ -40,8 +40,14 @@ pub struct Schedule {
 /// A world driven tick by tick by its schedule.
 pub struct Simulation {
     pub(crate) world: World,
-    schedule: Schedule,
+    plan: Vec<Planned>,
     tick: u64,
+}
+
+/// A process with its period length resolved, in the order it runs within a tick.
+struct Planned {
+    length: u64,
+    process: Process,
 }
 
 /// What a process sees: the world to read, and transactions at the current tick.
@@ -52,9 +58,32 @@ pub struct Tick<'a> {
 
 impl Simulation {
     pub fn start(world: World, schedule: Schedule) -> Result<Simulation, ScheduleError> {
+        let Schedule {
+            calendar,
+            phases,
+            processes,
+        } = schedule;
+        // shortcut: a process with an unknown phase or period is dropped, until start refuses it.
+        let mut plan: Vec<(usize, Planned)> = processes
+            .into_iter()
+            .filter_map(|process| {
+                let phase = phases.iter().position(|p| *p == process.phase)?;
+                let length = if process.every == calendar.unit {
+                    1
+                } else {
+                    calendar
+                        .periods
+                        .iter()
+                        .find(|p| p.name == process.every)?
+                        .ticks
+                };
+                Some((phase, Planned { length, process }))
+            })
+            .collect();
+        plan.sort_by_key(|(phase, _)| *phase); // stable: listed order holds within a phase
         Ok(Simulation {
             world,
-            schedule,
+            plan: plan.into_iter().map(|(_, planned)| planned).collect(),
             tick: 0,
         })
     }
@@ -62,19 +91,20 @@ impl Simulation {
     /// Runs one tick and returns its number.
     pub fn step(&mut self) -> Result<u64, StepError> {
         let number = self.tick + 1;
-        for phase in &self.schedule.phases {
-            for process in self.schedule.processes.iter().filter(|p| &p.phase == phase) {
-                let mut tick = Tick {
-                    world: &mut self.world,
-                    number,
-                };
-                (process.run)(&mut tick).map_err(|error| StepError::Process {
-                    tick: number,
-                    phase: phase.clone(),
-                    process: process.name.clone(),
-                    reason: error.to_string(),
-                })?;
+        for Planned { length, process } in &self.plan {
+            if number % length != process.offset {
+                continue;
             }
+            let mut tick = Tick {
+                world: &mut self.world,
+                number,
+            };
+            (process.run)(&mut tick).map_err(|error| StepError::Process {
+                tick: number,
+                phase: process.phase.clone(),
+                process: process.name.clone(),
+                reason: error.to_string(),
+            })?;
         }
         self.tick = number;
         Ok(number)
