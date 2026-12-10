@@ -87,6 +87,7 @@ pub fn village() -> Manifest {
                     count("need", false),
                     count("hours", false),
                     count("wanted", true),
+                    count("urgent", true),
                     count("unmet", true),
                 ],
             },

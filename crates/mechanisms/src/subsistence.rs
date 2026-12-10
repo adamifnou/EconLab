@@ -63,11 +63,13 @@ fn work(
             .and_then(|n| n.checked_sub(held))
             .ok_or(OVERFLOW)?
             .max(0);
+        let urgent = need.checked_sub(held).ok_or(OVERFLOW)?.max(0);
         let hours = integer(&tx, id, "hours")?;
         if hours > 0 {
             tx.add(id, labour, hours)?;
         }
         set_whole(&mut tx, id, "wanted", wanted)?;
+        set_whole(&mut tx, id, "urgent", urgent)?;
     }
     commit(tx)
 }
