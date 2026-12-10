@@ -1027,3 +1027,92 @@ fn mutable_properties_change_and_bad_changes_are_refused_without_effect() {
         Err(EntityError::UnknownProperty("zzz".to_string()))
     );
 }
+
+fn status_of(index: usize) -> Status {
+    match index {
+        0 => Status::Created,
+        1 => Status::Active,
+        2 => Status::Inactive,
+        3 => Status::Ended,
+        _ => Status::Archived,
+    }
+}
+
+/// Legal steps that take a fresh entity from Created to the status at `index`.
+fn path_to(index: usize) -> Vec<Status> {
+    match index {
+        0 => vec![],
+        1 => vec![Status::Active],
+        2 => vec![Status::Active, Status::Inactive],
+        3 => vec![Status::Ended],
+        _ => vec![Status::Ended, Status::Archived],
+    }
+}
+
+#[test]
+fn only_the_lifecycle_table_transitions_succeed_and_nothing_is_deleted() {
+    let mut world = World::new();
+    world
+        .register_type(entity_type("Life", 1, vec![flag("a")]))
+        .unwrap();
+    let bystander = world.create_entity("Life", 0, &[]).unwrap();
+
+    let allowed = [
+        (Status::Created, Status::Active),
+        (Status::Created, Status::Ended),
+        (Status::Active, Status::Inactive),
+        (Status::Active, Status::Ended),
+        (Status::Inactive, Status::Active),
+        (Status::Inactive, Status::Ended),
+        (Status::Ended, Status::Archived),
+    ];
+
+    let mut made = vec![bystander];
+    for from in 0..5 {
+        for to in 0..5 {
+            let id = world.create_entity("Life", 1, &[]).unwrap();
+            made.push(id);
+            for step in path_to(from) {
+                world.set_status(id, step).unwrap();
+            }
+            assert_eq!(world.status(id), Ok(status_of(from)), "{from} to {to}");
+
+            let result = world.set_status(id, status_of(to));
+            if allowed.contains(&(status_of(from), status_of(to))) {
+                assert_eq!(result, Ok(()), "{from} to {to}");
+                assert_eq!(world.status(id), Ok(status_of(to)), "{from} to {to}");
+            } else {
+                let error = EntityError::InvalidTransition {
+                    from: status_of(from),
+                    to: status_of(to),
+                };
+                assert_eq!(result, Err(error), "{from} to {to}");
+                assert_eq!(world.status(id), Ok(status_of(from)), "{from} to {to}");
+            }
+            assert_eq!(
+                world.status(bystander),
+                Ok(Status::Created),
+                "{from} to {to}"
+            );
+        }
+    }
+
+    let mut other = World::new();
+    other
+        .register_type(entity_type("Life", 1, vec![flag("a")]))
+        .unwrap();
+    let ghost = (0..100)
+        .map(|_| other.create_entity("Life", 0, &[]).unwrap())
+        .last()
+        .unwrap();
+    assert_eq!(
+        world.set_status(ghost, Status::Active),
+        Err(EntityError::UnknownEntity(ghost))
+    );
+
+    // Ended and archived entities are still listed, and ids are never reused.
+    assert_eq!(world.entity_ids().collect::<Vec<_>>(), made);
+    let fresh = world.create_entity("Life", 2, &[]).unwrap();
+    assert!(made.iter().all(|id| *id < fresh));
+    assert_eq!(world.status(fresh), Ok(Status::Created));
+}
