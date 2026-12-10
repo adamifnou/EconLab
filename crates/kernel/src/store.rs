@@ -24,6 +24,11 @@ impl<T: Default> Cells<T> {
         }
     }
 
+    fn pop(&mut self) {
+        self.values.pop();
+        self.nulls.pop();
+    }
+
     fn get(&self, row: usize) -> Option<&T> {
         (!self.nulls[row]).then(|| &self.values[row])
     }
@@ -69,6 +74,16 @@ impl Column {
         }
     }
 
+    fn pop(&mut self) {
+        match self {
+            Self::Boolean(c) => c.pop(),
+            Self::Integer(c) => c.pop(),
+            Self::Float(c) => c.pop(),
+            Self::String(c) | Self::Enumeration(c) => c.pop(),
+            Self::Reference(c) => c.pop(),
+        }
+    }
+
     fn get(&self, row: usize) -> Value {
         match self {
             Self::Boolean(c) => c.get(row).map_or(Value::Null, |v| Value::Boolean(*v)),
@@ -107,6 +122,12 @@ impl Table {
         }
         self.rows += 1;
         self.rows - 1
+    }
+
+    /// Removes the last row.
+    pub(crate) fn pop_row(&mut self) {
+        self.columns.iter_mut().for_each(Column::pop);
+        self.rows -= 1;
     }
 
     pub(crate) fn set(&mut self, column: usize, row: usize, value: &Value) {

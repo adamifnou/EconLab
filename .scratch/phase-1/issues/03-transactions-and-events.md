@@ -149,7 +149,7 @@ Resources and assets, money, module-owned state and invariants, authorization, c
 Behaviours, in order:
 
 - [x] B1 committed transactions keep their changes and record one event each
-- [ ] B2 dropping undoes everything, including identifiers and the earliest tick
+- [x] B2 dropping undoes everything, including identifiers and the earliest tick
 - [ ] B3 a refused operation prevents the commit; a failed transfer leaves both sides as they were
 - [ ] B4 bad beginnings and empty commits are refused
 - [ ] B5 events can be taken out; identifiers and causes continue

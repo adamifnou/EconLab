@@ -1,5 +1,6 @@
 //! Transactions: the changes made to a world, recorded as one permanent event.
 
+use std::mem;
 use std::ops::Deref;
 
 use crate::error::EntityError;
@@ -45,7 +46,7 @@ pub enum Change {
     },
 }
 
-/// No refusal exists yet; later tickets' behaviours add variants.
+/// Why a transaction was refused.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TransactionError {}
 
@@ -74,6 +75,15 @@ impl Deref for Transaction<'_> {
 
     fn deref(&self) -> &World {
         self.world
+    }
+}
+
+impl Drop for Transaction<'_> {
+    /// Undoes whatever is still uncommitted, newest change first.
+    fn drop(&mut self) {
+        for change in self.changes.iter().rev() {
+            self.world.undo(change);
+        }
     }
 }
 
@@ -118,12 +128,12 @@ impl Transaction<'_> {
         Ok(())
     }
 
-    pub fn commit(self) -> Result<EventId, TransactionError> {
+    pub fn commit(mut self) -> Result<EventId, TransactionError> {
         let id = EventId(self.world.events.len() as u64);
         self.world.events.push(Event {
             id,
-            info: self.info,
-            changes: self.changes,
+            info: self.info.clone(),
+            changes: mem::take(&mut self.changes),
         });
         Ok(id)
     }

@@ -312,7 +312,8 @@ fn a_dropped_transaction_undoes_everything_and_uses_up_no_identifier() {
         let ids = [
             tx.create_entity("Wide", &[]).unwrap(),
             tx.create_entity("Narrow", &[]).unwrap(),
-            tx.create_entity("Wide", &[("n", Value::Integer(2))]).unwrap(),
+            tx.create_entity("Wide", &[("n", Value::Integer(2))])
+                .unwrap(),
         ];
         let event = tx.commit().unwrap();
         (ids, event)
