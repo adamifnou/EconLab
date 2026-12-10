@@ -1,6 +1,6 @@
 # 10: Money that cannot leak
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 09
 **SRS:** 2.1, 2.3, 3.1 (Layer 3), 3.2, 4.6, 5.3, 6.1, 6.2, 16.1, 16.3, FR-05, FR-06, AC-03, AC-04, AC-13
@@ -129,21 +129,21 @@ Prices, wages and any module that pays; `village()`, which stays without money; 
 
 ## Acceptance criteria
 
-- [ ] A transaction that fails a check leaves the world, events and next identifiers as they were, and returns `TransactionError::Invariant` with the check's name and reason. A later valid transaction commits.
-- [ ] A check sees the changes and the world after them. Checks run in order and stop at the first failure. A refused operation or an empty transaction gives its existing error, without running any.
-- [ ] An empty or repeated invariant name is refused. Two modules using the same name both work.
-- [ ] A check that refuses the kernel's expiry stops a step, or the start, with the new error, not a panic.
-- [ ] Every row of Scope 3's example gives the result shown.
-- [ ] Changing the same entity's money several times in one transaction counts only the overall change.
-- [ ] An entity whose type has no money property can be created, changed and ended freely.
-- [ ] Amounts near the `i64` limit never overflow or panic, and can be paid in full.
-- [ ] Each refusal in Scope 3's Installing is returned, naming the property.
-- [ ] The village with money added (households starting with 100 each and the bakery with 0) matches ticket 08's table for 365 days, with everyone's money unchanged. A test module that makes a random valid payment each day leaves the total at 1,000 every day.
-- [ ] A test module that makes money during a run stops the simulation with an error naming `fixed_money/supply`.
-- [ ] Two runs with the same seed are identical.
-- [ ] The village without `fixed_money` behaves exactly as before, and all of tickets 02 to 09's behaviours still hold.
-- [ ] `econlab-kernel` and `econlab-model` contain no mention of money.
-- [ ] `npm run check` passes.
+- [x] A transaction that fails a check leaves the world, events and next identifiers as they were, and returns `TransactionError::Invariant` with the check's name and reason. A later valid transaction commits.
+- [x] A check sees the changes and the world after them. Checks run in order and stop at the first failure. A refused operation or an empty transaction gives its existing error, without running any.
+- [x] An empty or repeated invariant name is refused. Two modules using the same name both work.
+- [x] A check that refuses the kernel's expiry stops a step, or the start, with the new error, not a panic.
+- [x] Every row of Scope 3's example gives the result shown.
+- [x] Changing the same entity's money several times in one transaction counts only the overall change.
+- [x] An entity whose type has no money property can be created, changed and ended freely.
+- [x] Amounts near the `i64` limit never overflow or panic, and can be paid in full.
+- [x] Each refusal in Scope 3's Installing is returned, naming the property.
+- [x] The village with money added (households starting with 100 each and the bakery with 0) matches ticket 08's table for 365 days, with everyone's money unchanged. A test module that makes a random valid payment each day leaves the total at 1,000 every day.
+- [x] A test module that makes money during a run stops the simulation with an error naming `fixed_money/supply`.
+- [x] Two runs with the same seed are identical.
+- [x] The village without `fixed_money` behaves exactly as before, and all of tickets 02 to 09's behaviours still hold.
+- [x] `econlab-kernel` and `econlab-model` contain no mention of money.
+- [x] `npm run check` passes.
 
 ## Progress
 
