@@ -387,3 +387,172 @@ pub fn assert_village_day(world: &World, bakery: EntityId, households: &[EntityI
         "day {day}"
     );
 }
+
+thread_local! {
+    /// What `deactivate` switches off on day 1: by position, before and between the two markets.
+    pub static INACTIVE: std::cell::RefCell<(Vec<usize>, Vec<usize>)> =
+        const { std::cell::RefCell::new((vec![], vec![])) };
+}
+
+fn install_labour_supply(setup: &mut econlab_model::Setup<'_>) -> Installed {
+    setup.add_process(daily("supply", "demographics", |tick| {
+        if tick.number() != 1 {
+            return Ok(());
+        }
+        let ids: Vec<EntityId> = tick.entity_ids().collect();
+        let given: Vec<(EntityId, i64)> = ids
+            .into_iter()
+            .filter_map(|id| match tick.property(id, "hours") {
+                Ok(Value::Integer(hours)) if hours > 0 => Some((id, hours)),
+                _ => None,
+            })
+            .collect();
+        let mut tx = tick.begin("supply", None, &[], &[])?;
+        for (id, hours) in given {
+            tx.add(id, "labour", hours)?;
+        }
+        finish(tx)
+    }));
+    Ok(())
+}
+
+fn install_deactivate(setup: &mut econlab_model::Setup<'_>) -> Installed {
+    // `demographics` runs before the labour market (`planning`), `production` between the two.
+    for (name, phase, between) in [
+        ("early", "demographics", false),
+        ("late", "production", true),
+    ] {
+        setup.add_process(daily(name, phase, move |tick| {
+            if tick.number() != 1 {
+                return Ok(());
+            }
+            let ids: Vec<EntityId> = tick.entity_ids().collect();
+            let off = INACTIVE.with(|off| {
+                let off = off.borrow();
+                if between {
+                    off.1.clone()
+                } else {
+                    off.0.clone()
+                }
+            });
+            let mut tx = tick.begin("deactivate", None, &[], &[])?;
+            for at in off {
+                tx.set_status(ids[at], econlab_kernel::Status::Inactive)?;
+            }
+            finish(tx)
+        }));
+    }
+    Ok(())
+}
+
+/// The catalogue, with stubs that provide `household_demand` and `money` (so that nothing
+/// guards the money), and `deactivate`.
+pub fn market_modules() -> Vec<Module> {
+    let mut modules = catalogue();
+    modules.push(demand_stub(2));
+    modules.push(money_stub());
+    modules.push(module(
+        "labour_supply",
+        vec![],
+        vec![],
+        vec![],
+        install_labour_supply,
+    ));
+    modules.push(module(
+        "deactivate",
+        vec![],
+        vec![],
+        vec![],
+        install_deactivate,
+    ));
+    modules
+}
+
+/// Only `posted_prices` at these prices, in a world of these households (wanted, money, labour
+/// made on day 1, in `hours`) then producers (money, bread held), created in this order. Households' `wanted` is
+/// set directly, nothing else runs.
+pub fn market_manifest(
+    wage: i64,
+    price: i64,
+    seed: u64,
+    households: &[(i64, i64, i64)],
+    producers: &[(i64, i64)],
+) -> Manifest {
+    let mut manifest = money_village();
+    let mut prices = manifest
+        .modules
+        .iter()
+        .find(|used| used.id == "posted_prices")
+        .unwrap()
+        .clone();
+    prices
+        .parameters
+        .retain(|(name, _)| name != "wage" && name != "price");
+    prices
+        .parameters
+        .push(("wage".to_string(), Value::Integer(wage)));
+    prices
+        .parameters
+        .push(("price".to_string(), Value::Integer(price)));
+    manifest.modules = vec![
+        uses("demand_stub"),
+        uses("money_stub"),
+        prices,
+        uses("labour_supply"),
+    ];
+    manifest.absent = vec![
+        Category::Information,
+        Category::Demographics,
+        Category::Production,
+        Category::Ownership,
+        Category::Institutions,
+        Category::ExternalSector,
+    ];
+    let stock = |name: &str, amount: i64| {
+        if amount > 0 {
+            vec![(name.to_string(), amount)]
+        } else {
+            vec![]
+        }
+    };
+    let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
+    let mut initial = vec![];
+    for (wanted, money, labour) in households {
+        initial.push(EntityGroup {
+            entity_type: "household".to_string(),
+            count: 1,
+            values: vec![
+                whole("wanted", *wanted),
+                whole("money", *money),
+                whole("hours", *labour),
+            ],
+            stocks: vec![],
+        });
+    }
+    for (money, bread) in producers {
+        initial.push(EntityGroup {
+            entity_type: "bakery".to_string(),
+            count: 1,
+            values: vec![whole("money", *money)],
+            stocks: stock("bread", *bread),
+        });
+    }
+    manifest.initial = initial;
+    manifest.seed = seed;
+    manifest
+}
+
+/// The money of an entity.
+pub fn money_of(world: &World, id: EntityId) -> i64 {
+    match world.property(id, "money") {
+        Ok(Value::Integer(n)) => n,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Switches these entities (by position) off on day 1, before and between the two markets.
+pub fn deactivating(mut manifest: Manifest, before: &[usize], between: &[usize]) -> Manifest {
+    INACTIVE.with(|off| *off.borrow_mut() = (before.to_vec(), between.to_vec()));
+    manifest.modules.push(uses("deactivate"));
+    manifest
+}

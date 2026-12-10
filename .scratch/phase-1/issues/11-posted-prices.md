@@ -169,3 +169,4 @@ Prices or wages that change, or differ between producers; profits paid out to ow
 
 - `posted_prices` and `money_village()`: the village runs on money for a year. The unsold hours also record the kernel's own `expire` event, after the five processes.
 - `posted_prices` refuses to install over what it cannot use, or before what it needs.
+- Examples, other prices, both markets, inactive entities, limits and determinism (all passed at once).
