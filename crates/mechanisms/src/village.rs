@@ -1,4 +1,4 @@
-//! The smallest complete economy: work, production, sharing and eating, without money.
+//! The smallest complete economy: work, production, sharing and eating, with and without money.
 
 use econlab_kernel::{
     Calendar, EntityType, Property, Resource, ResourceNature, Value, ValueType, engine_version,
