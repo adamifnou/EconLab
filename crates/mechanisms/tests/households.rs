@@ -64,3 +64,38 @@ fn a_reserve_is_built_then_kept_and_a_household_holding_enough_asks_for_nothing(
         );
     }
 }
+
+#[test]
+fn urgent_is_the_part_of_todays_need_not_held_and_wanted_still_includes_the_reserve() {
+    // Every village household starts with nothing urgent.
+    let model = Model::start(econlab_mechanisms::village(), &catalogue()).unwrap();
+    let households: Vec<_> = model.world().entity_ids().take(10).collect();
+    for id in &households {
+        assert_eq!(model.world().property(*id, "urgent"), Ok(Value::Integer(0)));
+    }
+
+    // Need 3 and a reserve of 10, holding none, part, all and more than all of today's need.
+    let held = [0, 1, 3, 5];
+    let mut groups: Vec<_> = held
+        .iter()
+        .map(|bread| {
+            let mut group = household(3, 0, *bread);
+            group.values.push(("urgent".to_string(), Value::Integer(0)));
+            group
+        })
+        .collect();
+    groups.push(bakery(100));
+    let mut manifest = village_of(groups);
+    set_parameter(&mut manifest, "subsistence", "reserve", Value::Integer(10));
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.step().unwrap();
+    let read = |name: &str| -> Vec<Value> {
+        ids[..4]
+            .iter()
+            .map(|id| model.world().property(*id, name).unwrap())
+            .collect()
+    };
+    assert_eq!(read("urgent"), [3, 2, 0, 0].map(Value::Integer));
+    assert_eq!(read("wanted"), [13, 12, 10, 8].map(Value::Integer));
+}
