@@ -1,6 +1,6 @@
 # 06: Random numbers
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** 05
 **SRS:** 2.4, 3.2, 17.1, 17.2, 18.2, 23 (item 10), FR-08, AC-05
