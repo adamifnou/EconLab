@@ -1,6 +1,6 @@
 //! Modules refuse to install when what they use is missing or wrong.
 
-use econlab_kernel::{Value, ValueType};
+use econlab_kernel::{Resource, Value, ValueType};
 
 mod common;
 use common::{assert_refused, change_property, refusal, set_parameter, without_property};
@@ -170,4 +170,72 @@ fn a_module_refuses_two_types_or_two_resources_that_are_the_same() {
             "bread",
         );
     }
+}
+
+fn flag(
+    manifest: &mut econlab_model::Manifest,
+    resource: &str,
+    change: impl FnOnce(&mut Resource),
+) {
+    let found = manifest
+        .resources
+        .iter_mut()
+        .find(|known| known.name == resource)
+        .unwrap();
+    change(found);
+}
+
+#[test]
+fn a_module_refuses_a_resource_it_cannot_transfer_or_transform() {
+    for resource in ["labour", "bread"] {
+        assert_refused(
+            "administrative_allocation",
+            &format!("{resource} not transferable"),
+            |manifest| flag(manifest, resource, |r| r.transferable = false),
+            resource,
+        );
+        assert_refused(
+            "administrative_allocation",
+            &format!("{resource} not transferable, the word"),
+            |manifest| flag(manifest, resource, |r| r.transferable = false),
+            "transferable",
+        );
+        assert_refused(
+            "recipe",
+            &format!("{resource} not transformable"),
+            |manifest| flag(manifest, resource, |r| r.transformable = false),
+            resource,
+        );
+        assert_refused(
+            "recipe",
+            &format!("{resource} not transformable, the word"),
+            |manifest| flag(manifest, resource, |r| r.transformable = false),
+            "transformable",
+        );
+    }
+}
+
+#[test]
+fn a_module_allows_the_flags_it_does_not_use_to_be_off() {
+    let allocation = refusal("administrative_allocation", |manifest| {
+        for resource in ["labour", "bread"] {
+            flag(manifest, resource, |r| r.transformable = false);
+        }
+    });
+    assert_eq!(allocation, None);
+    let recipe = refusal("recipe", |manifest| {
+        for resource in ["labour", "bread"] {
+            flag(manifest, resource, |r| r.transferable = false);
+        }
+    });
+    assert_eq!(recipe, None);
+    let subsistence = refusal("subsistence", |manifest| {
+        for resource in ["labour", "bread"] {
+            flag(manifest, resource, |r| {
+                r.transferable = false;
+                r.transformable = false;
+            });
+        }
+    });
+    assert_eq!(subsistence, None);
 }
