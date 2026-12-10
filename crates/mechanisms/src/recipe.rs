@@ -3,7 +3,7 @@
 use econlab_model::{Category, Module};
 
 use crate::{
-    OVERFLOW, active, commit, daily, interface, text, text_parameter, whole, whole_parameter,
+    OVERFLOW, active, check, commit, daily, interface, text, text_parameter, whole, whole_parameter,
 };
 
 pub(crate) fn module() -> Module {
@@ -27,6 +27,10 @@ pub(crate) fn module() -> Module {
             let good = text(setup, "good")?;
             let labour_per_batch = whole(setup, "labour_per_batch")?;
             let good_per_batch = whole(setup, "good_per_batch")?;
+            let world = setup.world();
+            check::entity_type(world, &producer, &[])?;
+            check::resource(world, &labour)?;
+            check::resource(world, &good)?;
             setup.add_process(daily("produce", "production", move |tick| {
                 let mut plan = vec![];
                 for id in active(tick, &producer) {

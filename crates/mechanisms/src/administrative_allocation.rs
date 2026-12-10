@@ -5,7 +5,9 @@ use std::cmp::Reverse;
 use econlab_kernel::{EntityId, Tick};
 use econlab_model::{Category, Module};
 
-use crate::{Failure, OVERFLOW, active, commit, daily, integer, interface, text, text_parameter};
+use crate::{
+    Failure, OVERFLOW, active, check, commit, daily, integer, interface, text, text_parameter,
+};
 
 pub(crate) fn module() -> Module {
     Module {
@@ -26,6 +28,11 @@ pub(crate) fn module() -> Module {
             let producer = text(setup, "producer")?;
             let labour = text(setup, "labour")?;
             let good = text(setup, "good")?;
+            let world = setup.world();
+            check::entity_type(world, &household, &["wanted"])?;
+            check::entity_type(world, &producer, &[])?;
+            check::resource(world, &labour)?;
+            check::resource(world, &good)?;
             let (h, p) = (household.clone(), producer.clone());
             setup.add_process(daily("labour", "planning", move |tick| {
                 assign(tick, &h, &p, &labour)

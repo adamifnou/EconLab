@@ -4,8 +4,8 @@ use econlab_kernel::{Tick, Value};
 use econlab_model::{Category, Module};
 
 use crate::{
-    Failure, OVERFLOW, active, commit, daily, integer, interface, text, text_parameter, whole,
-    whole_parameter,
+    Failure, OVERFLOW, active, check, commit, daily, integer, interface, text, text_parameter,
+    whole, whole_parameter,
 };
 
 pub(crate) fn module() -> Module {
@@ -27,6 +27,10 @@ pub(crate) fn module() -> Module {
             let labour = text(setup, "labour")?;
             let good = text(setup, "good")?;
             let reserve = whole(setup, "reserve")?;
+            let world = setup.world();
+            check::entity_type(world, &household, &["need", "hours", "wanted", "unmet"])?;
+            check::resource(world, &labour)?;
+            check::resource(world, &good)?;
             let (h, g) = (household.clone(), good.clone());
             setup.add_process(daily("work", "planning", move |tick| {
                 work(tick, &household, &labour, &good, reserve)
