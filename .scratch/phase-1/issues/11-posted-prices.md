@@ -1,6 +1,6 @@
 # 11: Wages and prices
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** 10
 **SRS:** 3.1 (Layer 4), 3.2, 5.3, 6.3, 9.1, 9.2, 9.3, 9.5, 16.1, 16.3, 16.4, 17.2, FR-05, FR-06, FR-11, AC-02, AC-03, AC-04, AC-05, AC-08, AC-13
