@@ -42,20 +42,24 @@ impl Random {
         }
         // Up to 2^64, so wider than u64.
         let n = (max as i128 - min as i128 + 1) as u128;
-        let offset = if n == 1 << 64 {
-            self.next_u64()
-        } else {
-            // Redraw the numbers past the last whole multiple of n, which would favour small results.
-            let limit = (1u128 << 64) / n * n;
-            loop {
-                let x = self.next_u64();
-                if (x as u128) < limit {
-                    break (x as u128 % n) as u64;
-                }
+        // Redraw the numbers past the last whole multiple of n, which would favour small results.
+        let limit = (1u128 << 64) / n * n;
+        let offset = loop {
+            let x = self.next_u64();
+            if (x as u128) < limit {
+                break (x as u128 % n) as u64;
             }
         };
         // Two's complement: adding the offset modulo 2^64 lands in min..=max without overflow.
         Ok(min.wrapping_add(offset as i64))
+    }
+
+    /// Puts the items in random order, each order equally likely.
+    pub fn shuffle<T>(&mut self, items: &mut [T]) {
+        for i in (1..items.len()).rev() {
+            let j = self.between(0, i as i64).expect("0 is not above i");
+            items.swap(i, j as usize);
+        }
     }
 
     /// The stream for one entity. It ignores how many numbers this stream has drawn, so an

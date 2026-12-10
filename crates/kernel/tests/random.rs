@@ -360,5 +360,8 @@ fn shuffle_matches_the_calculation_and_gives_every_order_equally() {
         *counts.entry(items).or_insert(0u32) += 1;
     }
     assert_eq!(counts.len(), 6, "{counts:?}");
-    assert!(counts.values().all(|c| (9_500..=10_500).contains(c)), "{counts:?}");
+    assert!(
+        counts.values().all(|c| (9_500..=10_500).contains(c)),
+        "{counts:?}"
+    );
 }

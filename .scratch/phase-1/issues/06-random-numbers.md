@@ -133,3 +133,4 @@ Normal and other distributions, weighted choices, percentage chances (`fraction(
 - [x] Entity streams draw the specified numbers
 - [x] Fractions
 - [x] Whole numbers in a range
+- [x] Shuffles
