@@ -236,3 +236,4 @@ impl Property {
 - [x] The model's name and engine version are checked
 - [x] Entity types, resources and initial entities are set up
 - [x] Modules install and run, with their own process and stream names
+- [x] Module parameters are checked, filled in and given back

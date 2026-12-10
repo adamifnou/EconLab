@@ -18,7 +18,7 @@ pub struct Model {
 
 impl Model {
     /// Starts the manifest, or refuses it saying why.
-    pub fn start(manifest: Manifest, catalogue: &[Module]) -> Result<Model, ManifestError> {
+    pub fn start(mut manifest: Manifest, catalogue: &[Module]) -> Result<Model, ManifestError> {
         if manifest.name.is_empty() {
             return Err(ManifestError::EmptyName);
         }
@@ -28,16 +28,15 @@ impl Model {
                 running: engine_version().to_string(),
             });
         }
-        let modules = manifest
-            .modules
-            .iter()
-            .map(|used| {
-                catalogue
-                    .iter()
-                    .find(|module| module.id == used.id)
-                    .ok_or_else(|| ManifestError::UnknownModule(used.id.clone()))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut modules = vec![];
+        for used in &mut manifest.modules {
+            let module = catalogue
+                .iter()
+                .find(|module| module.id == used.id)
+                .ok_or_else(|| ManifestError::UnknownModule(used.id.clone()))?;
+            used.parameters = module.resolve(used)?;
+            modules.push(module);
+        }
         let mut world = World::new();
         for entity_type in &manifest.entity_types {
             world
@@ -51,11 +50,12 @@ impl Model {
         }
         create_initial(&mut world, &manifest.initial).map_err(ManifestError::Initial)?;
         let mut processes = vec![];
-        for module in modules {
+        for (module, used) in modules.into_iter().zip(&manifest.modules) {
             let mut setup = Setup {
                 world: &mut world,
                 seed: manifest.seed,
                 module: &module.id,
+                parameters: &used.parameters,
                 processes: &mut processes,
             };
             (module.install)(&mut setup).map_err(|reason| ManifestError::Install {

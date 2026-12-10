@@ -1,8 +1,9 @@
 //! What a module declares, and what it sees while installing.
 
-use econlab_kernel::{Process, Random, Value, ValueType, World};
+use econlab_kernel::{Process, Property, Random, Value, ValueType, World};
 
-use crate::manifest::Category;
+use crate::error::ManifestError;
+use crate::manifest::{Category, ModuleUse};
 
 /// One piece of economics. Its id must not contain `/`: the kernel sees its processes and
 /// setup random streams as `<module id>/<name>`.
@@ -41,10 +42,74 @@ pub struct Setup<'a> {
     pub(crate) world: &'a mut World,
     pub(crate) seed: u64,
     pub(crate) module: &'a str,
+    /// Every declared parameter, in declared order.
+    pub(crate) parameters: &'a [(String, Value)],
     pub(crate) processes: &'a mut Vec<Process>,
 }
 
+impl Module {
+    /// The parameters `used` sets, with defaults filled in, in declared order.
+    pub(crate) fn resolve(&self, used: &ModuleUse) -> Result<Vec<(String, Value)>, ManifestError> {
+        let refuse = |parameter: &str, make: fn(String, String) -> ManifestError| {
+            make(self.id.clone(), parameter.to_string())
+        };
+        let mut seen: Vec<&str> = vec![];
+        for (name, _) in &used.parameters {
+            if !self.parameters.iter().any(|p| p.name == *name) {
+                return Err(refuse(name, |module, parameter| {
+                    ManifestError::UnknownParameter { module, parameter }
+                }));
+            }
+            if seen.contains(&name.as_str()) {
+                return Err(refuse(name, |module, parameter| {
+                    ManifestError::DuplicateParameter { module, parameter }
+                }));
+            }
+            seen.push(name);
+        }
+        let mut resolved = vec![];
+        for declared in &self.parameters {
+            let given = used
+                .parameters
+                .iter()
+                .find(|(name, _)| *name == declared.name);
+            let value = match (given, &declared.default) {
+                (Some((_, value)), _) | (None, Some(value)) => value.clone(),
+                (None, None) => {
+                    return Err(refuse(&declared.name, |module, parameter| {
+                        ManifestError::MissingParameter { module, parameter }
+                    }));
+                }
+            };
+            let property = Property {
+                name: declared.name.clone(),
+                value_type: declared.value_type.clone(),
+                optional: declared.default == Some(Value::Null),
+                default: Value::Null,
+                unit: declared.unit.clone(),
+                mutable: true,
+            };
+            property
+                .check_value(&value)
+                .map_err(|reason| ManifestError::InvalidParameter {
+                    module: self.id.clone(),
+                    parameter: declared.name.clone(),
+                    reason,
+                })?;
+            resolved.push((declared.name.clone(), value));
+        }
+        Ok(resolved)
+    }
+}
+
 impl Setup<'_> {
+    pub fn parameter(&self, name: &str) -> Option<&Value> {
+        self.parameters
+            .iter()
+            .find(|(declared, _)| declared == name)
+            .map(|(_, value)| value)
+    }
+
     pub fn world(&mut self) -> &mut World {
         self.world
     }
