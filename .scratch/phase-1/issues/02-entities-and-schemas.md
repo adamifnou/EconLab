@@ -1,6 +1,6 @@
 # 02: Entity management and typed schemas
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 01
 **SRS:** 3.2 (Layer 3), 4.1, 4.2, 4.3, 5.1, FR-02
@@ -69,18 +69,18 @@ Resources, assets, transactions, events, module-owned state, location, many-to-m
 
 ## Acceptance criteria
 
-- [ ] Two types with arbitrary invented names can be registered and used, with no kernel change.
-- [ ] Each invalid registration listed in Scope 1 is refused, and the type is not registered.
-- [ ] A registered type's version and property definitions, including units, can be read back.
-- [ ] A new entity has its given values, defaults for the rest, its creation tick and status Created.
-- [ ] Identifiers are unique and not reused after entities end; listing is in identifier order.
-- [ ] Every value type can be stored and read back, including null where optional.
-- [ ] Wrong types, broken constraints, NaN, infinity, null in a required property, unknown types and properties, changes to immutable properties, and references to missing, ended or archived entities are all refused.
-- [ ] Every transition in the table works, and every other one is refused.
-- [ ] Ended and archived entities stay readable but cannot be changed.
-- [ ] Every refused operation leaves state unchanged, and a refused creation uses up no identifier.
-- [ ] The same sequence of operations run twice gives identical results.
-- [ ] `npm run check` passes.
+- [x] Two types with arbitrary invented names can be registered and used, with no kernel change.
+- [x] Each invalid registration listed in Scope 1 is refused, and the type is not registered.
+- [x] A registered type's version and property definitions, including units, can be read back.
+- [x] A new entity has its given values, defaults for the rest, its creation tick and status Created.
+- [x] Identifiers are unique and not reused after entities end; listing is in identifier order.
+- [x] Every value type can be stored and read back, including null where optional.
+- [x] Wrong types, broken constraints, NaN, infinity, null in a required property, unknown types and properties, changes to immutable properties, and references to missing, ended or archived entities are all refused.
+- [x] Every transition in the table works, and every other one is refused.
+- [x] Ended and archived entities stay readable but cannot be changed.
+- [x] Every refused operation leaves state unchanged, and a refused creation uses up no identifier.
+- [x] The same sequence of operations run twice gives identical results.
+- [x] `npm run check` passes.
 
 ## Interface
 
@@ -174,3 +174,13 @@ Behaviours, in order:
 - [x] B9 ended and archived entities are readable, not changeable, not referenceable
 - [x] B9b errors are std errors whose messages say why
 - [x] B10 same operations twice give identical results
+
+## Notes for later tickets
+
+From the reviews; none is a defect here.
+
+- Obligations: an ended entity is frozen and cannot be newly referenced, so debts must be settled before it ends, in the same transaction or a winding-up stage.
+- Time: the caller supplies the creation tick unchecked; the time ticket should supply it.
+- Scenarios: an identifier from another `World` is accepted if its number exists here.
+- Numbers: a float of `-0.0` passes a minimum of `0.0` and is stored as is.
+- Benchmark: properties are found by name on every access, at about 172 ms to read and change ten properties on each of 300,000 entities. A property handle or column access would be faster.
