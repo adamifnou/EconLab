@@ -81,20 +81,39 @@ fn allocate(
         available = available.checked_add(held).ok_or(OVERFLOW)?;
         stocks.push((id, held));
     }
-    let mut wants: Vec<(EntityId, i64)> = vec![];
-    let mut wanted: i64 = 0;
+    let mut wants: Vec<(EntityId, i64, i64)> = vec![];
+    let (mut wanted, mut urgent) = (0i64, 0i64);
     for id in active(tick, household) {
         let want = integer(tick, id, "wanted")?;
+        let urgently = integer(tick, id, "urgent")?;
         wanted = wanted.checked_add(want).ok_or(OVERFLOW)?;
-        wants.push((id, want));
+        urgent = urgent.checked_add(urgently).ok_or(OVERFLOW)?;
+        wants.push((id, want, urgently));
     }
-    if available < wanted {
-        let amounts: Vec<i64> = wants.iter().map(|(_, want)| *want).collect();
-        let u = tick.random("rounding").between(0, wanted - 1)?;
-        for ((_, want), share) in wants.iter_mut().zip(split(&amounts, available, u)) {
-            *want = share;
-        }
-    }
+    // Meals first: a shortage of them is shared by urgent, otherwise what is left by the rest.
+    let (claims, to_share): (Vec<i64>, i64) = if available < urgent {
+        (wants.iter().map(|w| w.2).collect(), available)
+    } else if available < wanted {
+        (
+            wants.iter().map(|w| w.1 - w.2).collect(),
+            available - urgent,
+        )
+    } else {
+        (vec![], 0)
+    };
+    let wants: Vec<(EntityId, i64)> = if claims.is_empty() {
+        wants.iter().map(|w| (w.0, w.1)).collect()
+    } else {
+        let total: i64 = claims.iter().sum();
+        let u = tick.random("rounding").between(0, total - 1)?;
+        let shares = split(&claims, to_share, u);
+        let meals = available >= urgent;
+        wants
+            .iter()
+            .zip(shares)
+            .map(|(w, share)| (w.0, share + if meals { w.2 } else { 0 }))
+            .collect()
+    };
     let mut tx = tick.begin("allocate", None, &[], &[])?;
     let mut next = 0;
     for (to, mut want) in wants {
