@@ -129,3 +129,4 @@ Labour and batch sizes (see Why now); remembering what a household was owed; mor
 - [x] Leftover loaves are shared by chance (Scope 1 tables).
 - [x] Households report what is for today, and the village declares it.
 - [x] Meals are shared before savings (Scope 2 cases).
+- [x] An urgent above wanted stops the simulation with an error.
