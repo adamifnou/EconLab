@@ -53,11 +53,12 @@ impl World {
                 ));
             }
             check_constraints(&property.name, &property.value_type)?;
-            check_value(property, &property.default).map_err(|reason| {
-                RegistrationError::InvalidDefault {
-                    property: property.name.clone(),
-                    reason,
-                }
+            check_value(property, &property.default, |_| {
+                Err(ValueError::ReferenceDefault)
+            })
+            .map_err(|reason| RegistrationError::InvalidDefault {
+                property: property.name.clone(),
+                reason,
             })?;
         }
         let table = Table::new(entity_type.properties.iter().map(|p| &p.value_type));
@@ -75,7 +76,6 @@ impl World {
         Some(&self.types[index].definition)
     }
 
-    // shortcut: values are not validated and unknown property names are ignored; B6 adds that.
     pub fn create_entity(
         &mut self,
         type_name: &str,
@@ -86,15 +86,14 @@ impl World {
             .type_index
             .get(type_name)
             .ok_or_else(|| EntityError::UnknownType(type_name.to_string()))?;
+        let given = self.validate_given(type_index, values)?;
         let entry = &mut self.types[type_index];
-        let row = entry
-            .table
-            .push_row(entry.definition.properties.iter().map(|p| {
-                values
-                    .iter()
-                    .find(|(name, _)| *name == p.name)
-                    .map_or(&p.default, |(_, value)| value)
-            }));
+        let row =
+            entry
+                .table
+                .push_row(entry.definition.properties.iter().zip(given).map(
+                    |(property, given)| given.map_or(&property.default, |index| &values[index].1),
+                ));
         let id = EntityId(self.entities.len() as u64);
         self.entities.push(Record {
             type_index,
@@ -103,6 +102,39 @@ impl World {
             status: Status::Created,
         });
         Ok(id)
+    }
+
+    /// Checks every given value; returns, per property, the index in `values` that sets it.
+    fn validate_given(
+        &self,
+        type_index: usize,
+        values: &[(&str, Value)],
+    ) -> Result<Vec<Option<usize>>, EntityError> {
+        let properties = &self.types[type_index].definition.properties;
+        let mut given = vec![None; properties.len()];
+        for (index, (name, value)) in values.iter().enumerate() {
+            let slot = properties
+                .iter()
+                .position(|p| p.name == *name)
+                .ok_or_else(|| EntityError::UnknownProperty(name.to_string()))?;
+            check_value(&properties[slot], value, |id| self.check_reference(id)).map_err(
+                |reason| EntityError::InvalidValue {
+                    property: name.to_string(),
+                    reason,
+                },
+            )?;
+            if given[slot].is_some() {
+                return Err(EntityError::DuplicateProperty(name.to_string()));
+            }
+            given[slot] = Some(index);
+        }
+        Ok(given)
+    }
+
+    fn check_reference(&self, id: EntityId) -> Result<(), ValueError> {
+        self.record(id)
+            .map(|_| ())
+            .map_err(|_| ValueError::ReferenceNotFound)
     }
 
     /// In identifier order.
@@ -181,7 +213,13 @@ fn check_constraints(property: &str, value_type: &ValueType) -> Result<(), Regis
 }
 
 /// Checks a value against its property's type and constraints.
-fn check_value(property: &Property, value: &Value) -> Result<(), ValueError> {
+///
+/// `reference` judges an entity reference, which depends on where the value is used.
+fn check_value(
+    property: &Property,
+    value: &Value,
+    reference: impl Fn(EntityId) -> Result<(), ValueError>,
+) -> Result<(), ValueError> {
     if *value == Value::Null {
         return if property.optional {
             Ok(())
@@ -207,8 +245,7 @@ fn check_value(property: &Property, value: &Value) -> Result<(), ValueError> {
                 Err(ValueError::NotAllowed)
             }
         }
-        // A reference default must be null; a null default was handled above.
-        (ValueType::Reference, _) => Err(ValueError::ReferenceDefault),
+        (ValueType::Reference, Value::Reference(id)) => reference(*id),
         _ => Err(ValueError::WrongType),
     }
 }

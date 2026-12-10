@@ -41,7 +41,7 @@ impl Column {
         }
     }
 
-    // shortcut: a value of the wrong type is stored as null, not refused; B6 adds validation.
+    // Any other value is null: wrong types are refused before they reach storage.
     fn push(&mut self, value: &Value) {
         match (self, value) {
             (Self::Boolean(c), Value::Boolean(v)) => c.push(Some(*v)),
