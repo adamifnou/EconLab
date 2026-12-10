@@ -1,6 +1,6 @@
 # 04: Resources and stocks
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 03
 **SRS:** 3.2, 4.4, 4.6, 8.3, 16.2, FR-03, AC-02
@@ -143,20 +143,20 @@ Assets and holders, ownership, storage capacity, spoilage rules, recipes and pro
 
 ## Acceptance criteria
 
-- [ ] A model can register resources and read them back; each bad registration returns the right error and registers nothing.
-- [ ] Each operation changes stocks correctly, and is recorded as the right change in its event, in order.
-- [ ] Every refusal in Scope 3 returns the right error, changes nothing and blocks the commit.
-- [ ] A transfer conserves the total and leaves inflows and outflows unchanged.
-- [ ] A transform with one unavailable input changes none of its inputs or outputs.
-- [ ] An amount can never go below zero or past the `i64` limit, tested at both limits.
-- [ ] An entity holding stock cannot end; after the stock leaves, in the same transaction, it can.
-- [ ] With non-storable stock left, a later tick is refused; after `expire` commits it is accepted. `expire` leaves storable stock alone.
-- [ ] After any rollback, stocks, inflows and outflows are as they were, including stock held by entities created in that transaction.
-- [ ] For every resource, the sum of stocks equals inflows minus outflows after a long mixed sequence of commits and rollbacks, and `check_stocks` reports a deliberately corrupted amount.
-- [ ] Every error has a message saying why.
-- [ ] All of ticket 02's and 03's behaviours still hold.
-- [ ] The same sequence run twice gives identical stocks, flows and events.
-- [ ] `npm run check` passes.
+- [x] A model can register resources and read them back; each bad registration returns the right error and registers nothing.
+- [x] Each operation changes stocks correctly, and is recorded as the right change in its event, in order.
+- [x] Every refusal in Scope 3 returns the right error, changes nothing and blocks the commit.
+- [x] A transfer conserves the total and leaves inflows and outflows unchanged.
+- [x] A transform with one unavailable input changes none of its inputs or outputs.
+- [x] An amount can never go below zero or past the `i64` limit, tested at both limits.
+- [x] An entity holding stock cannot end; after the stock leaves, in the same transaction, it can.
+- [x] With non-storable stock left, a later tick is refused; after `expire` commits it is accepted. `expire` leaves storable stock alone.
+- [x] After any rollback, stocks, inflows and outflows are as they were, including stock held by entities created in that transaction.
+- [x] For every resource, the sum of stocks equals inflows minus outflows after a long mixed sequence of commits and rollbacks, and `check_stocks` reports a deliberately corrupted amount.
+- [x] Every error has a message saying why.
+- [x] All of ticket 02's and 03's behaviours still hold.
+- [x] The same sequence run twice gives identical stocks, flows and events.
+- [x] `npm run check` passes.
 
 ## Progress
 
