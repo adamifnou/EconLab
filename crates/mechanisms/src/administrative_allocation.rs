@@ -33,6 +33,8 @@ pub(crate) fn module() -> Module {
             check::entity_type(world, &producer, &[], &[])?;
             check::resource(world, &labour)?;
             check::resource(world, &good)?;
+            check::different("type", ("household", &household), ("producer", &producer))?;
+            check::different("resource", ("labour", &labour), ("good", &good))?;
             let (h, p) = (household.clone(), producer.clone());
             setup.add_process(daily("labour", "planning", move |tick| {
                 assign(tick, &h, &p, &labour)

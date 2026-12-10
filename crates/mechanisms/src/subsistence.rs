@@ -36,6 +36,7 @@ pub(crate) fn module() -> Module {
             )?;
             check::resource(world, &labour)?;
             check::resource(world, &good)?;
+            check::different("resource", ("labour", &labour), ("good", &good))?;
             let (h, g) = (household.clone(), good.clone());
             setup.add_process(daily("work", "planning", move |tick| {
                 work(tick, &household, &labour, &good, reserve)

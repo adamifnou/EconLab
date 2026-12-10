@@ -45,3 +45,17 @@ pub(crate) fn resource(world: &World, name: &str) -> Result<(), Failure> {
         None => Err(format!("resource {name} does not exist").into()),
     }
 }
+
+/// Two parameters of a module must name different things: `kind` is "type" or "resource".
+pub(crate) fn different(
+    kind: &str,
+    (first, first_name): (&str, &str),
+    (second, second_name): (&str, &str),
+) -> Result<(), Failure> {
+    if first_name == second_name {
+        return Err(
+            format!("parameters {first} and {second} both name {kind} {first_name}").into(),
+        );
+    }
+    Ok(())
+}
