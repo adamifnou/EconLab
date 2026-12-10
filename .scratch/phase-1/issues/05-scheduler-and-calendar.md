@@ -157,3 +157,7 @@ Commands scheduled for a future tick, the default phase sequence, the Model Mani
 - [ ] All of tickets 02 to 04's behaviours still hold.
 - [ ] The same model run twice gives identical stocks, flows and events.
 - [ ] `npm run check` passes.
+
+## Progress
+
+- [x] Phases and processes run in order, one tick at a time

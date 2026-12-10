@@ -112,6 +112,22 @@ pub enum TransactionError {
     Unexpired(String),
 }
 
+/// Why a schedule was refused. No variant yet: starting cannot fail so far.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ScheduleError {}
+
+/// Why a step failed.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StepError {
+    /// A process returned an error.
+    Process {
+        tick: u64,
+        phase: String,
+        process: String,
+        reason: String,
+    },
+}
+
 impl From<EntityError> for TransactionError {
     fn from(error: EntityError) -> Self {
         Self::Refused(error)
@@ -262,6 +278,30 @@ impl fmt::Display for TransactionError {
     }
 }
 
+impl fmt::Display for ScheduleError {
+    fn fmt(&self, _: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {}
+    }
+}
+
+impl fmt::Display for StepError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Process {
+                tick,
+                phase,
+                process,
+                reason,
+            } => write!(
+                f,
+                "process {process} in phase {phase} failed at tick {tick}: {reason}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ScheduleError {}
+impl std::error::Error for StepError {}
 impl std::error::Error for ValueError {}
 impl std::error::Error for RegistrationError {}
 impl std::error::Error for EntityError {}
