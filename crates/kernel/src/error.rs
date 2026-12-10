@@ -112,6 +112,54 @@ pub enum TransactionError {
     Unexpired(String),
 }
 
+/// Why a schedule was refused.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ScheduleError {
+    EmptyUnit,
+    EmptyPeriodName,
+    /// Including one named like the unit.
+    DuplicatePeriod(String),
+    /// The period.
+    ZeroLength(String),
+    EmptyPhaseName,
+    DuplicatePhase(String),
+    EmptyProcessName,
+    DuplicateProcess(String),
+    UnknownPhase {
+        process: String,
+        phase: String,
+    },
+    UnknownPeriod {
+        process: String,
+        period: String,
+    },
+    OffsetTooLarge {
+        process: String,
+        offset: u64,
+        length: u64,
+    },
+    /// The world's last committed tick.
+    AlreadyRan {
+        last: u64,
+    },
+    /// Closing tick 0.
+    Stocks(StockMismatch),
+}
+
+/// Why a step failed.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StepError {
+    /// A process returned an error.
+    Process {
+        tick: u64,
+        phase: String,
+        process: String,
+        reason: String,
+    },
+    /// Closing the tick found a mismatch.
+    Stocks { tick: u64, mismatch: StockMismatch },
+}
+
 impl From<EntityError> for TransactionError {
     fn from(error: EntityError) -> Self {
         Self::Refused(error)
@@ -262,6 +310,70 @@ impl fmt::Display for TransactionError {
     }
 }
 
+impl fmt::Display for ScheduleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EmptyUnit => write!(f, "the calendar needs a name for the length of one tick"),
+            Self::EmptyPeriodName => write!(f, "a period needs a name"),
+            Self::DuplicatePeriod(name) => {
+                write!(
+                    f,
+                    "period {name} is declared twice or is named like the unit"
+                )
+            }
+            Self::ZeroLength(name) => write!(f, "period {name} must be at least one tick long"),
+            Self::EmptyPhaseName => write!(f, "a phase needs a name"),
+            Self::DuplicatePhase(name) => write!(f, "phase {name} is listed twice"),
+            Self::EmptyProcessName => write!(f, "a process needs a name"),
+            Self::DuplicateProcess(name) => write!(f, "process {name} is listed twice"),
+            Self::UnknownPhase { process, phase } => {
+                write!(
+                    f,
+                    "process {process} belongs to phase {phase}, which is not listed"
+                )
+            }
+            Self::UnknownPeriod { process, period } => write!(
+                f,
+                "process {process} runs every {period}, which is neither the unit nor a period"
+            ),
+            Self::OffsetTooLarge {
+                process,
+                offset,
+                length,
+            } => write!(
+                f,
+                "process {process} has offset {offset}, which is not below its period's length {length}"
+            ),
+            Self::AlreadyRan { last } => write!(
+                f,
+                "the world already has a transaction at tick {last}; only tick 0 may be set up"
+            ),
+            Self::Stocks(mismatch) => write!(f, "closing tick 0 failed: {mismatch}"),
+        }
+    }
+}
+
+impl fmt::Display for StepError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Process {
+                tick,
+                phase,
+                process,
+                reason,
+            } => write!(
+                f,
+                "process {process} in phase {phase} failed at tick {tick}: {reason}"
+            ),
+            Self::Stocks { tick, mismatch } => {
+                write!(f, "closing tick {tick} failed: {mismatch}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ScheduleError {}
+impl std::error::Error for StepError {}
 impl std::error::Error for ValueError {}
 impl std::error::Error for RegistrationError {}
 impl std::error::Error for EntityError {}
