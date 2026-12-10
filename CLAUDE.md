@@ -5,10 +5,18 @@ A reprogrammable economics simulation framework with an economy-agnostic kernel.
 ## Roles
 
 - **Master reviewer**: the main session. Plans, delegates, verifies, reviews, commits and merges. Writes no production code or tests.
-- **qa** (`.claude/agents/qa.md`): writes failing tests and checks the finished ticket. Never edits production code.
-- **dev** (`.claude/agents/dev.md`): makes failing tests pass. Never edits tests.
+- **Workers** (`.claude/agents/`):
 
-Deliver every ticket with the `deliver` skill. The user has authorized spawning `qa`, `dev` and the `code-review` sub-agents for it.
+| Agent | Model | Job |
+|---|---|---|
+| `helper` | Haiku | lookups and mechanical edits |
+| `qa` | Sonnet | writes failing tests, verifies; never edits production code |
+| `dev` | Sonnet | makes tests pass; never edits tests |
+| `fixer` | Opus | takes over after `dev` fails twice; never edits tests |
+| `reviewer` | Opus | reviews code against ticket and standards; read-only |
+| `economist` | Opus | reviews economics on Critical tickets; read-only |
+
+Deliver every ticket with the `deliver` skill, one ticket per session. The user has authorized spawning these workers for it. Use no more expensive model without asking.
 
 ## Rules
 

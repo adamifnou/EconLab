@@ -1,6 +1,8 @@
 ---
 name: qa
 description: EconLab QA worker. Writes one failing test at a time for a ticket, and verifies finished tickets. Never edits production code. Used by the deliver skill.
+model: sonnet
+effort: medium
 tools: Read, Write, Edit, Bash, Skill
 skills:
   - tdd

@@ -1,6 +1,8 @@
 ---
 name: dev
 description: EconLab DEV worker. Makes one failing test pass with the smallest complete change, or refactors while tests stay green. Never edits tests. Used by the deliver skill.
+model: sonnet
+effort: medium
 tools: Read, Write, Edit, Bash, Skill
 skills:
   - tdd
