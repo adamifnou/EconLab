@@ -1,17 +1,19 @@
 //! Entity type definitions: what a model declares before creating entities.
 
+use serde::{Deserialize, Serialize};
+
 /// Opaque identifier issued by a `World`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct EntityId(pub(crate) u64);
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EntityType {
     pub name: String,
     pub version: u32,
     pub properties: Vec<Property>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Property {
     pub name: String,
     pub value_type: ValueType,
@@ -21,7 +23,7 @@ pub struct Property {
     pub mutable: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ValueType {
     Boolean,
     Integer { min: Option<i64>, max: Option<i64> },
@@ -31,7 +33,7 @@ pub enum ValueType {
     Reference,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Value {
     Null,
     Boolean(bool),
@@ -42,7 +44,7 @@ pub enum Value {
     Reference(EntityId),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Status {
     Created,
     Active,

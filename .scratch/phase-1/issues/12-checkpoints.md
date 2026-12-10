@@ -138,3 +138,4 @@ Reading and writing files on disk; manifest files and how people edit them; auto
 ## Progress
 
 - [x] 1. Kernel: `snapshot` and `restore` carry on exactly (tests/snapshot.rs in the kernel)
+- [x] 2. Model: `save` and `load` carry on exactly (tests/checkpoints.rs in the mechanisms)

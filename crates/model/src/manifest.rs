@@ -1,10 +1,11 @@
 //! The plain data that describes a whole simulation.
 
 use econlab_kernel::{Calendar, EntityType, Resource, Value};
+use serde::{Deserialize, Serialize};
 
 /// Everything needed to start a simulation: which modules run, with which settings, on what
 /// starting world.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
     pub name: String,
     /// Of this model.
@@ -24,7 +25,7 @@ pub struct Manifest {
 }
 
 /// A catalogue module chosen by a manifest.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModuleUse {
     pub id: String,
     /// The exact version wanted.
@@ -33,7 +34,7 @@ pub struct ModuleUse {
 }
 
 /// Identical initial entities of one type.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EntityGroup {
     pub entity_type: String,
     /// 0 creates nothing, but the group must still be valid.
@@ -44,7 +45,7 @@ pub struct EntityGroup {
 }
 
 /// A kind of economic mechanism a model must either use or declare absent (SRS 15.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Category {
     Behavior,
     Information,

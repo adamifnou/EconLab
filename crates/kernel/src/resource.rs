@@ -4,16 +4,17 @@ use crate::error::{RegistrationError, ResourceError, StockMismatch};
 use crate::schema::EntityId;
 use crate::transaction::Change;
 use crate::world::World;
+use serde::{Deserialize, Serialize};
 
 /// A recorded label; the kernel does not act on it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ResourceNature {
     Consumable,
     Durable,
     Renewable,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Resource {
     pub name: String,
     /// The smallest unit counted, such as grams.

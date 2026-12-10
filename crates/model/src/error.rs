@@ -4,7 +4,9 @@ use std::fmt;
 
 use crate::manifest::Category;
 use crate::module::Interface;
-use econlab_kernel::{RegistrationError, ScheduleError, TransactionError, ValueError};
+use econlab_kernel::{
+    RegistrationError, RestoreError, ScheduleError, TransactionError, ValueError,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ManifestError {
@@ -136,3 +138,42 @@ impl fmt::Display for ManifestError {
 }
 
 impl std::error::Error for ManifestError {}
+
+/// Why a saved checkpoint could not be loaded.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LoadError {
+    /// The first line is not `econlab-checkpoint <version> <checksum>`.
+    NotACheckpoint,
+    UnsupportedVersion(String),
+    /// The checksum does not match the text after the first line.
+    Damaged,
+    /// The JSON could not be read.
+    Unreadable(String),
+    Manifest(ManifestError),
+    Restore(RestoreError),
+}
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotACheckpoint => write!(f, "this is not a saved checkpoint"),
+            Self::UnsupportedVersion(version) => {
+                write!(f, "checkpoint format version {version} is not supported")
+            }
+            Self::Damaged => write!(f, "the checkpoint is damaged: its checksum does not match"),
+            Self::Unreadable(reason) => write!(f, "the checkpoint cannot be read: {reason}"),
+            Self::Manifest(error) => write!(f, "the saved manifest is refused: {error}"),
+            Self::Restore(error) => write!(f, "the saved state is refused: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Manifest(error) => Some(error),
+            Self::Restore(error) => Some(error),
+            _ => None,
+        }
+    }
+}

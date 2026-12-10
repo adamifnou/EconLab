@@ -9,15 +9,16 @@ use crate::random::Random;
 use crate::schema::EntityId;
 use crate::transaction::{Event, EventId, Transaction, TransactionInfo};
 use crate::world::World;
+use serde::{Deserialize, Serialize};
 
 /// The length of one tick and the longer periods, in ticks.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Calendar {
     pub unit: String,
     pub periods: Vec<Period>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Period {
     pub name: String,
     pub ticks: u64,

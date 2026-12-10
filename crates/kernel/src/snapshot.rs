@@ -6,9 +6,10 @@ use crate::schema::{EntityId, Status, Value};
 use crate::simulation::Simulation;
 use crate::store::Table;
 use crate::world::Record;
+use serde::{Deserialize, Serialize};
 
 /// A simulation's state between two ticks.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
     tick: u64,
     next_event: u64,
@@ -17,13 +18,13 @@ pub struct Snapshot {
     resources: Vec<SavedResource>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct SavedType {
     name: String,
     properties: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct SavedEntity {
     entity_type: String,
     status: Status,
@@ -31,7 +32,7 @@ struct SavedEntity {
     values: Vec<Value>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct SavedResource {
     name: String,
     inflows: i64,

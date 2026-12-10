@@ -22,7 +22,7 @@ pub use snapshot::Snapshot;
 pub use transaction::{Change, Event, EventId, Transaction, TransactionInfo};
 pub use world::{Invariant, World};
 
-/// The engine version a Model Manifest declares: this package's Cargo version.
+/// The engine's version: this package's Cargo version.
 pub fn engine_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
