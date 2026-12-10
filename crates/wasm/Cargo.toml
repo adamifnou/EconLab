@@ -1,0 +1,12 @@
+[package]
+name = "econlab-wasm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+econlab-kernel = { path = "../kernel" }
+wasm-bindgen = "0.2"

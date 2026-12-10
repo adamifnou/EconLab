@@ -75,4 +75,5 @@ Any other engine behaviour, economic module packages, the UI, Vitest, Biome, ben
 
 ## Progress
 
-Not started.
+- Tools installed on the Mac.
+- Scaffolding built; no `engine_version()` yet.

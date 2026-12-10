@@ -4,3 +4,7 @@ dist/
 .env*
 .claude/settings.local.json
 .claude/worktrees/
+target/
+crates/wasm/pkg/
+test-results/
+playwright-report/
