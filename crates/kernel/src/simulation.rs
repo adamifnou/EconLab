@@ -5,6 +5,7 @@ use std::mem;
 use std::ops::Deref;
 
 use crate::error::{ScheduleError, StepError, StockMismatch, TransactionError};
+use crate::random::Random;
 use crate::schema::EntityId;
 use crate::transaction::{Event, EventId, Transaction, TransactionInfo};
 use crate::world::World;
@@ -64,6 +65,8 @@ struct Planned {
 pub struct Tick<'a> {
     world: &'a mut World,
     number: u64,
+    seed: u64,
+    process: &'a str,
 }
 
 impl Simulation {
@@ -174,6 +177,8 @@ impl Simulation {
             let mut tick = Tick {
                 world: &mut self.world,
                 number,
+                seed: self.seed,
+                process: &process.name,
             };
             (process.run)(&mut tick).map_err(|error| StepError::Process {
                 tick: number,
@@ -249,6 +254,12 @@ impl Deref for Tick<'_> {
 impl Tick<'_> {
     pub fn number(&self) -> u64 {
         self.number
+    }
+
+    /// The random stream `stream` of this process at this tick. Asking for the same stream twice
+    /// in one run of the process starts the same numbers again.
+    pub fn random(&self, stream: &str) -> Random {
+        Random::keyed(self.seed, self.process, stream, self.number)
     }
 
     pub fn begin(

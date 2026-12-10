@@ -11,10 +11,15 @@ pub struct Random {
 impl Random {
     /// The stream for a model's setup, before a `Simulation` exists.
     pub fn new(seed: u64, stream: &str) -> Random {
+        Random::keyed(seed, "", stream, 0)
+    }
+
+    /// The stream a process draws in one tick; setup is process `""` at tick 0.
+    pub(crate) fn keyed(seed: u64, process: &str, stream: &str, tick: u64) -> Random {
         let mut message = Vec::new();
-        push_text(&mut message, ""); // no process
+        push_text(&mut message, process);
         push_text(&mut message, stream);
-        message.extend_from_slice(&0u64.to_le_bytes()); // tick 0
+        message.extend_from_slice(&tick.to_le_bytes());
         Random {
             key: [0, 1].map(|n| sip(seed, n, &message)),
             drawn: 0,
@@ -42,16 +47,16 @@ fn sip(k0: u64, k1: u64, message: &[u8]) -> u64 {
         k0 ^ 0x6c7967656e657261,
         k1 ^ 0x7465646279746573,
     ];
-    let mut chunks = message.chunks_exact(8);
-    for chunk in &mut chunks {
-        let m = u64::from_le_bytes(chunk.try_into().unwrap());
+    let (chunks, rest) = message.as_chunks::<8>();
+    for chunk in chunks {
+        let m = u64::from_le_bytes(*chunk);
         v[3] ^= m;
         round(&mut v);
         round(&mut v);
         v[0] ^= m;
     }
     let mut last = [0u8; 8];
-    last[..chunks.remainder().len()].copy_from_slice(chunks.remainder());
+    last[..rest.len()].copy_from_slice(rest);
     last[7] = message.len() as u8; // the length modulo 256
     let m = u64::from_le_bytes(last);
     v[3] ^= m;
