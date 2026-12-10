@@ -53,12 +53,19 @@ fn starting_money(world: &World, property: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-/// What an entity holds; an entity whose type lacks the property always holds 0.
-fn held(world: &World, id: EntityId, property: &str) -> i128 {
-    match world.property(id, property) {
-        Ok(Value::Integer(n)) => i128::from(n),
+/// A value as money: whole numbers count as themselves, anything else (null) as 0.
+fn amount(value: &Value) -> i128 {
+    match value {
+        Value::Integer(n) => i128::from(*n),
         _ => 0,
     }
+}
+
+/// What an entity holds; an entity whose type lacks the property always holds 0.
+fn held(world: &World, id: EntityId, property: &str) -> i128 {
+    world
+        .property(id, property)
+        .map_or(0, |value| amount(&value))
 }
 
 fn supply(world: &World, changes: &[Change], property: &str) -> Result<(), Failure> {
@@ -72,10 +79,10 @@ fn supply(world: &World, changes: &[Change], property: &str) -> Result<(), Failu
             Change::Property {
                 entity,
                 name,
-                before: Value::Integer(was),
+                before: was,
                 ..
             } if name == property => {
-                before.entry(*entity).or_insert(i128::from(*was));
+                before.entry(*entity).or_insert(amount(was));
             }
             Change::Status {
                 entity,
@@ -92,10 +99,14 @@ fn supply(world: &World, changes: &[Change], property: &str) -> Result<(), Failu
             _ => {}
         }
     }
-    let total: i128 = before
-        .iter()
-        .map(|(id, was)| held(world, *id, property) - was)
-        .sum();
+    let mut total = 0;
+    for (id, was) in &before {
+        let now = held(world, *id, property);
+        if now < 0 {
+            return Err(format!("{id:?} would hold {now} of {property}, which is a debt").into());
+        }
+        total += now - was;
+    }
     if total == 0 {
         Ok(())
     } else {

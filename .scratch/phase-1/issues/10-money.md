@@ -156,3 +156,4 @@ Prices, wages and any module that pays; `village()`, which stays without money; 
 - `fixed_money` refuses any transaction that changes the total, as the example table shows.
 - `fixed_money` refuses to install over an unsuitable property or too much money.
 - Netting, other types, i64 limits and village runs with money (all passed at once).
+- Review fix: the guard also holds for types registered after it, and refuses debt.
