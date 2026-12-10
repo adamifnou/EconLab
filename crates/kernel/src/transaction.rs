@@ -46,6 +46,9 @@ pub enum Change {
     },
 }
 
+/// An open set of changes to a world. Dropping it without `commit` rolls everything back.
+///
+/// Never leak it (`mem::forget`): that skips the rollback and keeps changes no event records.
 pub struct Transaction<'a> {
     world: &'a mut World,
     info: TransactionInfo,
