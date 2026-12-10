@@ -180,21 +180,95 @@ pub enum StepError {
 #[derive(Debug, Clone, PartialEq)]
 pub enum RestoreError {
     UnknownType(String),
+    MissingType(String),
+    DuplicateType(String),
+    /// The snapshot's property names differ from the registered type's, or their order.
+    PropertiesDiffer(String),
     UnknownResource(String),
+    MissingResource(String),
+    DuplicateResource(String),
     UnknownEntity(EntityId),
     /// An entity does not have one value per property of its type.
     WrongValueCount(EntityId),
+    InvalidValue {
+        entity: EntityId,
+        property: String,
+        reason: ValueError,
+    },
+    CreatedLate {
+        entity: EntityId,
+        created_at: u64,
+        tick: u64,
+    },
+    /// A listed stock is not above zero, or its entity does not come after the one before.
+    BadStock {
+        resource: String,
+        entity: EntityId,
+    },
+    NegativeFlow(String),
+    NotStorable(String),
+    HeldByClosed {
+        resource: String,
+        entity: EntityId,
+    },
+    Stocks(StockMismatch),
 }
 
 impl fmt::Display for RestoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownType(name) => write!(f, "entity type {name} is not registered"),
+            Self::MissingType(name) => write!(f, "entity type {name} is not in the snapshot"),
+            Self::DuplicateType(name) => write!(f, "entity type {name} is in the snapshot twice"),
+            Self::PropertiesDiffer(name) => {
+                write!(
+                    f,
+                    "the properties of entity type {name} are not the registered ones"
+                )
+            }
             Self::UnknownResource(name) => write!(f, "resource {name} is not registered"),
+            Self::MissingResource(name) => write!(f, "resource {name} is not in the snapshot"),
+            Self::DuplicateResource(name) => write!(f, "resource {name} is in the snapshot twice"),
             Self::UnknownEntity(id) => write!(f, "entity {} is not in the snapshot", id.0),
             Self::WrongValueCount(id) => {
                 write!(f, "entity {} does not have one value per property", id.0)
             }
+            Self::InvalidValue {
+                entity,
+                property,
+                reason,
+            } => write!(
+                f,
+                "entity {} has an invalid value for property {property}: {reason}",
+                entity.0
+            ),
+            Self::CreatedLate {
+                entity,
+                created_at,
+                tick,
+            } => write!(
+                f,
+                "entity {} was created at tick {created_at}, after the saved tick {tick}",
+                entity.0
+            ),
+            Self::BadStock { resource, entity } => write!(
+                f,
+                "the stock of {resource} held by entity {} is not above zero or is out of order",
+                entity.0
+            ),
+            Self::NegativeFlow(resource) => {
+                write!(f, "the flows of resource {resource} are negative")
+            }
+            Self::NotStorable(resource) => {
+                write!(
+                    f,
+                    "resource {resource} cannot be stored, yet the snapshot holds some"
+                )
+            }
+            Self::HeldByClosed { resource, entity } => {
+                write!(f, "entity {} has ended but holds {resource}", entity.0)
+            }
+            Self::Stocks(mismatch) => write!(f, "{mismatch}"),
         }
     }
 }

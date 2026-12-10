@@ -376,7 +376,7 @@ impl Property {
 /// Checks a value against its property's type and constraints.
 ///
 /// `reference` judges an entity reference, which depends on where the value is used.
-fn check_value_with(
+pub(crate) fn check_value_with(
     property: &Property,
     value: &Value,
     reference: impl Fn(EntityId) -> Result<(), ValueError>,
