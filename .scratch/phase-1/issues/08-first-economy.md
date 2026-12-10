@@ -159,3 +159,5 @@ Money, prices and wages; a second behavior or production module; the effects of 
 - [ ] `npm run check` passes.
 
 ## Progress
+
+- [x] The village runs a year and matches the table every day (shortages still refused).

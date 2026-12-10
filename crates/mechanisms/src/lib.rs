@@ -1,1 +1,110 @@
 //! The economic modules a manifest can choose from: SRS 3.1's Layer 4.
+
+mod administrative_allocation;
+mod recipe;
+mod subsistence;
+mod village;
+
+use std::error::Error;
+
+use econlab_kernel::{
+    EntityId, Process, Status, Tick, Transaction, TransactionError, Value, World,
+};
+use econlab_model::{Interface, Module, Parameter, Setup};
+
+pub use village::village;
+
+type Failure = Box<dyn Error>;
+
+const OVERFLOW: &str = "an amount is too large";
+
+/// Every module in this package.
+pub fn catalogue() -> Vec<Module> {
+    vec![
+        subsistence::module(),
+        recipe::module(),
+        administrative_allocation::module(),
+    ]
+}
+
+fn interface(name: &str) -> Interface {
+    Interface {
+        name: name.to_string(),
+        version: 1,
+    }
+}
+
+fn text_parameter(name: &str) -> Parameter {
+    Parameter {
+        name: name.to_string(),
+        value_type: econlab_kernel::ValueType::String,
+        default: None,
+        unit: None,
+    }
+}
+
+/// A whole number from `min`, with no default unless one is given.
+fn whole_parameter(name: &str, min: i64, default: Option<i64>) -> Parameter {
+    Parameter {
+        name: name.to_string(),
+        value_type: econlab_kernel::ValueType::Integer {
+            min: Some(min),
+            max: None,
+        },
+        default: default.map(Value::Integer),
+        unit: None,
+    }
+}
+
+fn text(setup: &Setup<'_>, name: &str) -> Result<String, Failure> {
+    match setup.parameter(name) {
+        Some(Value::String(value)) => Ok(value.clone()),
+        _ => Err(format!("parameter {name} must be text").into()),
+    }
+}
+
+fn whole(setup: &Setup<'_>, name: &str) -> Result<i64, Failure> {
+    match setup.parameter(name) {
+        Some(Value::Integer(value)) => Ok(*value),
+        _ => Err(format!("parameter {name} must be a whole number").into()),
+    }
+}
+
+/// A process that runs every day.
+fn daily(
+    name: &str,
+    phase: &str,
+    run: impl Fn(&mut Tick<'_>) -> Result<(), Failure> + 'static,
+) -> Process {
+    Process {
+        name: name.to_string(),
+        phase: phase.to_string(),
+        every: "day".to_string(),
+        offset: 0,
+        run: Box::new(run),
+    }
+}
+
+/// The active entities of a type, in identifier order.
+fn active(world: &World, type_name: &str) -> Vec<EntityId> {
+    world
+        .entity_ids()
+        .filter(|id| world.type_name(*id).is_ok_and(|name| name == type_name))
+        .filter(|id| matches!(world.status(*id), Ok(Status::Active)))
+        .collect()
+}
+
+fn integer(world: &World, id: EntityId, property: &str) -> Result<i64, Failure> {
+    match world.property(id, property)? {
+        Value::Integer(value) => Ok(value),
+        _ => Err(format!("property {property} must be a whole number").into()),
+    }
+}
+
+/// Commits, treating a transaction that changed nothing as fine.
+fn commit(tx: Transaction<'_>) -> Result<(), Failure> {
+    match tx.commit() {
+        Ok(_) | Err(TransactionError::NothingToCommit) => Ok(()),
+        Err(refused) => Err(refused.into()),
+    }
+}
