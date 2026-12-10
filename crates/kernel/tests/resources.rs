@@ -581,7 +581,7 @@ fn transform_turns_inputs_into_outputs_and_refusals_change_nothing() {
     let no = || ResourceError::UnknownResource("nope".to_string());
     let one = [("flour", 1)];
     let make = [("bread", 1)];
-    let mut cases: Vec<(_, Vec<(&str, i64)>, Vec<(&str, i64)>, _)> = vec![
+    let mut cases = vec![
         (t, vec![], make.to_vec(), ResourceError::NoInputs),
         (t, one.to_vec(), vec![], ResourceError::NoOutputs),
         (
