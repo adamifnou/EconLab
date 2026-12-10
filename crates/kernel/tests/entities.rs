@@ -1389,3 +1389,117 @@ fn errors_are_std_errors_with_distinct_messages_that_say_why() {
     }
     assert_non_empty_and_distinct(messages);
 }
+
+fn record<T: std::fmt::Debug>(log: &mut Vec<String>, result: T) {
+    log.push(format!("{result:?}"));
+}
+
+fn show(value: &Value) -> String {
+    match value {
+        Value::Float(f) => format!("Float({:#x})", f.to_bits()),
+        other => format!("{other:?}"),
+    }
+}
+
+/// Runs a long mixed sequence on a fresh world; returns every result, then the final state.
+fn run_sequence() -> Vec<String> {
+    let mut log = Vec::new();
+    let mut world = world_with_mixed();
+    record(
+        &mut log,
+        world.register_type(entity_type("Life", 1, vec![flag("a")])),
+    );
+    record(
+        &mut log,
+        world.register_type(entity_type("Life", 2, vec![flag("a")])),
+    );
+    record(&mut log, world.register_type(entity_type("", 1, vec![])));
+    record(
+        &mut log,
+        world.register_type(entity_type(
+            "Pair",
+            1,
+            vec![field("ratio", float_any(), false, Value::Float(0.5))],
+        )),
+    );
+
+    let m1 = world
+        .create_entity(
+            "Mixed",
+            1,
+            &[("flag", Value::Boolean(true)), ("r", Value::Float(0.25))],
+        )
+        .unwrap();
+    let m2 = world.create_entity("Mixed", 2, &[]).unwrap();
+    let l1 = world.create_entity("Life", 3, &[]).unwrap();
+    let p1 = world
+        .create_entity("Pair", 4, &[("ratio", Value::Float(-0.0))])
+        .unwrap();
+    let p2 = world
+        .create_entity("Pair", 4, &[("ratio", Value::Float(0.0))])
+        .unwrap();
+    record(&mut log, [m1, m2, l1, p1, p2]);
+    record(
+        &mut log,
+        world.create_entity("Mixed", 5, &[("n", Value::Integer(11))]),
+    );
+    record(&mut log, world.create_entity("Nope", 5, &[]));
+    let m3 = world.create_entity("Mixed", 6, &[("link", Value::Reference(m1))]);
+    record(&mut log, &m3);
+    let m3 = m3.unwrap();
+
+    record(&mut log, world.set_property(m1, "n", Value::Integer(3)));
+    record(&mut log, world.set_property(m1, "fixed", Value::Integer(9)));
+    record(
+        &mut log,
+        world.set_property(m2, "link", Value::Reference(m1)),
+    );
+    record(
+        &mut log,
+        world.set_property(m1, "r", Value::Float(f64::NAN)),
+    );
+    record(
+        &mut log,
+        world.set_property(p1, "ratio", Value::Float(1e-300)),
+    );
+
+    record(&mut log, world.set_status(m1, Status::Active));
+    record(&mut log, world.set_status(m1, Status::Inactive));
+    record(&mut log, world.set_status(m1, Status::Created));
+    record(&mut log, world.set_status(l1, Status::Ended));
+    record(&mut log, world.set_status(l1, Status::Archived));
+    record(&mut log, world.set_property(l1, "a", Value::Boolean(true)));
+    record(
+        &mut log,
+        world.set_property(m3, "link", Value::Reference(l1)),
+    );
+    record(&mut log, world.set_status(m2, Status::Ended));
+    record(
+        &mut log,
+        world.create_entity("Mixed", 7, &[("link", Value::Reference(m2))]),
+    );
+    record(&mut log, world.create_entity("Pair", 8, &[]));
+
+    for id in world.entity_ids().collect::<Vec<_>>() {
+        let type_name = world.type_name(id).unwrap().to_string();
+        log.push(format!(
+            "{id:?} {type_name} {} {:?}",
+            world.created_at(id).unwrap(),
+            world.status(id).unwrap()
+        ));
+        for property in &world.entity_type(&type_name).unwrap().properties {
+            let value = world.property(id, &property.name).unwrap();
+            log.push(format!("  {} = {}", property.name, show(&value)));
+        }
+    }
+    log
+}
+
+#[test]
+fn the_same_operations_on_two_fresh_worlds_give_identical_results() {
+    let first = run_sequence();
+    let second = run_sequence();
+    assert_eq!(first, second);
+    assert!(first.iter().any(|line| line.starts_with("Ok(")));
+    assert!(first.iter().any(|line| line.starts_with("Err(")));
+}

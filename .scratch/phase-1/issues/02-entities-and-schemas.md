@@ -173,4 +173,4 @@ Behaviours, in order:
 - [x] B8 lifecycle table; ids not reused; every other transition refused
 - [x] B9 ended and archived entities are readable, not changeable, not referenceable
 - [x] B9b errors are std errors whose messages say why
-- [ ] B10 same operations twice give identical results
+- [x] B10 same operations twice give identical results
