@@ -747,3 +747,93 @@ fn transaction_errors_are_std_errors_with_distinct_messages_that_say_why() {
         "duplicate messages: {messages:?}"
     );
 }
+
+/// Runs a long mixed sequence on a fresh world; returns every result, then the final state.
+fn run_sequence() -> Vec<String> {
+    let mut log = Vec::new();
+    let (mut world, [w1, w2, n1]) = baseline();
+    let e0 = world.events()[0].id;
+    let text = |s: &str| Value::String(s.to_string());
+
+    // A commit using all three change kinds, a source, related entities and a cause.
+    let mut tx = world
+        .begin(TransactionInfo {
+            kind: "mix".to_string(),
+            tick: 6,
+            source: Some(w1),
+            related: vec![w2, n1],
+            causes: vec![e0],
+        })
+        .unwrap();
+    let x = tx
+        .create_entity("Wide", &[("r", Value::Float(1e-300)), ("s", text("héllo"))])
+        .unwrap();
+    log.push(format!(
+        "{:?}",
+        tx.set_property(w1, "r", Value::Float(-0.0))
+    ));
+    log.push(format!("{:?}", tx.set_property(w1, "s", text(""))));
+    log.push(format!(
+        "{:?}",
+        tx.set_property(w2, "link", Value::Reference(x))
+    ));
+    log.push(format!("{:?}", tx.set_status(w2, Status::Active)));
+    log.push(format!("{:?}", tx.commit()));
+
+    // A dropped transaction.
+    let mut tx = world.begin(info("dropped", 7)).unwrap();
+    log.push(format!("{:?}", tx.create_entity("Narrow", &[])));
+    log.push(format!("{:?}", tx.set_status(w1, Status::Ended)));
+    drop(tx);
+
+    // A refused operation, the commit refused, and a good operation first.
+    let mut tx = world.begin(info("refused", 8)).unwrap();
+    log.push(format!("{:?}", tx.set_property(w2, "n", Value::Integer(5))));
+    log.push(format!(
+        "{:?}",
+        tx.set_property(w2, "n", Value::Boolean(true))
+    ));
+    log.push(format!("{:?}", tx.set_status(n1, Status::Archived)));
+    log.push(format!("{:?}", tx.commit()));
+
+    // Refused beginnings and an empty commit.
+    log.push(format!("{:?}", begin_err(&mut world, info("", 8))));
+    log.push(format!("{:?}", begin_err(&mut world, info("late", 2))));
+    let tx = world.begin(info("empty", 9)).unwrap();
+    log.push(format!("{:?}", tx.commit()));
+
+    // Take the events, then name a taken one as a cause.
+    log.push(format!("{:?}", world.take_events()));
+    let mut tx = world
+        .begin(TransactionInfo {
+            causes: vec![e0],
+            related: vec![x],
+            ..info("after", 10)
+        })
+        .unwrap();
+    log.push(format!(
+        "{:?}",
+        tx.set_property(x, "n", Value::Integer(i64::MIN))
+    ));
+    log.push(format!(
+        "{:?}",
+        tx.set_property(x, "r", Value::Float(0.1 + 0.2))
+    ));
+    log.push(format!(
+        "{:?}",
+        tx.set_property(x, "flag", Value::Boolean(true))
+    ));
+    log.push(format!("{:?}", tx.commit()));
+
+    log.push(format!("{:?}", snapshot(&world)));
+    log
+}
+
+#[test]
+fn the_same_transactions_on_two_fresh_worlds_give_identical_results_state_and_events() {
+    let first = run_sequence();
+    let second = run_sequence();
+    assert_eq!(first, second);
+    assert!(first.iter().any(|line| line.starts_with("Ok(")));
+    assert!(first.iter().any(|line| line.contains("Refused")));
+}

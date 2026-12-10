@@ -1,7 +1,63 @@
 use econlab_kernel::{
-    EntityError, EntityId, EntityType, Property, RegistrationError, Status, Value, ValueError,
-    ValueType, World,
+    EntityError, EntityId, EntityType, Property, RegistrationError, Status, Transaction,
+    TransactionError, TransactionInfo, Value, ValueError, ValueType, World,
 };
+
+/// Runs one operation in its own transaction at `tick`. A success commits. A refusal must also
+/// refuse the commit with that same error and leave the entity ids and events as they were.
+fn in_transaction<T>(
+    world: &mut World,
+    tick: u64,
+    operation: impl FnOnce(&mut Transaction<'_>) -> Result<T, EntityError>,
+) -> Result<T, EntityError> {
+    let ids_before: Vec<EntityId> = world.entity_ids().collect();
+    let events_before = world.events().to_vec();
+    let info = TransactionInfo {
+        kind: "test".to_string(),
+        tick,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    };
+    let mut tx = world.begin(info).unwrap();
+    let result = operation(&mut tx);
+    let committed = tx.commit();
+    match &result {
+        Ok(_) => {
+            committed.unwrap();
+        }
+        Err(error) => {
+            assert_eq!(committed, Err(TransactionError::Refused(error.clone())));
+            assert_eq!(world.entity_ids().collect::<Vec<_>>(), ids_before);
+            assert_eq!(world.events(), events_before.as_slice());
+        }
+    }
+    result
+}
+
+/// Ticks may not go backwards, so changes happen at the tick of the last commit.
+fn last_tick(world: &World) -> u64 {
+    world.events().last().map_or(0, |event| event.info.tick)
+}
+
+fn create(
+    world: &mut World,
+    type_name: &str,
+    tick: u64,
+    values: &[(&str, Value)],
+) -> Result<EntityId, EntityError> {
+    in_transaction(world, tick, |tx| tx.create_entity(type_name, values))
+}
+
+fn change(world: &mut World, id: EntityId, name: &str, value: Value) -> Result<(), EntityError> {
+    let tick = last_tick(world);
+    in_transaction(world, tick, |tx| tx.set_property(id, name, value))
+}
+
+fn transition(world: &mut World, id: EntityId, status: Status) -> Result<(), EntityError> {
+    let tick = last_tick(world);
+    in_transaction(world, tick, |tx| tx.set_status(id, status))
+}
 
 #[test]
 fn registered_types_read_back_with_version_properties_and_units() {
@@ -443,50 +499,48 @@ fn created_entities_hold_given_values_and_defaults_for_the_rest() {
     world.register_type(cell).unwrap();
     world.register_type(thing).unwrap();
 
-    let a = world.create_entity("Cell", 5, &[]).unwrap();
-    let t1 = world
-        .create_entity("Thing", 6, &[("size", Value::Integer(99))])
-        .unwrap();
-    let b = world
-        .create_entity(
-            "Cell",
-            7,
-            &[
-                ("flag", Value::Boolean(true)),
-                ("count", Value::Integer(i64::MAX)),
-                ("ratio", Value::Float(-2.25)),
-                ("label", Value::String("hello".to_string())),
-                ("colour", Value::Enumeration("teal".to_string())),
-                ("link", Value::Reference(a)),
-                ("o_flag", Value::Boolean(true)),
-                ("o_count", Value::Integer(i64::MIN)),
-                ("o_ratio", Value::Float(1.5)),
-                ("o_label", Value::String(String::new())),
-                ("o_colour", Value::Enumeration("teal".to_string())),
-            ],
-        )
-        .unwrap();
-    let c = world
-        .create_entity(
-            "Cell",
-            8,
-            &[
-                ("flag", Value::Boolean(true)),
-                ("o_flag", Value::Null),
-                ("o_count", Value::Null),
-                ("o_ratio", Value::Null),
-                ("o_label", Value::Null),
-                ("o_colour", Value::Null),
-            ],
-        )
-        .unwrap();
-    let t2 = world
-        .create_entity(
-            "Thing",
-            9,
-            &[("maybe", Value::Null), ("link", Value::Reference(b))],
-        )
-        .unwrap();
+    let a = create(&mut world, "Cell", 5, &[]).unwrap();
+    let t1 = create(&mut world, "Thing", 6, &[("size", Value::Integer(99))]).unwrap();
+    let b = create(
+        &mut world,
+        "Cell",
+        7,
+        &[
+            ("flag", Value::Boolean(true)),
+            ("count", Value::Integer(i64::MAX)),
+            ("ratio", Value::Float(-2.25)),
+            ("label", Value::String("hello".to_string())),
+            ("colour", Value::Enumeration("teal".to_string())),
+            ("link", Value::Reference(a)),
+            ("o_flag", Value::Boolean(true)),
+            ("o_count", Value::Integer(i64::MIN)),
+            ("o_ratio", Value::Float(1.5)),
+            ("o_label", Value::String(String::new())),
+            ("o_colour", Value::Enumeration("teal".to_string())),
+        ],
+    )
+    .unwrap();
+    let c = create(
+        &mut world,
+        "Cell",
+        8,
+        &[
+            ("flag", Value::Boolean(true)),
+            ("o_flag", Value::Null),
+            ("o_count", Value::Null),
+            ("o_ratio", Value::Null),
+            ("o_label", Value::Null),
+            ("o_colour", Value::Null),
+        ],
+    )
+    .unwrap();
+    let t2 = create(
+        &mut world,
+        "Thing",
+        9,
+        &[("maybe", Value::Null), ("link", Value::Reference(b))],
+    )
+    .unwrap();
 
     let facts = |id| {
         (
@@ -602,13 +656,9 @@ fn world_with_guarded() -> World {
 fn refused_creations_change_nothing_and_use_up_no_id() {
     let mut world = world_with_guarded();
     let mut control = world_with_guarded();
-    let first = world
-        .create_entity("Guarded", 1, &[("count", Value::Integer(3))])
-        .unwrap();
+    let first = create(&mut world, "Guarded", 1, &[("count", Value::Integer(3))]).unwrap();
     assert_eq!(
-        control
-            .create_entity("Guarded", 1, &[("count", Value::Integer(3))])
-            .unwrap(),
+        create(&mut control, "Guarded", 1, &[("count", Value::Integer(3))]).unwrap(),
         first
     );
     let first_values = read(&world, first, &GUARDED_FIELDS);
@@ -616,7 +666,7 @@ fn refused_creations_change_nothing_and_use_up_no_id() {
     // An id issued by a bigger world that this world never issued.
     let mut other = world_with_guarded();
     let ghost = (0..100)
-        .map(|_| other.create_entity("Guarded", 1, &[]).unwrap())
+        .map(|_| create(&mut other, "Guarded", 1, &[]).unwrap())
         .last()
         .unwrap();
 
@@ -738,7 +788,7 @@ fn refused_creations_change_nothing_and_use_up_no_id() {
     for (i, (type_name, values, expected)) in refusals.into_iter().enumerate() {
         let ids_before: Vec<EntityId> = world.entity_ids().collect();
         assert_eq!(
-            world.create_entity(type_name, 50, &values),
+            create(&mut world, type_name, 60 + i as u64, &values),
             Err(expected),
             "case {i}"
         );
@@ -755,12 +805,8 @@ fn refused_creations_change_nothing_and_use_up_no_id() {
 
         // The next success gets the id right after the last one, as in the control world.
         let given = [("count", Value::Integer(i as i64 % 10))];
-        let id = world
-            .create_entity("Guarded", 60 + i as u64, &given)
-            .unwrap();
-        let control_id = control
-            .create_entity("Guarded", 60 + i as u64, &given)
-            .unwrap();
+        let id = create(&mut world, "Guarded", 60 + i as u64, &given).unwrap();
+        let control_id = create(&mut control, "Guarded", 60 + i as u64, &given).unwrap();
         assert_eq!(id, control_id, "case {i}");
         assert_eq!(
             read(&world, id, &GUARDED_FIELDS),
@@ -834,11 +880,11 @@ fn world_with_mixed() -> World {
 #[test]
 fn mutable_properties_change_and_bad_changes_are_refused_without_effect() {
     let mut world = world_with_mixed();
-    let x = world.create_entity("Mixed", 1, &[]).unwrap();
-    let y = world.create_entity("Mixed", 2, &[]).unwrap();
+    let x = create(&mut world, "Mixed", 1, &[]).unwrap();
+    let y = create(&mut world, "Mixed", 2, &[]).unwrap();
     let mut other = world_with_mixed();
     let ghost = (0..100)
-        .map(|_| other.create_entity("Mixed", 1, &[]).unwrap())
+        .map(|_| create(&mut other, "Mixed", 1, &[]).unwrap())
         .last()
         .unwrap();
 
@@ -867,9 +913,7 @@ fn mutable_properties_change_and_bad_changes_are_refused_without_effect() {
     // Set every mutable property, clear every optional one, then set them all again.
     for values in [forward.clone(), nulls, forward] {
         for (index, value) in values.into_iter().enumerate() {
-            world
-                .set_property(x, MIXED_FIELDS[index], value.clone())
-                .unwrap();
+            change(&mut world, x, MIXED_FIELDS[index], value.clone()).unwrap();
             x_expected[index] = value;
             assert_eq!(read(&world, x, &MIXED_FIELDS), x_expected);
             assert_eq!(read(&world, y, &MIXED_FIELDS), y_expected);
@@ -998,7 +1042,7 @@ fn mutable_properties_change_and_bad_changes_are_refused_without_effect() {
     ];
     for (i, (id, name, value, expected)) in refusals.into_iter().enumerate() {
         assert_eq!(
-            world.set_property(id, name, value),
+            change(&mut world, id, name, value),
             Err(expected),
             "case {i}"
         );
@@ -1047,7 +1091,7 @@ fn only_the_lifecycle_table_transitions_succeed_and_nothing_is_deleted() {
     world
         .register_type(entity_type("Life", 1, vec![flag("a")]))
         .unwrap();
-    let bystander = world.create_entity("Life", 0, &[]).unwrap();
+    let bystander = create(&mut world, "Life", 0, &[]).unwrap();
 
     let allowed = [
         (Status::Created, Status::Active),
@@ -1062,14 +1106,14 @@ fn only_the_lifecycle_table_transitions_succeed_and_nothing_is_deleted() {
     let mut made = vec![bystander];
     for from in 0..5 {
         for to in 0..5 {
-            let id = world.create_entity("Life", 1, &[]).unwrap();
+            let id = create(&mut world, "Life", 1, &[]).unwrap();
             made.push(id);
             for step in path_to(from) {
-                world.set_status(id, step).unwrap();
+                transition(&mut world, id, step).unwrap();
             }
             assert_eq!(world.status(id), Ok(status_of(from)), "{from} to {to}");
 
-            let result = world.set_status(id, status_of(to));
+            let result = transition(&mut world, id, status_of(to));
             if allowed.contains(&(status_of(from), status_of(to))) {
                 assert_eq!(result, Ok(()), "{from} to {to}");
                 assert_eq!(world.status(id), Ok(status_of(to)), "{from} to {to}");
@@ -1094,17 +1138,17 @@ fn only_the_lifecycle_table_transitions_succeed_and_nothing_is_deleted() {
         .register_type(entity_type("Life", 1, vec![flag("a")]))
         .unwrap();
     let ghost = (0..100)
-        .map(|_| other.create_entity("Life", 0, &[]).unwrap())
+        .map(|_| create(&mut other, "Life", 0, &[]).unwrap())
         .last()
         .unwrap();
     assert_eq!(
-        world.set_status(ghost, Status::Active),
+        transition(&mut world, ghost, Status::Active),
         Err(EntityError::UnknownEntity(ghost))
     );
 
     // Ended and archived entities are still listed, and ids are never reused.
     assert_eq!(world.entity_ids().collect::<Vec<_>>(), made);
-    let fresh = world.create_entity("Life", 2, &[]).unwrap();
+    let fresh = create(&mut world, "Life", 2, &[]).unwrap();
     assert!(made.iter().all(|id| *id < fresh));
     assert_eq!(world.status(fresh), Ok(Status::Created));
 }
@@ -1129,46 +1173,43 @@ fn world_with_node() -> World {
 
 /// References to, and changes of, entities that are not closed all work.
 fn open_entities_accept_references_and_changes(world: &mut World) {
-    let created = world.create_entity("Node", 1, &[]).unwrap();
-    let active = world.create_entity("Node", 1, &[]).unwrap();
-    world.set_status(active, Status::Active).unwrap();
-    let inactive = world.create_entity("Node", 1, &[]).unwrap();
-    world.set_status(inactive, Status::Active).unwrap();
-    world.set_status(inactive, Status::Inactive).unwrap();
+    let created = create(world, "Node", 1, &[]).unwrap();
+    let active = create(world, "Node", 1, &[]).unwrap();
+    transition(world, active, Status::Active).unwrap();
+    let inactive = create(world, "Node", 1, &[]).unwrap();
+    transition(world, inactive, Status::Active).unwrap();
+    transition(world, inactive, Status::Inactive).unwrap();
     for target in [created, active, inactive] {
-        let holder = world
-            .create_entity("Node", 2, &[("link", Value::Reference(target))])
-            .unwrap();
+        let holder = create(world, "Node", 2, &[("link", Value::Reference(target))]).unwrap();
         assert_eq!(world.property(holder, "link"), Ok(Value::Reference(target)));
-        let other = world.create_entity("Node", 2, &[]).unwrap();
-        world
-            .set_property(other, "link", Value::Reference(target))
-            .unwrap();
+        let other = create(world, "Node", 2, &[]).unwrap();
+        change(world, other, "link", Value::Reference(target)).unwrap();
         assert_eq!(world.property(other, "link"), Ok(Value::Reference(target)));
-        world.set_property(target, "n", Value::Integer(6)).unwrap();
+        change(world, target, "n", Value::Integer(6)).unwrap();
         assert_eq!(world.property(target, "n"), Ok(Value::Integer(6)));
     }
 }
 
-fn create_trio(world: &mut World) -> (EntityId, EntityId, EntityId) {
-    let target = world
-        .create_entity(
-            "Node",
-            7,
-            &[
-                ("n", Value::Integer(4)),
-                ("label", Value::String("tt".to_string())),
-            ],
-        )
-        .unwrap();
-    let holder = world
-        .create_entity(
-            "Node",
-            8,
-            &[("n", Value::Integer(2)), ("link", Value::Reference(target))],
-        )
-        .unwrap();
-    let free = world.create_entity("Node", 8, &[]).unwrap();
+/// Ticks may not go backwards, so each round starts later: `base`, then `base + 1`.
+fn create_trio(world: &mut World, base: u64) -> (EntityId, EntityId, EntityId) {
+    let target = create(
+        world,
+        "Node",
+        base,
+        &[
+            ("n", Value::Integer(4)),
+            ("label", Value::String("tt".to_string())),
+        ],
+    )
+    .unwrap();
+    let holder = create(
+        world,
+        "Node",
+        base + 1,
+        &[("n", Value::Integer(2)), ("link", Value::Reference(target))],
+    )
+    .unwrap();
+    let free = create(world, "Node", base + 1, &[]).unwrap();
     (target, holder, free)
 }
 
@@ -1186,8 +1227,13 @@ fn ended_and_archived_entities_stay_readable_but_are_frozen_and_unreferenceable(
 
     for archived in [false, true] {
         let case = if archived { "archived" } else { "ended" };
-        let (target, holder, free) = create_trio(&mut world);
-        assert_eq!(create_trio(&mut control), (target, holder, free), "{case}");
+        let base = if archived { 40 } else { 7 };
+        let (target, holder, free) = create_trio(&mut world, base);
+        assert_eq!(
+            create_trio(&mut control, base),
+            (target, holder, free),
+            "{case}"
+        );
         let before = read(&world, target, &NODE_FIELDS);
         assert_eq!(
             before,
@@ -1199,9 +1245,9 @@ fn ended_and_archived_entities_stay_readable_but_are_frozen_and_unreferenceable(
         );
 
         for w in [&mut world, &mut control] {
-            w.set_status(target, Status::Ended).unwrap();
+            transition(w, target, Status::Ended).unwrap();
             if archived {
-                w.set_status(target, Status::Archived).unwrap();
+                transition(w, target, Status::Archived).unwrap();
             }
         }
         let status = if archived {
@@ -1212,13 +1258,13 @@ fn ended_and_archived_entities_stay_readable_but_are_frozen_and_unreferenceable(
 
         // Still readable, exactly as before.
         assert_eq!(world.type_name(target), Ok("Node"), "{case}");
-        assert_eq!(world.created_at(target), Ok(7), "{case}");
+        assert_eq!(world.created_at(target), Ok(base), "{case}");
         assert_eq!(world.status(target), Ok(status), "{case}");
         assert_eq!(read(&world, target, &NODE_FIELDS), before, "{case}");
 
         // Frozen.
         assert_eq!(
-            world.set_property(target, "n", Value::Integer(5)),
+            change(&mut world, target, "n", Value::Integer(5)),
             Err(EntityError::EntityClosed(target)),
             "{case}"
         );
@@ -1228,13 +1274,18 @@ fn ended_and_archived_entities_stay_readable_but_are_frozen_and_unreferenceable(
         // No new reference to it, at creation or by change.
         let ids_before: Vec<EntityId> = world.entity_ids().collect();
         assert_eq!(
-            world.create_entity("Node", 9, &[("link", Value::Reference(target))]),
+            create(
+                &mut world,
+                "Node",
+                base + 2,
+                &[("link", Value::Reference(target))]
+            ),
             Err(reference_closed()),
             "{case}"
         );
         assert_eq!(world.entity_ids().collect::<Vec<_>>(), ids_before, "{case}");
         assert_eq!(
-            world.set_property(free, "link", Value::Reference(target)),
+            change(&mut world, free, "link", Value::Reference(target)),
             Err(reference_closed()),
             "{case}"
         );
@@ -1242,26 +1293,24 @@ fn ended_and_archived_entities_stay_readable_but_are_frozen_and_unreferenceable(
 
         // An older reference still resolves, and its holder stays editable.
         assert_eq!(world.property(holder, "link"), Ok(Value::Reference(target)));
-        world.set_property(holder, "n", Value::Integer(3)).unwrap();
-        control
-            .set_property(holder, "n", Value::Integer(3))
-            .unwrap();
+        change(&mut world, holder, "n", Value::Integer(3)).unwrap();
+        change(&mut control, holder, "n", Value::Integer(3)).unwrap();
         assert_eq!(world.property(holder, "n"), Ok(Value::Integer(3)), "{case}");
         assert_eq!(world.property(holder, "link"), Ok(Value::Reference(target)));
         assert_eq!(
-            world.set_property(holder, "link", Value::Reference(target)),
+            change(&mut world, holder, "link", Value::Reference(target)),
             Err(reference_closed()),
             "{case}"
         );
         assert_eq!(world.property(holder, "link"), Ok(Value::Reference(target)));
-        world.set_property(holder, "link", Value::Null).unwrap();
-        control.set_property(holder, "link", Value::Null).unwrap();
+        change(&mut world, holder, "link", Value::Null).unwrap();
+        change(&mut control, holder, "link", Value::Null).unwrap();
         assert_eq!(world.property(holder, "link"), Ok(Value::Null), "{case}");
 
         // The refusals used up no id.
-        let next = world.create_entity("Node", 20, &[]).unwrap();
+        let next = create(&mut world, "Node", base + 13, &[]).unwrap();
         assert_eq!(
-            control.create_entity("Node", 20, &[]).unwrap(),
+            create(&mut control, "Node", base + 13, &[]).unwrap(),
             next,
             "{case}"
         );
@@ -1301,7 +1350,7 @@ fn assert_non_empty_and_distinct(mut messages: Vec<String>) {
 #[test]
 fn errors_are_std_errors_with_distinct_messages_that_say_why() {
     let mut world = world_with_node();
-    let id = world.create_entity("Node", 1, &[]).unwrap();
+    let id = create(&mut world, "Node", 1, &[]).unwrap();
     let (ty, prop) = ("TypeX".to_string(), "prop_x".to_string());
 
     let mut value_messages = Vec::new();
@@ -1415,62 +1464,58 @@ fn run_sequence() -> Vec<String> {
         )),
     );
 
-    let m1 = world
-        .create_entity(
-            "Mixed",
-            1,
-            &[("flag", Value::Boolean(true)), ("r", Value::Float(0.25))],
-        )
-        .unwrap();
-    let m2 = world.create_entity("Mixed", 2, &[]).unwrap();
-    let l1 = world.create_entity("Life", 3, &[]).unwrap();
-    let p1 = world
-        .create_entity("Pair", 4, &[("ratio", Value::Float(-0.0))])
-        .unwrap();
-    let p2 = world
-        .create_entity("Pair", 4, &[("ratio", Value::Float(0.0))])
-        .unwrap();
+    let m1 = create(
+        &mut world,
+        "Mixed",
+        1,
+        &[("flag", Value::Boolean(true)), ("r", Value::Float(0.25))],
+    )
+    .unwrap();
+    let m2 = create(&mut world, "Mixed", 2, &[]).unwrap();
+    let l1 = create(&mut world, "Life", 3, &[]).unwrap();
+    let p1 = create(&mut world, "Pair", 4, &[("ratio", Value::Float(-0.0))]).unwrap();
+    let p2 = create(&mut world, "Pair", 4, &[("ratio", Value::Float(0.0))]).unwrap();
     record(&mut log, [m1, m2, l1, p1, p2]);
     record(
         &mut log,
-        world.create_entity("Mixed", 5, &[("n", Value::Integer(11))]),
+        create(&mut world, "Mixed", 5, &[("n", Value::Integer(11))]),
     );
-    record(&mut log, world.create_entity("Nope", 5, &[]));
-    let m3 = world.create_entity("Mixed", 6, &[("link", Value::Reference(m1))]);
+    record(&mut log, create(&mut world, "Nope", 5, &[]));
+    let m3 = create(&mut world, "Mixed", 6, &[("link", Value::Reference(m1))]);
     record(&mut log, &m3);
     let m3 = m3.unwrap();
 
-    record(&mut log, world.set_property(m1, "n", Value::Integer(3)));
-    record(&mut log, world.set_property(m1, "fixed", Value::Integer(9)));
+    record(&mut log, change(&mut world, m1, "n", Value::Integer(3)));
+    record(&mut log, change(&mut world, m1, "fixed", Value::Integer(9)));
     record(
         &mut log,
-        world.set_property(m2, "link", Value::Reference(m1)),
+        change(&mut world, m2, "link", Value::Reference(m1)),
     );
     record(
         &mut log,
-        world.set_property(m1, "r", Value::Float(f64::NAN)),
+        change(&mut world, m1, "r", Value::Float(f64::NAN)),
     );
     record(
         &mut log,
-        world.set_property(p1, "ratio", Value::Float(1e-300)),
+        change(&mut world, p1, "ratio", Value::Float(1e-300)),
     );
 
-    record(&mut log, world.set_status(m1, Status::Active));
-    record(&mut log, world.set_status(m1, Status::Inactive));
-    record(&mut log, world.set_status(m1, Status::Created));
-    record(&mut log, world.set_status(l1, Status::Ended));
-    record(&mut log, world.set_status(l1, Status::Archived));
-    record(&mut log, world.set_property(l1, "a", Value::Boolean(true)));
+    record(&mut log, transition(&mut world, m1, Status::Active));
+    record(&mut log, transition(&mut world, m1, Status::Inactive));
+    record(&mut log, transition(&mut world, m1, Status::Created));
+    record(&mut log, transition(&mut world, l1, Status::Ended));
+    record(&mut log, transition(&mut world, l1, Status::Archived));
+    record(&mut log, change(&mut world, l1, "a", Value::Boolean(true)));
     record(
         &mut log,
-        world.set_property(m3, "link", Value::Reference(l1)),
+        change(&mut world, m3, "link", Value::Reference(l1)),
     );
-    record(&mut log, world.set_status(m2, Status::Ended));
+    record(&mut log, transition(&mut world, m2, Status::Ended));
     record(
         &mut log,
-        world.create_entity("Mixed", 7, &[("link", Value::Reference(m2))]),
+        create(&mut world, "Mixed", 7, &[("link", Value::Reference(m2))]),
     );
-    record(&mut log, world.create_entity("Pair", 8, &[]));
+    record(&mut log, create(&mut world, "Pair", 8, &[]));
 
     for id in world.entity_ids().collect::<Vec<_>>() {
         let type_name = world.type_name(id).unwrap().to_string();
@@ -1592,26 +1637,22 @@ fn one_sided_bounds_are_enforced_on_one_side_only() {
     };
     for (index, (name, _, _)) in kinds.iter().enumerate() {
         for accepted in [at_bound[index].clone(), far_side[index].clone()] {
-            let id = world
-                .create_entity("AtBound", 1, &[(name, accepted.clone())])
-                .unwrap();
+            let id = create(&mut world, "AtBound", 1, &[(name, accepted.clone())]).unwrap();
             assert_eq!(world.property(id, name), Ok(accepted.clone()), "{name}");
-            world
-                .set_property(id, name, at_bound[index].clone())
-                .unwrap();
-            world.set_property(id, name, accepted.clone()).unwrap();
+            change(&mut world, id, name, at_bound[index].clone()).unwrap();
+            change(&mut world, id, name, accepted.clone()).unwrap();
             assert_eq!(world.property(id, name), Ok(accepted), "{name}");
         }
-        let id = world.create_entity("AtBound", 1, &[]).unwrap();
+        let id = create(&mut world, "AtBound", 1, &[]).unwrap();
         let ids_before: Vec<EntityId> = world.entity_ids().collect();
         assert_eq!(
-            world.create_entity("AtBound", 1, &[(name, beyond[index].clone())]),
+            create(&mut world, "AtBound", 1, &[(name, beyond[index].clone())]),
             Err(invalid(name)),
             "{name}"
         );
         assert_eq!(world.entity_ids().collect::<Vec<_>>(), ids_before, "{name}");
         assert_eq!(
-            world.set_property(id, name, beyond[index].clone()),
+            change(&mut world, id, name, beyond[index].clone()),
             Err(invalid(name)),
             "{name}"
         );
@@ -1674,10 +1715,10 @@ fn types_with_different_layouts_validate_and_store_their_own_values() {
             ],
         ))
         .unwrap();
-    let a1 = world.create_entity("A", 1, &[]).unwrap();
-    let a2 = world.create_entity("A", 1, &[]).unwrap();
-    let b1 = world.create_entity("B", 1, &[]).unwrap();
-    let b2 = world.create_entity("B", 1, &[]).unwrap();
+    let a1 = create(&mut world, "A", 1, &[]).unwrap();
+    let a2 = create(&mut world, "A", 1, &[]).unwrap();
+    let b1 = create(&mut world, "B", 1, &[]).unwrap();
+    let b2 = create(&mut world, "B", 1, &[]).unwrap();
 
     let snapshot = |world: &World| {
         vec![
@@ -1693,21 +1734,21 @@ fn types_with_different_layouts_validate_and_store_their_own_values() {
     };
 
     let before = snapshot(&world);
-    world.set_property(b1, "v", Value::Integer(120)).unwrap();
+    change(&mut world, b1, "v", Value::Integer(120)).unwrap();
     let mut expected = before.clone();
     expected[2][2] = Value::Integer(120);
     assert_eq!(snapshot(&world), expected);
 
-    world.set_property(a1, "v", Value::Integer(5)).unwrap();
+    change(&mut world, a1, "v", Value::Integer(5)).unwrap();
     expected[0][1] = Value::Integer(5);
     assert_eq!(snapshot(&world), expected);
 
     assert_eq!(
-        world.set_property(a1, "v", Value::Integer(120)),
+        change(&mut world, a1, "v", Value::Integer(120)),
         Err(out_of_range.clone())
     );
     assert_eq!(
-        world.set_property(b1, "v", Value::Integer(5)),
+        change(&mut world, b1, "v", Value::Integer(5)),
         Err(out_of_range)
     );
     assert_eq!(snapshot(&world), expected);
