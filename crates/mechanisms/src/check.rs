@@ -59,3 +59,25 @@ pub(crate) fn different(
     }
     Ok(())
 }
+
+/// The resource exists and can be handed from one entity to another.
+pub(crate) fn transferable(world: &World, name: &str) -> Result<(), Failure> {
+    resource(world, name)?;
+    match world.resource(name) {
+        Some(found) if !found.transferable => {
+            Err(format!("resource {name} is not transferable").into())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The resource exists and can be turned into another.
+pub(crate) fn transformable(world: &World, name: &str) -> Result<(), Failure> {
+    resource(world, name)?;
+    match world.resource(name) {
+        Some(found) if !found.transformable => {
+            Err(format!("resource {name} is not transformable").into())
+        }
+        _ => Ok(()),
+    }
+}

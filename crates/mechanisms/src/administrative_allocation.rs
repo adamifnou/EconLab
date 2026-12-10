@@ -31,8 +31,8 @@ pub(crate) fn module() -> Module {
             let world = setup.world();
             check::entity_type(world, &household, &["wanted"], &[])?;
             check::entity_type(world, &producer, &[], &[])?;
-            check::resource(world, &labour)?;
-            check::resource(world, &good)?;
+            check::transferable(world, &labour)?;
+            check::transferable(world, &good)?;
             check::different("type", ("household", &household), ("producer", &producer))?;
             check::different("resource", ("labour", &labour), ("good", &good))?;
             let (h, p) = (household.clone(), producer.clone());
