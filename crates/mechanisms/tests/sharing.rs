@@ -94,10 +94,21 @@ fn every_rounding_draw_gives_the_shares_of_the_ticket_tables() {
 
 /// What each household (one per entry of `needs`) is handed by the bakery on day 1.
 fn shares(needs: &[i64], bread: i64, seed: u64) -> Vec<i64> {
-    let manifest = econlab_model::Manifest {
+    shares_with_reserve(needs, bread, 0, seed)
+}
+
+/// The same, when each household also wants a reserve of this many loaves.
+fn shares_with_reserve(needs: &[i64], bread: i64, reserve: i64, seed: u64) -> Vec<i64> {
+    let mut manifest = econlab_model::Manifest {
         seed,
         ..village_with(needs, bread)
     };
+    common::set_parameter(
+        &mut manifest,
+        "subsistence",
+        "reserve",
+        econlab_kernel::Value::Integer(reserve),
+    );
     let mut model = Model::start(manifest, &catalogue()).unwrap();
     let ids: Vec<_> = model.world().entity_ids().collect();
     model.step().unwrap();
@@ -113,6 +124,37 @@ fn shares(needs: &[i64], bread: i64, seed: u64) -> Vec<i64> {
                 .sum()
         })
         .collect()
+}
+
+#[test]
+fn meals_are_shared_before_savings_in_each_case_of_the_two_rounds() {
+    let shared = |bread, seed| shares_with_reserve(&[1, 5], bread, 10, seed);
+    // Wanted 11 and 15, urgent 1 and 5: no draw changes these.
+    assert_eq!(shared(6, 1), [1, 5]);
+    assert_eq!(shared(10, 1), [3, 7]);
+    assert_eq!(shared(26, 1), [11, 15]);
+    // Each case below has two outcomes, depending on the day's draw.
+    let cases: [(i64, [i64; 2], [i64; 2]); 3] = [
+        (5, [0, 5], [1, 4]),
+        (7, [2, 5], [1, 6]),
+        (25, [10, 15], [11, 14]),
+    ];
+    for (bread, first, second) in cases {
+        let (mut saw_first, mut saw_second) = (false, false);
+        for seed in 0..40 {
+            let got = shared(bread, seed);
+            assert!(
+                got == first || got == second,
+                "{bread} loaves, seed {seed}: {got:?}"
+            );
+            saw_first |= got == first;
+            saw_second |= got == second;
+        }
+        assert!(
+            saw_first && saw_second,
+            "{bread} loaves: both outcomes should occur"
+        );
+    }
 }
 
 #[test]

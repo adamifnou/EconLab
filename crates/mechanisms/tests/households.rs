@@ -76,14 +76,7 @@ fn urgent_is_the_part_of_todays_need_not_held_and_wanted_still_includes_the_rese
 
     // Need 3 and a reserve of 10, holding none, part, all and more than all of today's need.
     let held = [0, 1, 3, 5];
-    let mut groups: Vec<_> = held
-        .iter()
-        .map(|bread| {
-            let mut group = household(3, 0, *bread);
-            group.values.push(("urgent".to_string(), Value::Integer(0)));
-            group
-        })
-        .collect();
+    let mut groups: Vec<_> = held.iter().map(|bread| household(3, 0, *bread)).collect();
     groups.push(bakery(100));
     let mut manifest = village_of(groups);
     set_parameter(&mut manifest, "subsistence", "reserve", Value::Integer(10));
