@@ -3,7 +3,7 @@
 
 use econlab_kernel::{Change, Process, TransactionError};
 use econlab_kernel::{EntityId, Event, StockFlow, Tick, Value, World};
-use econlab_mechanisms::{catalogue, village};
+use econlab_mechanisms::{catalogue, money_village, village};
 use econlab_model::{
     Category, EntityGroup, Interface, Manifest, ManifestError, Model, Module, ModuleUse,
 };
@@ -222,11 +222,26 @@ pub fn demand_stub(version: u32) -> Module {
     )
 }
 
+/// A test module that provides `money` and does nothing.
+pub fn money_stub() -> Module {
+    module(
+        "money_stub",
+        vec![Category::Finance],
+        vec![interface("money")],
+        vec![],
+        install_nothing,
+    )
+}
+
 /// The village with only this module listed, its parameters as the village gives them and an
 /// empty world, so that nothing else can be refused first. `administrative_allocation` comes
 /// after a stub that provides `household_demand`, so that subsistence is never the refuser.
 fn alone(module: &str) -> (Manifest, Vec<Module>) {
-    let mut manifest = village();
+    let mut manifest = if module == "posted_prices" {
+        money_village()
+    } else {
+        village()
+    };
     let mut modules = catalogue();
     let listed: Vec<ModuleUse> = manifest
         .modules
@@ -238,6 +253,12 @@ fn alone(module: &str) -> (Manifest, Vec<Module>) {
     if module == "administrative_allocation" {
         manifest.modules.insert(0, uses("demand_stub"));
         modules.push(demand_stub(2));
+    }
+    if module == "posted_prices" {
+        manifest.modules.insert(0, uses("money_stub"));
+        manifest.modules.insert(0, uses("demand_stub"));
+        modules.push(demand_stub(2));
+        modules.push(money_stub());
     }
     let used: Vec<Category> = modules
         .iter()
