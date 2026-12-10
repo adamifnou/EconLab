@@ -1,0 +1,9 @@
+[package]
+name = "econlab-mechanisms"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+econlab-kernel = { path = "../kernel" }
+econlab-model = { path = "../model" }
