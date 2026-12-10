@@ -1,7 +1,5 @@
 //! Resource definitions: what a model can count, and how.
 
-use std::collections::BTreeMap;
-
 use crate::error::{RegistrationError, ResourceError, StockMismatch};
 use crate::schema::EntityId;
 use crate::transaction::Change;
@@ -38,8 +36,12 @@ pub struct StockFlow {
 #[derive(Debug)]
 pub(crate) struct ResourceEntry {
     definition: Resource,
-    /// Non-zero stocks only.
-    stocks: BTreeMap<EntityId, i64>,
+    // Invariant: every stock is >= 0 and the stocks sum to inflows - outflows <= i64::MAX,
+    // so arithmetic that keeps to that cannot overflow.
+    /// By entity id; an entity past the end holds zero. Grows only when a stock is set.
+    stocks: Vec<i64>,
+    /// How many stocks are non-zero, so emptiness needs no search.
+    holders: usize,
     flow: StockFlow,
 }
 
@@ -58,7 +60,8 @@ impl World {
             .insert(resource.name.clone(), self.resources.len());
         self.resources.push(ResourceEntry {
             definition: resource,
-            stocks: BTreeMap::new(),
+            stocks: Vec::new(),
+            holders: 0,
             flow: StockFlow {
                 inflows: 0,
                 outflows: 0,
@@ -76,7 +79,7 @@ impl World {
         let entry = &self.resources[self.resource_at(resource)?];
         self.status(entity)
             .map_err(|_| ResourceError::UnknownEntity(entity))?;
-        Ok(entry.stocks.get(&entity).copied().unwrap_or(0))
+        Ok(entry.held(entity))
     }
 
     pub fn stock_flow(&self, resource: &str) -> Result<StockFlow, ResourceError> {
@@ -85,10 +88,7 @@ impl World {
 
     /// The first resource, in registration order, that `entity` holds.
     pub(crate) fn first_held(&self, entity: EntityId) -> Option<&str> {
-        let held = self
-            .resources
-            .iter()
-            .find(|e| e.stocks.contains_key(&entity));
+        let held = self.resources.iter().find(|e| e.held(entity) != 0);
         held.map(|e| e.definition.name.as_str())
     }
 
@@ -97,7 +97,7 @@ impl World {
         let left = self
             .resources
             .iter()
-            .find(|e| !e.definition.storable && !e.stocks.is_empty());
+            .find(|e| !e.definition.storable && e.holders != 0);
         left.map(|e| e.definition.name.as_str())
     }
 
@@ -106,7 +106,7 @@ impl World {
     pub(crate) fn expire_stock(&mut self) -> Vec<Change> {
         let mut changes = Vec::new();
         for entry in self.resources.iter_mut().filter(|e| !e.definition.storable) {
-            let stocks: Vec<_> = entry.stocks.iter().map(|(&e, &n)| (e, n)).collect();
+            let stocks: Vec<_> = entry.nonzero().collect();
             for (entity, amount) in stocks {
                 entry.take(entity, amount);
                 changes.push(Change::Expired {
@@ -123,7 +123,7 @@ impl World {
     /// Reports the first mismatch in registration order.
     pub fn check_stocks(&self) -> Result<(), StockMismatch> {
         for entry in &self.resources {
-            let actual: i128 = entry.stocks.values().map(|&n| i128::from(n)).sum();
+            let actual: i128 = entry.stocks.iter().map(|&n| i128::from(n)).sum();
             let expected = i128::from(entry.flow.inflows) - i128::from(entry.flow.outflows);
             if actual != expected {
                 return Err(StockMismatch {
@@ -270,11 +270,8 @@ impl World {
         if !entry.definition.transferable {
             return Err(ResourceError::NotTransferable(resource.to_string()));
         }
-        let left = entry.after_taking(from, resource, amount)?;
-        let received = entry
-            .held(to)
-            .checked_add(amount)
-            .ok_or_else(|| ResourceError::Overflow(resource.to_string()))?;
+        let left = entry.check_take(from, resource, amount)?;
+        let received = entry.held(to) + amount;
         entry.set(from, left);
         entry.set(to, received);
         Ok(())
@@ -316,18 +313,39 @@ impl World {
 }
 
 impl ResourceEntry {
+    fn set(&mut self, entity: EntityId, amount: i64) {
+        let old = self.held(entity);
+        if old == 0 && amount == 0 {
+            return;
+        }
+        let index = entity.0 as usize;
+        if index >= self.stocks.len() {
+            self.stocks.resize(index + 1, 0);
+        }
+        self.stocks[index] = amount;
+        self.holders = self.holders + usize::from(old == 0) - usize::from(amount == 0);
+    }
+
+    /// Non-zero stocks, in entity-id order.
+    fn nonzero(&self) -> impl Iterator<Item = (EntityId, i64)> + '_ {
+        let held = self.stocks.iter().enumerate();
+        held.filter(|&(_, &n)| n != 0)
+            .map(|(i, &n)| (EntityId(i as u64), n))
+    }
+
     fn held(&self, entity: EntityId) -> i64 {
-        self.stocks.get(&entity).copied().unwrap_or(0)
+        self.stocks.get(entity.0 as usize).copied().unwrap_or(0)
     }
 
     /// What `entity` would hold after giving up `amount`, or `NotEnough`.
-    fn after_taking(
+    fn check_take(
         &self,
         entity: EntityId,
         resource: &str,
         amount: i64,
     ) -> Result<i64, ResourceError> {
         let held = self.held(entity);
+        // Not below zero, so the outflows (at most the inflows) cannot overflow either.
         held.checked_sub(amount)
             .filter(|left| *left >= 0)
             .ok_or_else(|| ResourceError::NotEnough {
@@ -336,21 +354,6 @@ impl ResourceEntry {
                 held,
                 needed: amount,
             })
-    }
-
-    /// Whether `entity` can give up `amount` and the outflows can count it.
-    fn check_take(
-        &self,
-        entity: EntityId,
-        resource: &str,
-        amount: i64,
-    ) -> Result<(), ResourceError> {
-        self.after_taking(entity, resource, amount)?;
-        self.flow
-            .outflows
-            .checked_add(amount)
-            .map(drop)
-            .ok_or_else(|| ResourceError::Overflow(resource.to_string()))
     }
 
     /// Whether the inflows can count `amount`. Stock never exceeds inflows, so it fits too.
@@ -381,14 +384,6 @@ impl ResourceEntry {
     fn ungive(&mut self, entity: EntityId, amount: i64) {
         self.flow.inflows -= amount;
         self.set(entity, self.held(entity) - amount);
-    }
-
-    fn set(&mut self, entity: EntityId, amount: i64) {
-        if amount == 0 {
-            self.stocks.remove(&entity);
-        } else {
-            self.stocks.insert(entity, amount);
-        }
     }
 }
 

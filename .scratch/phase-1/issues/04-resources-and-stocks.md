@@ -169,3 +169,4 @@ Assets and holders, ownership, storage capacity, spoilage rules, recipes and pro
 - [x] Non-storable stock blocks a later tick until it expires
 - [x] check_stocks reports the first resource whose stocks and flows disagree
 - [x] Errors say why; a long mixed sequence balances and repeats exactly
+- [x] Review: economics pass; stocks moved to plain arrays (ADR 0001)
