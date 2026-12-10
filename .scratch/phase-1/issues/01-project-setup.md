@@ -77,3 +77,4 @@ Any other engine behaviour, economic module packages, the UI, Vitest, Biome, ben
 
 - Tools installed on the Mac.
 - Scaffolding built; no `engine_version()` yet.
+- Seam 1: `engine_version()` works natively.
