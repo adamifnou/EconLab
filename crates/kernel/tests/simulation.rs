@@ -353,3 +353,120 @@ fn start_refuses_each_bad_schedule_with_a_message_saying_why() {
     );
     assert!(Simulation::start(World::new(), edge).err().is_none());
 }
+
+fn gloop_and_wibble(world: &mut World) {
+    for (name, storable) in [("gloop", true), ("wibble", false)] {
+        let r = Resource {
+            name: name.to_string(),
+            unit: "gram".to_string(),
+            nature: ResourceNature::Consumable,
+            storable,
+            transformable: true,
+            transferable: true,
+            location_dependent: false,
+        };
+        world.register_resource(r).unwrap();
+    }
+}
+
+#[test]
+fn closing_a_tick_expires_non_storable_stock_and_records_nothing_when_there_is_none() {
+    use econlab_kernel::Change;
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    gloop_and_wibble(&mut world);
+    let info = |kind: &str, tick| TransactionInfo {
+        kind: kind.to_string(),
+        tick,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    };
+    let mut tx = world.begin(info("setup", 0)).unwrap();
+    let e1 = tx.create_entity("Zorp", &[]).unwrap();
+    let e2 = tx.create_entity("Zorp", &[]).unwrap();
+    tx.add(e1, "gloop", 5).unwrap();
+    tx.add(e1, "wibble", 2).unwrap();
+    tx.add(e2, "wibble", 3).unwrap();
+    tx.commit().unwrap();
+    let expired = |entity, amount| Change::Expired {
+        entity,
+        resource: "wibble".to_string(),
+        amount,
+    };
+
+    // Tick 1 and 3 leave wibble behind; tick 2 does not. "check" runs later in the same tick.
+    let make = Process {
+        name: "make".to_string(),
+        phase: "alpha".to_string(),
+        every: "day".to_string(),
+        offset: 0,
+        run: Box::new(move |tick: &mut Tick<'_>| {
+            let resource = if tick.number() == 2 {
+                "gloop"
+            } else {
+                "wibble"
+            };
+            let amount = if tick.number() == 2 { 1 } else { 4 };
+            let mut tx = tick.begin("make", None, &[], &[])?;
+            tx.add(e1, resource, amount)?;
+            tx.commit()?;
+            Ok(())
+        }),
+    };
+    let check = Process {
+        name: "check".to_string(),
+        phase: "beta".to_string(),
+        every: "day".to_string(),
+        offset: 0,
+        run: Box::new(move |tick: &mut Tick<'_>| {
+            let want = if tick.number() == 2 { 0 } else { 4 };
+            assert_eq!(tick.stock(e1, "wibble"), Ok(want));
+            Ok(())
+        }),
+    };
+    let schedule = schedule("day", &[], &["alpha", "beta"], vec![make, check]);
+    let mut sim = Simulation::start(world, schedule).unwrap();
+
+    assert_eq!(sim.world().stock(e1, "gloop"), Ok(5));
+    assert_eq!(sim.world().stock(e1, "wibble"), Ok(0));
+    assert_eq!(sim.world().stock(e2, "wibble"), Ok(0));
+    let events = sim.take_events();
+    assert_eq!(events.len(), 2);
+    let last = events.last().unwrap();
+    assert_eq!(last.info, info("expire", 0));
+    assert_eq!(last.changes, vec![expired(e1, 2), expired(e2, 3)]);
+
+    let added = |resource: &str, amount| Change::Added {
+        entity: e1,
+        resource: resource.to_string(),
+        amount,
+    };
+    let steps = [
+        vec![
+            ("make", vec![added("wibble", 4)]),
+            ("expire", vec![expired(e1, 4)]),
+        ],
+        vec![("make", vec![added("gloop", 1)])],
+        vec![
+            ("make", vec![added("wibble", 4)]),
+            ("expire", vec![expired(e1, 4)]),
+        ],
+    ];
+    for (i, expected) in steps.into_iter().enumerate() {
+        let t = i as u64 + 1;
+        assert_eq!(sim.step(), Ok(t));
+        let events = sim.take_events();
+        let got: Vec<_> = events
+            .iter()
+            .map(|ev| (ev.info.clone(), ev.changes.clone()))
+            .collect();
+        let want: Vec<_> = expected
+            .into_iter()
+            .map(|(kind, changes)| (info(kind, t), changes))
+            .collect();
+        assert_eq!(got, want);
+    }
+    assert_eq!(sim.world().stock(e1, "gloop"), Ok(6));
+    assert_eq!(sim.world().stock(e1, "wibble"), Ok(0));
+}
