@@ -1,6 +1,6 @@
 # 12: Saving and resuming a simulation
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 11
 **SRS:** 3.2, 5.1, 15.1, 15.3, 17.1, 18.2, 18.3, 19.2, 19.3, FR-24, AC-05, AC-10, AC-13
@@ -121,19 +121,19 @@ Reading and writing files on disk; manifest files and how people edit them; auto
 
 ## Acceptance criteria
 
-- [ ] For `village()`, `money_village()` and a village short of bread, a run saved and loaded after day 100 matches an uninterrupted one on each day to 365: the same entities, properties, statuses, stocks, flows and events, with the same event numbers.
-- [ ] The same holds when saved at day 0, and when saved and loaded after every day for 30 days.
-- [ ] Loading and saving again gives the same text.
-- [ ] Every kind of property value survives exactly, including null, the `i64` limits, long decimals, `-0.0` and text with quotes, line breaks and emoji. So do seeds up to the `u64` limit.
-- [ ] Every status, and entities created or ended during the run, survive. A reference to an ended entity survives.
-- [ ] A process that runs every 7 days still runs on the same days after loading.
-- [ ] `fixed_money` still refuses to make money after loading.
-- [ ] Changing any one byte of a save, or cutting it short anywhere, is refused without a panic.
-- [ ] Each refusal in Scopes 1 and 3 is returned with a message naming the cause, when the checksum is right.
-- [ ] A refused `restore` leaves the simulation able to carry on as if it had not been tried.
-- [ ] A stopped simulation refuses to be saved, with the error that stopped it.
-- [ ] The kernel mentions no manifest, file or JSON, `econlab-mechanisms` is unchanged, and all of tickets 02 to 11's behaviours still hold.
-- [ ] `npm run check` passes.
+- [x] For `village()`, `money_village()` and a village short of bread, a run saved and loaded after day 100 matches an uninterrupted one on each day to 365: the same entities, properties, statuses, stocks, flows and events, with the same event numbers.
+- [x] The same holds when saved at day 0, and when saved and loaded after every day for 30 days.
+- [x] Loading and saving again gives the same text.
+- [x] Every kind of property value survives exactly, including null, the `i64` limits, long decimals, `-0.0` and text with quotes, line breaks and emoji. So do seeds up to the `u64` limit.
+- [x] Every status, and entities created or ended during the run, survive. A reference to an ended entity survives.
+- [x] A process that runs every 7 days still runs on the same days after loading.
+- [x] `fixed_money` still refuses to make money after loading.
+- [x] Changing any one byte of a save, or cutting it short anywhere, is refused without a panic.
+- [x] Each refusal in Scopes 1 and 3 is returned with a message naming the cause, when the checksum is right.
+- [x] A refused `restore` leaves the simulation able to carry on as if it had not been tried.
+- [x] A stopped simulation refuses to be saved, with the error that stopped it.
+- [x] The kernel mentions no manifest, file or JSON, `econlab-mechanisms` is unchanged, and all of tickets 02 to 11's behaviours still hold.
+- [x] `npm run check` passes.
 
 ## Progress
 
