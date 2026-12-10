@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::schema::{EntityType, RegistrationError};
+use crate::schema::{EntityType, RegistrationError, ValueType};
 
 #[derive(Debug, Default)]
 pub struct World {
@@ -31,6 +31,7 @@ impl World {
                     property.name.clone(),
                 ));
             }
+            check_constraints(&property.name, &property.value_type)?;
         }
         self.types.insert(entity_type.name.clone(), entity_type);
         Ok(())
@@ -38,5 +39,42 @@ impl World {
 
     pub fn entity_type(&self, name: &str) -> Option<&EntityType> {
         self.types.get(name)
+    }
+}
+
+fn check_constraints(property: &str, value_type: &ValueType) -> Result<(), RegistrationError> {
+    let name = || property.to_string();
+    match value_type {
+        ValueType::Integer {
+            min: Some(min),
+            max: Some(max),
+        } if min > max => Err(RegistrationError::MinimumAboveMaximum(name())),
+        ValueType::Float { min, max } => {
+            if [min, max]
+                .into_iter()
+                .flatten()
+                .any(|bound| !bound.is_finite())
+            {
+                return Err(RegistrationError::NonFiniteBound(name()));
+            }
+            match (min, max) {
+                (Some(min), Some(max)) if min > max => {
+                    Err(RegistrationError::MinimumAboveMaximum(name()))
+                }
+                _ => Ok(()),
+            }
+        }
+        ValueType::Enumeration { allowed } => {
+            if allowed.is_empty() {
+                return Err(RegistrationError::NoEnumerationValues(name()));
+            }
+            let mut seen = BTreeSet::new();
+            if allowed.iter().all(|value| seen.insert(value)) {
+                Ok(())
+            } else {
+                Err(RegistrationError::DuplicateEnumerationValue(name()))
+            }
+        }
+        _ => Ok(()),
     }
 }

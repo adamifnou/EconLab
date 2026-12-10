@@ -165,7 +165,7 @@ Behaviours, in order:
 
 - [x] B1 register types and read their definitions back
 - [x] B2 refuse bad type and property names
-- [ ] B3 refuse bad constraints (min above max, non-finite bounds, enumerations)
+- [x] B3 refuse bad constraints (min above max, non-finite bounds, enumerations)
 - [ ] B4 refuse defaults that break their own property
 - [ ] B5 create entities: values, defaults, tick, status, ids in order, every value type and null
 - [ ] B6 refused creations (unknown type/property, duplicate, bad values) leave state and ids unchanged
