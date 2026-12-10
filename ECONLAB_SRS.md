@@ -228,7 +228,7 @@ Responsible for:
 
 - Browser execution.
 - Web Worker communication.
-- WebAssembly execution where appropriate.
+- WebAssembly execution of the engine.
 - Resource pacing.
 - Checkpoint serialization.
 - Local persistence.
@@ -1363,7 +1363,7 @@ The initial target runtime is a browser application.
 
 Simulation execution must occur outside the main UI thread, preferably through Web Workers.
 
-WebAssembly may be used for performance-critical components after benchmarking.
+The engine runs as WebAssembly in the browser and may also run natively for development and large experiments (see ADR 0001).
 
 The runtime must support:
 
@@ -1459,7 +1459,8 @@ Suggested initial benchmark tiers:
 | Development | 100 | Functional testing |
 | Initial target | 1,000 | First performance baseline |
 | Medium | 10,000 | Optimization target |
-| Stretch | 50,000 | Advanced benchmark |
+| Advanced | 50,000 | Advanced benchmark |
+| Scale target | 300,000 | Long-term target, first measured right after the Phase 1 kernel |
 
 These are proposed targets, not verified capabilities.
 
@@ -1717,7 +1718,7 @@ Implement:
 - Advanced checkpointing.
 - Remote persistence.
 - Performance profiling.
-- WebAssembly optimization.
+- Engine optimization.
 
 Exit criterion: Users can execute, compare, reproduce and inspect experiments with documented performance and reproducibility guarantees.
 

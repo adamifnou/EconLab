@@ -1,6 +1,18 @@
 # EconLab
 
-A reprogrammable economics simulation framework with an economy-agnostic kernel. `ECONLAB_SRS.md` is the authoritative spec; `ECONLAB_GPT.md` and `ECONLAB_GEMINI.md` are historical drafts. The tech stack and test command are not chosen yet: both must be recorded in an ADR and here before the first ticket.
+A reprogrammable economics simulation framework with an economy-agnostic kernel. `ECONLAB_SRS.md` is the authoritative spec; `ECONLAB_GPT.md` and `ECONLAB_GEMINI.md` are historical drafts.
+
+## Tech stack
+
+Decisions and reasons are in `docs/adr/`.
+
+- **Engine** (kernel and economic modules): Rust, native and WebAssembly. The kernel and the modules are separate Cargo packages.
+- **UI**, after Phase 1: TypeScript, Node 26, npm.
+- **Amounts that must balance**: `i64` whole numbers with checked arithmetic. Never floats.
+- **Fast tests**: `cargo test`
+- **Full check**, before each merge: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`, plus the Chromium test. GitHub Actions runs it on every push.
+
+None of this is installed yet. The first ticket sets it up and records the Chromium test command here.
 
 ## Roles
 
