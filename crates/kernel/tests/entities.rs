@@ -1,5 +1,5 @@
 use econlab_kernel::{
-    EntityType, Property, RegistrationError, Value, ValueError, ValueType, World,
+    EntityId, EntityType, Property, RegistrationError, Status, Value, ValueError, ValueType, World,
 };
 
 #[test]
@@ -369,4 +369,205 @@ fn defaults_that_break_their_own_property_are_refused() {
     );
     world.register_type(at_bounds.clone()).unwrap();
     assert_eq!(world.entity_type("AtBounds"), Some(&at_bounds));
+}
+
+fn field(name: &str, value_type: ValueType, optional: bool, default: Value) -> Property {
+    Property {
+        name: name.to_string(),
+        ..property(value_type, optional, default)
+    }
+}
+
+fn int_any() -> ValueType {
+    ValueType::Integer {
+        min: None,
+        max: None,
+    }
+}
+
+fn float_any() -> ValueType {
+    ValueType::Float {
+        min: None,
+        max: None,
+    }
+}
+
+const CELL_FIELDS: [&str; 11] = [
+    "flag", "count", "ratio", "label", "colour", "link", "o_flag", "o_count", "o_ratio", "o_label",
+    "o_colour",
+];
+
+fn read(world: &World, id: EntityId, names: &[&str]) -> Vec<Value> {
+    names
+        .iter()
+        .map(|name| world.property(id, name).unwrap())
+        .collect()
+}
+
+#[test]
+fn created_entities_hold_given_values_and_defaults_for_the_rest() {
+    let mut world = World::new();
+    let colours = || enumeration(&["red", "teal"]);
+    let cell = entity_type(
+        "Cell",
+        1,
+        vec![
+            field("flag", ValueType::Boolean, false, Value::Boolean(false)),
+            Property {
+                mutable: false,
+                ..field("count", int_any(), false, Value::Integer(7))
+            },
+            field("ratio", float_any(), false, Value::Float(0.5)),
+            field(
+                "label",
+                ValueType::String,
+                false,
+                Value::String("none".to_string()),
+            ),
+            field(
+                "colour",
+                colours(),
+                false,
+                Value::Enumeration("red".to_string()),
+            ),
+            field("link", ValueType::Reference, true, Value::Null),
+            field("o_flag", ValueType::Boolean, true, Value::Null),
+            field("o_count", int_any(), true, Value::Null),
+            field("o_ratio", float_any(), true, Value::Null),
+            field("o_label", ValueType::String, true, Value::Null),
+            field("o_colour", colours(), true, Value::Null),
+        ],
+    );
+    let thing = entity_type(
+        "Thing",
+        2,
+        vec![
+            field("size", int_any(), false, Value::Integer(1)),
+            field("maybe", int_any(), true, Value::Integer(4)),
+            field("link", ValueType::Reference, true, Value::Null),
+        ],
+    );
+    world.register_type(cell).unwrap();
+    world.register_type(thing).unwrap();
+
+    let a = world.create_entity("Cell", 5, &[]).unwrap();
+    let t1 = world
+        .create_entity("Thing", 6, &[("size", Value::Integer(99))])
+        .unwrap();
+    let b = world
+        .create_entity(
+            "Cell",
+            7,
+            &[
+                ("flag", Value::Boolean(true)),
+                ("count", Value::Integer(i64::MAX)),
+                ("ratio", Value::Float(-2.25)),
+                ("label", Value::String("hello".to_string())),
+                ("colour", Value::Enumeration("teal".to_string())),
+                ("link", Value::Reference(a)),
+                ("o_flag", Value::Boolean(true)),
+                ("o_count", Value::Integer(i64::MIN)),
+                ("o_ratio", Value::Float(1.5)),
+                ("o_label", Value::String(String::new())),
+                ("o_colour", Value::Enumeration("teal".to_string())),
+            ],
+        )
+        .unwrap();
+    let c = world
+        .create_entity(
+            "Cell",
+            8,
+            &[
+                ("flag", Value::Boolean(true)),
+                ("o_flag", Value::Null),
+                ("o_count", Value::Null),
+                ("o_ratio", Value::Null),
+                ("o_label", Value::Null),
+                ("o_colour", Value::Null),
+            ],
+        )
+        .unwrap();
+    let t2 = world
+        .create_entity(
+            "Thing",
+            9,
+            &[("maybe", Value::Null), ("link", Value::Reference(b))],
+        )
+        .unwrap();
+
+    let facts = |id| {
+        (
+            world.type_name(id).unwrap(),
+            world.created_at(id).unwrap(),
+            world.status(id).unwrap(),
+        )
+    };
+    assert_eq!(facts(a), ("Cell", 5, Status::Created));
+    assert_eq!(facts(t1), ("Thing", 6, Status::Created));
+    assert_eq!(facts(b), ("Cell", 7, Status::Created));
+    assert_eq!(facts(c), ("Cell", 8, Status::Created));
+    assert_eq!(facts(t2), ("Thing", 9, Status::Created));
+
+    let null = || Value::Null;
+    assert_eq!(
+        read(&world, a, &CELL_FIELDS),
+        vec![
+            Value::Boolean(false),
+            Value::Integer(7),
+            Value::Float(0.5),
+            Value::String("none".to_string()),
+            Value::Enumeration("red".to_string()),
+            null(),
+            null(),
+            null(),
+            null(),
+            null(),
+            null(),
+        ]
+    );
+    assert_eq!(
+        read(&world, b, &CELL_FIELDS),
+        vec![
+            Value::Boolean(true),
+            Value::Integer(i64::MAX),
+            Value::Float(-2.25),
+            Value::String("hello".to_string()),
+            Value::Enumeration("teal".to_string()),
+            Value::Reference(a),
+            Value::Boolean(true),
+            Value::Integer(i64::MIN),
+            Value::Float(1.5),
+            Value::String(String::new()),
+            Value::Enumeration("teal".to_string()),
+        ]
+    );
+    assert_eq!(
+        read(&world, c, &CELL_FIELDS),
+        vec![
+            Value::Boolean(true),
+            Value::Integer(7),
+            Value::Float(0.5),
+            Value::String("none".to_string()),
+            Value::Enumeration("red".to_string()),
+            null(),
+            null(),
+            null(),
+            null(),
+            null(),
+            null(),
+        ]
+    );
+    let thing_fields = ["size", "maybe", "link"];
+    assert_eq!(
+        read(&world, t1, &thing_fields),
+        vec![Value::Integer(99), Value::Integer(4), null()]
+    );
+    assert_eq!(
+        read(&world, t2, &thing_fields),
+        vec![Value::Integer(1), null(), Value::Reference(b)]
+    );
+
+    let ids: Vec<EntityId> = world.entity_ids().collect();
+    assert_eq!(ids, vec![a, t1, b, c, t2]);
+    assert!(ids.windows(2).all(|pair| pair[0] < pair[1]));
 }
