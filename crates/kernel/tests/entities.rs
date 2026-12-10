@@ -1116,3 +1116,167 @@ fn only_the_lifecycle_table_transitions_succeed_and_nothing_is_deleted() {
     assert!(made.iter().all(|id| *id < fresh));
     assert_eq!(world.status(fresh), Ok(Status::Created));
 }
+
+const NODE_FIELDS: [&str; 3] = ["link", "n", "label"];
+
+fn world_with_node() -> World {
+    let mut world = World::new();
+    world
+        .register_type(entity_type(
+            "Node",
+            1,
+            vec![
+                field("link", ValueType::Reference, true, Value::Null),
+                field("n", int_range(), false, Value::Integer(1)),
+                field("label", ValueType::String, true, Value::Null),
+            ],
+        ))
+        .unwrap();
+    world
+}
+
+/// References to, and changes of, entities that are not closed all work.
+fn open_entities_accept_references_and_changes(world: &mut World) {
+    let created = world.create_entity("Node", 1, &[]).unwrap();
+    let active = world.create_entity("Node", 1, &[]).unwrap();
+    world.set_status(active, Status::Active).unwrap();
+    let inactive = world.create_entity("Node", 1, &[]).unwrap();
+    world.set_status(inactive, Status::Active).unwrap();
+    world.set_status(inactive, Status::Inactive).unwrap();
+    for target in [created, active, inactive] {
+        let holder = world
+            .create_entity("Node", 2, &[("link", Value::Reference(target))])
+            .unwrap();
+        assert_eq!(world.property(holder, "link"), Ok(Value::Reference(target)));
+        let other = world.create_entity("Node", 2, &[]).unwrap();
+        world
+            .set_property(other, "link", Value::Reference(target))
+            .unwrap();
+        assert_eq!(world.property(other, "link"), Ok(Value::Reference(target)));
+        world.set_property(target, "n", Value::Integer(6)).unwrap();
+        assert_eq!(world.property(target, "n"), Ok(Value::Integer(6)));
+    }
+}
+
+fn create_trio(world: &mut World) -> (EntityId, EntityId, EntityId) {
+    let target = world
+        .create_entity(
+            "Node",
+            7,
+            &[
+                ("n", Value::Integer(4)),
+                ("label", Value::String("tt".to_string())),
+            ],
+        )
+        .unwrap();
+    let holder = world
+        .create_entity(
+            "Node",
+            8,
+            &[("n", Value::Integer(2)), ("link", Value::Reference(target))],
+        )
+        .unwrap();
+    let free = world.create_entity("Node", 8, &[]).unwrap();
+    (target, holder, free)
+}
+
+#[test]
+fn ended_and_archived_entities_stay_readable_but_are_frozen_and_unreferenceable() {
+    let mut world = world_with_node();
+    let mut control = world_with_node();
+    open_entities_accept_references_and_changes(&mut world);
+    open_entities_accept_references_and_changes(&mut control);
+
+    let reference_closed = || EntityError::InvalidValue {
+        property: "link".to_string(),
+        reason: ValueError::ReferenceClosed,
+    };
+
+    for archived in [false, true] {
+        let case = if archived { "archived" } else { "ended" };
+        let (target, holder, free) = create_trio(&mut world);
+        assert_eq!(create_trio(&mut control), (target, holder, free), "{case}");
+        let before = read(&world, target, &NODE_FIELDS);
+        assert_eq!(
+            before,
+            vec![
+                Value::Null,
+                Value::Integer(4),
+                Value::String("tt".to_string())
+            ]
+        );
+
+        for w in [&mut world, &mut control] {
+            w.set_status(target, Status::Ended).unwrap();
+            if archived {
+                w.set_status(target, Status::Archived).unwrap();
+            }
+        }
+        let status = if archived {
+            Status::Archived
+        } else {
+            Status::Ended
+        };
+
+        // Still readable, exactly as before.
+        assert_eq!(world.type_name(target), Ok("Node"), "{case}");
+        assert_eq!(world.created_at(target), Ok(7), "{case}");
+        assert_eq!(world.status(target), Ok(status), "{case}");
+        assert_eq!(read(&world, target, &NODE_FIELDS), before, "{case}");
+
+        // Frozen.
+        assert_eq!(
+            world.set_property(target, "n", Value::Integer(5)),
+            Err(EntityError::EntityClosed(target)),
+            "{case}"
+        );
+        assert_eq!(read(&world, target, &NODE_FIELDS), before, "{case}");
+        assert_eq!(world.status(target), Ok(status), "{case}");
+
+        // No new reference to it, at creation or by change.
+        let ids_before: Vec<EntityId> = world.entity_ids().collect();
+        assert_eq!(
+            world.create_entity("Node", 9, &[("link", Value::Reference(target))]),
+            Err(reference_closed()),
+            "{case}"
+        );
+        assert_eq!(world.entity_ids().collect::<Vec<_>>(), ids_before, "{case}");
+        assert_eq!(
+            world.set_property(free, "link", Value::Reference(target)),
+            Err(reference_closed()),
+            "{case}"
+        );
+        assert_eq!(world.property(free, "link"), Ok(Value::Null), "{case}");
+
+        // An older reference still resolves, and its holder stays editable.
+        assert_eq!(world.property(holder, "link"), Ok(Value::Reference(target)));
+        world.set_property(holder, "n", Value::Integer(3)).unwrap();
+        control
+            .set_property(holder, "n", Value::Integer(3))
+            .unwrap();
+        assert_eq!(world.property(holder, "n"), Ok(Value::Integer(3)), "{case}");
+        assert_eq!(world.property(holder, "link"), Ok(Value::Reference(target)));
+        assert_eq!(
+            world.set_property(holder, "link", Value::Reference(target)),
+            Err(reference_closed()),
+            "{case}"
+        );
+        assert_eq!(world.property(holder, "link"), Ok(Value::Reference(target)));
+        world.set_property(holder, "link", Value::Null).unwrap();
+        control.set_property(holder, "link", Value::Null).unwrap();
+        assert_eq!(world.property(holder, "link"), Ok(Value::Null), "{case}");
+
+        // The refusals used up no id.
+        let next = world.create_entity("Node", 20, &[]).unwrap();
+        assert_eq!(
+            control.create_entity("Node", 20, &[]).unwrap(),
+            next,
+            "{case}"
+        );
+        assert_eq!(
+            world.entity_ids().collect::<Vec<_>>(),
+            control.entity_ids().collect::<Vec<_>>(),
+            "{case}"
+        );
+    }
+}
