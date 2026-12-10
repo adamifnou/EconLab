@@ -1,5 +1,6 @@
 use econlab_kernel::{
-    EntityId, EntityType, Property, RegistrationError, Status, Value, ValueError, ValueType, World,
+    EntityError, EntityId, EntityType, Property, RegistrationError, Status, Value, ValueError,
+    ValueType, World,
 };
 
 #[test]
@@ -570,4 +571,244 @@ fn created_entities_hold_given_values_and_defaults_for_the_rest() {
     let ids: Vec<EntityId> = world.entity_ids().collect();
     assert_eq!(ids, vec![a, t1, b, c, t2]);
     assert!(ids.windows(2).all(|pair| pair[0] < pair[1]));
+}
+
+type Refusal<'a> = (&'a str, Vec<(&'a str, Value)>, EntityError);
+
+const GUARDED_FIELDS: [&str; 6] = ["count", "ratio", "colour", "link", "label", "flag"];
+
+fn world_with_guarded() -> World {
+    let mut world = World::new();
+    world
+        .register_type(entity_type(
+            "Guarded",
+            1,
+            vec![
+                field("count", int_range(), false, Value::Integer(1)),
+                field("ratio", float_bounds(0.0, 1.0), false, Value::Float(0.5)),
+                field(
+                    "colour",
+                    enumeration(&["red", "teal"]),
+                    false,
+                    Value::Enumeration("red".to_string()),
+                ),
+                field("link", ValueType::Reference, true, Value::Null),
+                field(
+                    "label",
+                    ValueType::String,
+                    false,
+                    Value::String("x".to_string()),
+                ),
+                field("flag", ValueType::Boolean, false, Value::Boolean(false)),
+            ],
+        ))
+        .unwrap();
+    world
+}
+
+#[test]
+fn refused_creations_change_nothing_and_use_up_no_id() {
+    let mut world = world_with_guarded();
+    let mut control = world_with_guarded();
+    let first = world
+        .create_entity("Guarded", 1, &[("count", Value::Integer(3))])
+        .unwrap();
+    assert_eq!(
+        control
+            .create_entity("Guarded", 1, &[("count", Value::Integer(3))])
+            .unwrap(),
+        first
+    );
+    let first_values = read(&world, first, &GUARDED_FIELDS);
+
+    // An id issued by a bigger world that this world never issued.
+    let mut other = world_with_guarded();
+    let ghost = (0..5)
+        .map(|_| other.create_entity("Guarded", 1, &[]).unwrap())
+        .last()
+        .unwrap();
+
+    let invalid = |property: &str, reason| EntityError::InvalidValue {
+        property: property.to_string(),
+        reason,
+    };
+    let text = |s: &str| Value::String(s.to_string());
+    let valid_first = ("flag", Value::Boolean(true));
+    let nan = Value::Float(f64::NAN);
+    let refusals: Vec<Refusal> = vec![
+        ("Nope", vec![], EntityError::UnknownType("Nope".to_string())),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("zzz", Value::Integer(1))],
+            EntityError::UnknownProperty("zzz".to_string()),
+        ),
+        (
+            "Guarded",
+            vec![("count", Value::Integer(2)), ("count", Value::Integer(3))],
+            EntityError::DuplicateProperty("count".to_string()),
+        ),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("count", Value::Boolean(true))],
+            invalid("count", ValueError::WrongType),
+        ),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("ratio", Value::Integer(1))],
+            invalid("ratio", ValueError::WrongType),
+        ),
+        (
+            "Guarded",
+            vec![
+                valid_first.clone(),
+                ("label", Value::Enumeration("x".to_string())),
+            ],
+            invalid("label", ValueError::WrongType),
+        ),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("colour", text("red"))],
+            invalid("colour", ValueError::WrongType),
+        ),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("flag", Value::Integer(1))],
+            invalid("flag", ValueError::WrongType),
+        ),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("link", Value::Integer(1))],
+            invalid("link", ValueError::WrongType),
+        ),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("count", Value::Null)],
+            invalid("count", ValueError::NullNotAllowed),
+        ),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("label", Value::Null)],
+            invalid("label", ValueError::NullNotAllowed),
+        ),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("count", Value::Integer(11))],
+            invalid("count", ValueError::OutOfRange),
+        ),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("count", Value::Integer(-1))],
+            invalid("count", ValueError::OutOfRange),
+        ),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("ratio", Value::Float(1.5))],
+            invalid("ratio", ValueError::OutOfRange),
+        ),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("ratio", Value::Float(-0.5))],
+            invalid("ratio", ValueError::OutOfRange),
+        ),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("ratio", nan)],
+            invalid("ratio", ValueError::NotFinite),
+        ),
+        (
+            "Guarded",
+            vec![valid_first.clone(), ("ratio", Value::Float(f64::INFINITY))],
+            invalid("ratio", ValueError::NotFinite),
+        ),
+        (
+            "Guarded",
+            vec![
+                valid_first.clone(),
+                ("ratio", Value::Float(f64::NEG_INFINITY)),
+            ],
+            invalid("ratio", ValueError::NotFinite),
+        ),
+        (
+            "Guarded",
+            vec![
+                valid_first.clone(),
+                ("colour", Value::Enumeration("blue".to_string())),
+            ],
+            invalid("colour", ValueError::NotAllowed),
+        ),
+        (
+            "Guarded",
+            vec![valid_first, ("link", Value::Reference(ghost))],
+            invalid("link", ValueError::ReferenceNotFound),
+        ),
+    ];
+
+    for (i, (type_name, values, expected)) in refusals.into_iter().enumerate() {
+        let ids_before: Vec<EntityId> = world.entity_ids().collect();
+        assert_eq!(
+            world.create_entity(type_name, 50, &values),
+            Err(expected),
+            "case {i}"
+        );
+        assert_eq!(
+            world.entity_ids().collect::<Vec<_>>(),
+            ids_before,
+            "case {i}"
+        );
+        assert_eq!(
+            read(&world, first, &GUARDED_FIELDS),
+            first_values,
+            "case {i}"
+        );
+
+        // The next success gets the id right after the last one, as in the control world.
+        let given = [("count", Value::Integer(i as i64 % 10))];
+        let id = world
+            .create_entity("Guarded", 60 + i as u64, &given)
+            .unwrap();
+        let control_id = control
+            .create_entity("Guarded", 60 + i as u64, &given)
+            .unwrap();
+        assert_eq!(id, control_id, "case {i}");
+        assert_eq!(
+            read(&world, id, &GUARDED_FIELDS),
+            read(&control, id, &GUARDED_FIELDS),
+            "case {i}"
+        );
+        assert_eq!(world.created_at(id).unwrap(), 60 + i as u64, "case {i}");
+        assert_eq!(
+            world.entity_ids().collect::<Vec<_>>(),
+            control.entity_ids().collect::<Vec<_>>(),
+            "case {i}"
+        );
+    }
+
+    // Reference defaults: any entity default is refused; a non-reference one is the wrong type.
+    let mut reference_default = |name: &str, optional: bool, default: Value, reason: ValueError| {
+        let result = world.register_type(entity_type(
+            name,
+            1,
+            vec![field("link", ValueType::Reference, optional, default)],
+        ));
+        let error = RegistrationError::InvalidDefault {
+            property: "link".to_string(),
+            reason,
+        };
+        assert_eq!(result, Err(error), "{name}");
+        assert_eq!(world.entity_type(name), None, "{name}");
+    };
+    reference_default(
+        "R1",
+        true,
+        Value::Reference(first),
+        ValueError::ReferenceDefault,
+    );
+    reference_default(
+        "R2",
+        false,
+        Value::Reference(first),
+        ValueError::ReferenceDefault,
+    );
+    reference_default("R3", true, Value::Integer(1), ValueError::WrongType);
+    reference_default("R4", false, Value::Integer(1), ValueError::WrongType);
 }
