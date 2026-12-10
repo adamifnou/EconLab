@@ -1,6 +1,6 @@
 use econlab_kernel::{
-    Change, EntityType, RegistrationError, Resource, ResourceError, ResourceNature, Status,
-    StockFlow, Transaction, TransactionError, TransactionInfo, World,
+    Change, EntityError, EntityType, RegistrationError, Resource, ResourceError, ResourceNature,
+    Status, StockFlow, Transaction, TransactionError, TransactionInfo, World,
 };
 
 fn resource(name: &str, unit: &str, nature: ResourceNature, flags: [bool; 4]) -> Resource {
@@ -657,4 +657,97 @@ fn transform_turns_inputs_into_outputs_and_refusals_change_nothing() {
         assert_eq!(tx.commit(), Err(TransactionError::ResourceRefused(err)));
         assert_eq!(snap(&world), before);
     }
+}
+
+#[test]
+fn an_entity_holding_stock_cannot_end_until_the_stock_leaves() {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    // Registration order differs from alphabetical order and from the order stock is added.
+    for name in ["zeta", "alpha", "mid"] {
+        let r = resource(name, "gram", ResourceNature::Durable, [true; 4]);
+        world.register_resource(r).unwrap();
+    }
+    let mut tx = world.begin(info("spawn", 1)).unwrap();
+    let [created, active, inactive, sink, g] =
+        [(); 5].map(|_| tx.create_entity("Zorp", &[]).unwrap());
+    for e in [created, active, inactive] {
+        for r in ["mid", "alpha", "zeta"] {
+            tx.add(e, r, 1).unwrap();
+        }
+    }
+    // Moving to Active and Inactive while holding stock is fine.
+    tx.set_status(active, Status::Active).unwrap();
+    tx.set_status(inactive, Status::Active).unwrap();
+    tx.set_status(inactive, Status::Inactive).unwrap();
+    tx.commit().unwrap();
+    let state = |w: &World, e| {
+        (
+            w.status(e).unwrap(),
+            ["zeta", "alpha", "mid"].map(|r| w.stock(e, r).unwrap()),
+        )
+    };
+    assert_eq!(state(&world, active).0, Status::Active);
+    assert_eq!(state(&world, inactive).0, Status::Inactive);
+
+    // Ending is refused, naming the first held resource in registration order.
+    for e in [created, active, inactive] {
+        let before = state(&world, e);
+        let err = EntityError::HoldsStock {
+            entity: e,
+            resource: "zeta".to_string(),
+        };
+        let mut tx = world.begin(info("end", 1)).unwrap();
+        assert_eq!(tx.set_status(e, Status::Ended), Err(err.clone()));
+        assert_eq!(state(&tx, e), before);
+        assert_eq!(tx.commit(), Err(TransactionError::Refused(err)));
+        assert_eq!(state(&world, e), before);
+    }
+
+    // Stock added earlier in the same transaction blocks too.
+    let mut tx = world.begin(info("end", 1)).unwrap();
+    tx.add(g, "mid", 1).unwrap();
+    let err = EntityError::HoldsStock {
+        entity: g,
+        resource: "mid".to_string(),
+    };
+    assert_eq!(tx.set_status(g, Status::Ended), Err(err));
+    drop(tx);
+    assert_eq!(state(&world, g), (Status::Created, [0; 3]));
+
+    // Removing, transferring, or both, in the same transaction lets the entity end.
+    let mut tx = world.begin(info("setup", 1)).unwrap();
+    let [h1, h2, h3] = [(); 3].map(|_| tx.create_entity("Zorp", &[]).unwrap());
+    for e in [h1, h2, h3] {
+        tx.add(e, "mid", 2).unwrap();
+        tx.add(e, "alpha", 3).unwrap();
+    }
+    tx.commit().unwrap();
+    let mut tx = world.begin(info("wind up", 1)).unwrap();
+    for r in ["mid", "alpha"] {
+        tx.remove(h1, r, tx.stock(h1, r).unwrap()).unwrap();
+        tx.transfer(h2, sink, r, tx.stock(h2, r).unwrap()).unwrap();
+    }
+    tx.remove(h3, "alpha", 3).unwrap();
+    tx.transfer(h3, sink, "mid", 2).unwrap();
+    // Another entity's stock does not block.
+    for e in [h1, h2, h3] {
+        tx.set_status(e, Status::Ended).unwrap();
+    }
+    tx.commit().unwrap();
+    for e in [h1, h2, h3] {
+        assert_eq!(state(&world, e), (Status::Ended, [0; 3]));
+    }
+    assert_eq!(state(&world, sink).1, [0, 3, 4]);
+
+    // Rolling back "remove, then end" restores status and stock.
+    let before = state(&world, created);
+    let mut tx = world.begin(info("undo", 1)).unwrap();
+    for r in ["mid", "alpha", "zeta"] {
+        tx.remove(created, r, 1).unwrap();
+    }
+    tx.set_status(created, Status::Ended).unwrap();
+    assert_eq!(state(&tx, created), (Status::Ended, [0; 3]));
+    drop(tx);
+    assert_eq!(state(&world, created), before);
 }
