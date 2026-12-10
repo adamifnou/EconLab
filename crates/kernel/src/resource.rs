@@ -82,6 +82,15 @@ impl World {
         Ok(self.resources[self.resource_at(resource)?].flow.clone())
     }
 
+    /// The first resource, in registration order, that `entity` holds.
+    pub(crate) fn first_held(&self, entity: EntityId) -> Option<&str> {
+        let held = self
+            .resources
+            .iter()
+            .find(|e| e.stocks.contains_key(&entity));
+        held.map(|e| e.definition.name.as_str())
+    }
+
     fn resource_at(&self, name: &str) -> Result<usize, ResourceError> {
         self.resource_index
             .get(name)

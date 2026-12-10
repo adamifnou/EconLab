@@ -53,6 +53,11 @@ pub enum EntityError {
         to: Status,
     },
     EntityClosed(EntityId),
+    /// Ending refused; the first resource held, in registration order.
+    HoldsStock {
+        entity: EntityId,
+        resource: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -205,6 +210,11 @@ impl fmt::Display for EntityError {
                 write!(f, "an entity cannot go from {from:?} to {to:?}")
             }
             Self::EntityClosed(id) => write!(f, "entity {} has ended and cannot be changed", id.0),
+            Self::HoldsStock { entity, resource } => write!(
+                f,
+                "entity {} still holds {resource}, so it cannot end until the stock is removed or transferred",
+                entity.0
+            ),
         }
     }
 }

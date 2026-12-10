@@ -203,6 +203,14 @@ impl World {
         if !from.can_become(status) {
             return Err(EntityError::InvalidTransition { from, to: status });
         }
+        if status == Status::Ended
+            && let Some(resource) = self.first_held(id)
+        {
+            return Err(EntityError::HoldsStock {
+                entity: id,
+                resource: resource.to_string(),
+            });
+        }
         self.entities[index].status = status;
         Ok(())
     }
