@@ -67,7 +67,11 @@ pub struct Tick<'a> {
 }
 
 impl Simulation {
-    pub fn start(mut world: World, schedule: Schedule, seed: u64) -> Result<Simulation, ScheduleError> {
+    pub fn start(
+        mut world: World,
+        schedule: Schedule,
+        seed: u64,
+    ) -> Result<Simulation, ScheduleError> {
         let Schedule {
             calendar,
             phases,

@@ -543,8 +543,12 @@ fn a_process_error_stops_the_step_keeps_earlier_commits_and_stops_the_simulation
         custom("p2", "alpha", "day", 0, p2),
         adder("p3", "beta", e, "gloop", 100),
     ];
-    let mut sim =
-        Simulation::start(world, schedule("day", &[], &["alpha", "beta"], processes), 0).unwrap();
+    let mut sim = Simulation::start(
+        world,
+        schedule("day", &[], &["alpha", "beta"], processes),
+        0,
+    )
+    .unwrap();
     assert_eq!(sim.step(), Ok(1));
     let want = [("p1", 1), ("p2", 1), ("p3", 1), ("expire", 1)].map(|(k, t)| (k.to_string(), t));
     assert_eq!(kinds_and_ticks(sim.take_events())[1..], want);
@@ -600,8 +604,12 @@ fn refused_and_uncommitted_transactions_change_nothing_and_do_not_stop_the_run()
         custom("handler", "alpha", "day", 0, handler),
         adder("after", "beta", e, "gloop", 1),
     ];
-    let mut sim =
-        Simulation::start(world, schedule("day", &[], &["alpha", "beta"], processes), 0).unwrap();
+    let mut sim = Simulation::start(
+        world,
+        schedule("day", &[], &["alpha", "beta"], processes),
+        0,
+    )
+    .unwrap();
     sim.take_events();
     for t in 1..=3u64 {
         assert_eq!(sim.step(), Ok(t));

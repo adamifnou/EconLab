@@ -127,3 +127,4 @@ Normal and other distributions, weighted choices, percentage chances (`fraction(
 ## Progress
 
 - [x] A simulation takes and reports a seed
+- [x] SipHash matches its published test values
