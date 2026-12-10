@@ -3,7 +3,7 @@
 use std::mem;
 use std::ops::Deref;
 
-use crate::error::EntityError;
+use crate::error::{EntityError, TransactionError};
 use crate::schema::{EntityId, Status, Value};
 use crate::world::World;
 
@@ -46,14 +46,12 @@ pub enum Change {
     },
 }
 
-/// Why a transaction was refused.
-#[derive(Debug, Clone, PartialEq)]
-pub enum TransactionError {}
-
 pub struct Transaction<'a> {
     world: &'a mut World,
     info: TransactionInfo,
     changes: Vec<Change>,
+    /// The first refused operation: it blocks the commit.
+    refused: Option<EntityError>,
 }
 
 impl World {
@@ -62,6 +60,7 @@ impl World {
             world: self,
             info,
             changes: Vec::new(),
+            refused: None,
         })
     }
 
@@ -93,11 +92,11 @@ impl Transaction<'_> {
         type_name: &str,
         values: &[(&str, Value)],
     ) -> Result<EntityId, EntityError> {
-        let entity = self
-            .world
-            .create_entity(type_name, self.info.tick, values)?;
-        self.changes.push(Change::Created { entity });
-        Ok(entity)
+        let result = self.world.create_entity(type_name, self.info.tick, values);
+        if let Ok(entity) = result {
+            self.changes.push(Change::Created { entity });
+        }
+        self.note(result)
     }
 
     pub fn set_property(
@@ -107,28 +106,43 @@ impl Transaction<'_> {
         value: Value,
     ) -> Result<(), EntityError> {
         let before = self.world.property(id, name);
-        self.world.set_property(id, name, value.clone())?;
-        self.changes.push(Change::Property {
-            entity: id,
-            name: name.to_string(),
-            before: before?,
-            after: value,
-        });
-        Ok(())
+        let result = self.world.set_property(id, name, value.clone());
+        if let (Ok(()), Ok(before)) = (&result, before) {
+            self.changes.push(Change::Property {
+                entity: id,
+                name: name.to_string(),
+                before,
+                after: value,
+            });
+        }
+        self.note(result)
     }
 
     pub fn set_status(&mut self, id: EntityId, status: Status) -> Result<(), EntityError> {
         let before = self.world.status(id);
-        self.world.set_status(id, status)?;
-        self.changes.push(Change::Status {
-            entity: id,
-            before: before?,
-            after: status,
-        });
-        Ok(())
+        let result = self.world.set_status(id, status);
+        if let (Ok(()), Ok(before)) = (&result, before) {
+            self.changes.push(Change::Status {
+                entity: id,
+                before,
+                after: status,
+            });
+        }
+        self.note(result)
+    }
+
+    /// Passes a result through, keeping the first refusal.
+    fn note<T>(&mut self, result: Result<T, EntityError>) -> Result<T, EntityError> {
+        if let Err(error) = &result {
+            self.refused.get_or_insert_with(|| error.clone());
+        }
+        result
     }
 
     pub fn commit(mut self) -> Result<EventId, TransactionError> {
+        if let Some(error) = self.refused.take() {
+            return Err(TransactionError::Refused(error));
+        }
         let id = EventId(self.world.events.len() as u64);
         self.world.events.push(Event {
             id,

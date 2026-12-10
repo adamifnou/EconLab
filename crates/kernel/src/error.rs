@@ -50,6 +50,13 @@ pub enum EntityError {
     EntityClosed(EntityId),
 }
 
+/// Why a transaction was refused.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TransactionError {
+    /// The first refused operation.
+    Refused(EntityError),
+}
+
 impl fmt::Display for ValueError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
