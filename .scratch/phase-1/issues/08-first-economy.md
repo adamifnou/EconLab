@@ -1,6 +1,6 @@
 # 08: A first economy, without money
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 07
 **SRS:** 2.1, 3.1 (Layer 4), 3.2, 4.4, 7.2, 8.1, 8.3, 9.1, 9.5, 12.2, FR-09, FR-10, FR-11, AC-01, AC-02, AC-05, AC-08, AC-13
@@ -141,22 +141,22 @@ Money, prices and wages; a second behavior or production module; the effects of 
 
 ## Acceptance criteria
 
-- [ ] The village runs 365 days with no error, and matches Scope 5's table every day (AC-01, AC-13).
-- [ ] A normal village day records exactly the five events of Scope 2, in that order.
-- [ ] In a shortage, households get the shares in Scope 4, including the 5, 3 and 2 example. All the good is handed out and nobody gets more than they wanted.
-- [ ] Tied households share the leftovers differently on different days, as the random draws say.
-- [ ] `unmet` is right in a shortage, and returns to 0 once there is enough.
-- [ ] A `reserve` is built up and then kept, and a household that already holds enough asks for nothing.
-- [ ] Only whole batches are made, and leftover labour expires.
-- [ ] Labour is assigned in turn to several producers, and the good is taken from them in identifier order.
-- [ ] Inactive entities take no part. With no producers, no households, no labour or no bread, the day still completes.
-- [ ] An amount too large for `i64` stops the simulation with an error, not a panic.
-- [ ] Each reason to refuse installation returns `ManifestError::Install` with a message naming the cause, and listing allocation before behavior returns `MissingInterface`.
-- [ ] Replacing `administrative_allocation` with a test module that provides `allocation`, by changing only the manifest and catalogue, runs and gives different results.
-- [ ] Two runs of a village with a shortage give identical stocks, flows and events. Another seed gives different ones.
-- [ ] `docs/adr/0005` records the choice.
-- [ ] `econlab-kernel` and `econlab-model` are unchanged, and all of tickets 02 to 07's behaviours still hold.
-- [ ] `npm run check` passes.
+- [x] The village runs 365 days with no error, and matches Scope 5's table every day (AC-01, AC-13).
+- [x] A normal village day records exactly the five events of Scope 2, in that order.
+- [x] In a shortage, households get the shares in Scope 4, including the 5, 3 and 2 example. All the good is handed out and nobody gets more than they wanted.
+- [x] Tied households share the leftovers differently on different days, as the random draws say.
+- [x] `unmet` is right in a shortage, and returns to 0 once there is enough.
+- [x] A `reserve` is built up and then kept, and a household that already holds enough asks for nothing.
+- [x] Only whole batches are made, and leftover labour expires.
+- [x] Labour is assigned in turn to several producers, and the good is taken from them in identifier order.
+- [x] Inactive entities take no part. With no producers, no households, no labour or no bread, the day still completes.
+- [x] An amount too large for `i64` stops the simulation with an error, not a panic.
+- [x] Each reason to refuse installation returns `ManifestError::Install` with a message naming the cause, and listing allocation before behavior returns `MissingInterface`.
+- [x] Replacing `administrative_allocation` with a test module that provides `allocation`, by changing only the manifest and catalogue, runs and gives different results.
+- [x] Two runs of a village with a shortage give identical stocks, flows and events. Another seed gives different ones.
+- [x] `docs/adr/0005` records the choice.
+- [x] `econlab-kernel` and `econlab-model` are unchanged, and all of tickets 02 to 07's behaviours still hold.
+- [x] `npm run check` passes.
 
 ## Progress
 
@@ -169,3 +169,12 @@ Money, prices and wages; a second behavior or production module; the effects of 
 - [x] A module refuses two types or two resources that are the same.
 - [x] A module refuses a resource it cannot transfer or transform. All behaviours built; review next.
 - [x] Review round 1: test gaps closed; `recipe` needs only its labour transformable.
+- [x] Fresh QA verification passed.
+
+## Notes for later tickets
+
+From the economics review. The code follows this ticket; these are limits of its rules:
+
+- The random draw breaks only exact ties, so in a lasting shortage a household with a small claim can get nothing every day. Needs of 3, 3, 3 and 1 with 3 loaves a day always leave the last with none.
+- In a shortage, topping up a `reserve` counts as much as today's need, so one household can save while another goes hungry.
+- Labour is shared out without regard to batch size, so many small producers can each hold too little to make anything.
