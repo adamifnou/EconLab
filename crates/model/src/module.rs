@@ -1,12 +1,14 @@
 //! What a module declares, and what it sees while installing.
 
-use econlab_kernel::{Process, Property, Random, Value, ValueType, World};
+use econlab_kernel::{
+    Invariant, Process, Property, Random, RegistrationError, Value, ValueType, World,
+};
 
 use crate::error::ManifestError;
 use crate::manifest::{Category, ModuleUse};
 
-/// One piece of economics. Its id must not contain `/`: the kernel sees its processes and
-/// setup random streams as `<module id>/<name>`.
+/// One piece of economics. Its id must not contain `/`: the kernel sees its processes,
+/// invariants and setup random streams as `<module id>/<name>`.
 #[derive(Clone)]
 pub struct Module {
     /// Unique within a catalogue.
@@ -142,10 +144,22 @@ impl Setup<'_> {
 
     /// Adds a process, which the kernel sees as `<module id>/<process name>`.
     pub fn add_process(&mut self, mut process: Process) {
-        // An empty name stays empty so that the kernel refuses it, as it would any process.
-        if !process.name.is_empty() {
-            process.name = format!("{}/{}", self.module, process.name);
-        }
+        process.name = self.qualify(process.name);
         self.processes.push(process);
+    }
+
+    /// Adds an invariant, which the kernel sees as `<module id>/<invariant name>`.
+    pub fn add_invariant(&mut self, mut invariant: Invariant) -> Result<(), RegistrationError> {
+        invariant.name = self.qualify(invariant.name);
+        self.world.add_invariant(invariant)
+    }
+
+    /// An empty name stays empty so that the kernel refuses it, as it would any name.
+    fn qualify(&self, name: String) -> String {
+        if name.is_empty() {
+            name
+        } else {
+            format!("{}/{name}", self.module)
+        }
     }
 }
