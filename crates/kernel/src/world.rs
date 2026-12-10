@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::schema::{EntityType, RegistrationError, ValueType};
+use crate::schema::{EntityType, Property, RegistrationError, Value, ValueError, ValueType};
 
 #[derive(Debug, Default)]
 pub struct World {
@@ -32,6 +32,12 @@ impl World {
                 ));
             }
             check_constraints(&property.name, &property.value_type)?;
+            check_value(property, &property.default).map_err(|reason| {
+                RegistrationError::InvalidDefault {
+                    property: property.name.clone(),
+                    reason,
+                }
+            })?;
         }
         self.types.insert(entity_type.name.clone(), entity_type);
         Ok(())
@@ -76,5 +82,46 @@ fn check_constraints(property: &str, value_type: &ValueType) -> Result<(), Regis
             }
         }
         _ => Ok(()),
+    }
+}
+
+/// Checks a value against its property's type and constraints.
+fn check_value(property: &Property, value: &Value) -> Result<(), ValueError> {
+    if *value == Value::Null {
+        return if property.optional {
+            Ok(())
+        } else {
+            Err(ValueError::NullNotAllowed)
+        };
+    }
+    match (&property.value_type, value) {
+        (ValueType::Boolean, Value::Boolean(_)) | (ValueType::String, Value::String(_)) => Ok(()),
+        (ValueType::Integer { min, max }, Value::Integer(v)) => {
+            in_range(v, min.as_ref(), max.as_ref())
+        }
+        (ValueType::Float { min, max }, Value::Float(v)) => {
+            if !v.is_finite() {
+                return Err(ValueError::NotFinite);
+            }
+            in_range(v, min.as_ref(), max.as_ref())
+        }
+        (ValueType::Enumeration { allowed }, Value::Enumeration(v)) => {
+            if allowed.contains(v) {
+                Ok(())
+            } else {
+                Err(ValueError::NotAllowed)
+            }
+        }
+        // A reference default must be null; a null default was handled above.
+        (ValueType::Reference, _) => Err(ValueError::ReferenceDefault),
+        _ => Err(ValueError::WrongType),
+    }
+}
+
+fn in_range<T: PartialOrd>(value: &T, min: Option<&T>, max: Option<&T>) -> Result<(), ValueError> {
+    if min.is_some_and(|min| value < min) || max.is_some_and(|max| value > max) {
+        Err(ValueError::OutOfRange)
+    } else {
+        Ok(())
     }
 }
