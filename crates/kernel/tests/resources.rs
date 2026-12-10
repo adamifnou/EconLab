@@ -481,3 +481,180 @@ fn transfer_moves_stock_conserving_totals_and_refusals_change_nothing() {
         assert_eq!(world.stock_flow("gloop"), Ok(flow.clone()));
     }
 }
+
+#[test]
+fn transform_turns_inputs_into_outputs_and_refusals_change_nothing() {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    let names = ["flour", "labour", "bread", "seed", "rock", "glass", "bulk"];
+    for name in names {
+        let transformable = !["rock", "glass"].contains(&name);
+        let r = resource(
+            name,
+            "gram",
+            ResourceNature::Durable,
+            [true, transformable, true, false],
+        );
+        world.register_resource(r).unwrap();
+    }
+    let mut tx = world.begin(info("spawn", 1)).unwrap();
+    let [t, u, ended, archived] = [(); 4].map(|_| tx.create_entity("Zorp", &[]).unwrap());
+    for (r, n) in [("flour", 10), ("labour", 6), ("seed", 5), ("rock", 2)] {
+        tx.add(t, r, n).unwrap();
+    }
+    tx.add(u, "bulk", i64::MAX).unwrap();
+    tx.set_status(ended, Status::Ended).unwrap();
+    tx.set_status(archived, Status::Ended).unwrap();
+    tx.set_status(archived, Status::Archived).unwrap();
+    tx.commit().unwrap();
+    let snap = |w: &World| {
+        let all = |e| names.map(|r| w.stock(e, r).unwrap());
+        (all(t), all(u), names.map(|r| w.stock_flow(r).unwrap()))
+    };
+    let flow = |w: &World, r| {
+        let f = w.stock_flow(r).unwrap();
+        (f.inflows, f.outflows)
+    };
+    let pairs = |list: &[(&str, i64)]| -> Vec<(String, i64)> {
+        list.iter().map(|(r, n)| (r.to_string(), *n)).collect()
+    };
+
+    // 3 flour and 2 labour become 4 bread; the event keeps the order given.
+    let mut tx = world.begin(info("bake", 1)).unwrap();
+    tx.transform(t, &[("labour", 2), ("flour", 3)], &[("bread", 4)])
+        .unwrap();
+    tx.commit().unwrap();
+    assert_eq!(
+        world.events().last().unwrap().changes,
+        vec![Change::Transformed {
+            entity: t,
+            inputs: pairs(&[("labour", 2), ("flour", 3)]),
+            outputs: pairs(&[("bread", 4)]),
+        }]
+    );
+    let held = |r| world.stock(t, r).unwrap();
+    assert_eq!((held("flour"), held("labour"), held("bread")), (7, 4, 4));
+    assert_eq!(
+        (flow(&world, "flour"), flow(&world, "labour")),
+        ((10, 3), (6, 2))
+    );
+    assert_eq!(flow(&world, "bread"), (4, 0));
+
+    // A resource on both sides; and a non-transformable output is allowed.
+    let mut tx = world.begin(info("sow", 1)).unwrap();
+    tx.transform(t, &[("seed", 5)], &[("seed", 8)]).unwrap();
+    tx.transform(t, &[("flour", 1)], &[("glass", 2)]).unwrap();
+    tx.commit().unwrap();
+    assert_eq!(
+        (world.stock(t, "seed"), world.stock(t, "glass")),
+        (Ok(8), Ok(2))
+    );
+    assert_eq!(flow(&world, "seed"), (13, 5));
+    assert_eq!(flow(&world, "glass"), (2, 0));
+
+    // A dropped transform restores everything, including an entity created in it.
+    let before = snap(&world);
+    let mut tx = world.begin(info("undo", 1)).unwrap();
+    let d = tx.create_entity("Zorp", &[]).unwrap();
+    tx.transform(t, &[("seed", 3)], &[("seed", 4), ("bread", 1)])
+        .unwrap();
+    tx.add(d, "flour", 2).unwrap();
+    tx.transform(d, &[("flour", 2)], &[("bread", 2)]).unwrap();
+    assert_eq!(tx.stock(d, "bread"), Ok(2));
+    drop(tx);
+    assert_eq!(snap(&world), before);
+    assert_eq!(
+        world.stock(d, "bread"),
+        Err(ResourceError::UnknownEntity(d))
+    );
+
+    // Each refusal: exact error, nothing changed anywhere, the commit refused.
+    let mut other = World::new();
+    other.register_type(zorp_type()).unwrap();
+    let mut tx = other.begin(info("spawn", 1)).unwrap();
+    let ids: Vec<_> = (0..9)
+        .map(|_| tx.create_entity("Zorp", &[]).unwrap())
+        .collect();
+    tx.commit().unwrap();
+    let unknown = ids[8];
+    let dup = |r: &str| ResourceError::DuplicateResource(r.to_string());
+    let no = || ResourceError::UnknownResource("nope".to_string());
+    let one = [("flour", 1)];
+    let make = [("bread", 1)];
+    let mut cases: Vec<(_, Vec<(&str, i64)>, Vec<(&str, i64)>, _)> = vec![
+        (t, vec![], make.to_vec(), ResourceError::NoInputs),
+        (t, one.to_vec(), vec![], ResourceError::NoOutputs),
+        (
+            t,
+            vec![("flour", 1), ("flour", 1)],
+            make.to_vec(),
+            dup("flour"),
+        ),
+        (
+            t,
+            one.to_vec(),
+            vec![("bread", 1), ("bread", 1)],
+            dup("bread"),
+        ),
+        (
+            t,
+            vec![("rock", 1)],
+            make.to_vec(),
+            ResourceError::NotTransformable("rock".to_string()),
+        ),
+        (
+            t,
+            vec![("flour", 1), ("labour", 5)],
+            make.to_vec(),
+            ResourceError::NotEnough {
+                entity: t,
+                resource: "labour".to_string(),
+                held: 4,
+                needed: 5,
+            },
+        ),
+        (
+            t,
+            vec![("seed", 9)],
+            vec![("seed", 20)],
+            ResourceError::NotEnough {
+                entity: t,
+                resource: "seed".to_string(),
+                held: 8,
+                needed: 9,
+            },
+        ),
+        (t, one.to_vec(), vec![("bread", 1), ("nope", 1)], no()),
+        (
+            t,
+            one.to_vec(),
+            vec![("bread", 1), ("bulk", 1)],
+            ResourceError::Overflow("bulk".to_string()),
+        ),
+        (t, vec![("nope", 1)], make.to_vec(), no()),
+    ];
+    for n in [0, -1] {
+        let err = ResourceError::AmountNotPositive(n);
+        cases.push((t, vec![("flour", n)], make.to_vec(), err.clone()));
+        cases.push((t, one.to_vec(), vec![("bread", n)], err));
+    }
+    for bad in [unknown, ended, archived] {
+        let err = match bad == unknown {
+            true => ResourceError::UnknownEntity(bad),
+            false => ResourceError::EntityClosed(bad),
+        };
+        cases.push((bad, one.to_vec(), make.to_vec(), err));
+    }
+    let before = snap(&world);
+    for (e, inputs, outputs, err) in cases {
+        let mut tx = world.begin(info("bad", 1)).unwrap();
+        assert_eq!(
+            tx.transform(e, &inputs, &outputs),
+            Err(err.clone()),
+            "{inputs:?} {outputs:?}"
+        );
+        assert_eq!(snap(&tx), before);
+        assert_eq!(tx.commit(), Err(TransactionError::ResourceRefused(err)));
+        assert_eq!(snap(&world), before);
+    }
+}
