@@ -150,8 +150,14 @@ fn entity_streams_match_the_calculation_outside_the_kernel() {
     let (world, a, b) = two_entities();
 
     let parent = Random::new(5, "herd");
-    assert_eq!(two(&mut parent.for_entity(a)), [0xf636d783749f1f4b, 0x110b46d99123501c]);
-    assert_eq!(two(&mut parent.for_entity(b)), [0x217952741420dcf2, 0xfac2c91627dd3eaf]);
+    assert_eq!(
+        two(&mut parent.for_entity(a)),
+        [0xf636d783749f1f4b, 0x110b46d99123501c]
+    );
+    assert_eq!(
+        two(&mut parent.for_entity(b)),
+        [0x217952741420dcf2, 0xfac2c91627dd3eaf]
+    );
     // Order matters for pairs.
     let ab = two(&mut parent.for_entity(a).for_entity(b));
     let ba = two(&mut parent.for_entity(b).for_entity(a));
@@ -162,7 +168,10 @@ fn entity_streams_match_the_calculation_outside_the_kernel() {
     for _ in 0..10 {
         used.next_u64();
     }
-    assert_eq!(two(&mut used.for_entity(a)), [0xf636d783749f1f4b, 0x110b46d99123501c]);
+    assert_eq!(
+        two(&mut used.for_entity(a)),
+        [0xf636d783749f1f4b, 0x110b46d99123501c]
+    );
 
     // An entity stream taken from a process stream (process "alpha", tick 3).
     let seen: Rc<RefCell<Vec<[u64; 2]>>> = Rc::default();
@@ -193,5 +202,8 @@ fn entity_streams_match_the_calculation_outside_the_kernel() {
     for _ in 0..3 {
         sim.step().unwrap();
     }
-    assert_eq!(*seen.borrow(), vec![[0x1d0936531d1e43bc, 0xe46a3ec694422c07]]);
+    assert_eq!(
+        *seen.borrow(),
+        vec![[0x1d0936531d1e43bc, 0xe46a3ec694422c07]]
+    );
 }

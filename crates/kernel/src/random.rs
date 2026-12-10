@@ -1,5 +1,7 @@
 //! Seeded random numbers.
 
+use crate::schema::EntityId;
+
 /// A stream of random numbers. Each number is calculated from the stream's key and its place
 /// in the stream, so nothing is shared with any other stream.
 #[derive(Debug, Clone)]
@@ -24,6 +26,19 @@ impl Random {
             key: [0, 1].map(|n| sip(seed, n, &message)),
             drawn: 0,
         }
+    }
+
+    /// The stream for one entity. It ignores how many numbers this stream has drawn, so an
+    /// entity's luck does not shift with unrelated draws. Order matters for pairs:
+    /// `for_entity(a).for_entity(b)` differs from `for_entity(b).for_entity(a)`.
+    pub fn for_entity(&self, id: EntityId) -> Random {
+        let key = [0u64, 1].map(|n| {
+            let mut message = [0u8; 16];
+            message[..8].copy_from_slice(&id.0.to_le_bytes());
+            message[8..].copy_from_slice(&n.to_le_bytes());
+            sip(self.key[0], self.key[1], &message)
+        });
+        Random { key, drawn: 0 }
     }
 
     pub fn next_u64(&mut self) -> u64 {

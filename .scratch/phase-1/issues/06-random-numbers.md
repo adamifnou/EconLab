@@ -130,3 +130,4 @@ Normal and other distributions, weighted choices, percentage chances (`fraction(
 - [x] SipHash matches its published test values
 - [x] Setup streams draw the specified numbers
 - [x] Process streams draw the specified numbers
+- [x] Entity streams draw the specified numbers
