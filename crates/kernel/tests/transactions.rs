@@ -705,3 +705,45 @@ fn taking_events_empties_the_log_but_changes_nothing_else() {
         TransactionError::UnknownCause(never)
     );
 }
+
+fn message(error: &dyn std::error::Error) -> String {
+    error.to_string()
+}
+
+#[test]
+fn transaction_errors_are_std_errors_with_distinct_messages_that_say_why() {
+    let (world, [a, _]) = purse_baseline();
+    let event = world.events()[0].id;
+
+    let refusals = [too_much(), EntityError::UnknownType("Nope".to_string())];
+    let mut errors = vec![
+        TransactionError::EmptyKind,
+        TransactionError::TickInPast {
+            last: 1717,
+            given: 2323,
+        },
+        TransactionError::UnknownEntity(a),
+        TransactionError::UnknownCause(event),
+        TransactionError::NothingToCommit,
+    ];
+    errors.extend(refusals.iter().cloned().map(TransactionError::Refused));
+
+    let mut messages: Vec<String> = errors.iter().map(|e| message(e)).collect();
+    assert!(messages.iter().all(|m| !m.is_empty()), "{messages:?}");
+
+    // The numbers behind a tick refusal are named.
+    assert!(messages[1].contains("1717") && messages[1].contains("2323"));
+    // A refusal says what the inner refusal says.
+    for (error, inner) in errors[5..].iter().zip(&refusals) {
+        let text = message(error);
+        assert!(text.contains(&inner.to_string()), "{error:?}: {text}");
+    }
+
+    messages.sort();
+    messages.dedup();
+    assert_eq!(
+        messages.len(),
+        errors.len(),
+        "duplicate messages: {messages:?}"
+    );
+}
