@@ -81,3 +81,95 @@ Resources, assets, transactions, events, module-owned state, location, many-to-m
 - [ ] Every refused operation leaves state unchanged, and a refused creation uses up no identifier.
 - [ ] The same sequence of operations run twice gives identical results.
 - [ ] `npm run check` passes.
+
+## Interface
+
+Set by the Master so that tests and code agree. All types are public in `econlab_kernel`; public plain-data types derive `Debug, Clone, PartialEq`.
+
+```rust
+pub struct World;                       // Default; World::new()
+pub struct EntityId;                    // opaque, Copy + Ord; issued by a World
+
+pub struct EntityType { pub name: String, pub version: u32, pub properties: Vec<Property> }
+pub struct Property {
+    pub name: String,
+    pub value_type: ValueType,
+    pub optional: bool,
+    pub default: Value,
+    pub unit: Option<String>,
+    pub mutable: bool,
+}
+pub enum ValueType {
+    Boolean,
+    Integer { min: Option<i64>, max: Option<i64> },
+    Float { min: Option<f64>, max: Option<f64> },   // bounds must be finite
+    String,
+    Enumeration { allowed: Vec<String> },
+    Reference,
+}
+pub enum Value { Null, Boolean(bool), Integer(i64), Float(f64), String(String), Enumeration(String), Reference(EntityId) }
+pub enum Status { Created, Active, Inactive, Ended, Archived }
+
+impl World {
+    pub fn register_type(&mut self, entity_type: EntityType) -> Result<(), RegistrationError>;
+    pub fn entity_type(&self, name: &str) -> Option<&EntityType>;
+
+    pub fn create_entity(&mut self, type_name: &str, tick: u64, values: &[(&str, Value)]) -> Result<EntityId, EntityError>;
+    pub fn entity_ids(&self) -> impl Iterator<Item = EntityId>;          // identifier order
+    pub fn type_name(&self, id: EntityId) -> Result<&str, EntityError>;
+    pub fn created_at(&self, id: EntityId) -> Result<u64, EntityError>;
+    pub fn status(&self, id: EntityId) -> Result<Status, EntityError>;
+    pub fn property(&self, id: EntityId, name: &str) -> Result<Value, EntityError>;
+    pub fn set_property(&mut self, id: EntityId, name: &str, value: Value) -> Result<(), EntityError>;
+    pub fn set_status(&mut self, id: EntityId, status: Status) -> Result<(), EntityError>;
+}
+
+pub enum RegistrationError {            // implements std::error::Error
+    EmptyTypeName,
+    DuplicateTypeName(String),
+    EmptyPropertyName,
+    DuplicatePropertyName(String),
+    MinimumAboveMaximum(String),        // Strings below are the property name
+    NonFiniteBound(String),
+    NoEnumerationValues(String),
+    DuplicateEnumerationValue(String),
+    InvalidDefault { property: String, reason: ValueError },
+}
+pub enum EntityError {                  // implements std::error::Error
+    UnknownType(String),
+    UnknownProperty(String),
+    UnknownEntity(EntityId),
+    DuplicateProperty(String),          // same property given twice at creation
+    ImmutableProperty(String),
+    InvalidValue { property: String, reason: ValueError },
+    InvalidTransition { from: Status, to: Status },
+    EntityClosed(EntityId),             // property change on an ended or archived entity
+}
+pub enum ValueError {                   // implements std::error::Error
+    NullNotAllowed,
+    WrongType,
+    NotFinite,
+    OutOfRange,
+    NotAllowed,                         // not in the enumeration's values
+    ReferenceNotFound,
+    ReferenceClosed,                    // points to an ended or archived entity
+    ReferenceDefault,                   // a reference property's default is not null
+}
+```
+
+A reference property that is not optional is refused as `InvalidDefault` with `NullNotAllowed` (or `ReferenceDefault` if its default is not null).
+
+## Progress
+
+Behaviours, in order:
+
+- [ ] B1 register types and read their definitions back
+- [ ] B2 refuse bad type and property names
+- [ ] B3 refuse bad constraints (min above max, non-finite bounds, enumerations)
+- [ ] B4 refuse defaults that break their own property
+- [ ] B5 create entities: values, defaults, tick, status, ids in order, every value type and null
+- [ ] B6 refused creations (unknown type/property, duplicate, bad values) leave state and ids unchanged
+- [ ] B7 change mutable properties; refuse bad changes, leaving state unchanged
+- [ ] B8 lifecycle table; ids not reused; every other transition refused
+- [ ] B9 ended and archived entities are readable, not changeable, not referenceable
+- [ ] B10 same operations twice give identical results
