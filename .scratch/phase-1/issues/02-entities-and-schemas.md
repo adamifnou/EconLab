@@ -163,7 +163,7 @@ A reference property that is not optional is refused as `InvalidDefault` with `N
 
 Behaviours, in order:
 
-- [ ] B1 register types and read their definitions back
+- [x] B1 register types and read their definitions back
 - [ ] B2 refuse bad type and property names
 - [ ] B3 refuse bad constraints (min above max, non-finite bounds, enumerations)
 - [ ] B4 refuse defaults that break their own property
