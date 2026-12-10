@@ -295,3 +295,23 @@ pub fn without_property(manifest: &mut Manifest, entity_type: &str, property: &s
         .properties
         .retain(|declared| declared.name != property);
 }
+
+/// Changes one property of an entity type of the manifest.
+pub fn change_property(
+    manifest: &mut Manifest,
+    entity_type: &str,
+    property: &str,
+    change: impl FnOnce(&mut econlab_kernel::Property),
+) {
+    let entity = manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == entity_type)
+        .unwrap();
+    let declared = entity
+        .properties
+        .iter_mut()
+        .find(|declared| declared.name == property)
+        .unwrap();
+    change(declared);
+}
