@@ -680,6 +680,11 @@ fn receipts_that_would_exceed_the_i64_limit_stop_the_simulation_and_change_nothi
             "labour",
             market_manifest(1, 1, 1, &[(0, MAX, 1)], &[(1, 0)]),
         ),
+        // Three payments of the most: 3 * MAX would wrap to MAX - 2 if multiplied unchecked.
+        (
+            "three buyers at the dearest price",
+            market_manifest(1, MAX, 1, &[(1, MAX, 0); 3], &[(0, 3)]),
+        ),
     ];
     for (name, manifest) in cases {
         let mut model = Model::start(manifest, &market_modules()).unwrap();

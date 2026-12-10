@@ -169,14 +169,13 @@ fn a_module_allows_what_it_does_not_set_to_be_immutable_or_capped() {
 
 #[test]
 fn a_module_refuses_two_types_or_two_resources_that_are_the_same() {
-    let same = |name: &str| Value::String(name.to_string());
     assert_refused(
         "administrative_allocation",
         "household and producer the same type",
         |manifest| {
             let module = "administrative_allocation";
-            set_parameter(manifest, module, "household", same("household"));
-            set_parameter(manifest, module, "producer", same("household"));
+            set_parameter(manifest, module, "household", text("household"));
+            set_parameter(manifest, module, "producer", text("household"));
         },
         "household",
     );
@@ -185,8 +184,8 @@ fn a_module_refuses_two_types_or_two_resources_that_are_the_same() {
             module,
             "labour and good the same resource",
             |manifest| {
-                set_parameter(manifest, module, "labour", same("bread"));
-                set_parameter(manifest, module, "good", same("bread"));
+                set_parameter(manifest, module, "labour", text("bread"));
+                set_parameter(manifest, module, "good", text("bread"));
             },
             "bread",
         );
@@ -282,7 +281,7 @@ fn a_module_allows_the_flags_it_does_not_use_to_be_off() {
     assert_eq!(subsistence, None);
 }
 
-fn same(name: &str) -> Value {
+fn text(name: &str) -> Value {
     Value::String(name.to_string())
 }
 
@@ -294,7 +293,7 @@ fn posted_prices_refuses_what_it_cannot_use_and_installs_without_urgent() {
         assert_refused(
             module,
             &format!("{name} unknown"),
-            |manifest| set_parameter(manifest, module, name, same("nowhere")),
+            |manifest| set_parameter(manifest, module, name, text("nowhere")),
             "nowhere",
         );
     }
@@ -392,13 +391,13 @@ fn posted_prices_refuses_what_it_cannot_use_and_installs_without_urgent() {
     assert_refused(
         module,
         "household and producer the same type",
-        |manifest| set_parameter(manifest, module, "producer", same("household")),
+        |manifest| set_parameter(manifest, module, "producer", text("household")),
         "household",
     );
     assert_refused(
         module,
         "labour and good the same resource",
-        |manifest| set_parameter(manifest, module, "good", same("labour")),
+        |manifest| set_parameter(manifest, module, "good", text("labour")),
         "labour",
     );
     for resource in ["labour", "bread"] {
@@ -413,7 +412,7 @@ fn posted_prices_refuses_what_it_cannot_use_and_installs_without_urgent() {
     assert_refused_because(
         module,
         "money named wanted",
-        |manifest| set_parameter(manifest, module, "money", same("wanted")),
+        |manifest| set_parameter(manifest, module, "money", text("wanted")),
         "wanted",
         "money",
     );

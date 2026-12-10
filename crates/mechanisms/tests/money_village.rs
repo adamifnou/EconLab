@@ -6,13 +6,6 @@ use econlab_model::Model;
 
 mod common;
 
-fn money(model: &Model, id: econlab_kernel::EntityId) -> i64 {
-    match model.world().property(id, "money") {
-        Ok(Value::Integer(n)) => n,
-        other => panic!("{other:?}"),
-    }
-}
-
 #[test]
 fn the_village_with_money_matches_scope_3_every_day_of_a_year() {
     let mut model = Model::start(money_village(), &catalogue()).unwrap();
@@ -25,16 +18,19 @@ fn the_village_with_money_matches_scope_3_every_day_of_a_year() {
     for day in 1..=365_i64 {
         assert_eq!(model.step(), Ok(day as u64));
         let world = model.world();
-        assert_eq!(money(&model, bakery), 60, "day {day}");
+        assert_eq!(common::money_of(model.world(), bakery), 60, "day {day}");
         for id in &households {
-            assert_eq!(money(&model, *id), 0, "day {day}");
+            assert_eq!(common::money_of(model.world(), *id), 0, "day {day}");
             assert_eq!(
                 world.property(*id, "unmet"),
                 Ok(Value::Integer(0)),
                 "day {day}"
             );
         }
-        let total: i64 = ids.iter().map(|id| money(&model, *id)).sum();
+        let total: i64 = ids
+            .iter()
+            .map(|id| common::money_of(model.world(), *id))
+            .sum();
         assert_eq!(total, 60, "day {day}");
         let bread: i64 = ids
             .clone()
