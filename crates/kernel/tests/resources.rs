@@ -751,3 +751,121 @@ fn an_entity_holding_stock_cannot_end_until_the_stock_leaves() {
     drop(tx);
     assert_eq!(state(&world, created), before);
 }
+
+#[test]
+fn non_storable_stock_blocks_a_later_tick_until_expire_commits() {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    // Registration order differs from alphabetical order: zinc comes before alpha.
+    let names = ["zinc", "keep", "alpha", "bank"];
+    for name in names {
+        let storable = name == "keep" || name == "bank";
+        let r = resource(
+            name,
+            "gram",
+            ResourceNature::Consumable,
+            [storable, true, true, false],
+        );
+        world.register_resource(r).unwrap();
+    }
+    let mut tx = world.begin(info("spawn", 1)).unwrap();
+    let [e1, e2, e3] = [(); 3].map(|_| tx.create_entity("Zorp", &[]).unwrap());
+    for (e, r, n) in [
+        (e3, "alpha", 4),
+        (e2, "zinc", 2),
+        (e3, "zinc", 3),
+        (e1, "alpha", 1),
+        (e2, "keep", 7),
+        (e1, "bank", 5),
+    ] {
+        tx.add(e, r, n).unwrap();
+    }
+    tx.commit().unwrap();
+    let snap = |w: &World| {
+        let stocks = [e1, e2, e3].map(|e| names.map(|r| w.stock(e, r).unwrap()));
+        (stocks, names.map(|r| w.stock_flow(r).unwrap()))
+    };
+    let begin = |w: &mut World, tick| w.begin(info("t", tick)).err();
+    let unexpired = |r: &str| Some(TransactionError::Unexpired(r.to_string()));
+
+    // Stock that is not storable blocks a later tick, naming the first one in registration order.
+    assert_eq!(begin(&mut world, 2), unexpired("zinc"));
+    assert_eq!(begin(&mut world, 1), None);
+
+    // A dropped expire restores stocks, flows and the block.
+    let before = snap(&world);
+    let mut tx = world.begin(info("expire", 1)).unwrap();
+    tx.expire();
+    assert_eq!(tx.stock(e2, "zinc"), Ok(0));
+    drop(tx);
+    assert_eq!(snap(&world), before);
+    assert_eq!(begin(&mut world, 2), unexpired("zinc"));
+
+    // Expire records one change per stock removed, and leaves storable stock alone.
+    let mut tx = world.begin(info("expire", 1)).unwrap();
+    tx.expire();
+    tx.commit().unwrap();
+    let expired = |entity, resource: &str, amount| Change::Expired {
+        entity,
+        resource: resource.to_string(),
+        amount,
+    };
+    assert_eq!(
+        world.events().last().unwrap().changes,
+        vec![
+            expired(e2, "zinc", 2),
+            expired(e3, "zinc", 3),
+            expired(e1, "alpha", 1),
+            expired(e3, "alpha", 4)
+        ]
+    );
+    let flows = |w: &World| names.map(|r| w.stock_flow(r).unwrap());
+    let flow = |inflows, outflows| StockFlow { inflows, outflows };
+    assert_eq!(
+        flows(&world),
+        [flow(5, 5), flow(7, 0), flow(5, 5), flow(5, 0)]
+    );
+    assert_eq!(snap(&world).0, [[0, 0, 0, 5], [0, 7, 0, 0], [0, 0, 0, 0]]);
+    assert_eq!(begin(&mut world, 2), None);
+
+    // Expire with nothing to expire records nothing.
+    let mut tx = world.begin(info("expire", 2)).unwrap();
+    tx.expire();
+    assert_eq!(tx.commit(), Err(TransactionError::NothingToCommit));
+
+    // Expire then add: the new stock blocks the next tick.
+    let mut tx = world.begin(info("work", 2)).unwrap();
+    tx.expire();
+    tx.add(e1, "zinc", 2).unwrap();
+    tx.commit().unwrap();
+    assert_eq!(world.events().last().unwrap().changes.len(), 1);
+    assert_eq!(begin(&mut world, 3), unexpired("zinc"));
+
+    // Expire after a refused operation: the commit is still refused.
+    let before = snap(&world);
+    let mut tx = world.begin(info("work", 2)).unwrap();
+    let bad = ResourceError::UnknownResource("nope".to_string());
+    assert_eq!(tx.add(e1, "nope", 1), Err(bad.clone()));
+    tx.expire();
+    assert_eq!(tx.commit(), Err(TransactionError::ResourceRefused(bad)));
+    assert_eq!(snap(&world), before);
+
+    // Using the stock up unblocks the tick; a rolled-back addition does not block.
+    let mut tx = world.begin(info("use", 2)).unwrap();
+    tx.remove(e1, "zinc", 2).unwrap();
+    tx.commit().unwrap();
+    let mut tx = world.begin(info("work", 2)).unwrap();
+    tx.add(e1, "alpha", 1).unwrap();
+    drop(tx);
+    assert_eq!(begin(&mut world, 3), None);
+
+    // A transform that uses it all up unblocks too.
+    let mut tx = world.begin(info("work", 2)).unwrap();
+    tx.add(e2, "alpha", 3).unwrap();
+    tx.commit().unwrap();
+    assert_eq!(begin(&mut world, 3), unexpired("alpha"));
+    let mut tx = world.begin(info("work", 2)).unwrap();
+    tx.transform(e2, &[("alpha", 3)], &[("keep", 3)]).unwrap();
+    tx.commit().unwrap();
+    assert_eq!(begin(&mut world, 3), None);
+}
