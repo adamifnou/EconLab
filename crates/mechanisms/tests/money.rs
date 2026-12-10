@@ -587,13 +587,27 @@ fn run_scenario(
     initial: Vec<EntityGroup>,
     run: Scenario,
 ) -> (Model, Result<u64, StepError>) {
+    run_after(None, types, initial, run)
+}
+
+/// Like `run_scenario`, with a module listed after `fixed_money` (and before the scenario).
+fn run_after(
+    late: Option<econlab_model::Module>,
+    types: Vec<EntityType>,
+    initial: Vec<EntityGroup>,
+    run: Scenario,
+) -> (Model, Result<u64, StepError>) {
     SCENARIO.set(Some(run));
     let mut manifest = manifest(0);
     manifest.modules[1] = common::uses("scenario");
+    if let Some(late) = &late {
+        manifest.modules.insert(1, common::uses(&late.id));
+    }
     manifest.entity_types = types;
     manifest.resources = vec![gold()];
     manifest.initial = initial;
     let mut modules = catalogue();
+    modules.extend(late);
     modules.push(scenario_module());
     let mut model = Model::start(manifest, &modules).unwrap();
     let result = model.step();
@@ -797,5 +811,129 @@ fn money_near_the_i64_limit_never_overflows_and_can_be_paid_in_full() {
         },
         &[],
         &unchanged,
+    );
+}
+
+fn late_money(min: i64, optional: bool, default: Value) -> Property {
+    Property {
+        name: "money".to_string(),
+        value_type: whole_from(Some(min), None),
+        optional,
+        default,
+        unit: None,
+        mutable: true,
+    }
+}
+
+/// Registers type "late" during its install, after `fixed_money` has installed, and creates
+/// one entity of it (with its default money) in its own transaction at tick 0.
+fn register_late(setup: &mut econlab_model::Setup<'_>, property: Property) -> Installed {
+    let world = setup.world();
+    world.register_type(kind("late", vec![property]))?;
+    let mut tx = world.begin(econlab_kernel::TransactionInfo {
+        kind: "late".to_string(),
+        tick: 0,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    })?;
+    tx.create_entity("late", &[])?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn install_late_optional(setup: &mut econlab_model::Setup<'_>) -> Installed {
+    register_late(setup, late_money(0, true, Value::Null))
+}
+
+fn install_late_debt(setup: &mut econlab_model::Setup<'_>) -> Installed {
+    register_late(setup, late_money(-1000, false, Value::Integer(0)))
+}
+
+fn late(install: fn(&mut econlab_model::Setup<'_>) -> Installed) -> econlab_model::Module {
+    module("late_types", vec![], vec![], vec![], install)
+}
+
+/// Runs the scenario over purses A 10 and B 5 and the late entity (ids in that order).
+fn late_run(
+    install: fn(&mut econlab_model::Setup<'_>) -> Installed,
+    run: Scenario,
+) -> (Model, Result<u64, StepError>) {
+    let start = vec![purse_group(10), purse_group(5)];
+    run_after(Some(late(install)), vec![purse_type()], start, run)
+}
+
+/// Refused by the supply check, leaving everything as it was: `money` held, 3 entities.
+fn late_refused(
+    install: fn(&mut econlab_model::Setup<'_>) -> Installed,
+    run: Scenario,
+    mentions: &[&str],
+    money: &[i64],
+) {
+    let (model, result) = late_run(install, run);
+    let Err(StepError::Process { reason, .. }) = result else {
+        panic!("expected a refusal, got {result:?}");
+    };
+    assert!(reason.contains("fixed_money/supply"), "{reason}");
+    for word in mentions {
+        assert!(reason.contains(word), "{reason}");
+    }
+    assert_eq!(all_money(&model), money);
+    assert_eq!(model.world().entity_ids().count(), 3);
+}
+
+#[test]
+fn the_guard_counts_null_as_zero_for_an_optional_property_of_a_late_type() {
+    // Null -> 100 in a later transaction than the creation.
+    late_refused(
+        install_late_optional,
+        |tx, ids| {
+            tx.set_property(ids[2], "money", Value::Integer(100))?;
+            Ok(())
+        },
+        &["+100"],
+        &[10, 5],
+    );
+    // Created directly at 100.
+    late_refused(
+        install_late_optional,
+        |tx, _| {
+            tx.create_entity("late", &[("money", Value::Integer(100))])?;
+            Ok(())
+        },
+        &["+100"],
+        &[10, 5],
+    );
+    // A pays it 4: A 10 -> 6, null -> 4.
+    let (model, result) = late_run(install_late_optional, |tx, ids| {
+        set(tx, ids[0], 6)?;
+        tx.set_property(ids[2], "money", Value::Integer(4))?;
+        Ok(())
+    });
+    assert_eq!(result, Ok(1));
+    assert_eq!(all_money(&model), [6, 5, 4]);
+}
+
+#[test]
+fn the_guard_refuses_debt_in_a_late_type_even_when_the_sum_is_zero() {
+    // An entity made at 0 at tick 0 goes to -5 while A gains 5.
+    late_refused(
+        install_late_debt,
+        |tx, ids| {
+            tx.set_property(ids[2], "money", Value::Integer(-5))?;
+            set(tx, ids[0], 15)
+        },
+        &[],
+        &[10, 5, 0],
+    );
+    // Created directly at -5, with A gaining 5.
+    late_refused(
+        install_late_debt,
+        |tx, ids| {
+            tx.create_entity("late", &[("money", Value::Integer(-5))])?;
+            set(tx, ids[0], 15)
+        },
+        &[],
+        &[10, 5, 0],
     );
 }
