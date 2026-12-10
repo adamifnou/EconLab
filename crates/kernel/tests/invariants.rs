@@ -1,0 +1,124 @@
+use econlab_kernel::{
+    Change, EntityId, EntityType, Invariant, Property, Resource, ResourceNature, Status,
+    StockFlow, TransactionError, TransactionInfo, Value, ValueType, World,
+};
+
+fn info(kind: &str, tick: u64) -> TransactionInfo {
+    TransactionInfo {
+        kind: kind.to_string(),
+        tick,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    }
+}
+
+/// A world with a Zorp type, a resource "gloop", and one Zorp committed at tick 5.
+fn baseline() -> (World, EntityId) {
+    let mut world = World::new();
+    world
+        .register_type(EntityType {
+            name: "Zorp".to_string(),
+            version: 1,
+            properties: vec![Property {
+                name: "count".to_string(),
+                value_type: ValueType::Integer {
+                    min: None,
+                    max: None,
+                },
+                optional: false,
+                default: Value::Integer(1),
+                unit: None,
+                mutable: true,
+            }],
+        })
+        .unwrap();
+    world
+        .register_resource(Resource {
+            name: "gloop".to_string(),
+            unit: "gram".to_string(),
+            nature: ResourceNature::Consumable,
+            storable: true,
+            transformable: true,
+            transferable: true,
+            location_dependent: false,
+        })
+        .unwrap();
+    let mut tx = world.begin(info("base", 5)).unwrap();
+    let z = tx.create_entity("Zorp", &[]).unwrap();
+    tx.add(z, "gloop", 4).unwrap();
+    tx.commit().unwrap();
+    (world, z)
+}
+
+fn no_gifts() -> Invariant {
+    Invariant {
+        name: "no_gifts".to_string(),
+        check: Box::new(|_, changes| {
+            if changes.iter().any(|c| matches!(c, Change::Added { .. })) {
+                Err("nothing may be added for free".into())
+            } else {
+                Ok(())
+            }
+        }),
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct Snapshot {
+    entities: Vec<(EntityId, Status, Value, i64)>,
+    flow: StockFlow,
+    events: Vec<econlab_kernel::Event>,
+}
+
+fn snapshot(world: &World) -> Snapshot {
+    Snapshot {
+        entities: world
+            .entity_ids()
+            .map(|id| {
+                (
+                    id,
+                    world.status(id).unwrap(),
+                    world.property(id, "count").unwrap(),
+                    world.stock(id, "gloop").unwrap(),
+                )
+            })
+            .collect(),
+        flow: world.stock_flow("gloop").unwrap(),
+        events: world.events().to_vec(),
+    }
+}
+
+#[test]
+fn a_refused_transaction_changes_nothing_and_a_later_valid_one_commits_as_if_it_never_happened() {
+    let (mut world, z) = baseline();
+    let (mut control, _) = baseline();
+    world.add_invariant(no_gifts()).unwrap();
+    let before = snapshot(&world);
+
+    let mut tx = world.begin(info("gift", 9)).unwrap();
+    let new = tx.create_entity("Zorp", &[]).unwrap();
+    tx.set_property(new, "count", Value::Integer(7)).unwrap();
+    tx.add(new, "gloop", 3).unwrap();
+    let error = tx.commit().unwrap_err();
+
+    let expected = TransactionError::Invariant {
+        name: "no_gifts".to_string(),
+        reason: "nothing may be added for free".to_string(),
+    };
+    assert_eq!(error, expected);
+    let text = error.to_string();
+    assert!(text.contains("no_gifts"), "{text}");
+    assert!(text.contains("nothing may be added for free"), "{text}");
+    assert_eq!(snapshot(&world), before);
+
+    // The refused tick 9 did not move the earliest allowed tick, and nothing was used up.
+    let follow_up = |world: &mut World| {
+        let mut tx = world.begin(info("next", 6)).unwrap();
+        let id = tx.create_entity("Zorp", &[("count", Value::Integer(2))]).unwrap();
+        tx.set_property(z, "count", Value::Integer(3)).unwrap();
+        (id, tx.commit().unwrap())
+    };
+    assert_eq!(follow_up(&mut world), follow_up(&mut control));
+    assert_eq!(snapshot(&world), snapshot(&control));
+}
