@@ -239,3 +239,4 @@ impl Property {
 - [x] Module parameters are checked, filled in and given back
 - [x] Module versions and interfaces are checked
 - [x] Conflicts, categories and the standard phases
+- [x] Whole models run, swap modules and repeat (already worked)

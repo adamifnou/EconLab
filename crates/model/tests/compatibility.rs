@@ -322,7 +322,11 @@ fn every_category_is_used_or_absent_but_not_both() {
     }
 
     let banker = using("banker", &[Category::Finance]);
-    let used = run(ALL_CATEGORIES.to_vec(), &["banker"], &[banker.clone()]);
+    let used = run(
+        ALL_CATEGORIES.to_vec(),
+        &["banker"],
+        std::slice::from_ref(&banker),
+    );
     assert_eq!(
         used,
         Some(ManifestError::UsedCategory {
@@ -336,7 +340,10 @@ fn every_category_is_used_or_absent_but_not_both() {
 
     // Used and not absent; and shared by two modules.
     let absent = absent_but(Category::Finance);
-    assert_eq!(run(absent.clone(), &["banker"], &[banker.clone()]), None);
+    assert_eq!(
+        run(absent.clone(), &["banker"], std::slice::from_ref(&banker)),
+        None
+    );
     let lender = using("lender", &[Category::Finance]);
     assert_eq!(run(absent, &["banker", "lender"], &[banker, lender]), None);
 }
