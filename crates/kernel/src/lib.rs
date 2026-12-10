@@ -3,10 +3,12 @@
 mod error;
 mod schema;
 mod store;
+mod transaction;
 mod world;
 
 pub use error::{EntityError, RegistrationError, ValueError};
 pub use schema::{EntityId, EntityType, Property, Status, Value, ValueType};
+pub use transaction::{Change, Event, EventId, Transaction, TransactionError, TransactionInfo};
 pub use world::World;
 
 /// The engine version a Model Manifest declares: this package's Cargo version.

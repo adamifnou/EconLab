@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::error::{EntityError, RegistrationError, ValueError};
 use crate::schema::{EntityId, EntityType, Property, Status, Value, ValueType};
 use crate::store::Table;
+use crate::transaction::Event;
 
 #[derive(Debug)]
 struct TypeEntry {
@@ -26,6 +27,8 @@ pub struct World {
     type_index: BTreeMap<String, usize>,
     /// Indexed by entity id: ids are issued in creation order and never reused.
     entities: Vec<Record>,
+    /// Indexed by event id, in commit order.
+    pub(crate) events: Vec<Event>,
 }
 
 impl World {

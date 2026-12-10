@@ -143,3 +143,16 @@ Resources and assets, money, module-owned state and invariants, authorization, c
 ## Delivery notes
 
 - Build Scopes 1 to 3 first, with the direct methods still public. Then `qa` moves ticket 02's tests to transactions (`test:`), and `dev` makes the methods private (`refactor:`). The compiler proves the access is closed, so that step needs no failing test.
+
+## Progress
+
+Behaviours, in order:
+
+- [x] B1 committed transactions keep their changes and record one event each
+- [ ] B2 dropping undoes everything, including identifiers and the earliest tick
+- [ ] B3 a refused operation prevents the commit; a failed transfer leaves both sides as they were
+- [ ] B4 bad beginnings and empty commits are refused
+- [ ] B5 events can be taken out; identifiers and causes continue
+- [ ] B6 errors are std errors whose messages say why
+- [ ] B7 same transactions twice give identical state and events
+- [ ] B8 ticket 02's tests use transactions; direct access is closed
