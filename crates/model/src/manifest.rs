@@ -55,3 +55,17 @@ pub enum Category {
     Institutions,
     ExternalSector,
 }
+
+impl Category {
+    pub(crate) const ALL: [Category; 9] = [
+        Category::Behavior,
+        Category::Information,
+        Category::Demographics,
+        Category::Production,
+        Category::Allocation,
+        Category::Finance,
+        Category::Ownership,
+        Category::Institutions,
+        Category::ExternalSector,
+    ];
+}

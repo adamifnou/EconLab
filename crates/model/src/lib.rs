@@ -7,5 +7,5 @@ mod module;
 
 pub use error::ManifestError;
 pub use manifest::{Category, EntityGroup, Manifest, ModuleUse};
-pub use model::Model;
+pub use model::{Model, standard_phases};
 pub use module::{Interface, Module, Parameter, Setup};

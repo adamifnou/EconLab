@@ -238,3 +238,4 @@ impl Property {
 - [x] Modules install and run, with their own process and stream names
 - [x] Module parameters are checked, filled in and given back
 - [x] Module versions and interfaces are checked
+- [x] Conflicts, categories and the standard phases

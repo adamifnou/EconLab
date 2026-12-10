@@ -7,7 +7,7 @@ use econlab_kernel::{
 };
 
 use crate::error::ManifestError;
-use crate::manifest::{EntityGroup, Manifest};
+use crate::manifest::{Category, EntityGroup, Manifest};
 use crate::module::{Module, Setup};
 
 /// A running simulation and the manifest it was started from.
@@ -53,6 +53,8 @@ impl Model {
             provided.extend(module.provides.iter().cloned());
             modules.push(module);
         }
+        check_conflicts(&modules)?;
+        check_categories(&modules, &manifest.absent)?;
         let mut world = World::new();
         for entity_type in &manifest.entity_types {
             world
@@ -139,4 +141,53 @@ fn create_initial(world: &mut World, groups: &[EntityGroup]) -> Result<(), Trans
     }
     setup.commit()?;
     Ok(())
+}
+
+/// Refuses the first pair of listed modules where either declares a conflict with the other.
+fn check_conflicts(modules: &[&Module]) -> Result<(), ManifestError> {
+    for (index, earlier) in modules.iter().enumerate() {
+        for later in &modules[index + 1..] {
+            if earlier.conflicts.contains(&later.id) || later.conflicts.contains(&earlier.id) {
+                return Err(ManifestError::Conflict {
+                    module: earlier.id.clone(),
+                    with: later.id.clone(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every category must be used by a listed module or declared absent, and not both.
+fn check_categories(modules: &[&Module], absent: &[Category]) -> Result<(), ManifestError> {
+    for category in Category::ALL {
+        let user = modules.iter().find(|m| m.categories.contains(&category));
+        match (user, absent.contains(&category)) {
+            (None, false) => return Err(ManifestError::UndeclaredCategory(category)),
+            (Some(module), true) => {
+                return Err(ManifestError::UsedCategory {
+                    category,
+                    module: module.id.clone(),
+                });
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// The phases of one tick, steps 2 to 9 of SRS 12.2. A manifest may use them or its own.
+pub fn standard_phases() -> Vec<String> {
+    [
+        "demographics",
+        "policy",
+        "information",
+        "planning",
+        "production",
+        "allocation",
+        "settlement",
+        "insolvency",
+    ]
+    .map(String::from)
+    .to_vec()
 }
