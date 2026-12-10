@@ -2,7 +2,7 @@
 
 use std::ops::{Deref, DerefMut};
 
-use econlab_kernel::{Schedule, Simulation, World};
+use econlab_kernel::{Schedule, Simulation, World, engine_version};
 
 use crate::error::ManifestError;
 use crate::manifest::Manifest;
@@ -17,6 +17,15 @@ pub struct Model {
 impl Model {
     /// Starts the manifest, or refuses it saying why.
     pub fn start(manifest: Manifest, _catalogue: &[Module]) -> Result<Model, ManifestError> {
+        if manifest.name.is_empty() {
+            return Err(ManifestError::EmptyName);
+        }
+        if manifest.engine != engine_version() {
+            return Err(ManifestError::WrongEngine {
+                wanted: manifest.engine,
+                running: engine_version().to_string(),
+            });
+        }
         let schedule = Schedule {
             calendar: manifest.calendar.clone(),
             phases: manifest.phases.clone(),

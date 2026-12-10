@@ -233,3 +233,4 @@ impl Property {
 - [x] Package scaffolded; `npm run check:kernel-deps` seen to fail with `econlab-model` as a normal and as a dev dependency, then undone
 - [x] `Property::check_value`
 - [x] A manifest with no modules starts and steps
+- [x] The model's name and engine version are checked
