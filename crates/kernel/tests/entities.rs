@@ -1,4 +1,6 @@
-use econlab_kernel::{EntityType, Property, RegistrationError, Value, ValueType, World};
+use econlab_kernel::{
+    EntityType, Property, RegistrationError, Value, ValueError, ValueType, World,
+};
 
 #[test]
 fn registered_types_read_back_with_version_properties_and_units() {
@@ -238,4 +240,133 @@ fn bad_constraints_are_refused_and_equal_bounds_are_accepted() {
     );
     world.register_type(equal_bounds.clone()).unwrap();
     assert_eq!(world.entity_type("Equal"), Some(&equal_bounds));
+}
+
+fn property(value_type: ValueType, optional: bool, default: Value) -> Property {
+    Property {
+        optional,
+        ..constrained(value_type, default)
+    }
+}
+
+fn int_range() -> ValueType {
+    ValueType::Integer {
+        min: Some(0),
+        max: Some(10),
+    }
+}
+
+#[test]
+fn defaults_that_break_their_own_property_are_refused() {
+    use ValueError::{NotAllowed, NotFinite, NullNotAllowed, OutOfRange, WrongType};
+
+    let mut world = World::new();
+    let int_any = || ValueType::Integer {
+        min: None,
+        max: None,
+    };
+    let float_any = || ValueType::Float {
+        min: None,
+        max: None,
+    };
+    let colours = || enumeration(&["red", "teal"]);
+    let s = |text: &str| text.to_string();
+
+    // (value type, optional, default, reason)
+    let refused = [
+        // Null on a required property of each value type.
+        (ValueType::Boolean, false, Value::Null, NullNotAllowed),
+        (int_any(), false, Value::Null, NullNotAllowed),
+        (float_any(), false, Value::Null, NullNotAllowed),
+        (ValueType::String, false, Value::Null, NullNotAllowed),
+        (colours(), false, Value::Null, NullNotAllowed),
+        (ValueType::Reference, false, Value::Null, NullNotAllowed),
+        // Wrong type.
+        (ValueType::Boolean, false, Value::Integer(1), WrongType),
+        (int_any(), false, Value::Float(1.0), WrongType),
+        (int_any(), false, Value::Boolean(true), WrongType),
+        (float_any(), false, Value::Integer(1), WrongType),
+        (
+            ValueType::String,
+            false,
+            Value::Enumeration(s("red")),
+            WrongType,
+        ),
+        (colours(), false, Value::String(s("red")), WrongType),
+        // Out of range.
+        (int_range(), false, Value::Integer(-1), OutOfRange),
+        (int_range(), false, Value::Integer(11), OutOfRange),
+        (
+            float_bounds(0.0, 1.0),
+            false,
+            Value::Float(-0.5),
+            OutOfRange,
+        ),
+        (float_bounds(0.0, 1.0), false, Value::Float(1.5), OutOfRange),
+        // Not finite, with and without bounds.
+        (float_any(), false, Value::Float(f64::NAN), NotFinite),
+        (float_any(), false, Value::Float(f64::INFINITY), NotFinite),
+        (
+            float_any(),
+            false,
+            Value::Float(f64::NEG_INFINITY),
+            NotFinite,
+        ),
+        (
+            float_bounds(0.0, 1.0),
+            false,
+            Value::Float(f64::NAN),
+            NotFinite,
+        ),
+        (
+            float_bounds(0.0, 1.0),
+            false,
+            Value::Float(f64::INFINITY),
+            NotFinite,
+        ),
+        (
+            float_bounds(0.0, 1.0),
+            false,
+            Value::Float(f64::NEG_INFINITY),
+            NotFinite,
+        ),
+        // Not in the enumeration.
+        (colours(), false, Value::Enumeration(s("blue")), NotAllowed),
+        // Optional properties still check non-null defaults.
+        (int_any(), true, Value::Float(1.0), WrongType),
+        (int_range(), true, Value::Integer(11), OutOfRange),
+        (float_any(), true, Value::Float(f64::NAN), NotFinite),
+        (colours(), true, Value::Enumeration(s("blue")), NotAllowed),
+    ];
+    for (i, (value_type, optional, default, reason)) in refused.into_iter().enumerate() {
+        let name = format!("Bad{i}");
+        let result = world.register_type(entity_type(
+            &name,
+            1,
+            vec![property(value_type, optional, default)],
+        ));
+        let error = RegistrationError::InvalidDefault {
+            property: s("p"),
+            reason,
+        };
+        assert_eq!(result, Err(error), "case {i}");
+        assert_eq!(world.entity_type(&name), None, "case {i}");
+    }
+
+    let named = |name: &str, value_type, default| Property {
+        name: s(name),
+        ..property(value_type, false, default)
+    };
+    let at_bounds = entity_type(
+        "AtBounds",
+        1,
+        vec![
+            named("int_min", int_range(), Value::Integer(0)),
+            named("int_max", int_range(), Value::Integer(10)),
+            named("float_min", float_bounds(0.0, 1.0), Value::Float(0.0)),
+            named("float_max", float_bounds(0.0, 1.0), Value::Float(1.0)),
+        ],
+    );
+    world.register_type(at_bounds.clone()).unwrap();
+    assert_eq!(world.entity_type("AtBounds"), Some(&at_bounds));
 }
