@@ -19,6 +19,13 @@ name = "econlab-kernel"
 version = "0.1.0"
 
 [[package]]
+name = "econlab-model"
+version = "0.0.0"
+dependencies = [
+ "econlab-kernel",
+]
+
+[[package]]
 name = "econlab-wasm"
 version = "0.0.0"
 dependencies = [

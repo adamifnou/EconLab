@@ -229,3 +229,5 @@ impl Property {
 - [ ] `npm run check` passes.
 
 ## Progress
+
+- [x] Package scaffolded; `npm run check:kernel-deps` seen to fail with `econlab-model` as a normal and as a dev dependency, then undone
