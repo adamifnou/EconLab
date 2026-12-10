@@ -58,7 +58,7 @@ Fixed, so results can be checked independently. Numbers are `u64`, little-endian
 | Entity key, for lane `n` = 0 and 1 | `key'[n] = sip(key[0], key[1]; id, n)` |
 | Draw number `i`, from 0 | `x = sip(key[0], key[1]; i)` |
 | `fraction` | `(x >> 11) / 2^53` |
-| `between` | with `n = max - min + 1`: draw until `x < floor(2^64 / n) * n`, then `min + x mod n`. For the whole `i64` range, `min + x` |
+| `between` | with `n = max - min + 1` and exact products: draw until `(x * n) mod 2^64 >= 2^64 mod n`, then `min + floor(x * n / 2^64)`. Changing a limit slightly thus changes results only slightly, so runs with different limits stay comparable |
 | `shuffle` | for `i` from the last index down to 1: swap items `i` and `between(0, i)` |
 
 The entity with `id` 0 is the first one created in the world.
@@ -126,6 +126,7 @@ Normal and other distributions, weighted choices, percentage chances (`fraction(
 
 ## Progress
 
+- Review decision (user, 2026-12-10): `between` scales its draw instead of taking a remainder, so runs with different limits stay comparable (SRS 17.2)
 - [x] A simulation takes and reports a seed
 - [x] SipHash matches its published test values
 - [x] Setup streams draw the specified numbers
