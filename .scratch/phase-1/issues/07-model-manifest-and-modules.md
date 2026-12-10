@@ -1,6 +1,6 @@
 # 07: Model Manifest and modules
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** 06
 **SRS:** 2.2, 3.2, 12.2, 15.1, 15.2, 15.3, 17.1, FR-12, AC-11, AC-13
