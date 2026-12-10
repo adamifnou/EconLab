@@ -1,6 +1,6 @@
 # 06: Random numbers
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 05
 **SRS:** 2.4, 3.2, 17.1, 17.2, 18.2, 23 (item 10), FR-08, AC-05
@@ -111,18 +111,18 @@ Normal and other distributions, weighted choices, percentage chances (`fraction(
 
 ## Acceptance criteria
 
-- [ ] SipHash matches its published test values.
-- [ ] Draws match values calculated outside the kernel from Scope 4, for a setup stream, a process stream and an entity stream.
-- [ ] Changing any one of seed, process, stream name, tick or entity changes the numbers.
-- [ ] Extra draws in one process, stream or entity leave all others unchanged, and so does adding a new process.
-- [ ] `for_entity` gives the same numbers however many its parent has drawn, and order matters for pairs.
-- [ ] `fraction` stays at or above 0 and below 1. Over 100,000 draws, its mean is within 0.01 of 0.5. The same holds for the first draw of each of 100,000 neighbouring entities.
-- [ ] `between` returns both ends, never goes outside them, handles `min == max` and the whole `i64` range, and refuses `min > max` with a message saying why. Over 100,000 draws from 10 values, each comes up 9,500 to 10,500 times.
-- [ ] `shuffle` keeps every item, handles lists of 0 and 1, and over 60,000 shuffles gives each order of 3 items 9,500 to 10,500 times.
-- [ ] A model using random numbers, run twice with one seed, gives identical stocks, flows and events. Another seed gives different ones.
-- [ ] All of tickets 02 to 05's behaviours still hold. Their tests change only to pass a seed.
-- [ ] `docs/adr/0004` records the choice.
-- [ ] `npm run check` passes.
+- [x] SipHash matches its published test values.
+- [x] Draws match values calculated outside the kernel from Scope 4, for a setup stream, a process stream and an entity stream.
+- [x] Changing any one of seed, process, stream name, tick or entity changes the numbers.
+- [x] Extra draws in one process, stream or entity leave all others unchanged, and so does adding a new process.
+- [x] `for_entity` gives the same numbers however many its parent has drawn, and order matters for pairs.
+- [x] `fraction` stays at or above 0 and below 1. Over 100,000 draws, its mean is within 0.01 of 0.5. The same holds for the first draw of each of 100,000 neighbouring entities.
+- [x] `between` returns both ends, never goes outside them, handles `min == max` and the whole `i64` range, and refuses `min > max` with a message saying why. Over 100,000 draws from 10 values, each comes up 9,500 to 10,500 times.
+- [x] `shuffle` keeps every item, handles lists of 0 and 1, and over 60,000 shuffles gives each order of 3 items 9,500 to 10,500 times.
+- [x] A model using random numbers, run twice with one seed, gives identical stocks, flows and events. Another seed gives different ones.
+- [x] All of tickets 02 to 05's behaviours still hold. Their tests change only to pass a seed.
+- [x] `docs/adr/0004` records the choice.
+- [x] `npm run check` passes.
 
 ## Progress
 
@@ -137,3 +137,4 @@ Normal and other distributions, weighted choices, percentage chances (`fraction(
 - [x] Shuffles
 - [x] Independence and repeatability are covered by tests (already worked)
 - [x] Ranges scale their draws
+- [x] Review and verification passed
