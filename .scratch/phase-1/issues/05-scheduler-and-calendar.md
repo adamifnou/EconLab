@@ -1,6 +1,6 @@
 # 05: Scheduler and calendar
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** 04
 **SRS:** 2.4, 3.2, 4.6, 5.1, 12.1, 12.2, 12.3, 16.2, 19.2, FR-07, AC-05
