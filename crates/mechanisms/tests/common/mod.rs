@@ -95,9 +95,13 @@ pub fn uses(id: &str) -> ModuleUse {
 }
 
 pub fn interface(name: &str) -> Interface {
+    interface_at(name, 1)
+}
+
+pub fn interface_at(name: &str, version: u32) -> Interface {
     Interface {
         name: name.to_string(),
-        version: 1,
+        version,
     }
 }
 
@@ -225,7 +229,7 @@ fn alone(module: &str) -> (Manifest, Vec<Module>) {
         modules.push(self::module(
             "demand_stub",
             vec![Category::Behavior],
-            vec![interface("household_demand")],
+            vec![interface_at("household_demand", 2)],
             vec![],
             install_nothing,
         ));
