@@ -5,7 +5,7 @@ use econlab_mechanisms::catalogue;
 use econlab_model::{Manifest, Model};
 
 mod common;
-use common::one_loaf_a_day;
+use common::{one_loaf_a_day, set_parameter, village_with};
 
 type Outcome = (Vec<(i64, Value)>, StockFlow, StockFlow, Vec<Event>);
 
@@ -36,6 +36,33 @@ fn two_runs_of_a_shortage_village_are_identical_and_another_seed_differs() {
     let other = outcome(Manifest {
         seed: one_loaf_a_day().seed + 1,
         ..one_loaf_a_day()
+    });
+    assert_ne!(first.3, other.3);
+}
+
+/// Three households wanting 3 and keeping a reserve of 20, and 11 loaves a day: more than
+/// the meals, so the leftover 2 loaves are shared by a second-round draw.
+fn reserve_village() -> Manifest {
+    let mut manifest = village_with(&[3, 3, 3], 0);
+    manifest.initial[0].values[1].1 = Value::Integer(11);
+    set_parameter(
+        &mut manifest,
+        "recipe",
+        "labour_per_batch",
+        Value::Integer(1),
+    );
+    set_parameter(&mut manifest, "recipe", "good_per_batch", Value::Integer(1));
+    set_parameter(&mut manifest, "subsistence", "reserve", Value::Integer(20));
+    manifest
+}
+
+#[test]
+fn two_runs_whose_second_round_draws_are_identical_and_another_seed_differs() {
+    let first = outcome(reserve_village());
+    assert_eq!(first, outcome(reserve_village()));
+    let other = outcome(Manifest {
+        seed: reserve_village().seed + 1,
+        ..reserve_village()
     });
     assert_ne!(first.3, other.3);
 }

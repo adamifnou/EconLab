@@ -148,16 +148,6 @@ fn another_allocation_module_replaces_the_administrative_one_by_the_manifest_alo
     assert_eq!(world.stock(ids[10], "bread"), Ok(0));
 }
 
-fn demand_stub(version: u32) -> econlab_model::Module {
-    module(
-        "demand_stub",
-        vec![Category::Behavior],
-        vec![interface_at("household_demand", version)],
-        vec![],
-        |_| Ok(()),
-    )
-}
-
 /// The village with `subsistence` replaced by a stub providing `household_demand`.
 fn start_with_stub(version: u32) -> Result<Model, ManifestError> {
     let mut manifest = village();
@@ -168,7 +158,7 @@ fn start_with_stub(version: u32) -> Result<Model, ManifestError> {
         .unwrap();
     *slot = uses("demand_stub");
     let mut modules = catalogue();
-    modules.push(demand_stub(version));
+    modules.push(common::demand_stub(version));
     Model::start(manifest, &modules)
 }
 
