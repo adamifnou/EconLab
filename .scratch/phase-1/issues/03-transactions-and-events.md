@@ -1,6 +1,6 @@
 # 03: Transactions and events
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 02
 **SRS:** 3.2, 5.1, 5.2, 5.3, 5.4, 12.3, 16.5, FR-04, FR-05, AC-04
@@ -126,19 +126,19 @@ Resources and assets, money, module-owned state and invariants, authorization, c
 
 ## Acceptance criteria
 
-- [ ] A committed transaction keeps all its changes and records one event with the right kind, tick, source, related entities, causes and changes, in order, with values before and after.
-- [ ] Creating an entity and referring to it within the same transaction works, and reads inside the transaction see its changes.
-- [ ] A transfer between two entities whose second half is refused leaves both exactly as they were (AC-04).
-- [ ] A dropped transaction undoes creations, changes of every value type including null, and status changes, including several changes to the same property.
-- [ ] A transaction with a refused operation cannot commit, even if the caller ignores the refusal, and returns the first refusal.
-- [ ] Each refusal in Scope 1 and a transaction with no changes return the right error and change nothing.
-- [ ] After any rollback, the next entity and event identifiers and the earliest allowed tick are the same as if the transaction had never begun.
-- [ ] Taken events are gone from the world, later identifiers continue from them, and they can still be named as causes.
-- [ ] Every error has a message saying why.
-- [ ] Outside a transaction, entities cannot be created or changed through the public interface.
-- [ ] All of ticket 02's behaviours still hold.
-- [ ] The same sequence of transactions run twice gives identical state and events.
-- [ ] `npm run check` passes.
+- [x] A committed transaction keeps all its changes and records one event with the right kind, tick, source, related entities, causes and changes, in order, with values before and after.
+- [x] Creating an entity and referring to it within the same transaction works, and reads inside the transaction see its changes.
+- [x] A transfer between two entities whose second half is refused leaves both exactly as they were (AC-04).
+- [x] A dropped transaction undoes creations, changes of every value type including null, and status changes, including several changes to the same property.
+- [x] A transaction with a refused operation cannot commit, even if the caller ignores the refusal, and returns the first refusal.
+- [x] Each refusal in Scope 1 and a transaction with no changes return the right error and change nothing.
+- [x] After any rollback, the next entity and event identifiers and the earliest allowed tick are the same as if the transaction had never begun.
+- [x] Taken events are gone from the world, later identifiers continue from them, and they can still be named as causes.
+- [x] Every error has a message saying why.
+- [x] Outside a transaction, entities cannot be created or changed through the public interface.
+- [x] All of ticket 02's behaviours still hold.
+- [x] The same sequence of transactions run twice gives identical state and events.
+- [x] `npm run check` passes.
 
 ## Delivery notes
 
@@ -156,3 +156,11 @@ Behaviours, in order:
 - [x] B6 errors are std errors whose messages say why
 - [x] B7 same transactions twice give identical state and events
 - [x] B8 ticket 02's tests use transactions; direct access is closed
+
+## Notes for later tickets
+
+From the reviews; none is a defect here.
+
+- Accounting and saved events: a `Created` change holds only the entity's identifier, not its type or starting values. Saved events alone therefore cannot show how much a creation added, or rebuild the world. Decide before either ticket whether to add them.
+- API: leaking a `Transaction` with `mem::forget` skips the rollback. It is documented on the type; a closure-style interface would rule it out.
+- Resources: a one-sided transfer that breaks no constraint still commits. Conservation needs the invariants ticket.
