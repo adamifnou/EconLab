@@ -30,7 +30,7 @@ pub(crate) fn module() -> Module {
             let world = setup.world();
             check::entity_type(world, &producer, &[], &[])?;
             check::transformable(world, &labour)?;
-            check::transformable(world, &good)?;
+            check::resource(world, &good)?;
             check::different("resource", ("labour", &labour), ("good", &good))?;
             setup.add_process(daily("produce", "production", move |tick| {
                 let mut plan = vec![];

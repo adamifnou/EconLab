@@ -168,3 +168,4 @@ Money, prices and wages; a second behavior or production module; the effects of 
 - [x] A module refuses a property of the wrong form.
 - [x] A module refuses two types or two resources that are the same.
 - [x] A module refuses a resource it cannot transfer or transform. All behaviours built; review next.
+- [x] Review round 1: test gaps closed; `recipe` needs only its labour transformable.
