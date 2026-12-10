@@ -148,3 +148,4 @@ Prices, wages and any module that pays; `village()`, which stays without money; 
 ## Progress
 
 - Invariants: a failing check undoes the transaction and returns its name and reason.
+- An empty or repeated invariant name is refused.

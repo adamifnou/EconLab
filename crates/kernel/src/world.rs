@@ -22,11 +22,13 @@ struct Record {
     status: Status,
 }
 
+type InvariantFn = dyn Fn(&World, &[Change]) -> Result<(), Box<dyn std::error::Error>>;
+
 /// A named check that a transaction's changes must pass to commit.
 pub struct Invariant {
     pub name: String,
     /// Says why the changes are refused. Receives the world with the changes already made.
-    pub check: Box<dyn Fn(&World, &[Change]) -> Result<(), Box<dyn std::error::Error>>>,
+    pub check: Box<InvariantFn>,
 }
 
 // A closure has no Debug, so show the name only.
@@ -98,6 +100,12 @@ impl World {
     }
 
     pub fn add_invariant(&mut self, invariant: Invariant) -> Result<(), RegistrationError> {
+        if invariant.name.is_empty() {
+            return Err(RegistrationError::EmptyInvariantName);
+        }
+        if self.invariants.iter().any(|i| i.name == invariant.name) {
+            return Err(RegistrationError::DuplicateInvariant(invariant.name));
+        }
         self.invariants.push(invariant);
         Ok(())
     }

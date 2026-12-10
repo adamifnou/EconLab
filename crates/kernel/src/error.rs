@@ -40,6 +40,8 @@ pub enum RegistrationError {
     DuplicateResourceName(String),
     /// The string is the resource.
     EmptyUnit(String),
+    EmptyInvariantName,
+    DuplicateInvariant(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -224,6 +226,8 @@ impl fmt::Display for RegistrationError {
                 write!(f, "resource {name} is already registered")
             }
             Self::EmptyUnit(name) => write!(f, "resource {name} needs a unit"),
+            Self::EmptyInvariantName => write!(f, "an invariant needs a name"),
+            Self::DuplicateInvariant(name) => write!(f, "invariant {name} is already registered"),
         }
     }
 }
