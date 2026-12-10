@@ -350,7 +350,7 @@ fn an_urgent_above_wanted_stops_the_simulation_with_an_error_in_every_case_of_th
         else {
             panic!("{case}: {first:?}");
         };
-        assert_eq!(process, "goods", "{case}");
+        assert_eq!(process, "administrative_allocation/goods", "{case}");
         assert!(reason.contains("urgent"), "{case}: {reason}");
         assert_eq!(model.step(), first, "{case}");
         assert_eq!(model.world().stock(ids[2], "bread"), Ok(bread), "{case}");
