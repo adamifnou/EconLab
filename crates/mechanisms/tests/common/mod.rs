@@ -21,7 +21,11 @@ pub fn village_with(needs: &[i64], bread: i64) -> Manifest {
         })
         .collect();
     let mut bakery = manifest.initial.pop().unwrap();
-    bakery.stocks = vec![("bread".to_string(), bread)];
+    bakery.stocks = if bread > 0 {
+        vec![("bread".to_string(), bread)]
+    } else {
+        vec![]
+    };
     households.push(bakery);
     manifest.initial = households;
     manifest
