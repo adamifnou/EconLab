@@ -812,3 +812,218 @@ fn refused_creations_change_nothing_and_use_up_no_id() {
     reference_default("R3", true, Value::Integer(1), ValueError::WrongType);
     reference_default("R4", false, Value::Integer(1), ValueError::WrongType);
 }
+
+const MIXED_FIELDS: [&str; 8] = ["flag", "n", "r", "s", "e", "link", "req", "fixed"];
+
+fn world_with_mixed() -> World {
+    let mut world = World::new();
+    world
+        .register_type(entity_type(
+            "Mixed",
+            1,
+            vec![
+                field("flag", ValueType::Boolean, true, Value::Null),
+                field("n", int_range(), true, Value::Null),
+                field("r", float_bounds(0.0, 1.0), true, Value::Null),
+                field("s", ValueType::String, true, Value::Null),
+                field("e", enumeration(&["red", "teal"]), true, Value::Null),
+                field("link", ValueType::Reference, true, Value::Null),
+                field("req", int_range(), false, Value::Integer(1)),
+                Property {
+                    mutable: false,
+                    ..field("fixed", int_any(), false, Value::Integer(5))
+                },
+            ],
+        ))
+        .unwrap();
+    world
+}
+
+#[test]
+fn mutable_properties_change_and_bad_changes_are_refused_without_effect() {
+    let mut world = world_with_mixed();
+    let x = world.create_entity("Mixed", 1, &[]).unwrap();
+    let y = world.create_entity("Mixed", 2, &[]).unwrap();
+    let mut other = world_with_mixed();
+    let ghost = (0..100)
+        .map(|_| other.create_entity("Mixed", 1, &[]).unwrap())
+        .last()
+        .unwrap();
+
+    let mut x_expected = vec![
+        Value::Null,
+        Value::Null,
+        Value::Null,
+        Value::Null,
+        Value::Null,
+        Value::Null,
+        Value::Integer(1),
+        Value::Integer(5),
+    ];
+    let y_expected = x_expected.clone();
+
+    let forward = vec![
+        Value::Boolean(true),
+        Value::Integer(10),
+        Value::Float(0.25),
+        Value::String("hi".to_string()),
+        Value::Enumeration("teal".to_string()),
+        Value::Reference(x),
+        Value::Integer(0),
+    ];
+    let nulls = vec![Value::Null; 6];
+    // Set every mutable property, clear every optional one, then set them all again.
+    for values in [forward.clone(), nulls, forward] {
+        for (index, value) in values.into_iter().enumerate() {
+            world
+                .set_property(x, MIXED_FIELDS[index], value.clone())
+                .unwrap();
+            x_expected[index] = value;
+            assert_eq!(read(&world, x, &MIXED_FIELDS), x_expected);
+            assert_eq!(read(&world, y, &MIXED_FIELDS), y_expected);
+        }
+    }
+
+    let invalid = |property: &str, reason| EntityError::InvalidValue {
+        property: property.to_string(),
+        reason,
+    };
+    let refusals = [
+        (
+            x,
+            "fixed",
+            Value::Integer(6),
+            EntityError::ImmutableProperty("fixed".to_string()),
+        ),
+        (
+            x,
+            "zzz",
+            Value::Integer(1),
+            EntityError::UnknownProperty("zzz".to_string()),
+        ),
+        (
+            ghost,
+            "req",
+            Value::Integer(1),
+            EntityError::UnknownEntity(ghost),
+        ),
+        (
+            x,
+            "flag",
+            Value::Integer(1),
+            invalid("flag", ValueError::WrongType),
+        ),
+        (
+            x,
+            "n",
+            Value::Boolean(true),
+            invalid("n", ValueError::WrongType),
+        ),
+        (
+            x,
+            "r",
+            Value::Integer(1),
+            invalid("r", ValueError::WrongType),
+        ),
+        (
+            x,
+            "s",
+            Value::Enumeration("a".to_string()),
+            invalid("s", ValueError::WrongType),
+        ),
+        (
+            x,
+            "e",
+            Value::String("red".to_string()),
+            invalid("e", ValueError::WrongType),
+        ),
+        (
+            x,
+            "link",
+            Value::Integer(1),
+            invalid("link", ValueError::WrongType),
+        ),
+        (
+            x,
+            "req",
+            Value::Null,
+            invalid("req", ValueError::NullNotAllowed),
+        ),
+        (
+            x,
+            "n",
+            Value::Integer(11),
+            invalid("n", ValueError::OutOfRange),
+        ),
+        (
+            x,
+            "n",
+            Value::Integer(-1),
+            invalid("n", ValueError::OutOfRange),
+        ),
+        (
+            x,
+            "r",
+            Value::Float(1.5),
+            invalid("r", ValueError::OutOfRange),
+        ),
+        (
+            x,
+            "r",
+            Value::Float(-0.5),
+            invalid("r", ValueError::OutOfRange),
+        ),
+        (
+            x,
+            "r",
+            Value::Float(f64::NAN),
+            invalid("r", ValueError::NotFinite),
+        ),
+        (
+            x,
+            "r",
+            Value::Float(f64::INFINITY),
+            invalid("r", ValueError::NotFinite),
+        ),
+        (
+            x,
+            "r",
+            Value::Float(f64::NEG_INFINITY),
+            invalid("r", ValueError::NotFinite),
+        ),
+        (
+            x,
+            "e",
+            Value::Enumeration("blue".to_string()),
+            invalid("e", ValueError::NotAllowed),
+        ),
+        (
+            x,
+            "link",
+            Value::Reference(ghost),
+            invalid("link", ValueError::ReferenceNotFound),
+        ),
+    ];
+    for (i, (id, name, value, expected)) in refusals.into_iter().enumerate() {
+        assert_eq!(
+            world.set_property(id, name, value),
+            Err(expected),
+            "case {i}"
+        );
+        assert_eq!(read(&world, x, &MIXED_FIELDS), x_expected, "case {i}");
+        assert_eq!(read(&world, y, &MIXED_FIELDS), y_expected, "case {i}");
+    }
+
+    let unknown = Err(EntityError::UnknownEntity(ghost));
+    assert_eq!(
+        world.property(ghost, "req"),
+        unknown.clone().map(|()| Value::Null)
+    );
+    assert_eq!(world.type_name(ghost), unknown.clone().map(|()| ""));
+    assert_eq!(world.created_at(ghost), unknown.clone().map(|()| 0));
+    assert_eq!(world.status(ghost), unknown.map(|()| Status::Created));
+    assert_eq!(
+        world.property(x, "zzz"),
+        Err(EntityError::UnknownProperty("zzz".to_string()))
+    );
+}
