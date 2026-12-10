@@ -336,3 +336,146 @@ fn refused_add_and_remove_change_nothing_and_block_the_commit() {
     assert_eq!(world.stock(a, "gloop"), Ok(5));
     assert_eq!(world.status(a), Ok(Status::Created));
 }
+
+#[test]
+fn transfer_moves_stock_conserving_totals_and_refusals_change_nothing() {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    for (name, transferable) in [("gloop", true), ("bulk", true), ("rock", false)] {
+        let r = resource(
+            name,
+            "gram",
+            ResourceNature::Durable,
+            [true, true, transferable, false],
+        );
+        world.register_resource(r).unwrap();
+    }
+    let mut tx = world.begin(info("spawn", 1)).unwrap();
+    let [a, b, ended, archived] = [(); 4].map(|_| tx.create_entity("Zorp", &[]).unwrap());
+    tx.add(a, "gloop", 5).unwrap();
+    tx.add(b, "rock", 3).unwrap();
+    tx.set_status(ended, Status::Ended).unwrap();
+    tx.set_status(archived, Status::Ended).unwrap();
+    tx.set_status(archived, Status::Archived).unwrap();
+    tx.commit().unwrap();
+    let flow = StockFlow {
+        inflows: 5,
+        outflows: 0,
+    };
+
+    // Partial and whole transfers, one to an entity created in the same transaction.
+    let mut tx = world.begin(info("gift", 1)).unwrap();
+    tx.transfer(a, b, "gloop", 2).unwrap();
+    assert_eq!((tx.stock(a, "gloop"), tx.stock(b, "gloop")), (Ok(3), Ok(2)));
+    let c = tx.create_entity("Zorp", &[]).unwrap();
+    tx.transfer(a, c, "gloop", 3).unwrap();
+    assert_eq!((tx.stock(a, "gloop"), tx.stock(c, "gloop")), (Ok(0), Ok(3)));
+    tx.commit().unwrap();
+    let moved = |from, to, amount| Change::Transferred {
+        from,
+        to,
+        resource: "gloop".to_string(),
+        amount,
+    };
+    assert_eq!(
+        world.events().last().unwrap().changes,
+        vec![
+            moved(a, b, 2),
+            Change::Created { entity: c },
+            moved(a, c, 3)
+        ]
+    );
+    let stocks = |w: &World| [a, b, c].map(|e| w.stock(e, "gloop").unwrap());
+    assert_eq!(stocks(&world), [0, 2, 3]);
+    assert_eq!(world.stock_flow("gloop"), Ok(flow.clone()));
+
+    // At the i64 limit.
+    let mut tx = world.begin(info("big", 1)).unwrap();
+    tx.add(a, "bulk", i64::MAX).unwrap();
+    tx.transfer(a, b, "bulk", i64::MAX).unwrap();
+    tx.commit().unwrap();
+    assert_eq!(
+        (world.stock(a, "bulk"), world.stock(b, "bulk")),
+        (Ok(0), Ok(i64::MAX))
+    );
+    assert_eq!(
+        world.stock_flow("bulk"),
+        Ok(StockFlow {
+            inflows: i64::MAX,
+            outflows: 0
+        })
+    );
+
+    // Dropped and refused transactions restore both sides, and forget entities they created.
+    for refuse in [false, true] {
+        let mut tx = world.begin(info("undo", 1)).unwrap();
+        let d = tx.create_entity("Zorp", &[]).unwrap();
+        tx.transfer(b, d, "gloop", 2).unwrap();
+        tx.transfer(d, c, "gloop", 1).unwrap();
+        assert_eq!((tx.stock(b, "gloop"), tx.stock(d, "gloop")), (Ok(0), Ok(1)));
+        if refuse {
+            tx.transfer(b, d, "gloop", 1).unwrap_err();
+            assert!(tx.commit().is_err());
+        }
+        assert_eq!(
+            world.stock(d, "gloop"),
+            Err(ResourceError::UnknownEntity(d))
+        );
+        assert_eq!(stocks(&world), [0, 2, 3]);
+        assert_eq!(world.stock_flow("gloop"), Ok(flow.clone()));
+    }
+
+    // Each refusal: exact error, nothing changed, the commit refused.
+    let mut other = World::new();
+    other.register_type(zorp_type()).unwrap();
+    let mut tx = other.begin(info("spawn", 1)).unwrap();
+    let ids: Vec<_> = (0..9)
+        .map(|_| tx.create_entity("Zorp", &[]).unwrap())
+        .collect();
+    tx.commit().unwrap();
+    let unknown = ids[8];
+    let not_enough = ResourceError::NotEnough {
+        entity: b,
+        resource: "gloop".to_string(),
+        held: 2,
+        needed: 3,
+    };
+    let mut cases = vec![
+        (
+            b,
+            c,
+            "nope",
+            1,
+            ResourceError::UnknownResource("nope".to_string()),
+        ),
+        (b, b, "gloop", 1, ResourceError::SameEntity(b)),
+        (b, c, "gloop", 3, not_enough),
+        (
+            b,
+            c,
+            "rock",
+            1,
+            ResourceError::NotTransferable("rock".to_string()),
+        ),
+    ];
+    for bad in [unknown, ended, archived] {
+        let err = |e| match e == unknown {
+            true => ResourceError::UnknownEntity(e),
+            false => ResourceError::EntityClosed(e),
+        };
+        cases.push((bad, c, "gloop", 1, err(bad)));
+        cases.push((b, bad, "gloop", 1, err(bad)));
+    }
+    for n in [0, -1, i64::MIN] {
+        cases.push((b, c, "gloop", n, ResourceError::AmountNotPositive(n)));
+    }
+    for (from, to, r, n, err) in cases {
+        let mut tx = world.begin(info("bad", 1)).unwrap();
+        assert_eq!(tx.transfer(from, to, r, n), Err(err.clone()), "{r} {n}");
+        assert_eq!(stocks(&tx), [0, 2, 3]);
+        assert_eq!(tx.commit(), Err(TransactionError::ResourceRefused(err)));
+        assert_eq!(stocks(&world), [0, 2, 3]);
+        assert_eq!(world.stock(b, "rock"), Ok(3));
+        assert_eq!(world.stock_flow("gloop"), Ok(flow.clone()));
+    }
+}
