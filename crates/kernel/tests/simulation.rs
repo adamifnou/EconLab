@@ -163,3 +163,127 @@ fn periodic_processes_run_on_exactly_the_ticks_their_period_and_offset_give() {
     sparse[0].1.clear();
     assert_eq!(ticks_run(false), sparse);
 }
+
+fn schedule(unit: &str, periods: &[(&str, u64)], phases: &[&str], procs: Vec<Process>) -> Schedule {
+    Schedule {
+        calendar: Calendar {
+            unit: unit.to_string(),
+            periods: periods
+                .iter()
+                .map(|(name, ticks)| econlab_kernel::Period {
+                    name: name.to_string(),
+                    ticks: *ticks,
+                })
+                .collect(),
+        },
+        phases: phases.iter().map(|p| p.to_string()).collect(),
+        processes: procs,
+    }
+}
+
+fn ran_world(at: u64) -> World {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    let mut tx = world
+        .begin(TransactionInfo {
+            kind: "late".to_string(),
+            tick: at,
+            source: None,
+            related: vec![],
+            causes: vec![],
+        })
+        .unwrap();
+    tx.create_entity("Zorp", &[]).unwrap();
+    tx.commit().unwrap();
+    world
+}
+
+#[test]
+fn start_refuses_each_bad_schedule_with_a_message_saying_why() {
+    use econlab_kernel::ScheduleError as E;
+    let s = String::from;
+    let ok = || periodic("tick-tock", "alpha", "day", 0);
+    let mut cases: Vec<(World, Schedule, E, Vec<&str>)> = vec![];
+    let mut add = |schedule: Schedule, error: E, needles: Vec<&'static str>| {
+        cases.push((World::new(), schedule, error, needles));
+    };
+    add(schedule("", &[], &["alpha"], vec![ok()]), E::EmptyUnit, vec![]);
+    add(
+        schedule("day", &[("", 7)], &["alpha"], vec![ok()]),
+        E::EmptyPeriodName,
+        vec![],
+    );
+    add(
+        schedule("day", &[("day", 7)], &["alpha"], vec![ok()]),
+        E::DuplicatePeriod(s("day")),
+        vec!["day"],
+    );
+    add(
+        schedule("day", &[("wobble", 7), ("wobble", 9)], &["alpha"], vec![ok()]),
+        E::DuplicatePeriod(s("wobble")),
+        vec!["wobble"],
+    );
+    add(
+        schedule("day", &[("wobble", 0)], &["alpha"], vec![ok()]),
+        E::ZeroLength(s("wobble")),
+        vec!["wobble"],
+    );
+    add(schedule("day", &[], &["alpha", ""], vec![ok()]), E::EmptyPhaseName, vec![]);
+    add(
+        schedule("day", &[], &["alpha", "beta", "alpha"], vec![ok()]),
+        E::DuplicatePhase(s("alpha")),
+        vec!["alpha"],
+    );
+    add(
+        schedule("day", &[], &["alpha"], vec![periodic("", "alpha", "day", 0)]),
+        E::EmptyProcessName,
+        vec![],
+    );
+    add(
+        schedule(
+            "day",
+            &[],
+            &["alpha", "beta"],
+            vec![periodic("twin", "alpha", "day", 0), periodic("twin", "beta", "day", 0)],
+        ),
+        E::DuplicateProcess(s("twin")),
+        vec!["twin"],
+    );
+    add(
+        schedule("day", &[], &["alpha"], vec![periodic("lost", "nowhere", "day", 0)]),
+        E::UnknownPhase { process: s("lost"), phase: s("nowhere") },
+        vec!["lost", "nowhere"],
+    );
+    add(
+        schedule("day", &[], &["alpha"], vec![periodic("lost", "alpha", "fortnight", 0)]),
+        E::UnknownPeriod { process: s("lost"), period: s("fortnight") },
+        vec!["lost", "fortnight"],
+    );
+    add(
+        schedule("day", &[("wobble", 9)], &["alpha"], vec![periodic("far", "alpha", "wobble", 9)]),
+        E::OffsetTooLarge { process: s("far"), offset: 9, length: 9 },
+        vec!["far", "9"],
+    );
+    add(
+        schedule("day", &[], &["alpha"], vec![periodic("far", "alpha", "day", 1)]),
+        E::OffsetTooLarge { process: s("far"), offset: 1, length: 1 },
+        vec!["far", "1"],
+    );
+    let late = || schedule("day", &[], &["alpha"], vec![ok()]);
+    cases.push((ran_world(5), late(), E::AlreadyRan { last: 5 }, vec!["5"]));
+    let mut taken = ran_world(5);
+    taken.take_events();
+    cases.push((taken, late(), E::AlreadyRan { last: 5 }, vec!["5"]));
+
+    for (world, schedule, error, needles) in cases {
+        let got = Simulation::start(world, schedule).err();
+        assert_eq!(got.as_ref(), Some(&error));
+        let message = (&error as &dyn std::error::Error).to_string();
+        assert!(!message.is_empty() && message != format!("{error:?}"), "{error:?}");
+        assert!(needles.iter().all(|n| message.contains(n)), "{error:?}: {message}");
+    }
+
+    // The largest offset below the length is fine, for a period.
+    let edge = schedule("day", &[("wobble", 9)], &["alpha"], vec![periodic("edge", "alpha", "wobble", 8)]);
+    assert!(Simulation::start(World::new(), edge).err().is_none());
+}
