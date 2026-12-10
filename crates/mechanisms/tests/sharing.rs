@@ -32,9 +32,7 @@ fn seven_loaves_for_households_wanting_five_three_and_two_are_shared_four_two_an
                         to,
                         resource,
                         amount,
-                    } if to == household && *from == bakery && resource == "bread" => {
-                        Some(*amount)
-                    }
+                    } if to == household && *from == bakery && resource == "bread" => Some(*amount),
                     _ => None,
                 })
                 .sum()

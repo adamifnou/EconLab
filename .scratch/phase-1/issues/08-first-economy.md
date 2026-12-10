@@ -161,3 +161,4 @@ Money, prices and wages; a second behavior or production module; the effects of 
 ## Progress
 
 - [x] The village runs a year and matches the table every day (shortages still refused).
+- [x] A shortage is shared in proportion to what is wanted.

@@ -1,6 +1,6 @@
 //! Assigns labour to producers and shares out the good, by rule instead of by price.
 
-use econlab_kernel::Tick;
+use econlab_kernel::{EntityId, Tick};
 use econlab_model::{Category, Module};
 
 use crate::{Failure, OVERFLOW, active, commit, daily, integer, interface, text, text_parameter};
@@ -75,7 +75,7 @@ fn allocate(
         available = available.checked_add(held).ok_or(OVERFLOW)?;
         stocks.push((id, held));
     }
-    let mut wants = vec![];
+    let mut wants: Vec<(EntityId, i64)> = vec![];
     let mut wanted: i64 = 0;
     for id in active(tick, household) {
         let want = integer(tick, id, "wanted")?;
@@ -83,7 +83,10 @@ fn allocate(
         wants.push((id, want));
     }
     if available < wanted {
-        return Err("sharing a shortage is not built yet".into());
+        let amounts: Vec<i64> = wants.iter().map(|(_, want)| *want).collect();
+        for ((_, want), share) in wants.iter_mut().zip(split(&amounts, available)?) {
+            *want = share;
+        }
     }
     let mut plan = vec![];
     let mut next = 0;
@@ -108,4 +111,23 @@ fn allocate(
         tx.transfer(from, to, good, amount)?;
     }
     commit(tx)
+}
+
+/// Shares `available` in proportion to `wants` (whose sum exceeds it), rounded down. The units
+/// left over go one each to the largest remainders, the earliest entry first on a tie.
+fn split(wants: &[i64], available: i64) -> Result<Vec<i64>, Failure> {
+    let total: i128 = wants.iter().map(|w| i128::from(*w)).sum();
+    let exact = |want: i64| i128::from(want) * i128::from(available);
+    let mut shares: Vec<i64> = wants
+        .iter()
+        .map(|w| i64::try_from(exact(*w) / total))
+        .collect::<Result<_, _>>()?;
+    let given: i64 = shares.iter().sum();
+    let mut order: Vec<usize> = (0..wants.len()).collect();
+    order.sort_by_key(|i| std::cmp::Reverse(exact(wants[*i]) % total));
+    let leftover = usize::try_from(available - given)?;
+    for i in order.into_iter().take(leftover) {
+        shares[i] += 1;
+    }
+    Ok(shares)
 }

@@ -8,7 +8,7 @@ mod village;
 use std::error::Error;
 
 use econlab_kernel::{
-    EntityId, Process, Status, Tick, Transaction, TransactionError, Value, World,
+    EntityId, Process, Status, Tick, Transaction, TransactionError, Value, ValueType, World,
 };
 use econlab_model::{Interface, Module, Parameter, Setup};
 
@@ -37,7 +37,7 @@ fn interface(name: &str) -> Interface {
 fn text_parameter(name: &str) -> Parameter {
     Parameter {
         name: name.to_string(),
-        value_type: econlab_kernel::ValueType::String,
+        value_type: ValueType::String,
         default: None,
         unit: None,
     }
@@ -47,7 +47,7 @@ fn text_parameter(name: &str) -> Parameter {
 fn whole_parameter(name: &str, min: i64, default: Option<i64>) -> Parameter {
     Parameter {
         name: name.to_string(),
-        value_type: econlab_kernel::ValueType::Integer {
+        value_type: ValueType::Integer {
             min: Some(min),
             max: None,
         },

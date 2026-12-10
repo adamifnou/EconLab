@@ -1,6 +1,6 @@
 //! Households work, decide how much they want, and eat.
 
-use econlab_kernel::Value;
+use econlab_kernel::{Tick, Value};
 use econlab_model::{Category, Module};
 
 use crate::{
@@ -38,7 +38,7 @@ pub(crate) fn module() -> Module {
 }
 
 fn work(
-    tick: &mut econlab_kernel::Tick<'_>,
+    tick: &mut Tick<'_>,
     household: &str,
     labour: &str,
     good: &str,
@@ -68,7 +68,7 @@ fn work(
     commit(tx)
 }
 
-fn eat(tick: &mut econlab_kernel::Tick<'_>, household: &str, good: &str) -> Result<(), Failure> {
+fn eat(tick: &mut Tick<'_>, household: &str, good: &str) -> Result<(), Failure> {
     let mut plan = vec![];
     for id in active(tick, household) {
         let need = integer(tick, id, "need")?;
