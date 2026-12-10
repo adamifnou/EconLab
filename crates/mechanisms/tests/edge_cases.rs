@@ -317,6 +317,7 @@ fn install_urgent_above_wanted(setup: &mut Setup<'_>) -> Installed {
         };
         let mut tx = tick.begin("shake", None, &[], &[])?;
         tx.set_property(ids[0], "urgent", Value::Integer(wanted + 1))?;
+        tx.set_property(ids[1], "urgent", Value::Integer(0))?;
         finish(tx)
     }));
     Ok(())
