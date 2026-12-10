@@ -1,6 +1,6 @@
 # 09: Fairer sharing in a shortage
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** 08
 **SRS:** 7.2, 7.4, 9.1, 9.5, 17.2, FR-09, FR-11, AC-01, AC-02, AC-05, AC-08, AC-13
