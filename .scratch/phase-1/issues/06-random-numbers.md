@@ -132,3 +132,4 @@ Normal and other distributions, weighted choices, percentage chances (`fraction(
 - [x] Process streams draw the specified numbers
 - [x] Entity streams draw the specified numbers
 - [x] Fractions
+- [x] Whole numbers in a range

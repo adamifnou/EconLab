@@ -1,5 +1,6 @@
 //! Seeded random numbers.
 
+use crate::error::RandomError;
 use crate::schema::EntityId;
 
 /// A stream of random numbers. Each number is calculated from the stream's key and its place
@@ -31,6 +32,30 @@ impl Random {
     /// A number from 0 up to but not including 1, with 53 random bits.
     pub fn fraction(&mut self) -> f64 {
         (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// A whole number from `min` to `max`, both included, each equally likely.
+    /// Draws nothing if `min` is above `max`.
+    pub fn between(&mut self, min: i64, max: i64) -> Result<i64, RandomError> {
+        if min > max {
+            return Err(RandomError::EmptyRange { min, max });
+        }
+        // Up to 2^64, so wider than u64.
+        let n = (max as i128 - min as i128 + 1) as u128;
+        let offset = if n == 1 << 64 {
+            self.next_u64()
+        } else {
+            // Redraw the numbers past the last whole multiple of n, which would favour small results.
+            let limit = (1u128 << 64) / n * n;
+            loop {
+                let x = self.next_u64();
+                if (x as u128) < limit {
+                    break (x as u128 % n) as u64;
+                }
+            }
+        };
+        // Two's complement: adding the offset modulo 2^64 lands in min..=max without overflow.
+        Ok(min.wrapping_add(offset as i64))
     }
 
     /// The stream for one entity. It ignores how many numbers this stream has drawn, so an
