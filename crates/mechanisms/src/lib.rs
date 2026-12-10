@@ -28,10 +28,10 @@ pub fn catalogue() -> Vec<Module> {
     ]
 }
 
-fn interface(name: &str) -> Interface {
+fn interface(name: &str, version: u32) -> Interface {
     Interface {
         name: name.to_string(),
-        version: 1,
+        version,
     }
 }
 

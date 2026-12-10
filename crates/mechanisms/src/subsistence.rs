@@ -11,9 +11,9 @@ use crate::{
 pub(crate) fn module() -> Module {
     Module {
         id: "subsistence".to_string(),
-        version: 1,
+        version: 2,
         categories: vec![Category::Behavior],
-        provides: vec![interface("household_demand")],
+        provides: vec![interface("household_demand", 2)],
         requires: vec![],
         conflicts: vec![],
         parameters: vec![
@@ -31,8 +31,8 @@ pub(crate) fn module() -> Module {
             check::entity_type(
                 world,
                 &household,
-                &["need", "hours", "wanted", "unmet"],
-                &["wanted", "unmet"],
+                &["need", "hours", "wanted", "urgent", "unmet"],
+                &["wanted", "urgent", "unmet"],
             )?;
             check::resource(world, &labour)?;
             check::resource(world, &good)?;
@@ -63,11 +63,13 @@ fn work(
             .and_then(|n| n.checked_sub(held))
             .ok_or(OVERFLOW)?
             .max(0);
+        let urgent = need.checked_sub(held).ok_or(OVERFLOW)?.max(0);
         let hours = integer(&tx, id, "hours")?;
         if hours > 0 {
             tx.add(id, labour, hours)?;
         }
         set_whole(&mut tx, id, "wanted", wanted)?;
+        set_whole(&mut tx, id, "urgent", urgent)?;
     }
     commit(tx)
 }

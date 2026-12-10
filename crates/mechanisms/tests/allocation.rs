@@ -6,8 +6,8 @@ use econlab_model::{Category, ManifestError, Model, Setup};
 
 mod common;
 use common::{
-    Installed, bakery, daily, finish, household, interface, module, set_parameter, transfers, uses,
-    village_of,
+    Installed, bakery, daily, finish, household, interface, interface_at, module, set_parameter,
+    transfers, uses, village_of,
 };
 
 #[test]
@@ -71,7 +71,7 @@ fn listing_allocation_before_behavior_is_refused() {
         refused,
         Some(ManifestError::MissingInterface {
             module: "administrative_allocation".to_string(),
-            interface: interface("household_demand"),
+            interface: interface_at("household_demand", 2),
         })
     );
 }
@@ -117,7 +117,7 @@ fn free_for_all() -> econlab_model::Module {
         "free_for_all",
         vec![Category::Allocation],
         vec![interface("allocation")],
-        vec![interface("household_demand")],
+        vec![interface_at("household_demand", 2)],
         install_free_for_all,
     )
 }
@@ -146,4 +146,63 @@ fn another_allocation_module_replaces_the_administrative_one_by_the_manifest_alo
         assert_eq!(world.property(*household, "unmet"), Ok(Value::Integer(3)));
     }
     assert_eq!(world.stock(ids[10], "bread"), Ok(0));
+}
+
+/// The village with `subsistence` replaced by a stub providing `household_demand`.
+fn start_with_stub(version: u32) -> Result<Model, ManifestError> {
+    let mut manifest = village();
+    let slot = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "subsistence")
+        .unwrap();
+    *slot = uses("demand_stub");
+    let mut modules = catalogue();
+    modules.push(common::demand_stub(version));
+    Model::start(manifest, &modules)
+}
+
+#[test]
+fn household_demand_is_version_two_so_a_version_one_provider_is_refused() {
+    assert_eq!(
+        start_with_stub(1).err(),
+        Some(ManifestError::MissingInterface {
+            module: "administrative_allocation".to_string(),
+            interface: interface_at("household_demand", 2),
+        })
+    );
+    assert!(start_with_stub(2).is_ok());
+
+    let modules = catalogue();
+    let found = |id: &str| modules.iter().find(|module| module.id == id).unwrap();
+    assert_eq!(found("subsistence").version, 2);
+    assert_eq!(
+        found("subsistence").provides,
+        [interface_at("household_demand", 2)]
+    );
+    assert_eq!(found("recipe").version, 1);
+    assert_eq!(found("recipe").provides, [interface("production")]);
+    assert_eq!(found("administrative_allocation").version, 2);
+    assert_eq!(
+        found("administrative_allocation").provides,
+        [interface("allocation")]
+    );
+    assert_eq!(
+        found("administrative_allocation").requires,
+        [interface_at("household_demand", 2)]
+    );
+
+    let listed: Vec<_> = village()
+        .modules
+        .into_iter()
+        .map(|used| (used.id, used.version))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("subsistence".to_string(), 2),
+            ("recipe".to_string(), 1),
+            ("administrative_allocation".to_string(), 2),
+        ]
+    );
 }

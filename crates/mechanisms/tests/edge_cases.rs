@@ -306,3 +306,57 @@ fn a_producer_made_inactive_after_labour_was_assigned_makes_nothing() {
     );
     assert_eq!(model.world().stock(ids[2], "bread"), Ok(0));
 }
+
+// On day 1, after planning and before allocation: makes the first household's `urgent` one
+// above its `wanted`, and the second household's 0.
+fn install_urgent_above_wanted(setup: &mut Setup<'_>) -> Installed {
+    setup.add_process(common::daily("shake", "production", |tick| {
+        let ids: Vec<_> = tick.entity_ids().collect();
+        let Value::Integer(wanted) = tick.property(ids[0], "wanted")? else {
+            panic!("wanted is a whole number");
+        };
+        let mut tx = tick.begin("shake", None, &[], &[])?;
+        tx.set_property(ids[0], "urgent", Value::Integer(wanted + 1))?;
+        tx.set_property(ids[1], "urgent", Value::Integer(0))?;
+        finish(tx)
+    }));
+    Ok(())
+}
+
+#[test]
+fn an_urgent_above_wanted_stops_the_simulation_with_an_error_in_every_case_of_the_two_rounds() {
+    // Two households wanting 3 each (6 in all), and urgent 4 and 0: so the bakery's bread is
+    // above everything wanted, between the urgent and the wanted, or below the urgent.
+    for (case, bread) in [("plenty", 10), ("between", 5), ("shortage", 3)] {
+        let mut manifest = village_with(&[3, 3], bread);
+        manifest.modules.push(uses("shake"));
+        let mut modules = catalogue();
+        modules.push(module(
+            "shake",
+            vec![],
+            vec![],
+            vec![],
+            install_urgent_above_wanted,
+        ));
+        let mut model = Model::start(manifest, &modules).unwrap();
+        let ids: Vec<_> = model.world().entity_ids().collect();
+        let first = model.step();
+        let Err(StepError::Process {
+            tick: 1,
+            process,
+            reason,
+            ..
+        }) = &first
+        else {
+            panic!("{case}: {first:?}");
+        };
+        assert_eq!(process, "administrative_allocation/goods", "{case}");
+        assert!(reason.contains("urgent"), "{case}: {reason}");
+        assert_eq!(model.step(), first, "{case}");
+        assert_eq!(model.world().stock(ids[2], "bread"), Ok(bread), "{case}");
+        for household in &ids[..2] {
+            assert_eq!(model.world().stock(*household, "bread"), Ok(0), "{case}");
+        }
+        assert!(transfers(&model.take_events(), 1, "allocate").is_empty());
+    }
+}

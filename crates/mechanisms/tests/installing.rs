@@ -33,8 +33,11 @@ fn a_module_refuses_to_install_when_a_type_resource_or_property_it_uses_is_missi
     }
 
     let properties = [
-        ("subsistence", vec!["need", "hours", "wanted", "unmet"]),
-        ("administrative_allocation", vec!["wanted"]),
+        (
+            "subsistence",
+            vec!["need", "hours", "wanted", "urgent", "unmet"],
+        ),
+        ("administrative_allocation", vec!["wanted", "urgent"]),
     ];
     for (module, names) in properties {
         for name in names {
@@ -49,7 +52,7 @@ fn a_module_refuses_to_install_when_a_type_resource_or_property_it_uses_is_missi
 }
 
 #[test]
-fn administrative_allocation_installs_when_households_have_only_wanted() {
+fn administrative_allocation_installs_when_households_have_only_wanted_and_urgent() {
     let installed = refusal("administrative_allocation", |manifest| {
         for property in ["need", "hours", "unmet"] {
             without_property(manifest, "household", property);
@@ -68,8 +71,11 @@ fn whole(min: Option<i64>, max: Option<i64>) -> ValueType {
 fn a_module_refuses_a_property_that_is_not_a_required_whole_number_from_zero_or_that_it_sets_wrongly()
  {
     let properties = [
-        ("subsistence", vec!["need", "hours", "wanted", "unmet"]),
-        ("administrative_allocation", vec!["wanted"]),
+        (
+            "subsistence",
+            vec!["need", "hours", "wanted", "urgent", "unmet"],
+        ),
+        ("administrative_allocation", vec!["wanted", "urgent"]),
     ];
     for (module, names) in properties {
         for name in names {
@@ -108,8 +114,8 @@ fn a_module_refuses_a_property_that_is_not_a_required_whole_number_from_zero_or_
             }
         }
     }
-    // Only subsistence sets wanted and unmet.
-    for name in ["wanted", "unmet"] {
+    // Only subsistence sets wanted, urgent and unmet.
+    for name in ["wanted", "urgent", "unmet"] {
         assert_refused_because(
             "subsistence",
             &format!("{name} immutable"),
@@ -147,16 +153,18 @@ fn a_module_allows_what_it_does_not_set_to_be_immutable_or_capped() {
     });
     assert_eq!(subsistence, None);
 
-    let allocation = refusal("administrative_allocation", |manifest| {
-        change_property(manifest, "household", "wanted", |p| p.mutable = false);
-    });
-    assert_eq!(allocation, None);
-    let allocation = refusal("administrative_allocation", |manifest| {
-        change_property(manifest, "household", "wanted", |p| {
-            p.value_type = whole(Some(0), Some(100));
+    for name in ["wanted", "urgent"] {
+        let allocation = refusal("administrative_allocation", |manifest| {
+            change_property(manifest, "household", name, |p| p.mutable = false);
         });
-    });
-    assert_eq!(allocation, None);
+        assert_eq!(allocation, None, "{name} immutable");
+        let allocation = refusal("administrative_allocation", |manifest| {
+            change_property(manifest, "household", name, |p| {
+                p.value_type = whole(Some(0), Some(100));
+            });
+        });
+        assert_eq!(allocation, None, "{name} capped");
+    }
 }
 
 #[test]

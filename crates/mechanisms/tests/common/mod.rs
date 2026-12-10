@@ -95,9 +95,13 @@ pub fn uses(id: &str) -> ModuleUse {
 }
 
 pub fn interface(name: &str) -> Interface {
+    interface_at(name, 1)
+}
+
+pub fn interface_at(name: &str, version: u32) -> Interface {
     Interface {
         name: name.to_string(),
-        version: 1,
+        version,
     }
 }
 
@@ -207,6 +211,17 @@ fn install_nothing(_: &mut econlab_model::Setup<'_>) -> Installed {
     Ok(())
 }
 
+/// A module that provides `household_demand` at this version and does nothing.
+pub fn demand_stub(version: u32) -> Module {
+    module(
+        "demand_stub",
+        vec![Category::Behavior],
+        vec![interface_at("household_demand", version)],
+        vec![],
+        install_nothing,
+    )
+}
+
 /// The village with only this module listed, its parameters as the village gives them and an
 /// empty world, so that nothing else can be refused first. `administrative_allocation` comes
 /// after a stub that provides `household_demand`, so that subsistence is never the refuser.
@@ -222,13 +237,7 @@ fn alone(module: &str) -> (Manifest, Vec<Module>) {
     manifest.modules = listed;
     if module == "administrative_allocation" {
         manifest.modules.insert(0, uses("demand_stub"));
-        modules.push(self::module(
-            "demand_stub",
-            vec![Category::Behavior],
-            vec![interface("household_demand")],
-            vec![],
-            install_nothing,
-        ));
+        modules.push(demand_stub(2));
     }
     let used: Vec<Category> = modules
         .iter()
