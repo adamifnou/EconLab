@@ -269,16 +269,29 @@ pub fn assert_refused(
     change: impl FnOnce(&mut Manifest),
     mentions: &str,
 ) {
+    assert_refused_because(module, case, change, mentions, "");
+}
+
+/// Like `assert_refused`, and the message also contains `cause`.
+pub fn assert_refused_because(
+    module: &str,
+    case: &str,
+    change: impl FnOnce(&mut Manifest),
+    mentions: &str,
+    cause: &str,
+) {
     match refusal(module, change) {
         Some(ManifestError::Install {
             module: refuser,
             reason,
         }) => {
             assert_eq!(refuser, module, "{module}, {case}: {reason}");
-            assert!(
-                reason.contains(mentions),
-                "{module}, {case}: {reason:?} does not mention {mentions:?}"
-            );
+            for word in [mentions, cause] {
+                assert!(
+                    reason.contains(word),
+                    "{module}, {case}: {reason:?} does not mention {word:?}"
+                );
+            }
         }
         other => panic!("{module}, {case}: expected an install refusal, got {other:?}"),
     }

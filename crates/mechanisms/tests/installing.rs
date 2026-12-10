@@ -1,9 +1,13 @@
 //! Modules refuse to install when what they use is missing or wrong.
 
 use econlab_kernel::{Resource, Value, ValueType};
+use econlab_model::ManifestError;
 
 mod common;
-use common::{assert_refused, change_property, refusal, set_parameter, without_property};
+use common::{
+    assert_refused, assert_refused_because, change_property, refusal, set_parameter,
+    without_property,
+};
 
 #[test]
 fn a_module_refuses_to_install_when_a_type_resource_or_property_it_uses_is_missing() {
@@ -69,9 +73,10 @@ fn a_module_refuses_a_property_that_is_not_a_required_whole_number_from_zero_or_
     ];
     for (module, names) in properties {
         for name in names {
-            let wrong_forms: [(&str, Change); 4] = [
+            let wrong_forms: [(&str, &str, Change); 4] = [
                 (
                     "not a whole number",
+                    "whole number",
                     Box::new(|p| {
                         p.value_type = ValueType::Float {
                             min: Some(0.0),
@@ -80,32 +85,39 @@ fn a_module_refuses_a_property_that_is_not_a_required_whole_number_from_zero_or_
                         p.default = Value::Float(0.0);
                     }),
                 ),
-                ("optional", Box::new(|p| p.optional = true)),
-                ("no minimum", Box::new(|p| p.value_type = whole(None, None))),
+                ("optional", "optional", Box::new(|p| p.optional = true)),
+                (
+                    "no minimum",
+                    "minimum",
+                    Box::new(|p| p.value_type = whole(None, None)),
+                ),
                 (
                     "minimum -1",
+                    "minimum",
                     Box::new(|p| p.value_type = whole(Some(-1), None)),
                 ),
             ];
-            for (case, wrong) in wrong_forms {
-                assert_refused(
+            for (case, cause, wrong) in wrong_forms {
+                assert_refused_because(
                     module,
                     &format!("{name} {case}"),
                     |manifest| change_property(manifest, "household", name, wrong),
                     name,
+                    cause,
                 );
             }
         }
     }
     // Only subsistence sets wanted and unmet.
     for name in ["wanted", "unmet"] {
-        assert_refused(
+        assert_refused_because(
             "subsistence",
             &format!("{name} immutable"),
             |manifest| change_property(manifest, "household", name, |p| p.mutable = false),
             name,
+            "immutable",
         );
-        assert_refused(
+        assert_refused_because(
             "subsistence",
             &format!("{name} with a maximum"),
             |manifest| {
@@ -114,6 +126,7 @@ fn a_module_refuses_a_property_that_is_not_a_required_whole_number_from_zero_or_
                 });
             },
             name,
+            "maximum",
         );
     }
 }
@@ -186,31 +199,52 @@ fn flag(
 }
 
 #[test]
-fn a_module_refuses_a_resource_it_cannot_transfer_or_transform() {
+fn allocation_needs_both_resources_transferable_and_recipe_its_labour_transformable() {
     for resource in ["labour", "bread"] {
-        assert_refused(
+        assert_refused_because(
             "administrative_allocation",
             &format!("{resource} not transferable"),
             |manifest| flag(manifest, resource, |r| r.transferable = false),
             resource,
-        );
-        assert_refused(
-            "administrative_allocation",
-            &format!("{resource} not transferable, the word"),
-            |manifest| flag(manifest, resource, |r| r.transferable = false),
             "transferable",
         );
-        assert_refused(
-            "recipe",
-            &format!("{resource} not transformable"),
-            |manifest| flag(manifest, resource, |r| r.transformable = false),
-            resource,
-        );
-        assert_refused(
-            "recipe",
-            &format!("{resource} not transformable, the word"),
-            |manifest| flag(manifest, resource, |r| r.transformable = false),
-            "transformable",
+    }
+    // The kernel restricts only what a transformation uses up, so only the labour counts.
+    assert_refused_because(
+        "recipe",
+        "labour not transformable",
+        |manifest| flag(manifest, "labour", |r| r.transformable = false),
+        "labour",
+        "transformable",
+    );
+}
+
+#[test]
+fn recipe_installs_when_only_its_good_is_not_transformable() {
+    let installed = refusal("recipe", |manifest| {
+        flag(manifest, "bread", |r| r.transformable = false);
+    });
+    assert_eq!(installed, None);
+}
+
+#[test]
+fn parameters_below_their_minimum_are_refused() {
+    let cases = [
+        ("recipe", "labour_per_batch", 0),
+        ("recipe", "good_per_batch", 0),
+        ("subsistence", "reserve", -1),
+    ];
+    for (module, parameter, value) in cases {
+        let refused = refusal(module, |manifest| {
+            set_parameter(manifest, module, parameter, Value::Integer(value));
+        });
+        assert!(
+            matches!(
+                &refused,
+                Some(ManifestError::InvalidParameter { module: m, parameter: p, .. })
+                    if m == module && p == parameter
+            ),
+            "{module} {parameter} {value}: {refused:?}"
         );
     }
 }
