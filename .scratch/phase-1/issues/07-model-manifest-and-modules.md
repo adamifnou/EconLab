@@ -1,6 +1,6 @@
 # 07: Model Manifest and modules
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 06
 **SRS:** 2.2, 3.2, 12.2, 15.1, 15.2, 15.3, 17.1, FR-12, AC-11, AC-13
@@ -211,22 +211,22 @@ impl Property {
 
 ## Acceptance criteria
 
-- [ ] A manifest with two invented modules starts and runs, and its modules' processes act on the world at the right ticks.
-- [ ] Replacing one module with another that provides the same interface, by changing only the manifest, starts and gives different results.
-- [ ] A manifest with no modules and every category absent starts and steps (AC-13).
-- [ ] Each `ManifestError` is returned for its cause, with a message saying why.
-- [ ] A required interface is refused if it is missing, has another version, or comes from a module listed later.
-- [ ] A conflict is refused whichever of the two modules declares it.
-- [ ] Parameters given, defaulted and null reach `install` correctly, and every value type but references can be used.
-- [ ] Initial entities are active, with the right number, values and stock, in one `"setup"` event at tick 0. With none, there is no event.
-- [ ] Two modules with a process of the same name both run, and draw different numbers from a setup stream of the same name.
-- [ ] Processes in one phase run in manifest order.
-- [ ] The model gives back its manifest with defaults filled in, and starting from that gives identical stocks, flows and events.
-- [ ] `standard_phases()` matches Scope 5.
-- [ ] `Property::check_value` agrees with the checks made when an entity is created.
-- [ ] `npm run check:kernel-deps` was seen to fail with `econlab-model` added as a kernel dependency, afterwards undone.
-- [ ] All of tickets 02 to 06's behaviours still hold.
-- [ ] `npm run check` passes.
+- [x] A manifest with two invented modules starts and runs, and its modules' processes act on the world at the right ticks.
+- [x] Replacing one module with another that provides the same interface, by changing only the manifest, starts and gives different results.
+- [x] A manifest with no modules and every category absent starts and steps (AC-13).
+- [x] Each `ManifestError` is returned for its cause, with a message saying why.
+- [x] A required interface is refused if it is missing, has another version, or comes from a module listed later.
+- [x] A conflict is refused whichever of the two modules declares it.
+- [x] Parameters given, defaulted and null reach `install` correctly, and every value type but references can be used.
+- [x] Initial entities are active, with the right number, values and stock, in one `"setup"` event at tick 0. With none, there is no event.
+- [x] Two modules with a process of the same name both run, and draw different numbers from a setup stream of the same name.
+- [x] Processes in one phase run in manifest order.
+- [x] The model gives back its manifest with defaults filled in, and starting from that gives identical stocks, flows and events.
+- [x] `standard_phases()` matches Scope 5.
+- [x] `Property::check_value` agrees with the checks made when an entity is created.
+- [x] `npm run check:kernel-deps` was seen to fail with `econlab-model` added as a kernel dependency, afterwards undone.
+- [x] All of tickets 02 to 06's behaviours still hold.
+- [x] `npm run check` passes.
 
 ## Progress
 
@@ -241,3 +241,4 @@ impl Property {
 - [x] Conflicts, categories and the standard phases
 - [x] Whole models run, swap modules and repeat (already worked)
 - [x] Review findings resolved
+- [x] Review and verification passed
