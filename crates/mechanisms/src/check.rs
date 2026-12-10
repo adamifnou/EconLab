@@ -1,17 +1,39 @@
 //! What modules check at install, since the compiler cannot.
 
-use econlab_kernel::World;
+use econlab_kernel::{ValueType, World};
 
 use crate::Failure;
 
-/// The type exists and has each of the properties.
-pub(crate) fn entity_type(world: &World, name: &str, properties: &[&str]) -> Result<(), Failure> {
+/// The type exists, and each `used` property is a required whole number from 0 or more. Each
+/// one in `set` must also be mutable and uncapped, since the module writes to it.
+pub(crate) fn entity_type(
+    world: &World,
+    name: &str,
+    used: &[&str],
+    set: &[&str],
+) -> Result<(), Failure> {
     let Some(found) = world.entity_type(name) else {
         return Err(format!("type {name} does not exist").into());
     };
-    for property in properties {
-        if !found.properties.iter().any(|p| p.name == *property) {
+    for property in used {
+        let Some(found) = found.properties.iter().find(|p| p.name == *property) else {
             return Err(format!("type {name} has no property {property}").into());
+        };
+        let cause = match found.value_type {
+            _ if found.optional => Some("is optional"),
+            ValueType::Integer { min: None, .. } => Some("has no minimum"),
+            ValueType::Integer { min: Some(min), .. } if min < 0 => Some("has a minimum below 0"),
+            ValueType::Integer { .. } => None,
+            _ => Some("is not a whole number"),
+        };
+        let cause = cause.or_else(|| match found.value_type {
+            _ if !set.contains(property) => None,
+            _ if !found.mutable => Some("is immutable"),
+            ValueType::Integer { max: Some(_), .. } => Some("has a maximum"),
+            _ => None,
+        });
+        if let Some(cause) = cause {
+            return Err(format!("property {property} of type {name} {cause}").into());
         }
     }
     Ok(())

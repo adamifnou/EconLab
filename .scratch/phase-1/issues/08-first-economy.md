@@ -165,3 +165,4 @@ Money, prices and wages; a second behavior or production module; the effects of 
 - [x] Ties for leftover units go by random draw.
 - [x] Protective tests: events, `unmet`, reserve, batches, several producers, inactive entities, empty days, overflow, replacement, determinism.
 - [x] A module refuses a missing type, resource or property.
+- [x] A module refuses a property of the wrong form.

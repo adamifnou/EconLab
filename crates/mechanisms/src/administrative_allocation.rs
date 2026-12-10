@@ -29,8 +29,8 @@ pub(crate) fn module() -> Module {
             let labour = text(setup, "labour")?;
             let good = text(setup, "good")?;
             let world = setup.world();
-            check::entity_type(world, &household, &["wanted"])?;
-            check::entity_type(world, &producer, &[])?;
+            check::entity_type(world, &household, &["wanted"], &[])?;
+            check::entity_type(world, &producer, &[], &[])?;
             check::resource(world, &labour)?;
             check::resource(world, &good)?;
             let (h, p) = (household.clone(), producer.clone());

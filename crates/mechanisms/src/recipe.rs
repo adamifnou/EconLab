@@ -28,7 +28,7 @@ pub(crate) fn module() -> Module {
             let labour_per_batch = whole(setup, "labour_per_batch")?;
             let good_per_batch = whole(setup, "good_per_batch")?;
             let world = setup.world();
-            check::entity_type(world, &producer, &[])?;
+            check::entity_type(world, &producer, &[], &[])?;
             check::resource(world, &labour)?;
             check::resource(world, &good)?;
             setup.add_process(daily("produce", "production", move |tick| {
