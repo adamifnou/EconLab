@@ -11,9 +11,9 @@ use crate::{
 pub(crate) fn module() -> Module {
     Module {
         id: "subsistence".to_string(),
-        version: 1,
+        version: 2,
         categories: vec![Category::Behavior],
-        provides: vec![interface("household_demand")],
+        provides: vec![interface("household_demand", 2)],
         requires: vec![],
         conflicts: vec![],
         parameters: vec![

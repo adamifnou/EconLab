@@ -11,7 +11,7 @@ pub(crate) fn module() -> Module {
         id: "recipe".to_string(),
         version: 1,
         categories: vec![Category::Production],
-        provides: vec![interface("production")],
+        provides: vec![interface("production", 1)],
         requires: vec![],
         conflicts: vec![],
         parameters: vec![

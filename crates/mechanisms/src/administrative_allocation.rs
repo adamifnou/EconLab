@@ -10,10 +10,10 @@ use crate::{
 pub(crate) fn module() -> Module {
     Module {
         id: "administrative_allocation".to_string(),
-        version: 1,
+        version: 2,
         categories: vec![Category::Allocation],
-        provides: vec![interface("allocation")],
-        requires: vec![interface("household_demand")],
+        provides: vec![interface("allocation", 1)],
+        requires: vec![interface("household_demand", 2)],
         conflicts: vec![],
         parameters: vec![
             text_parameter("household"),

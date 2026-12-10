@@ -131,3 +131,4 @@ Labour and batch sizes (see Why now); remembering what a household was owed; mor
 - [x] Meals are shared before savings (Scope 2 cases).
 - [x] An urgent above wanted stops the simulation with an error.
 - [x] Both modules check urgent at install.
+- [x] Versions are 2, and a version 1 household_demand provider is refused.

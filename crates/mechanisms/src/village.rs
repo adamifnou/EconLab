@@ -9,9 +9,9 @@ use econlab_model::{Category, EntityGroup, Manifest, ModuleUse, standard_phases}
 pub fn village() -> Manifest {
     let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
     let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
-    let used = |id: &str, parameters: Vec<(String, Value)>| ModuleUse {
+    let used = |id: &str, version, parameters: Vec<(String, Value)>| ModuleUse {
         id: id.to_string(),
-        version: 1,
+        version,
         parameters,
     };
 
@@ -45,6 +45,7 @@ pub fn village() -> Manifest {
         modules: vec![
             used(
                 "subsistence",
+                2,
                 vec![
                     text("household", "household"),
                     text("labour", "labour"),
@@ -53,6 +54,7 @@ pub fn village() -> Manifest {
             ),
             used(
                 "recipe",
+                1,
                 vec![
                     text("producer", "bakery"),
                     text("labour", "labour"),
@@ -63,6 +65,7 @@ pub fn village() -> Manifest {
             ),
             used(
                 "administrative_allocation",
+                2,
                 vec![
                     text("household", "household"),
                     text("producer", "bakery"),
