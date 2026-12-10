@@ -100,6 +100,8 @@ pub enum TransactionError {
     Refused(EntityError),
     /// The first refused stock operation.
     ResourceRefused(ResourceError),
+    /// A later tick while non-storable stock remains; the first such resource.
+    Unexpired(String),
 }
 
 impl From<EntityError> for TransactionError {
@@ -233,6 +235,10 @@ impl fmt::Display for TransactionError {
             Self::UnknownCause(id) => write!(f, "cause {} is not a committed event", id.0),
             Self::NothingToCommit => write!(f, "the transaction made no changes"),
             Self::Refused(error) => write!(f, "an operation was refused: {error}"),
+            Self::Unexpired(name) => write!(
+                f,
+                "a later tick cannot begin while {name} is still held: expire it first"
+            ),
             Self::ResourceRefused(error) => write!(f, "a stock operation was refused: {error}"),
         }
     }

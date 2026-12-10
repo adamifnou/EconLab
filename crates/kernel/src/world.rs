@@ -248,6 +248,11 @@ impl World {
                 resource,
                 amount,
             } => self.undo_stock(*entity, resource, *amount, false),
+            Change::Expired {
+                entity,
+                resource,
+                amount,
+            } => self.undo_expire(*entity, resource, *amount),
             Change::Transformed {
                 entity,
                 inputs,

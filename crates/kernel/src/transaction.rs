@@ -54,6 +54,11 @@ pub enum Change {
         resource: String,
         amount: i64,
     },
+    Expired {
+        entity: EntityId,
+        resource: String,
+        amount: i64,
+    },
     Transformed {
         entity: EntityId,
         inputs: Vec<(String, i64)>,
@@ -99,6 +104,11 @@ impl World {
         }
         if let Some(&id) = info.causes.iter().find(|id| id.0 >= self.next_event) {
             return Err(TransactionError::UnknownCause(id));
+        }
+        if info.tick > self.last_tick
+            && let Some(resource) = self.first_unexpired()
+        {
+            return Err(TransactionError::Unexpired(resource.to_string()));
         }
         Ok(Transaction {
             world: self,
@@ -250,6 +260,12 @@ impl Transaction<'_> {
             });
         }
         self.note(result)
+    }
+
+    /// Removes all stock of every non-storable resource, one change per stock.
+    pub fn expire(&mut self) {
+        let expired = self.world.expire_stock();
+        self.changes.extend(expired);
     }
 
     /// Passes a result through, keeping the first refusal.

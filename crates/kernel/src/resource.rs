@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::error::{RegistrationError, ResourceError};
 use crate::schema::EntityId;
+use crate::transaction::Change;
 use crate::world::World;
 
 /// A recorded label; the kernel does not act on it.
@@ -89,6 +90,33 @@ impl World {
             .iter()
             .find(|e| e.stocks.contains_key(&entity));
         held.map(|e| e.definition.name.as_str())
+    }
+
+    /// The first non-storable resource, in registration order, that anyone still holds.
+    pub(crate) fn first_unexpired(&self) -> Option<&str> {
+        let left = self
+            .resources
+            .iter()
+            .find(|e| !e.definition.storable && !e.stocks.is_empty());
+        left.map(|e| e.definition.name.as_str())
+    }
+
+    /// Removes all stock of non-storable resources: resources in registration order,
+    /// then entities in identifier order. Returns one change per stock removed.
+    pub(crate) fn expire_stock(&mut self) -> Vec<Change> {
+        let mut changes = Vec::new();
+        for entry in self.resources.iter_mut().filter(|e| !e.definition.storable) {
+            let stocks: Vec<_> = entry.stocks.iter().map(|(&e, &n)| (e, n)).collect();
+            for (entity, amount) in stocks {
+                entry.take(entity, amount);
+                changes.push(Change::Expired {
+                    entity,
+                    resource: entry.definition.name.clone(),
+                    amount,
+                });
+            }
+        }
+        changes
     }
 
     fn resource_at(&self, name: &str) -> Result<usize, ResourceError> {
@@ -248,6 +276,11 @@ impl World {
             entry.set(from, from_held + amount);
             entry.set(to, to_held - amount);
         }
+    }
+
+    /// Reverses a recorded `expire` of one stock.
+    pub(crate) fn undo_expire(&mut self, entity: EntityId, resource: &str, amount: i64) {
+        self.undo_stock(entity, resource, amount, false);
     }
 
     /// Reverses a recorded `add` or `remove`; the old state was valid, so no checks.
