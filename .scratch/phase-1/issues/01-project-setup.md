@@ -1,6 +1,6 @@
 # 01: Set up the Rust and Node project
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** none
 **SRS:** 3.2, 15.1 (engine version), 18.1
@@ -64,7 +64,7 @@ Any other engine behaviour, economic module packages, the UI, Vitest, Biome, ben
   - a failing Rust test
   - a failing Chromium test
   - a throwaway workspace package added as a kernel dependency
-- [ ] The GitHub Actions run passes on the pushed feature branch.
+- [x] The GitHub Actions run passes on the pushed feature branch.
 - [x] `CLAUDE.md` lists the working commands.
 
 ## Delivery notes
@@ -80,4 +80,4 @@ Any other engine behaviour, economic module packages, the UI, Vitest, Biome, ben
 - Seam 1: `engine_version()` works natively.
 - Seam 2: `engine_version()` works in Chromium.
 - Deliberate breaks, fresh clone and review all done; no blocking findings.
-- Remaining: confirm the GitHub Actions run passed, then merge.
+- GitHub Actions run passed (confirmed by the user).
