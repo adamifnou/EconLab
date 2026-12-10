@@ -1,22 +1,54 @@
 use econlab_kernel::{
-    Calendar, EntityType, Event, Process, Random, RandomError, Resource, ResourceNature, Schedule,
-    Simulation, StockFlow, Tick, TransactionInfo, World,
+    Calendar, EntityId, EntityType, Event, Process, Random, RandomError, Resource, ResourceNature,
+    Schedule, Simulation, StockFlow, Tick, TransactionInfo, World,
 };
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+fn single_schedule(processes: Vec<Process>) -> Schedule {
+    Schedule {
+        calendar: Calendar {
+            unit: "day".to_string(),
+            periods: vec![],
+        },
+        phases: vec!["main".to_string()],
+        processes,
+    }
+}
+
+fn world_with_entities(count: usize) -> (World, Vec<EntityId>) {
+    let mut world = World::new();
+    let kind = EntityType {
+        name: "Zorp".to_string(),
+        version: 1,
+        properties: vec![],
+    };
+    world.register_type(kind).unwrap();
+    let info = TransactionInfo {
+        kind: "setup".to_string(),
+        tick: 0,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    };
+    let mut tx = world.begin(info).unwrap();
+    let ids = (0..count)
+        .map(|_| tx.create_entity("Zorp", &[]).unwrap())
+        .collect();
+    tx.commit().unwrap();
+    (world, ids)
+}
+
+fn two_entities() -> (World, EntityId, EntityId) {
+    let (world, ids) = world_with_entities(2);
+    (world, ids[0], ids[1])
+}
+
 #[test]
 fn seed_returns_the_seed_given() {
     for seed in [0, 1, 12345, u64::MAX] {
-        let schedule = Schedule {
-            calendar: Calendar {
-                unit: "day".to_string(),
-                periods: vec![],
-            },
-            phases: vec![],
-            processes: vec![],
-        };
+        let schedule = single_schedule(vec![]);
         let sim = Simulation::start(World::new(), schedule, seed).unwrap();
         assert_eq!(sim.seed(), seed);
     }
@@ -75,17 +107,10 @@ fn drawing_process(name: &str, seen: &Seen) -> Process {
 #[test]
 fn process_streams_match_the_calculation_outside_the_kernel() {
     let seen: Seen = Rc::default();
-    let schedule = Schedule {
-        calendar: Calendar {
-            unit: "day".to_string(),
-            periods: vec![],
-        },
-        phases: vec!["main".to_string()],
-        processes: vec![
-            drawing_process("alpha", &seen),
-            drawing_process("beta", &seen),
-        ],
-    };
+    let schedule = single_schedule(vec![
+        drawing_process("alpha", &seen),
+        drawing_process("beta", &seen),
+    ]);
     let mut sim = Simulation::start(World::new(), schedule, 99).unwrap();
     sim.step().unwrap();
     sim.step().unwrap();
@@ -118,28 +143,6 @@ fn process_streams_match_the_calculation_outside_the_kernel() {
         ),
     ];
     assert_eq!(*seen.borrow(), want);
-}
-
-fn two_entities() -> (World, econlab_kernel::EntityId, econlab_kernel::EntityId) {
-    let mut world = World::new();
-    let kind = EntityType {
-        name: "Zorp".to_string(),
-        version: 1,
-        properties: vec![],
-    };
-    world.register_type(kind).unwrap();
-    let info = TransactionInfo {
-        kind: "setup".to_string(),
-        tick: 0,
-        source: None,
-        related: vec![],
-        causes: vec![],
-    };
-    let mut tx = world.begin(info).unwrap();
-    let a = tx.create_entity("Zorp", &[]).unwrap();
-    let b = tx.create_entity("Zorp", &[]).unwrap();
-    tx.commit().unwrap();
-    (world, a, b)
 }
 
 fn two(random: &mut Random) -> [u64; 2] {
@@ -192,14 +195,7 @@ fn entity_streams_match_the_calculation_outside_the_kernel() {
             Ok(())
         }),
     };
-    let schedule = Schedule {
-        calendar: Calendar {
-            unit: "day".to_string(),
-            periods: vec![],
-        },
-        phases: vec!["main".to_string()],
-        processes: vec![process],
-    };
+    let schedule = single_schedule(vec![process]);
     let mut sim = Simulation::start(world, schedule, 5).unwrap();
     for _ in 0..3 {
         sim.step().unwrap();
@@ -237,25 +233,7 @@ fn fraction_matches_the_calculation_and_is_in_range_and_unbiased() {
     assert!((mean - 0.5).abs() < 0.01, "mean {mean}");
 
     // First draw of each of 100,000 neighbouring entities.
-    let mut world = World::new();
-    let kind = EntityType {
-        name: "Zorp".to_string(),
-        version: 1,
-        properties: vec![],
-    };
-    world.register_type(kind).unwrap();
-    let info = TransactionInfo {
-        kind: "setup".to_string(),
-        tick: 0,
-        source: None,
-        related: vec![],
-        causes: vec![],
-    };
-    let mut tx = world.begin(info).unwrap();
-    let ids: Vec<_> = (0..N)
-        .map(|_| tx.create_entity("Zorp", &[]).unwrap())
-        .collect();
-    tx.commit().unwrap();
+    let (_world, ids) = world_with_entities(N);
     let mut ids = ids.into_iter();
     let parent = Random::new(3, "mean");
     let mean = mean_of(Box::new(move || {
@@ -273,8 +251,8 @@ fn between_matches_the_calculation_and_refuses_an_empty_range() {
             .map(|_| random.between(min, max).unwrap())
             .collect()
     };
-    assert_eq!(draw(1, 10, 6), [1, 2, 10, 2, 2, 7]);
-    assert_eq!(draw(-5, 5, 6), [-1, -1, -5, 1, -4, 2]);
+    assert_eq!(draw(1, 10, 6), [4, 5, 9, 5, 3, 8]);
+    assert_eq!(draw(-5, 5, 6), [-1, 0, 4, -1, -3, 3]);
     assert_eq!(
         draw(i64::MIN, i64::MAX, 4),
         [
@@ -284,22 +262,34 @@ fn between_matches_the_calculation_and_refuses_an_empty_range() {
             -968531991962246747
         ]
     );
-    // n = 2^63 + 1, so 8 of the 20 raw draws behind these 12 results are rejected and redrawn.
+    // n = 2^63 + 1, so 6 of the 18 raw draws behind these 12 results are rejected and redrawn.
     assert_eq!(
         draw(i64::MIN, 0, 12),
         [
-            -2118880698580481598,
-            -580447211423930657,
-            -968531991962246747,
-            -5512256971964929017,
-            -9138018822315689544,
-            -7601818250359816368,
-            -5942966011533861402,
-            -8234590545459123133,
-            -8179029842799620579,
-            -2179479127163458133,
-            -8480088445589890455,
-            -8858437744479498,
+            -4901909624139353233,
+            -5095952014408511278,
+            -7367814504409852413,
+            -2177507673665402495,
+            -1835017458931351896,
+            -2739490025368620346,
+            -3731936600018999782,
+            -3657845950653035365,
+            -8728981291156949471,
+            -8701200939827198194,
+            -5701425582009116971,
+            -3654915480886778282,
+        ]
+    );
+    // n = 2^63 never redraws: the 6 results come from the first 6 raw draws.
+    assert_eq!(
+        draw(i64::MIN, -1, 6),
+        [
+            -5671126367717628703,
+            -4901909624139353233,
+            -1669330662232695454,
+            -5095952014408511278,
+            -7367814504409852413,
+            -2177507673665402495,
         ]
     );
     assert_eq!(draw(7, 7, 3), [7, 7, 7]);
@@ -335,16 +325,16 @@ fn shuffle_matches_the_calculation_and_gives_every_order_equally() {
     let mut random = Random::new(31, "deck");
     let mut items: Vec<u32> = (0..10).collect();
     random.shuffle(&mut items);
-    assert_eq!(items, [6, 2, 0, 9, 3, 4, 1, 8, 7, 5]);
+    assert_eq!(items, [1, 5, 2, 0, 3, 8, 6, 7, 9, 4]);
     // The second shuffle carries on from where the first stopped.
     let mut items: Vec<u32> = (0..10).collect();
     random.shuffle(&mut items);
-    assert_eq!(items, [5, 0, 6, 4, 3, 9, 2, 7, 8, 1]);
+    assert_eq!(items, [6, 4, 1, 0, 7, 3, 2, 8, 9, 5]);
 
     // Items that are not Copy all survive.
     let mut words: Vec<String> = "abcde".chars().map(String::from).collect();
     Random::new(31, "deck").shuffle(&mut words);
-    assert_eq!(words, ["e", "c", "d", "b", "a"]);
+    assert_eq!(words, ["a", "b", "d", "e", "c"]);
 
     // Lists of 0 and 1 work and draw nothing.
     let mut random = Random::new(31, "deck");
@@ -371,17 +361,6 @@ type Records = Rc<RefCell<BTreeMap<(String, u64, &'static str), [u64; 3]>>>;
 
 fn three(random: &mut Random) -> [u64; 3] {
     [random.next_u64(), random.next_u64(), random.next_u64()]
-}
-
-fn single_schedule(processes: Vec<Process>) -> Schedule {
-    Schedule {
-        calendar: Calendar {
-            unit: "day".to_string(),
-            periods: vec![],
-        },
-        phases: vec!["main".to_string()],
-        processes,
-    }
 }
 
 fn process_running(name: &str, run: impl Fn(&mut Tick<'_>) + 'static) -> Process {
@@ -418,8 +397,7 @@ fn changing_any_one_of_seed_process_stream_tick_or_entity_changes_the_numbers() 
         for _ in 0..tick {
             sim.step().unwrap();
         }
-        let drawn = seen.borrow().unwrap();
-        drawn
+        seen.take().unwrap()
     };
     let values = [
         observe(1, "alpha", "x", 2, None),    // baseline
@@ -496,13 +474,7 @@ fn extra_draws_and_a_new_process_leave_every_other_stream_unchanged() {
 
 /// Entities, stocks, transfers and births all depend on random numbers.
 fn run_model(seed: u64) -> (Vec<i64>, StockFlow, Vec<Event>) {
-    let mut world = World::new();
-    let kind = EntityType {
-        name: "Zorp".to_string(),
-        version: 1,
-        properties: vec![],
-    };
-    world.register_type(kind).unwrap();
+    let (mut world, ids) = world_with_entities(3);
     let gloop = Resource {
         name: "gloop".to_string(),
         unit: "gram".to_string(),
@@ -521,8 +493,7 @@ fn run_model(seed: u64) -> (Vec<i64>, StockFlow, Vec<Event>) {
         causes: vec![],
     };
     let mut tx = world.begin(info).unwrap();
-    for _ in 0..3 {
-        let e = tx.create_entity("Zorp", &[]).unwrap();
+    for e in ids {
         tx.add(e, "gloop", 100).unwrap();
     }
     tx.commit().unwrap();
@@ -581,7 +552,19 @@ fn a_model_using_random_numbers_repeats_with_one_seed_and_differs_with_another()
     assert_eq!(first, run_model(17));
     let other = run_model(18);
     assert_ne!(first.0, other.0, "stocks");
+    assert_ne!(first.1, other.1, "flows");
     assert_ne!(first.2, other.2, "events");
     // The model really does create entities and move stock.
     assert!(first.0.len() > 3);
+}
+
+#[test]
+fn between_with_slightly_different_limits_gives_slightly_different_numbers() {
+    let (_world, ids) = world_with_entities(1_000);
+    let parent = Random::new(6, "scale");
+    for id in ids {
+        let low = parent.for_entity(id).between(1, 100).unwrap();
+        let high = parent.for_entity(id).between(1, 101).unwrap();
+        assert!(low.abs_diff(high) <= 1, "{id:?}: {low} versus {high}");
+    }
 }
