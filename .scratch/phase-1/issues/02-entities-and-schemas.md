@@ -157,7 +157,7 @@ pub enum ValueError {                   // implements std::error::Error
 }
 ```
 
-A reference property that is not optional is refused as `InvalidDefault` with `NullNotAllowed` (or `ReferenceDefault` if its default is not null).
+A reference property that is not optional is refused as `InvalidDefault` with `NullNotAllowed` (or `ReferenceDefault` if its default is an entity; any other value is `WrongType`).
 
 ## Progress
 
