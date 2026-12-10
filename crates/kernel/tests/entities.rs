@@ -1,4 +1,4 @@
-use econlab_kernel::{EntityType, Property, Value, ValueType, World};
+use econlab_kernel::{EntityType, Property, RegistrationError, Value, ValueType, World};
 
 #[test]
 fn registered_types_read_back_with_version_properties_and_units() {
@@ -79,4 +79,58 @@ fn registered_types_read_back_with_version_properties_and_units() {
     assert_eq!(world.entity_type("Zorp"), Some(&zorp));
     assert_eq!(world.entity_type("Blip"), Some(&blip));
     assert_eq!(world.entity_type("Nope"), None);
+}
+
+fn flag(name: &str) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type: ValueType::Boolean,
+        optional: false,
+        default: Value::Boolean(false),
+        unit: None,
+        mutable: true,
+    }
+}
+
+fn entity_type(name: &str, version: u32, properties: Vec<Property>) -> EntityType {
+    EntityType {
+        name: name.to_string(),
+        version,
+        properties,
+    }
+}
+
+#[test]
+fn bad_type_and_property_names_are_refused_and_nothing_is_registered() {
+    let mut world = World::new();
+
+    assert_eq!(
+        world.register_type(entity_type("", 1, vec![flag("a")])),
+        Err(RegistrationError::EmptyTypeName)
+    );
+    assert_eq!(world.entity_type(""), None);
+
+    let original = entity_type("Zorp", 1, vec![flag("a")]);
+    world.register_type(original.clone()).unwrap();
+    assert_eq!(
+        world.register_type(entity_type("Zorp", 2, vec![flag("b")])),
+        Err(RegistrationError::DuplicateTypeName("Zorp".to_string()))
+    );
+    assert_eq!(world.entity_type("Zorp"), Some(&original));
+
+    assert_eq!(
+        world.register_type(entity_type("Blip", 1, vec![flag("a"), flag("")])),
+        Err(RegistrationError::EmptyPropertyName)
+    );
+    assert_eq!(world.entity_type("Blip"), None);
+
+    assert_eq!(
+        world.register_type(entity_type(
+            "Quux",
+            1,
+            vec![flag("a"), flag("b"), flag("a")]
+        )),
+        Err(RegistrationError::DuplicatePropertyName("a".to_string()))
+    );
+    assert_eq!(world.entity_type("Quux"), None);
 }
