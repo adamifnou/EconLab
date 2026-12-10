@@ -96,3 +96,16 @@ pub enum EntityError {
     },
     EntityClosed(EntityId),
 }
+
+impl Status {
+    pub(crate) fn can_become(self, next: Status) -> bool {
+        use Status::{Active, Archived, Created, Ended, Inactive};
+        matches!(
+            (self, next),
+            (Created, Active | Ended)
+                | (Active, Inactive | Ended)
+                | (Inactive, Active | Ended)
+                | (Ended, Archived)
+        )
+    }
+}

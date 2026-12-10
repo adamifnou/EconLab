@@ -183,6 +183,16 @@ impl World {
         Ok(())
     }
 
+    pub fn set_status(&mut self, id: EntityId, status: Status) -> Result<(), EntityError> {
+        let index = self.record_index(id)?;
+        let from = self.entities[index].status;
+        if !from.can_become(status) {
+            return Err(EntityError::InvalidTransition { from, to: status });
+        }
+        self.entities[index].status = status;
+        Ok(())
+    }
+
     fn column_of(&self, record: &Record, name: &str) -> Result<usize, EntityError> {
         self.types[record.type_index]
             .definition
@@ -193,9 +203,13 @@ impl World {
     }
 
     fn record(&self, id: EntityId) -> Result<&Record, EntityError> {
+        Ok(&self.entities[self.record_index(id)?])
+    }
+
+    fn record_index(&self, id: EntityId) -> Result<usize, EntityError> {
         usize::try_from(id.0)
             .ok()
-            .and_then(|index| self.entities.get(index))
+            .filter(|index| *index < self.entities.len())
             .ok_or(EntityError::UnknownEntity(id))
     }
 }
