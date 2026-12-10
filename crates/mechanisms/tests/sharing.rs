@@ -84,7 +84,11 @@ fn every_rounding_draw_gives_the_shares_of_the_ticket_tables() {
     ];
     for u in 0..10 {
         assert_eq!(shares(&[5, 3, 2], 7, seeds[u]), seven[u], "7 loaves, u {u}");
-        assert_eq!(shares(&[3, 3, 3, 1], 3, seeds[u]), three[u], "3 loaves, u {u}");
+        assert_eq!(
+            shares(&[3, 3, 3, 1], 3, seeds[u]),
+            three[u],
+            "3 loaves, u {u}"
+        );
     }
 }
 
