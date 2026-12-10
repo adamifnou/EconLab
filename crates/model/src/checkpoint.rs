@@ -18,6 +18,7 @@ struct Save<'a> {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Saved {
     manifest: Manifest,
     state: Snapshot,

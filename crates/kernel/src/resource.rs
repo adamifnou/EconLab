@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 /// A recorded label; the kernel does not act on it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum ResourceNature {
     Consumable,
     Durable,
@@ -15,6 +16,7 @@ pub enum ResourceNature {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Resource {
     pub name: String,
     /// The smallest unit counted, such as grams.

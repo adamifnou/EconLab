@@ -4,9 +4,11 @@ use serde::{Deserialize, Serialize};
 
 /// Opaque identifier issued by a `World`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct EntityId(pub(crate) u64);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct EntityType {
     pub name: String,
     pub version: u32,
@@ -14,26 +16,42 @@ pub struct EntityType {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Property {
     pub name: String,
     pub value_type: ValueType,
     pub optional: bool,
     pub default: Value,
+    #[serde(deserialize_with = "Option::deserialize")]
     pub unit: Option<String>,
     pub mutable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum ValueType {
     Boolean,
-    Integer { min: Option<i64>, max: Option<i64> },
-    Float { min: Option<f64>, max: Option<f64> },
+    Integer {
+        #[serde(deserialize_with = "Option::deserialize")]
+        min: Option<i64>,
+        #[serde(deserialize_with = "Option::deserialize")]
+        max: Option<i64>,
+    },
+    Float {
+        #[serde(deserialize_with = "Option::deserialize")]
+        min: Option<f64>,
+        #[serde(deserialize_with = "Option::deserialize")]
+        max: Option<f64>,
+    },
     String,
-    Enumeration { allowed: Vec<String> },
+    Enumeration {
+        allowed: Vec<String>,
+    },
     Reference,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Value {
     Null,
     Boolean(bool),
@@ -45,6 +63,7 @@ pub enum Value {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Status {
     Created,
     Active,

@@ -13,12 +13,14 @@ use serde::{Deserialize, Serialize};
 
 /// The length of one tick and the longer periods, in ticks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Calendar {
     pub unit: String,
     pub periods: Vec<Period>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Period {
     pub name: String,
     pub ticks: u64,

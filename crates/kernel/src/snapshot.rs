@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 /// A simulation's state between two ticks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Snapshot {
     tick: u64,
     next_event: u64,
@@ -19,12 +20,14 @@ pub struct Snapshot {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SavedType {
     name: String,
     properties: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SavedEntity {
     entity_type: String,
     status: Status,
@@ -33,6 +36,7 @@ struct SavedEntity {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SavedResource {
     name: String,
     inflows: i64,
