@@ -1,6 +1,6 @@
 //! What modules check at install, since the compiler cannot.
 
-use econlab_kernel::{ValueType, World};
+use econlab_kernel::{Resource, ValueType, World};
 
 use crate::Failure;
 
@@ -39,11 +39,10 @@ pub(crate) fn entity_type(
     Ok(())
 }
 
-pub(crate) fn resource(world: &World, name: &str) -> Result<(), Failure> {
-    match world.resource(name) {
-        Some(_) => Ok(()),
-        None => Err(format!("resource {name} does not exist").into()),
-    }
+pub(crate) fn resource<'a>(world: &'a World, name: &str) -> Result<&'a Resource, Failure> {
+    world
+        .resource(name)
+        .ok_or_else(|| format!("resource {name} does not exist").into())
 }
 
 /// Two parameters of a module must name different things: `kind` is "type" or "resource".
@@ -62,22 +61,16 @@ pub(crate) fn different(
 
 /// The resource exists and can be handed from one entity to another.
 pub(crate) fn transferable(world: &World, name: &str) -> Result<(), Failure> {
-    resource(world, name)?;
-    match world.resource(name) {
-        Some(found) if !found.transferable => {
-            Err(format!("resource {name} is not transferable").into())
-        }
-        _ => Ok(()),
+    match resource(world, name)?.transferable {
+        true => Ok(()),
+        false => Err(format!("resource {name} is not transferable").into()),
     }
 }
 
 /// The resource exists and can be turned into another.
 pub(crate) fn transformable(world: &World, name: &str) -> Result<(), Failure> {
-    resource(world, name)?;
-    match world.resource(name) {
-        Some(found) if !found.transformable => {
-            Err(format!("resource {name} is not transformable").into())
-        }
-        _ => Ok(()),
+    match resource(world, name)?.transformable {
+        true => Ok(()),
+        false => Err(format!("resource {name} is not transformable").into()),
     }
 }

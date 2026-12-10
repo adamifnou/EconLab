@@ -1,11 +1,11 @@
 //! Households work, decide how much they want, and eat.
 
-use econlab_kernel::{Tick, Value};
+use econlab_kernel::Tick;
 use econlab_model::{Category, Module};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, daily, integer, interface, text, text_parameter,
-    whole, whole_parameter,
+    Failure, OVERFLOW, active, check, commit, daily, integer, interface, set_whole, text,
+    text_parameter, whole, whole_parameter,
 };
 
 pub(crate) fn module() -> Module {
@@ -54,47 +54,33 @@ fn work(
     good: &str,
     reserve: i64,
 ) -> Result<(), Failure> {
-    let mut plan = vec![];
-    for id in active(tick, household) {
-        let need = integer(tick, id, "need")?;
-        let held = tick.stock(id, good)?;
+    let mut tx = tick.begin("work", None, &[], &[])?;
+    for id in active(&tx, household) {
+        let need = integer(&tx, id, "need")?;
+        let held = tx.stock(id, good)?;
         let wanted = need
             .checked_add(reserve)
             .and_then(|n| n.checked_sub(held))
             .ok_or(OVERFLOW)?
             .max(0);
-        let changed = wanted != integer(tick, id, "wanted")?;
-        plan.push((id, integer(tick, id, "hours")?, wanted, changed));
-    }
-    let mut tx = tick.begin("work", None, &[], &[])?;
-    for (id, hours, wanted, changed) in plan {
+        let hours = integer(&tx, id, "hours")?;
         if hours > 0 {
             tx.add(id, labour, hours)?;
         }
-        if changed {
-            tx.set_property(id, "wanted", Value::Integer(wanted))?;
-        }
+        set_whole(&mut tx, id, "wanted", wanted)?;
     }
     commit(tx)
 }
 
 fn eat(tick: &mut Tick<'_>, household: &str, good: &str) -> Result<(), Failure> {
-    let mut plan = vec![];
-    for id in active(tick, household) {
-        let need = integer(tick, id, "need")?;
-        let eaten = need.min(tick.stock(id, good)?);
-        let unmet = need - eaten;
-        let changed = unmet != integer(tick, id, "unmet")?;
-        plan.push((id, eaten, unmet, changed));
-    }
     let mut tx = tick.begin("consume", None, &[], &[])?;
-    for (id, eaten, unmet, changed) in plan {
+    for id in active(&tx, household) {
+        let need = integer(&tx, id, "need")?;
+        let eaten = need.min(tx.stock(id, good)?);
         if eaten > 0 {
             tx.remove(id, good, eaten)?;
         }
-        if changed {
-            tx.set_property(id, "unmet", Value::Integer(unmet))?;
-        }
+        set_whole(&mut tx, id, "unmet", need - eaten)?;
     }
     commit(tx)
 }

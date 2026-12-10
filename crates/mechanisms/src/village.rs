@@ -7,31 +7,13 @@ use econlab_model::{Category, EntityGroup, Manifest, ModuleUse, standard_phases}
 
 /// The smallest complete economy: work, production, sharing and eating, without money.
 pub fn village() -> Manifest {
-    let text = |value: &str| Value::String(value.to_string());
-    let used = |id: &str, parameters: &[(&str, Value)]| ModuleUse {
+    let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
+    let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
+    let used = |id: &str, parameters: Vec<(String, Value)>| ModuleUse {
         id: id.to_string(),
         version: 1,
-        parameters: parameters
-            .iter()
-            .map(|(name, value)| (name.to_string(), value.clone()))
-            .collect(),
+        parameters,
     };
-    let names = [
-        ("household", text("household")),
-        ("producer", text("bakery")),
-        ("labour", text("labour")),
-        ("good", text("bread")),
-    ];
-    let pick = |wanted: &[&str]| -> Vec<(&str, Value)> {
-        names
-            .iter()
-            .filter(|(name, _)| wanted.contains(name))
-            .cloned()
-            .collect()
-    };
-    let mut recipe = pick(&["producer", "labour", "good"]);
-    recipe.push(("labour_per_batch", Value::Integer(8)));
-    recipe.push(("good_per_batch", Value::Integer(4)));
 
     let count = |name: &str, mutable: bool| Property {
         name: name.to_string(),
@@ -61,9 +43,33 @@ pub fn village() -> Manifest {
         version: 1,
         engine: engine_version().to_string(),
         modules: vec![
-            used("subsistence", &pick(&["household", "labour", "good"])),
-            used("recipe", &recipe),
-            used("administrative_allocation", &names),
+            used(
+                "subsistence",
+                vec![
+                    text("household", "household"),
+                    text("labour", "labour"),
+                    text("good", "bread"),
+                ],
+            ),
+            used(
+                "recipe",
+                vec![
+                    text("producer", "bakery"),
+                    text("labour", "labour"),
+                    text("good", "bread"),
+                    whole("labour_per_batch", 8),
+                    whole("good_per_batch", 4),
+                ],
+            ),
+            used(
+                "administrative_allocation",
+                vec![
+                    text("household", "household"),
+                    text("producer", "bakery"),
+                    text("labour", "labour"),
+                    text("good", "bread"),
+                ],
+            ),
         ],
         absent: vec![
             Category::Information,

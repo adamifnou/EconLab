@@ -102,6 +102,19 @@ fn integer(world: &World, id: EntityId, property: &str) -> Result<i64, Failure> 
     }
 }
 
+/// Sets a whole-number property, unless it already has that value.
+fn set_whole(
+    tx: &mut Transaction<'_>,
+    id: EntityId,
+    property: &str,
+    value: i64,
+) -> Result<(), Failure> {
+    if integer(tx, id, property)? != value {
+        tx.set_property(id, property, Value::Integer(value))?;
+    }
+    Ok(())
+}
+
 /// Commits, treating a transaction that changed nothing as fine.
 fn commit(tx: Transaction<'_>) -> Result<(), Failure> {
     match tx.commit() {

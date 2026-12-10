@@ -33,18 +33,14 @@ pub(crate) fn module() -> Module {
             check::resource(world, &good)?;
             check::different("resource", ("labour", &labour), ("good", &good))?;
             setup.add_process(daily("produce", "production", move |tick| {
-                let mut plan = vec![];
-                for id in active(tick, &producer) {
-                    let batches = tick.stock(id, &labour)? / labour_per_batch;
+                let mut tx = tick.begin("produce", None, &[], &[])?;
+                for id in active(&tx, &producer) {
+                    let batches = tx.stock(id, &labour)? / labour_per_batch;
                     if batches > 0 {
                         let used = batches.checked_mul(labour_per_batch).ok_or(OVERFLOW)?;
                         let made = batches.checked_mul(good_per_batch).ok_or(OVERFLOW)?;
-                        plan.push((id, used, made));
+                        tx.transform(id, &[(&labour, used)], &[(&good, made)])?;
                     }
-                }
-                let mut tx = tick.begin("produce", None, &[], &[])?;
-                for (id, used, made) in plan {
-                    tx.transform(id, &[(&labour, used)], &[(&good, made)])?;
                 }
                 commit(tx)
             }));

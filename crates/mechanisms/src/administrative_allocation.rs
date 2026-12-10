@@ -55,24 +55,21 @@ fn assign(
     labour: &str,
 ) -> Result<(), Failure> {
     let producers = active(tick, producer);
-    let mut plan = vec![];
-    for (id, to) in active(tick, household)
+    let mut tx = tick.begin("assign", None, &[], &[])?;
+    for (id, to) in active(&tx, household)
         .into_iter()
         .zip(producers.iter().cycle())
     {
-        let held = tick.stock(id, labour)?;
+        let held = tx.stock(id, labour)?;
         if held > 0 {
-            plan.push((id, *to, held));
+            tx.transfer(id, *to, labour, held)?;
         }
-    }
-    let mut tx = tick.begin("assign", None, &[], &[])?;
-    for (from, to, amount) in plan {
-        tx.transfer(from, to, labour, amount)?;
     }
     commit(tx)
 }
 
-/// Every household gets what it wants, taken from the producers in order.
+/// Shares the good out: households get what they want, or their share of the shortage, taken from
+/// the producers in order.
 fn allocate(
     tick: &mut Tick<'_>,
     household: &str,
@@ -104,7 +101,7 @@ fn allocate(
             *want = share;
         }
     }
-    let mut plan = vec![];
+    let mut tx = tick.begin("allocate", None, &[], &[])?;
     let mut next = 0;
     for (to, mut want) in wants {
         while want > 0 {
@@ -113,7 +110,7 @@ fn allocate(
             };
             let share = want.min(*left);
             if share > 0 {
-                plan.push((*from, to, share));
+                tx.transfer(*from, to, good, share)?;
                 *left -= share;
                 want -= share;
             }
@@ -121,10 +118,6 @@ fn allocate(
                 next += 1;
             }
         }
-    }
-    let mut tx = tick.begin("allocate", None, &[], &[])?;
-    for (from, to, amount) in plan {
-        tx.transfer(from, to, good, amount)?;
     }
     commit(tx)
 }
