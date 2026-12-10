@@ -10,9 +10,8 @@ Decisions and reasons are in `docs/adr/`.
 - **UI**, after Phase 1: TypeScript, Node 26, npm.
 - **Amounts that must balance**: `i64` whole numbers with checked arithmetic. Never floats.
 - **Fast tests**: `cargo test`
-- **Full check**, before each merge: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`, plus the Chromium test. GitHub Actions runs it on every push.
-
-None of this is installed yet. The first ticket sets it up and records the Chromium test command here.
+- **Browser test**: `npm run test:browser`
+- **Full check**, before each merge: `npm run check`. GitHub Actions runs it on every push.
 
 ## Roles
 
