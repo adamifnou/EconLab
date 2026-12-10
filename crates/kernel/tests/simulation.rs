@@ -90,3 +90,76 @@ fn phases_run_in_declared_order_and_processes_in_listed_order_within_each_tick()
     }
     assert_eq!(sim.world().stock(e, "gloop"), Ok(12));
 }
+
+fn periodic(name: &str, phase: &str, every: &str, offset: u64) -> Process {
+    let kind = name.to_string();
+    Process {
+        name: name.to_string(),
+        phase: phase.to_string(),
+        every: every.to_string(),
+        offset,
+        run: Box::new(move |tick: &mut Tick<'_>| {
+            let mut tx = tick.begin(&kind, None, &[], &[])?;
+            tx.create_entity("Zorp", &[])?;
+            tx.commit()?;
+            Ok(())
+        }),
+    }
+}
+
+/// Runs 65 ticks and returns the ticks each process ran on, by process name.
+fn ticks_run(with_daily: bool) -> Vec<(String, Vec<u64>)> {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    let names = ["daily", "week0", "week3", "month0", "month1"];
+    let mut processes = vec![
+        periodic("week0", "early", "week", 0),
+        periodic("week3", "early", "week", 3),
+        periodic("month0", "late", "month", 0),
+        periodic("month1", "late", "month", 1),
+    ];
+    if with_daily {
+        processes.push(periodic("daily", "late", "day", 0));
+    }
+    let period = |name: &str, ticks| econlab_kernel::Period {
+        name: name.to_string(),
+        ticks,
+    };
+    let schedule = Schedule {
+        calendar: Calendar {
+            unit: "day".to_string(),
+            periods: vec![period("week", 7), period("month", 30)],
+        },
+        // "idle" has nothing due, ever.
+        phases: ["early", "idle", "late"].map(String::from).to_vec(),
+        processes,
+    };
+    let mut sim = Simulation::start(world, schedule).unwrap();
+    let mut seen: Vec<(String, Vec<u64>)> = names.map(|n| (n.to_string(), vec![])).to_vec();
+    for t in 1..=65u64 {
+        assert_eq!(sim.step(), Ok(t));
+        for ev in sim.take_events() {
+            assert_eq!(ev.info.tick, t);
+            let slot = seen.iter_mut().find(|(n, _)| *n == ev.info.kind).unwrap();
+            slot.1.push(t);
+        }
+    }
+    seen
+}
+
+#[test]
+fn periodic_processes_run_on_exactly_the_ticks_their_period_and_offset_give() {
+    let expected: Vec<(String, Vec<u64>)> = vec![
+        ("daily".to_string(), (1..=65).collect()),
+        ("week0".to_string(), vec![7, 14, 21, 28, 35, 42, 49, 56, 63]),
+        ("week3".to_string(), vec![3, 10, 17, 24, 31, 38, 45, 52, 59]),
+        ("month0".to_string(), vec![30, 60]),
+        ("month1".to_string(), vec![1, 31, 61]),
+    ];
+    assert_eq!(ticks_run(true), expected);
+
+    // Without the daily process many ticks have nothing due; they are still valid.
+    let mut sparse = expected;
+    sparse[0].1.clear();
+    assert_eq!(ticks_run(false), sparse);
+}
