@@ -42,12 +42,14 @@ impl Random {
         }
         // Up to 2^64, so wider than u64.
         let n = (max as i128 - min as i128 + 1) as u128;
-        // Redraw the numbers past the last whole multiple of n, which would favour small results.
-        let limit = (1u128 << 64) / n * n;
+        // Scaling x * n / 2^64, not taking x % n, keeps results close when n changes slightly,
+        // so runs with slightly different limits stay comparable. Each result owns 2^64 / n draws,
+        // give or take one: redrawing the `2^64 mod n` surplus draws makes every result equally likely.
+        let surplus = (1u128 << 64) % n;
         let offset = loop {
-            let x = self.next_u64();
-            if (x as u128) < limit {
-                break (x as u128 % n) as u64;
+            let product = self.next_u64() as u128 * n;
+            if product & u128::from(u64::MAX) >= surplus {
+                break (product >> 64) as u64;
             }
         };
         // Two's complement: adding the offset modulo 2^64 lands in min..=max without overflow.
@@ -65,6 +67,7 @@ impl Random {
     /// The stream for one entity. It ignores how many numbers this stream has drawn, so an
     /// entity's luck does not shift with unrelated draws. Order matters for pairs:
     /// `for_entity(a).for_entity(b)` differs from `for_entity(b).for_entity(a)`.
+    /// Asking twice for the same entity's stream starts the same numbers again.
     pub fn for_entity(&self, id: EntityId) -> Random {
         let key = [0u64, 1].map(|n| {
             let mut message = [0u8; 16];

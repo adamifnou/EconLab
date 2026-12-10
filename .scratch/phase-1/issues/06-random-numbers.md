@@ -136,3 +136,4 @@ Normal and other distributions, weighted choices, percentage chances (`fraction(
 - [x] Whole numbers in a range
 - [x] Shuffles
 - [x] Independence and repeatability are covered by tests (already worked)
+- [x] Ranges scale their draws
