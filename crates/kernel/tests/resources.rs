@@ -416,6 +416,8 @@ fn transfer_moves_stock_conserving_totals_and_refusals_change_nothing() {
         if refuse {
             tx.transfer(b, d, "gloop", 1).unwrap_err();
             assert!(tx.commit().is_err());
+        } else {
+            drop(tx);
         }
         assert_eq!(
             world.stock(d, "gloop"),
