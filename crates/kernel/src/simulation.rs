@@ -44,6 +44,7 @@ pub struct Simulation {
     pub(crate) world: World,
     plan: Vec<Planned>,
     tick: u64,
+    seed: u64,
     /// Events of earlier ticks, moved out of the world as a tick starts.
     log: Vec<Event>,
     /// The failure that stopped the simulation; every later step returns it.
@@ -66,7 +67,7 @@ pub struct Tick<'a> {
 }
 
 impl Simulation {
-    pub fn start(mut world: World, schedule: Schedule) -> Result<Simulation, ScheduleError> {
+    pub fn start(mut world: World, schedule: Schedule, seed: u64) -> Result<Simulation, ScheduleError> {
         let Schedule {
             calendar,
             phases,
@@ -141,6 +142,7 @@ impl Simulation {
             world,
             plan: plan.into_iter().map(|(_, planned)| planned).collect(),
             tick: 0,
+            seed,
             log: Vec::new(),
             stopped: None,
         })
@@ -182,6 +184,10 @@ impl Simulation {
         })?;
         self.tick = number;
         Ok(number)
+    }
+
+    pub fn seed(&self) -> u64 {
+        self.seed
     }
 
     /// The last completed tick; 0 after start.

@@ -123,3 +123,7 @@ Normal and other distributions, weighted choices, percentage chances (`fraction(
 - [ ] All of tickets 02 to 05's behaviours still hold. Their tests change only to pass a seed.
 - [ ] `docs/adr/0004` records the choice.
 - [ ] `npm run check` passes.
+
+## Progress
+
+- [x] A simulation takes and reports a seed
