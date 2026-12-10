@@ -1,48 +1,12 @@
-use std::error::Error;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use econlab_kernel::{
     Calendar, EntityId, EntityType, Period, Process, Property, Random, Resource, ResourceNature,
     ScheduleError, StepError, Tick, TransactionInfo, Value, ValueType, engine_version,
 };
-use econlab_model::{
-    Category, EntityGroup, Manifest, ManifestError, Model, Module, ModuleUse, Setup,
-};
-
-type Installed = Result<(), Box<dyn Error>>;
-
-const ALL_CATEGORIES: [Category; 9] = [
-    Category::Behavior,
-    Category::Information,
-    Category::Demographics,
-    Category::Production,
-    Category::Allocation,
-    Category::Finance,
-    Category::Ownership,
-    Category::Institutions,
-    Category::ExternalSector,
-];
-
-fn module(id: &str, install: fn(&mut Setup<'_>) -> Installed) -> Module {
-    Module {
-        id: id.to_string(),
-        version: 1,
-        categories: vec![],
-        provides: vec![],
-        requires: vec![],
-        conflicts: vec![],
-        parameters: vec![],
-        install,
-    }
-}
-
-fn uses(id: &str) -> ModuleUse {
-    ModuleUse {
-        id: id.to_string(),
-        version: 1,
-        parameters: vec![],
-    }
-}
+mod common;
+use common::{ALL_CATEGORIES, Installed, module, uses};
+use econlab_model::{EntityGroup, Manifest, ManifestError, Model, Module, Setup};
 
 fn optional(name: &str, value_type: ValueType) -> Property {
     Property {
