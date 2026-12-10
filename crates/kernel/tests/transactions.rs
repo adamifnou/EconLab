@@ -325,6 +325,20 @@ fn a_dropped_transaction_undoes_everything_and_uses_up_no_identifier() {
 
 /// A world with a baseline commit at tick 5: purses `a` (50) and `b` (95), balances limited to 0..=100.
 fn purse_baseline() -> (World, [EntityId; 2]) {
+    let mut world = purse_world();
+    let mut tx = world.begin(info("base", 5)).unwrap();
+    let a = tx
+        .create_entity("Purse", &[("balance", Value::Integer(50))])
+        .unwrap();
+    let b = tx
+        .create_entity("Purse", &[("balance", Value::Integer(95))])
+        .unwrap();
+    tx.commit().unwrap();
+    (world, [a, b])
+}
+
+/// A world with the Purse type registered and nothing else.
+fn purse_world() -> World {
     let mut world = World::new();
     world
         .register_type(EntityType {
@@ -343,15 +357,7 @@ fn purse_baseline() -> (World, [EntityId; 2]) {
             }],
         })
         .unwrap();
-    let mut tx = world.begin(info("base", 5)).unwrap();
-    let a = tx
-        .create_entity("Purse", &[("balance", Value::Integer(50))])
-        .unwrap();
-    let b = tx
-        .create_entity("Purse", &[("balance", Value::Integer(95))])
-        .unwrap();
-    tx.commit().unwrap();
-    (world, [a, b])
+    world
 }
 
 fn too_much() -> EntityError {
@@ -475,4 +481,134 @@ fn the_first_refusal_is_returned_whatever_the_operation_and_whatever_follows() {
         assert_eq!(tx.create_entity("Nope", &[]), Err(unknown_type()));
         unknown_type()
     });
+}
+
+fn begin_err(world: &mut World, info: TransactionInfo) -> TransactionError {
+    match world.begin(info) {
+        Err(error) => error,
+        Ok(_) => panic!("begin should have been refused"),
+    }
+}
+
+#[test]
+fn bad_beginnings_are_refused_and_change_nothing() {
+    let (mut world, [a, b]) = purse_baseline();
+    let (mut control, _) = purse_baseline();
+    let real_event = world.events()[0].id;
+
+    // An entity id from a bigger world, an event id from a world with more events,
+    // and an entity id from a transaction that was rolled back.
+    let (mut other, _) = purse_baseline();
+    let mut tx = other.begin(info("more", 6)).unwrap();
+    let foreign_entity = (0..5)
+        .map(|_| tx.create_entity("Purse", &[]).unwrap())
+        .last()
+        .unwrap();
+    tx.commit().unwrap();
+    let mut foreign_event = real_event;
+    for tick in 7..10 {
+        let mut tx = other.begin(info("more", tick)).unwrap();
+        tx.set_property(a, "balance", Value::Integer(tick as i64))
+            .unwrap();
+        foreign_event = tx.commit().unwrap();
+    }
+    let mut tx = world.begin(info("doomed", 6)).unwrap();
+    let rolled_back = tx.create_entity("Purse", &[]).unwrap();
+    drop(tx);
+
+    let before = snapshot(&world);
+    let with = |source, related: Vec<EntityId>, causes: Vec<_>| TransactionInfo {
+        kind: "k".to_string(),
+        tick: 6,
+        source,
+        related,
+        causes,
+    };
+    let cases = [
+        (info("", 6), TransactionError::EmptyKind),
+        (
+            info("k", 4),
+            TransactionError::TickInPast { last: 5, given: 4 },
+        ),
+        (
+            with(Some(foreign_entity), vec![], vec![]),
+            TransactionError::UnknownEntity(foreign_entity),
+        ),
+        (
+            with(Some(rolled_back), vec![], vec![]),
+            TransactionError::UnknownEntity(rolled_back),
+        ),
+        (
+            with(None, vec![foreign_entity], vec![]),
+            TransactionError::UnknownEntity(foreign_entity),
+        ),
+        (
+            with(Some(a), vec![a, b, rolled_back], vec![]),
+            TransactionError::UnknownEntity(rolled_back),
+        ),
+        (
+            with(None, vec![], vec![foreign_event]),
+            TransactionError::UnknownCause(foreign_event),
+        ),
+        (
+            with(Some(a), vec![b], vec![real_event, foreign_event]),
+            TransactionError::UnknownCause(foreign_event),
+        ),
+    ];
+    for (i, (bad, expected)) in cases.into_iter().enumerate() {
+        assert_eq!(begin_err(&mut world, bad), expected, "case {i}");
+        assert_eq!(snapshot(&world), before, "case {i}");
+    }
+    assert_next_commit_matches_control(&mut world, &mut control);
+}
+
+/// The earliest allowed tick is still 5: tick 4 is refused and tick 5 is accepted.
+fn assert_last_tick_is_still_5(world: &mut World) {
+    assert_eq!(
+        begin_err(world, info("k", 4)),
+        TransactionError::TickInPast { last: 5, given: 4 }
+    );
+    assert!(world.begin(info("k", 5)).is_ok());
+}
+
+#[test]
+fn only_a_commit_moves_the_earliest_allowed_tick_and_empty_commits_are_refused() {
+    // A fresh world accepts any tick, including 0.
+    for tick in [0, 1, 1_000_000] {
+        let mut world = purse_world();
+        let mut tx = world.begin(info("k", tick)).unwrap();
+        tx.create_entity("Purse", &[]).unwrap();
+        tx.commit().unwrap();
+    }
+    for tick in [0, 1_000_000] {
+        assert!(purse_world().begin(info("k", tick)).is_ok());
+    }
+
+    // An equal tick is allowed after a commit.
+    let (mut world, [_, b]) = purse_baseline();
+    let (mut control, _) = purse_baseline();
+    assert_last_tick_is_still_5(&mut world);
+
+    // A dropped transaction at a much later tick leaves the earliest tick alone.
+    let tx = world.begin(info("k", 100)).unwrap();
+    drop(tx);
+    assert_last_tick_is_still_5(&mut world);
+
+    // So does one whose commit was refused.
+    let mut tx = world.begin(info("k", 100)).unwrap();
+    assert_eq!(
+        tx.set_property(b, "balance", Value::Integer(105)),
+        Err(too_much())
+    );
+    assert_eq!(tx.commit(), Err(TransactionError::Refused(too_much())));
+    assert_last_tick_is_still_5(&mut world);
+
+    // And one with no changes: refused, nothing changes, tick unmoved.
+    let before = snapshot(&world);
+    let tx = world.begin(info("k", 100)).unwrap();
+    assert_eq!(tx.commit(), Err(TransactionError::NothingToCommit));
+    assert_eq!(snapshot(&world), before);
+    assert_last_tick_is_still_5(&mut world);
+
+    assert_next_commit_matches_control(&mut world, &mut control);
 }
