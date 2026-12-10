@@ -612,3 +612,96 @@ fn only_a_commit_moves_the_earliest_allowed_tick_and_empty_commits_are_refused()
 
     assert_next_commit_matches_control(&mut world, &mut control);
 }
+
+fn commit_balance(
+    world: &mut World,
+    tick: u64,
+    id: EntityId,
+    balance: i64,
+) -> econlab_kernel::EventId {
+    commit_with_causes(world, tick, id, balance, vec![])
+}
+
+fn commit_with_causes(
+    world: &mut World,
+    tick: u64,
+    id: EntityId,
+    balance: i64,
+    causes: Vec<econlab_kernel::EventId>,
+) -> econlab_kernel::EventId {
+    let mut tx = world
+        .begin(TransactionInfo {
+            causes,
+            ..info("set", tick)
+        })
+        .unwrap();
+    tx.set_property(id, "balance", Value::Integer(balance))
+        .unwrap();
+    tx.commit().unwrap()
+}
+
+#[test]
+fn taking_events_empties_the_log_but_changes_nothing_else() {
+    assert_eq!(purse_world().take_events(), vec![]);
+
+    let (mut world, [a, b]) = purse_baseline();
+    let (mut control, _) = purse_baseline();
+    let e0 = world.events()[0].id;
+    for w in [&mut world, &mut control] {
+        commit_balance(w, 6, a, 1);
+        commit_balance(w, 7, a, 2);
+    }
+    let recorded = world.events().to_vec();
+    assert_eq!(recorded.len(), 3);
+
+    let taken = world.take_events();
+    assert_eq!(taken, recorded);
+    assert!(world.events().is_empty());
+    assert_eq!(world.take_events(), vec![]);
+
+    // Entity state is untouched, and so is the earliest allowed tick.
+    assert_eq!(snapshot(&world).entities, snapshot(&control).entities);
+    assert_eq!(
+        begin_err(&mut world, info("k", 6)),
+        TransactionError::TickInPast { last: 7, given: 6 }
+    );
+    assert!(world.begin(info("k", 7)).is_ok());
+
+    // A taken event can still be a cause; identifiers continue as if nothing was taken.
+    let mut all_taken = taken;
+    let e3 = commit_with_causes(&mut world, 8, b, 96, vec![e0]);
+    assert_eq!(commit_with_causes(&mut control, 8, b, 96, vec![e0]), e3);
+    assert_eq!(world.events(), &control.events()[3..]);
+    assert_eq!(world.events()[0].info.causes, vec![e0]);
+
+    // Taking again, with commits in between, still continues the identifiers.
+    all_taken.extend(world.take_events());
+    for tick in [9, 10] {
+        let id = commit_balance(&mut world, tick, a, tick as i64);
+        assert_eq!(commit_balance(&mut control, tick, a, tick as i64), id);
+        all_taken.extend(world.take_events());
+        assert!(world.events().is_empty());
+    }
+    let id = commit_balance(&mut world, 11, a, 3);
+    assert_eq!(commit_balance(&mut control, 11, a, 3), id);
+    all_taken.extend(world.events().iter().cloned());
+    assert_eq!(all_taken, control.events());
+    assert_eq!(snapshot(&world).entities, snapshot(&control).entities);
+
+    // An id that was never committed here is still unknown.
+    let (mut other, _) = purse_baseline();
+    let mut never = e0;
+    for tick in 6..26 {
+        never = commit_balance(&mut other, tick, a, 1);
+    }
+    assert_eq!(
+        begin_err(
+            &mut world,
+            TransactionInfo {
+                causes: vec![never],
+                ..info("k", 11)
+            }
+        ),
+        TransactionError::UnknownCause(never)
+    );
+}
