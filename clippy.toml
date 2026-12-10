@@ -1,0 +1,6 @@
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "iteration order is not reproducible (ADR 0002); use BTreeMap" },
+    { path = "std::collections::HashSet", reason = "iteration order is not reproducible (ADR 0002); use BTreeSet" },
+    { path = "std::time::Instant", reason = "wall-clock time breaks reproducibility (ADR 0002)" },
+    { path = "std::time::SystemTime", reason = "wall-clock time breaks reproducibility (ADR 0002)" },
+]

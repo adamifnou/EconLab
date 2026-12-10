@@ -1,0 +1,14 @@
+{
+  "name": "econlab",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "26" },
+  "scripts": {
+    "check:kernel-deps": "node scripts/check-kernel-deps.js",
+    "test:browser": "wasm-pack build crates/wasm --release --target web && playwright test",
+    "check": "cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && npm run check:kernel-deps && npm run test:browser"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

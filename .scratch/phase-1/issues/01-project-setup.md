@@ -1,6 +1,6 @@
 # 01: Set up the Rust and Node project
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** none
 **SRS:** 3.2, 15.1 (engine version), 18.1
@@ -55,17 +55,17 @@ Any other engine behaviour, economic module packages, the UI, Vitest, Biome, ben
 
 ## Acceptance criteria
 
-- [ ] `cargo test` passes and checks that `engine_version()` matches the kernel's Cargo version.
-- [ ] `npm run test:browser` passes and checks that Chromium returns that same version.
-- [ ] On a fresh clone with the tools installed, `npm ci && npm run check` passes.
-- [ ] `npm run check` was seen to fail for each of these, with every deliberate break undone afterwards:
+- [x] `cargo test` passes and checks that `engine_version()` matches the kernel's Cargo version.
+- [x] `npm run test:browser` passes and checks that Chromium returns that same version.
+- [x] On a fresh clone with the tools installed, `npm ci && npm run check` passes.
+- [x] `npm run check` was seen to fail for each of these, with every deliberate break undone afterwards:
   - badly formatted code
   - a `HashMap` in the kernel
   - a failing Rust test
   - a failing Chromium test
   - a throwaway workspace package added as a kernel dependency
-- [ ] The GitHub Actions run passes on the pushed feature branch.
-- [ ] `CLAUDE.md` lists the working commands.
+- [x] The GitHub Actions run passes on the pushed feature branch.
+- [x] `CLAUDE.md` lists the working commands.
 
 ## Delivery notes
 
@@ -75,4 +75,9 @@ Any other engine behaviour, economic module packages, the UI, Vitest, Biome, ben
 
 ## Progress
 
-Not started.
+- Tools installed on the Mac.
+- Scaffolding built; no `engine_version()` yet.
+- Seam 1: `engine_version()` works natively.
+- Seam 2: `engine_version()` works in Chromium.
+- Deliberate breaks, fresh clone and review all done; no blocking findings.
+- GitHub Actions run passed (confirmed by the user).
