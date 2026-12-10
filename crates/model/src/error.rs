@@ -2,12 +2,14 @@
 
 use std::fmt;
 
-use econlab_kernel::ScheduleError;
+use econlab_kernel::{RegistrationError, ScheduleError, TransactionError};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ManifestError {
     EmptyName,
     WrongEngine { wanted: String, running: String },
+    Registration(RegistrationError),
+    Initial(TransactionError),
     Schedule(ScheduleError),
 }
 
@@ -19,6 +21,13 @@ impl fmt::Display for ManifestError {
                 f,
                 "the model wants engine version {wanted} but this is version {running}"
             ),
+            Self::Registration(reason) => {
+                write!(
+                    f,
+                    "an entity type or resource cannot be registered: {reason}"
+                )
+            }
+            Self::Initial(reason) => write!(f, "the initial entities cannot be created: {reason}"),
             Self::Schedule(reason) => {
                 write!(f, "the calendar, phases or processes are invalid: {reason}")
             }

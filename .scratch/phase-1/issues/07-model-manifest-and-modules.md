@@ -234,3 +234,4 @@ impl Property {
 - [x] `Property::check_value`
 - [x] A manifest with no modules starts and steps
 - [x] The model's name and engine version are checked
+- [x] Entity types, resources and initial entities are set up
