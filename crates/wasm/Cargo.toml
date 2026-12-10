@@ -1,6 +1,6 @@
 [package]
 name = "econlab-wasm"
-version = "0.1.0"
+version = "0.0.0" # differs from the kernel on purpose, so the browser test cannot pass on the binding's own version
 edition = "2024"
 publish = false
 
