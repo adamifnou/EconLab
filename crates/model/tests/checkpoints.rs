@@ -1,6 +1,8 @@
 //! Reading a saved checkpoint strictly: right checksum, wrong JSON.
 
-use econlab_kernel::{EntityType, Property, Resource, ResourceNature, Value, ValueType};
+use econlab_kernel::{
+    EntityType, Process, Property, Resource, ResourceNature, Status, Value, ValueType,
+};
 use econlab_model::{EntityGroup, LoadError, Manifest, Model, Module, ModuleUse, Parameter};
 
 mod common;
@@ -280,6 +282,341 @@ fn a_right_checksum_does_not_save_json_with_unknown_repeated_or_missing_fields()
     assert!(
         bad.is_empty(),
         "{} of {tried} edits were not refused as Unreadable:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+}
+
+/// The rich manifest with an extra type, and entities that end and are archived on days 1 and 2.
+fn lifecycle_manifest() -> Manifest {
+    let mut manifest = rich_manifest();
+    manifest.entity_types.push(EntityType {
+        name: "Stuff".to_string(),
+        version: 1,
+        properties: vec![Property {
+            optional: false,
+            ..property(
+                "w",
+                ValueType::Integer {
+                    min: None,
+                    max: None,
+                },
+                Value::Integer(1),
+                None,
+            )
+        }],
+    });
+    // Entities 0 and 1 hold stock; 2 and 3 are things without any; 4 is stuff.
+    manifest.initial[1].count = 2;
+    manifest.initial.push(EntityGroup {
+        entity_type: "Stuff".to_string(),
+        count: 1,
+        values: vec![],
+        stocks: vec![],
+    });
+    manifest
+}
+
+fn lifecycle_catalogue() -> Vec<Module> {
+    let mut catalogue = catalogue();
+    catalogue[0].install = |setup| {
+        let ids: Vec<_> = setup.world().entity_ids().collect();
+        let run: Box<dyn Fn(&mut econlab_kernel::Tick<'_>) -> common::Installed> =
+            Box::new(move |tick| {
+                let day = tick.number();
+                let mut tx = tick.begin("lifecycle", None, &[], &[])?;
+                match day {
+                    1 => {
+                        tx.set_property(ids[0], "link", Value::Reference(ids[2]))?;
+                        tx.set_status(ids[2], Status::Ended)?;
+                        tx.set_status(ids[3], Status::Ended)?;
+                    }
+                    2 => tx.set_status(ids[3], Status::Archived)?,
+                    _ => return Ok(()),
+                }
+                tx.commit()?;
+                Ok(())
+            });
+        setup.add_process(Process {
+            name: "lifecycle".to_string(),
+            phase: "first".to_string(),
+            every: "day".to_string(),
+            offset: 0,
+            run,
+        });
+        Ok(())
+    };
+    catalogue
+}
+
+type Edit = Box<dyn Fn(&mut serde_json::Value)>;
+
+fn case(
+    name: &str,
+    needles: &[&str],
+    edit: impl Fn(&mut serde_json::Value) + 'static,
+) -> (String, Vec<String>, Edit) {
+    (
+        name.to_string(),
+        needles.iter().map(|n| n.to_string()).collect(),
+        Box::new(edit),
+    )
+}
+
+/// Refused as a bad state, without a panic, with a message naming each needle.
+fn judge_state(text: &str, needles: &[String]) -> Option<String> {
+    let loaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        Model::load(text, &lifecycle_catalogue()).err()
+    }));
+    match loaded {
+        Err(_) => Some("panicked".to_string()),
+        Ok(None) => Some("accepted".to_string()),
+        Ok(Some(LoadError::Restore(error))) => {
+            let message = error.to_string();
+            let missing: Vec<_> = needles
+                .iter()
+                .filter(|n| !message.contains(n.as_str()))
+                .collect();
+            (!missing.is_empty()).then(|| format!("message {message:?} lacks {missing:?}"))
+        }
+        Ok(Some(other)) => Some(format!("wrong kind of error: {other:?}")),
+    }
+}
+
+fn state_cases() -> Vec<(String, Vec<String>, Edit)> {
+    use serde_json::{Value as J, json};
+    let mut cases = vec![];
+    let ghost_type = json!({"name": "Ghost", "properties": []});
+    cases.push(case("unknown type", &["Ghost"], move |s| {
+        s["state"]["types"]
+            .as_array_mut()
+            .unwrap()
+            .push(ghost_type.clone());
+    }));
+    cases.push(case("registered type missing", &["Stuff"], |s| {
+        s["state"]["types"].as_array_mut().unwrap().remove(1);
+    }));
+    cases.push(case("type listed twice", &["Thing"], |s| {
+        let first = s["state"]["types"][0].clone();
+        s["state"]["types"].as_array_mut().unwrap().push(first);
+    }));
+    cases.push(case("property renamed", &["Thing"], |s| {
+        s["state"]["types"][0]["properties"][1] = json!("kount");
+    }));
+    cases.push(case("property missing", &["Thing"], |s| {
+        s["state"]["types"][0]["properties"]
+            .as_array_mut()
+            .unwrap()
+            .pop();
+    }));
+    cases.push(case("property extra", &["Thing"], |s| {
+        s["state"]["types"][0]["properties"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("extra"));
+    }));
+    cases.push(case("properties reordered", &["Thing"], |s| {
+        s["state"]["types"][0]["properties"]
+            .as_array_mut()
+            .unwrap()
+            .swap(0, 1);
+    }));
+
+    cases.push(case("entity of unknown type", &["Ghost"], |s| {
+        s["state"]["entities"][3]["entity_type"] = json!("Ghost");
+    }));
+    cases.push(case("entity with too few values", &["3"], |s| {
+        s["state"]["entities"][3]["values"]
+            .as_array_mut()
+            .unwrap()
+            .pop();
+    }));
+    cases.push(case("entity with too many values", &["3"], |s| {
+        s["state"]["entities"][3]["values"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("Null"));
+    }));
+    let names = [
+        "flag", "count", "big", "low", "high", "ratio", "free", "half", "label", "kind", "link",
+    ];
+    let wrong = [
+        json!({"Integer": 1}),
+        json!({"String": "s"}),
+        json!({"String": "s"}),
+        json!({"String": "s"}),
+        json!({"String": "s"}),
+        json!({"Integer": 1}),
+        json!({"Integer": 1}),
+        json!({"Integer": 1}),
+        json!({"Integer": 1}),
+        json!({"String": "a"}),
+        json!({"Integer": 1}),
+    ];
+    for (i, (name, bad)) in names.iter().zip(wrong).enumerate() {
+        cases.push(case(
+            &format!("wrong kind of value for {name}"),
+            &[name, "3"],
+            move |s| {
+                s["state"]["entities"][3]["values"][i] = bad.clone();
+            },
+        ));
+    }
+    let out_of_range: [(usize, J, &str); 7] = [
+        (1, json!({"Integer": 101}), "count"),
+        (1, json!({"Integer": -1}), "count"),
+        (3, json!({"Integer": -6}), "low"),
+        (4, json!({"Integer": 6}), "high"),
+        (5, json!({"Float": 1.5}), "ratio"),
+        (5, json!({"Float": -0.5}), "ratio"),
+        (7, json!({"Float": -1.0}), "half"),
+    ];
+    for (i, bad, name) in out_of_range {
+        cases.push(case(
+            &format!("{name} out of range: {bad}"),
+            &[name, "3"],
+            move |s| {
+                s["state"]["entities"][3]["values"][i] = bad.clone();
+            },
+        ));
+    }
+    cases.push(case("enumeration not allowed", &["kind", "3"], |s| {
+        s["state"]["entities"][3]["values"][9] = json!({"Enumeration": "c"});
+    }));
+    cases.push(case("null where not optional", &["w", "4"], |s| {
+        s["state"]["entities"][4]["values"][0] = json!("Null");
+    }));
+    cases.push(case("reference to nobody", &["link", "3"], |s| {
+        s["state"]["entities"][3]["values"][10] = json!({"Reference": 99});
+    }));
+    cases.push(case("created after the saved tick", &["3"], |s| {
+        s["state"]["entities"][3]["created_at"] = json!(4);
+    }));
+
+    let ghost = json!({"name": "ghost", "inflows": 0, "outflows": 0, "stocks": []});
+    cases.push(case("unknown resource", &["ghost"], move |s| {
+        s["state"]["resources"]
+            .as_array_mut()
+            .unwrap()
+            .push(ghost.clone());
+    }));
+    cases.push(case("registered resource missing", &["wibble"], |s| {
+        s["state"]["resources"].as_array_mut().unwrap().remove(1);
+    }));
+    cases.push(case("resource listed twice", &["gloop"], |s| {
+        let first = s["state"]["resources"][0].clone();
+        s["state"]["resources"].as_array_mut().unwrap().push(first);
+    }));
+    let gloop = |stocks: J, inflows: i64, outflows: i64| {
+        move |s: &mut J| {
+            let g = &mut s["state"]["resources"][0];
+            g["stocks"] = stocks.clone();
+            g["inflows"] = json!(inflows);
+            g["outflows"] = json!(outflows);
+        }
+    };
+    cases.push(case(
+        "negative stock balanced by another",
+        &["gloop"],
+        gloop(json!([[0, -1], [1, 7]]), 6, 0),
+    ));
+    cases.push(case(
+        "stocks above the totals",
+        &["gloop"],
+        gloop(json!([[0, 3], [1, 4]]), 6, 0),
+    ));
+    cases.push(case(
+        "stocks below the totals",
+        &["gloop"],
+        gloop(json!([[0, 3], [1, 2]]), 6, 0),
+    ));
+    cases.push(case(
+        "inflows changed",
+        &["gloop"],
+        gloop(json!([[0, 3], [1, 3]]), 7, 0),
+    ));
+    cases.push(case(
+        "outflows changed",
+        &["gloop"],
+        gloop(json!([[0, 3], [1, 3]]), 6, 1),
+    ));
+    cases.push(case(
+        "negative flows with the right difference",
+        &["gloop"],
+        gloop(json!([[0, 3], [1, 3]]), -4, -10),
+    ));
+    cases.push(case(
+        "stocks summing above i64::MAX",
+        &["gloop"],
+        gloop(json!([[0, i64::MAX], [1, i64::MAX]]), i64::MAX, 0),
+    ));
+    cases.push(case("non-storable stock", &["wibble"], |s| {
+        let w = &mut s["state"]["resources"][1];
+        w["stocks"] = json!([[0, 1]]);
+        w["inflows"] = json!(5);
+    }));
+    cases.push(case(
+        "stock held by an ended entity",
+        &["gloop", "2"],
+        gloop(json!([[0, 3], [1, 3], [2, 1]]), 7, 0),
+    ));
+    cases.push(case(
+        "stock held by an archived entity",
+        &["gloop", "3"],
+        gloop(json!([[0, 3], [1, 3], [3, 1]]), 7, 0),
+    ));
+    cases.push(case(
+        "stock held by nobody",
+        &["99"],
+        gloop(json!([[0, 3], [1, 3], [99, 1]]), 7, 0),
+    ));
+    cases.push(case(
+        "stock held by entity u64::MAX",
+        &["18446744073709551615"],
+        gloop(json!([[0, 3], [1, 3], [u64::MAX, 1]]), 7, 0),
+    ));
+    cases.push(case(
+        "same entity twice in one resource",
+        &["gloop"],
+        gloop(json!([[0, 1], [0, 2], [1, 3]]), 6, 0),
+    ));
+    cases
+}
+
+#[test]
+fn a_right_checksum_does_not_save_a_state_the_simulation_would_refuse() {
+    let mut model = Model::start(lifecycle_manifest(), &lifecycle_catalogue()).unwrap();
+    for _ in 0..3 {
+        model.step().unwrap();
+    }
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    assert_eq!(model.world().status(ids[2]), Ok(Status::Ended));
+    assert_eq!(model.world().status(ids[3]), Ok(Status::Archived));
+    let saved = model.save().unwrap();
+    let body: serde_json::Value = serde_json::from_str(saved.split_once('\n').unwrap().1).unwrap();
+
+    // Controls: the unedited body loads, and so does a reference to an ended entity.
+    let loaded = Model::load(&resealed(&body.to_string()), &lifecycle_catalogue()).unwrap();
+    assert_eq!(loaded.tick(), 3);
+    assert_eq!(
+        loaded.world().property(ids[0], "link"),
+        Ok(Value::Reference(ids[2]))
+    );
+
+    let mut bad = vec![];
+    let cases = state_cases();
+    let total = cases.len();
+    for (name, needles, edit) in cases {
+        let mut edited = body.clone();
+        edit(&mut edited);
+        assert_ne!(edited, body, "{name}: the edit changed nothing");
+        if let Some(problem) = judge_state(&resealed(&edited.to_string()), &needles) {
+            bad.push(format!("{name}: {problem}"));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} of {total} cases failed:\n{}",
         bad.len(),
         bad.join("\n")
     );
