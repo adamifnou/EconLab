@@ -33,14 +33,20 @@ fn install_recorder(setup: &mut Setup<'_>) -> Result<(), Box<dyn std::error::Err
     Ok(())
 }
 
-/// For each `u` from 0 to 9, a seed whose day 1 draws it, found with the recording stand-in.
-fn seeds_by_u() -> Vec<u64> {
+/// The catalogue with the recorder in place of administrative_allocation.
+fn recording_catalogue() -> Vec<econlab_model::Module> {
     let mut recording = catalogue();
     let allocation = recording
         .iter_mut()
         .find(|module| module.id == "administrative_allocation")
         .unwrap();
     allocation.install = install_recorder;
+    recording
+}
+
+/// For each `u` from 0 to 9, a seed whose day 1 draws it, found with the recording stand-in.
+fn seeds_by_u() -> Vec<u64> {
+    let recording = recording_catalogue();
     let mut found: Vec<Option<u64>> = vec![None; 10];
     for seed in 0..2000 {
         DRAWS.with(|seen| seen.borrow_mut().clear());
@@ -116,6 +122,11 @@ fn shares_with_reserve(needs: &[i64], bread: i64, reserve: i64, seed: u64) -> Ve
     let ids: Vec<_> = model.world().entity_ids().collect();
     model.step().unwrap();
     let events = model.take_events();
+    let allocations = events
+        .iter()
+        .filter(|event| event.info.tick == 1 && event.info.kind == "allocate")
+        .count();
+    assert!(allocations <= 1, "{allocations} allocate events");
     let handed = common::transfers(&events, 1, "allocate");
     ids[..needs.len()]
         .iter()
@@ -156,6 +167,20 @@ fn meals_are_shared_before_savings_in_each_case_of_the_two_rounds() {
         assert!(
             saw_first && saw_second,
             "{bread} loaves: both outcomes should occur"
+        );
+    }
+}
+
+#[test]
+fn the_leftover_loaf_of_the_second_round_goes_by_the_draw() {
+    // Needs 1 and 5, reserve 5: meals of 1 and 5, then 1 loaf for claims of 5 and 5, so T is 10.
+    let seeds = seeds_by_u();
+    for u in 0..10 {
+        let expected = if u < 5 { [1, 6] } else { [2, 5] };
+        assert_eq!(
+            shares_with_reserve(&[1, 5], 7, 5, seeds[u]),
+            expected,
+            "u {u}"
         );
     }
 }
@@ -271,13 +296,9 @@ fn over_a_year_the_smallest_claim_eats_on_exactly_the_days_the_draw_is_low() {
         Value::Integer(1),
     );
     set_parameter(&mut manifest, "recipe", "good_per_batch", Value::Integer(1));
+    set_parameter(&mut manifest, "subsistence", "reserve", Value::Integer(10));
 
-    let mut recording = catalogue();
-    let allocation = recording
-        .iter_mut()
-        .find(|module| module.id == "administrative_allocation")
-        .unwrap();
-    allocation.install = install_recorder;
+    let recording = recording_catalogue();
     DRAWS.with(|seen| seen.borrow_mut().clear());
     let mut model = Model::start(manifest.clone(), &recording).unwrap();
     for _ in 0..365 {
