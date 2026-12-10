@@ -54,6 +54,11 @@ pub enum Change {
         resource: String,
         amount: i64,
     },
+    Transformed {
+        entity: EntityId,
+        inputs: Vec<(String, i64)>,
+        outputs: Vec<(String, i64)>,
+    },
     Transferred {
         from: EntityId,
         to: EntityId,
@@ -223,6 +228,25 @@ impl Transaction<'_> {
                 to,
                 resource: resource.to_string(),
                 amount,
+            });
+        }
+        self.note(result)
+    }
+
+    pub fn transform(
+        &mut self,
+        entity: EntityId,
+        inputs: &[(&str, i64)],
+        outputs: &[(&str, i64)],
+    ) -> Result<(), ResourceError> {
+        let result = self.world.transform_stock(entity, inputs, outputs);
+        if result.is_ok() {
+            let owned =
+                |list: &[(&str, i64)]| list.iter().map(|&(r, n)| (r.to_string(), n)).collect();
+            self.changes.push(Change::Transformed {
+                entity,
+                inputs: owned(inputs),
+                outputs: owned(outputs),
             });
         }
         self.note(result)

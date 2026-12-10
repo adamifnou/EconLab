@@ -64,6 +64,11 @@ pub enum ResourceError {
     /// A transfer to itself.
     SameEntity(EntityId),
     NotTransferable(String),
+    NotTransformable(String),
+    NoInputs,
+    NoOutputs,
+    /// Twice on the same side of a transform.
+    DuplicateResource(String),
     NotEnough {
         entity: EntityId,
         resource: String,
@@ -158,6 +163,15 @@ impl fmt::Display for ResourceError {
             Self::EntityClosed(id) => write!(f, "entity {} has ended and cannot change", id.0),
             Self::SameEntity(id) => write!(f, "entity {} cannot transfer to itself", id.0),
             Self::NotTransferable(name) => write!(f, "resource {name} cannot be transferred"),
+            Self::NotTransformable(name) => write!(f, "resource {name} cannot be transformed"),
+            Self::NoInputs => write!(f, "a transform needs at least one input"),
+            Self::NoOutputs => write!(f, "a transform needs at least one output"),
+            Self::DuplicateResource(name) => {
+                write!(
+                    f,
+                    "resource {name} is listed twice on the same side of a transform"
+                )
+            }
             Self::AmountNotPositive(amount) => {
                 write!(f, "an amount must be above zero, not {amount}")
             }

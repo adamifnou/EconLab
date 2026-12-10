@@ -240,6 +240,11 @@ impl World {
                 resource,
                 amount,
             } => self.undo_stock(*entity, resource, *amount, false),
+            Change::Transformed {
+                entity,
+                inputs,
+                outputs,
+            } => self.undo_transform(*entity, inputs, outputs),
             Change::Transferred {
                 from,
                 to,

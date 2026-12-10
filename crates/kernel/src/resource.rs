@@ -118,16 +118,8 @@ impl World {
     ) -> Result<(), ResourceError> {
         let index = self.check_operand(entity, resource, amount)?;
         let entry = &mut self.resources[index];
-        let overflow = || ResourceError::Overflow(resource.to_string());
-        let inflows = entry
-            .flow
-            .inflows
-            .checked_add(amount)
-            .ok_or_else(overflow)?;
-        let held = entry.stocks.get(&entity).copied().unwrap_or(0);
-        let new = held.checked_add(amount).ok_or_else(overflow)?;
-        entry.flow.inflows = inflows;
-        entry.set(entity, new);
+        entry.check_give(resource, amount)?;
+        entry.give(entity, amount);
         Ok(())
     }
 
@@ -139,15 +131,72 @@ impl World {
     ) -> Result<(), ResourceError> {
         let index = self.check_operand(entity, resource, amount)?;
         let entry = &mut self.resources[index];
-        let new = entry.after_taking(entity, resource, amount)?;
-        let outflows = entry
-            .flow
-            .outflows
-            .checked_add(amount)
-            .ok_or_else(|| ResourceError::Overflow(resource.to_string()))?;
-        entry.flow.outflows = outflows;
-        entry.set(entity, new);
+        entry.check_take(entity, resource, amount)?;
+        entry.take(entity, amount);
         Ok(())
+    }
+
+    /// Validates every input and output before applying any, so applying cannot fail.
+    pub(crate) fn transform_stock(
+        &mut self,
+        entity: EntityId,
+        inputs: &[(&str, i64)],
+        outputs: &[(&str, i64)],
+    ) -> Result<(), ResourceError> {
+        if inputs.is_empty() {
+            return Err(ResourceError::NoInputs);
+        }
+        if outputs.is_empty() {
+            return Err(ResourceError::NoOutputs);
+        }
+        let mut taking = Vec::new();
+        for &(resource, amount) in inputs {
+            let index = self.check_operand(entity, resource, amount)?;
+            if taking.iter().any(|&(seen, _)| seen == index) {
+                return Err(ResourceError::DuplicateResource(resource.to_string()));
+            }
+            let entry = &self.resources[index];
+            if !entry.definition.transformable {
+                return Err(ResourceError::NotTransformable(resource.to_string()));
+            }
+            entry.check_take(entity, resource, amount)?;
+            taking.push((index, amount));
+        }
+        let mut giving = Vec::new();
+        for &(resource, amount) in outputs {
+            let index = self.check_operand(entity, resource, amount)?;
+            if giving.iter().any(|&(seen, _)| seen == index) {
+                return Err(ResourceError::DuplicateResource(resource.to_string()));
+            }
+            self.resources[index].check_give(resource, amount)?;
+            giving.push((index, amount));
+        }
+        for (index, amount) in taking {
+            self.resources[index].take(entity, amount);
+        }
+        for (index, amount) in giving {
+            self.resources[index].give(entity, amount);
+        }
+        Ok(())
+    }
+
+    /// Reverses a recorded `transform`: outputs first, the reverse of how it was applied.
+    pub(crate) fn undo_transform(
+        &mut self,
+        entity: EntityId,
+        inputs: &[(String, i64)],
+        outputs: &[(String, i64)],
+    ) {
+        for (resource, amount) in outputs {
+            if let Some(&index) = self.resource_index.get(resource) {
+                self.resources[index].ungive(entity, *amount);
+            }
+        }
+        for (resource, amount) in inputs {
+            if let Some(&index) = self.resource_index.get(resource) {
+                self.resources[index].untake(entity, *amount);
+            }
+        }
     }
 
     pub(crate) fn transfer_stock(
@@ -202,13 +251,10 @@ impl World {
     ) {
         if let Some(&index) = self.resource_index.get(resource) {
             let entry = &mut self.resources[index];
-            let held = entry.stocks.get(&entity).copied().unwrap_or(0);
             if added {
-                entry.flow.inflows -= amount;
-                entry.set(entity, held - amount);
+                entry.ungive(entity, amount);
             } else {
-                entry.flow.outflows -= amount;
-                entry.set(entity, held + amount);
+                entry.untake(entity, amount);
             }
         }
     }
@@ -235,6 +281,51 @@ impl ResourceEntry {
                 held,
                 needed: amount,
             })
+    }
+
+    /// Whether `entity` can give up `amount` and the outflows can count it.
+    fn check_take(
+        &self,
+        entity: EntityId,
+        resource: &str,
+        amount: i64,
+    ) -> Result<(), ResourceError> {
+        self.after_taking(entity, resource, amount)?;
+        self.flow
+            .outflows
+            .checked_add(amount)
+            .map(drop)
+            .ok_or_else(|| ResourceError::Overflow(resource.to_string()))
+    }
+
+    /// Whether the inflows can count `amount`. Stock never exceeds inflows, so it fits too.
+    fn check_give(&self, resource: &str, amount: i64) -> Result<(), ResourceError> {
+        self.flow
+            .inflows
+            .checked_add(amount)
+            .map(drop)
+            .ok_or_else(|| ResourceError::Overflow(resource.to_string()))
+    }
+
+    // The four below only run after the checks above: stocks stay within 0..=inflows.
+    fn take(&mut self, entity: EntityId, amount: i64) {
+        self.flow.outflows += amount;
+        self.set(entity, self.held(entity) - amount);
+    }
+
+    fn give(&mut self, entity: EntityId, amount: i64) {
+        self.flow.inflows += amount;
+        self.set(entity, self.held(entity) + amount);
+    }
+
+    fn untake(&mut self, entity: EntityId, amount: i64) {
+        self.flow.outflows -= amount;
+        self.set(entity, self.held(entity) + amount);
+    }
+
+    fn ungive(&mut self, entity: EntityId, amount: i64) {
+        self.flow.inflows -= amount;
+        self.set(entity, self.held(entity) - amount);
     }
 
     fn set(&mut self, entity: EntityId, amount: i64) {
