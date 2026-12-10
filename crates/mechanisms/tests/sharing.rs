@@ -2,12 +2,12 @@
 
 use std::cell::RefCell;
 
-use econlab_kernel::{Change, Process, Value};
+use econlab_kernel::{Change, Process};
 use econlab_mechanisms::catalogue;
 use econlab_model::{Model, Setup};
 
 mod common;
-use common::village_with;
+use common::{one_loaf_a_day, village_with};
 
 #[test]
 fn seven_loaves_for_households_wanting_five_three_and_two_are_shared_four_two_and_one() {
@@ -67,23 +67,6 @@ fn install_recorder(setup: &mut Setup<'_>) -> Result<(), Box<dyn std::error::Err
         }),
     });
     Ok(())
-}
-
-/// Three households wanting 3 each, and one loaf a day: one household's hour makes it.
-fn one_loaf_a_day() -> econlab_model::Manifest {
-    let mut manifest = village_with(&[3, 3, 3], 0);
-    manifest.initial[2].values[1].1 = Value::Integer(1);
-    let recipe = manifest
-        .modules
-        .iter_mut()
-        .find(|m| m.id == "recipe")
-        .unwrap();
-    for (name, value) in &mut recipe.parameters {
-        if name.ends_with("_per_batch") {
-            *value = Value::Integer(1);
-        }
-    }
-    manifest
 }
 
 #[test]

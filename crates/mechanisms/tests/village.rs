@@ -46,3 +46,18 @@ fn the_village_runs_a_year_and_matches_the_expected_table_after_every_day() {
         );
     }
 }
+
+#[test]
+fn a_normal_day_records_work_assign_produce_allocate_and_consume_in_that_order() {
+    let mut model = Model::start(village(), &catalogue()).unwrap();
+    for _ in 0..3 {
+        model.step().unwrap();
+    }
+    let events = model.take_events();
+    for day in [2, 3] {
+        assert_eq!(
+            common::kinds(&events, day),
+            ["work", "assign", "produce", "allocate", "consume"]
+        );
+    }
+}
