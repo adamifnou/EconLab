@@ -3,7 +3,9 @@
 mod administrative_allocation;
 mod check;
 mod fixed_money;
+mod posted_prices;
 mod recipe;
+mod share;
 mod subsistence;
 mod village;
 
@@ -14,7 +16,7 @@ use econlab_kernel::{
 };
 use econlab_model::{Interface, Module, Parameter, Setup};
 
-pub use village::village;
+pub use village::{money_village, village};
 
 type Failure = Box<dyn Error>;
 
@@ -27,6 +29,7 @@ pub fn catalogue() -> Vec<Module> {
         recipe::module(),
         administrative_allocation::module(),
         fixed_money::module(),
+        posted_prices::module(),
     ]
 }
 

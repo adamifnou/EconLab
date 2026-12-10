@@ -166,3 +166,5 @@ Prices or wages that change, or differ between producers; profits paid out to ow
 - [ ] `npm run check` passes.
 
 ## Progress
+
+- `posted_prices` and `money_village()`: the village runs on money for a year. The unsold hours also record the kernel's own `expire` event, after the five processes.

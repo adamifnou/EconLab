@@ -128,3 +128,58 @@ pub fn village() -> Manifest {
         seed: 1,
     }
 }
+
+/// The village with money: the bakery pays wages, and households buy their bread.
+pub fn money_village() -> Manifest {
+    let mut manifest = village();
+    manifest.name = "money_village".to_string();
+    let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
+    let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
+    manifest.modules[1].parameters = vec![
+        text("producer", "bakery"),
+        text("labour", "labour"),
+        text("good", "bread"),
+        whole("labour_per_batch", 2),
+        whole("good_per_batch", 1),
+    ];
+    manifest.modules[2] = ModuleUse {
+        id: "posted_prices".to_string(),
+        version: 1,
+        parameters: vec![
+            text("household", "household"),
+            text("producer", "bakery"),
+            text("labour", "labour"),
+            text("good", "bread"),
+            text("money", "money"),
+            whole("wage", 1),
+            whole("price", 2),
+        ],
+    };
+    manifest.modules.insert(
+        1,
+        ModuleUse {
+            id: "fixed_money".to_string(),
+            version: 1,
+            parameters: vec![text("property", "money")],
+        },
+    );
+    manifest
+        .absent
+        .retain(|category| *category != Category::Finance);
+    for (entity_type, group) in manifest.entity_types.iter_mut().zip(&mut manifest.initial) {
+        entity_type.properties.push(Property {
+            name: "money".to_string(),
+            value_type: ValueType::Integer {
+                min: Some(0),
+                max: None,
+            },
+            optional: false,
+            default: Value::Integer(0),
+            unit: None,
+            mutable: true,
+        });
+        let start = if entity_type.name == "bakery" { 60 } else { 0 };
+        group.values.push(whole("money", start));
+    }
+    manifest
+}
