@@ -184,13 +184,13 @@ fn closing_a_tick_fails_on_a_stock_mismatch_and_stops_the_simulation() {
         expected: 5,
         actual: 99,
     };
-    let error = Simulation::start(world, schedule).err().unwrap();
+    let error = Simulation::start(world, schedule, 0).err().unwrap();
     assert_eq!(error, ScheduleError::Stocks(mismatch));
     says(&error, &["gloop", "5", "99"]);
 
     // (b) Corrupted between ticks: tick 2 runs, then closing it fails.
     let (world, schedule, a) = build();
-    let mut sim = Simulation::start(world, schedule).unwrap();
+    let mut sim = Simulation::start(world, schedule, 0).unwrap();
     assert_eq!(sim.step(), Ok(1));
     entry(&mut sim.world, "gloop").set(a, 50);
     let expected = StepError::Stocks {
@@ -263,7 +263,7 @@ fn corruptible(
         phases: vec!["alpha".to_string()],
         processes,
     };
-    (Simulation::start(world, schedule).unwrap(), a)
+    (Simulation::start(world, schedule, 0).unwrap(), a)
 }
 
 #[test]

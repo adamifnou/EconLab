@@ -6,6 +6,11 @@ use crate::schema::{EntityId, Status};
 use crate::transaction::EventId;
 
 #[derive(Debug, Clone, PartialEq)]
+pub enum RandomError {
+    EmptyRange { min: i64, max: i64 },
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum ValueError {
     NullNotAllowed,
     WrongType,
@@ -310,6 +315,19 @@ impl fmt::Display for TransactionError {
     }
 }
 
+impl fmt::Display for RandomError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EmptyRange { min, max } => {
+                write!(
+                    f,
+                    "no whole number lies between {min} and {max}: the minimum is above the maximum"
+                )
+            }
+        }
+    }
+}
+
 impl fmt::Display for ScheduleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -372,6 +390,7 @@ impl fmt::Display for StepError {
     }
 }
 
+impl std::error::Error for RandomError {}
 impl std::error::Error for ScheduleError {}
 impl std::error::Error for StepError {}
 impl std::error::Error for ValueError {}

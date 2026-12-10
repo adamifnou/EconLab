@@ -70,7 +70,7 @@ fn phases_run_in_declared_order_and_processes_in_listed_order_within_each_tick()
             process("a2", "alpha", 1, e),
         ],
     };
-    let mut sim = Simulation::start(world, schedule).unwrap();
+    let mut sim = Simulation::start(world, schedule, 0).unwrap();
     assert_eq!(sim.tick(), 0);
     assert_eq!(
         kinds_and_ticks(sim.take_events()),
@@ -131,7 +131,7 @@ fn ticks_run(with_daily: bool) -> Vec<(String, Vec<u64>)> {
         phases: ["early", "idle", "late"].map(String::from).to_vec(),
         processes,
     };
-    let mut sim = Simulation::start(world, schedule).unwrap();
+    let mut sim = Simulation::start(world, schedule, 0).unwrap();
     let mut seen: Vec<(String, Vec<u64>)> = names.map(|n| (n.to_string(), vec![])).to_vec();
     for t in 1..=65u64 {
         assert_eq!(sim.step(), Ok(t));
@@ -328,7 +328,7 @@ fn start_refuses_each_bad_schedule_with_a_message_saying_why() {
     cases.push((taken, late(), E::AlreadyRan { last: 5 }, vec!["5"]));
 
     for (world, schedule, error, needles) in cases {
-        let got = Simulation::start(world, schedule).err();
+        let got = Simulation::start(world, schedule, 0).err();
         assert_eq!(got.as_ref(), Some(&error));
         let message = (&error as &dyn std::error::Error).to_string();
         assert!(
@@ -348,7 +348,7 @@ fn start_refuses_each_bad_schedule_with_a_message_saying_why() {
         &["alpha"],
         vec![periodic("edge", "alpha", "wobble", 8)],
     );
-    assert!(Simulation::start(World::new(), edge).err().is_none());
+    assert!(Simulation::start(World::new(), edge, 0).err().is_none());
 }
 
 fn gloop_and_wibble(world: &mut World) {
@@ -423,7 +423,7 @@ fn closing_a_tick_expires_non_storable_stock_and_records_nothing_when_there_is_n
         }),
     };
     let schedule = schedule("day", &[], &["alpha", "beta"], vec![make, check]);
-    let mut sim = Simulation::start(world, schedule).unwrap();
+    let mut sim = Simulation::start(world, schedule, 0).unwrap();
 
     assert_eq!(sim.world().stock(e1, "gloop"), Ok(5));
     assert_eq!(sim.world().stock(e1, "wibble"), Ok(0));
@@ -543,8 +543,12 @@ fn a_process_error_stops_the_step_keeps_earlier_commits_and_stops_the_simulation
         custom("p2", "alpha", "day", 0, p2),
         adder("p3", "beta", e, "gloop", 100),
     ];
-    let mut sim =
-        Simulation::start(world, schedule("day", &[], &["alpha", "beta"], processes)).unwrap();
+    let mut sim = Simulation::start(
+        world,
+        schedule("day", &[], &["alpha", "beta"], processes),
+        0,
+    )
+    .unwrap();
     assert_eq!(sim.step(), Ok(1));
     let want = [("p1", 1), ("p2", 1), ("p3", 1), ("expire", 1)].map(|(k, t)| (k.to_string(), t));
     assert_eq!(kinds_and_ticks(sim.take_events())[1..], want);
@@ -600,8 +604,12 @@ fn refused_and_uncommitted_transactions_change_nothing_and_do_not_stop_the_run()
         custom("handler", "alpha", "day", 0, handler),
         adder("after", "beta", e, "gloop", 1),
     ];
-    let mut sim =
-        Simulation::start(world, schedule("day", &[], &["alpha", "beta"], processes)).unwrap();
+    let mut sim = Simulation::start(
+        world,
+        schedule("day", &[], &["alpha", "beta"], processes),
+        0,
+    )
+    .unwrap();
     sim.take_events();
     for t in 1..=3u64 {
         assert_eq!(sim.step(), Ok(t));
@@ -670,7 +678,7 @@ fn long_model(
     ];
     let periods = [("week", 7), ("month", 30)];
     let plan = schedule("day", &periods, &["alpha", "beta", "gamma"], processes);
-    let mut sim = Simulation::start(world, plan).unwrap();
+    let mut sim = Simulation::start(world, plan, 0).unwrap();
     let mut events = vec![];
     for t in 1..=70u64 {
         assert_eq!(sim.step(), Ok(t));
@@ -740,7 +748,7 @@ fn events_seen_run(take_each_step: bool) -> (i64, Vec<econlab_kernel::Event>) {
         custom("boom", "delta", "day", 0, boom),
     ];
     let phases = ["alpha", "beta", "gamma", "delta"];
-    let mut sim = Simulation::start(world, schedule("day", &[], &phases, processes)).unwrap();
+    let mut sim = Simulation::start(world, schedule("day", &[], &phases, processes), 0).unwrap();
     let mut events = vec![];
     for t in 1..=3u64 {
         let result = sim.step();
@@ -796,7 +804,7 @@ fn an_event_made_through_a_tick_carries_its_exact_source_related_and_causes() {
         Ok(())
     });
     let processes = vec![custom("both", "alpha", "day", 0, run)];
-    let mut sim = Simulation::start(world, schedule("day", &[], &["alpha"], processes)).unwrap();
+    let mut sim = Simulation::start(world, schedule("day", &[], &["alpha"], processes), 0).unwrap();
     sim.step().unwrap();
     let events = sim.take_events();
     assert_eq!(

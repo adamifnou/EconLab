@@ -5,6 +5,7 @@ use std::mem;
 use std::ops::Deref;
 
 use crate::error::{ScheduleError, StepError, StockMismatch, TransactionError};
+use crate::random::Random;
 use crate::schema::EntityId;
 use crate::transaction::{Event, EventId, Transaction, TransactionInfo};
 use crate::world::World;
@@ -44,6 +45,7 @@ pub struct Simulation {
     pub(crate) world: World,
     plan: Vec<Planned>,
     tick: u64,
+    seed: u64,
     /// Events of earlier ticks, moved out of the world as a tick starts.
     log: Vec<Event>,
     /// The failure that stopped the simulation; every later step returns it.
@@ -63,10 +65,16 @@ struct Planned {
 pub struct Tick<'a> {
     world: &'a mut World,
     number: u64,
+    seed: u64,
+    process: &'a str,
 }
 
 impl Simulation {
-    pub fn start(mut world: World, schedule: Schedule) -> Result<Simulation, ScheduleError> {
+    pub fn start(
+        mut world: World,
+        schedule: Schedule,
+        seed: u64,
+    ) -> Result<Simulation, ScheduleError> {
         let Schedule {
             calendar,
             phases,
@@ -141,6 +149,7 @@ impl Simulation {
             world,
             plan: plan.into_iter().map(|(_, planned)| planned).collect(),
             tick: 0,
+            seed,
             log: Vec::new(),
             stopped: None,
         })
@@ -168,6 +177,8 @@ impl Simulation {
             let mut tick = Tick {
                 world: &mut self.world,
                 number,
+                seed: self.seed,
+                process: &process.name,
             };
             (process.run)(&mut tick).map_err(|error| StepError::Process {
                 tick: number,
@@ -182,6 +193,10 @@ impl Simulation {
         })?;
         self.tick = number;
         Ok(number)
+    }
+
+    pub fn seed(&self) -> u64 {
+        self.seed
     }
 
     /// The last completed tick; 0 after start.
@@ -239,6 +254,12 @@ impl Deref for Tick<'_> {
 impl Tick<'_> {
     pub fn number(&self) -> u64 {
         self.number
+    }
+
+    /// The random stream `stream` of this process at this tick. Asking for the same stream twice
+    /// in one run of the process starts the same numbers again.
+    pub fn random(&self, stream: &str) -> Random {
+        Random::keyed(self.seed, self.process, stream, self.number)
     }
 
     pub fn begin(
