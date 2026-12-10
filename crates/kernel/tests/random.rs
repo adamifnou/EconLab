@@ -1,5 +1,5 @@
 use econlab_kernel::{
-    Calendar, EntityType, Process, Random, Schedule, Simulation, Tick, TransactionInfo, World,
+    Calendar, EntityType, Process, Random, RandomError, Schedule, Simulation, Tick, TransactionInfo, World,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -260,4 +260,56 @@ fn fraction_matches_the_calculation_and_is_in_range_and_unbiased() {
         parent.for_entity(ids.next().unwrap()).fraction()
     }));
     assert!((mean - 0.5).abs() < 0.01, "entity mean {mean}");
+}
+
+/// Expected values come from an independent Python calculation of Scope 4, with unbounded integers.
+#[test]
+fn between_matches_the_calculation_and_refuses_an_empty_range() {
+    let draw = |min: i64, max: i64, count: usize| -> Vec<i64> {
+        let mut random = Random::new(21, "dice");
+        (0..count).map(|_| random.between(min, max).unwrap()).collect()
+    };
+    assert_eq!(draw(1, 10, 6), [1, 2, 10, 2, 2, 7]);
+    assert_eq!(draw(-5, 5, 6), [-1, -1, -5, 1, -4, 2]);
+    assert_eq!(
+        draw(i64::MIN, i64::MAX, 4),
+        [-2118880698580481598, -580447211423930657, 5884710712389384901, -968531991962246747]
+    );
+    // n = 2^63 + 1, so 8 of the 20 raw draws behind these 12 results are rejected and redrawn.
+    assert_eq!(
+        draw(i64::MIN, 0, 12),
+        [
+            -2118880698580481598,
+            -580447211423930657,
+            -968531991962246747,
+            -5512256971964929017,
+            -9138018822315689544,
+            -7601818250359816368,
+            -5942966011533861402,
+            -8234590545459123133,
+            -8179029842799620579,
+            -2179479127163458133,
+            -8480088445589890455,
+            -8858437744479498,
+        ]
+    );
+    assert_eq!(draw(7, 7, 3), [7, 7, 7]);
+    assert_eq!(draw(i64::MAX, i64::MAX, 1), [i64::MAX]);
+
+    // An empty range is refused, says why, and draws nothing.
+    let mut random = Random::new(21, "dice");
+    let error = random.between(5, 3).unwrap_err();
+    assert_eq!(error, RandomError::EmptyRange { min: 5, max: 3 });
+    let message = error.to_string();
+    assert!(message.contains('5') && message.contains('3') && message.len() > 20, "{message}");
+    assert_eq!(random.next_u64(), 0x6298393b1fadc9c2);
+
+    // 100,000 draws from 10 values: each comes up 9,500 to 10,500 times, none outside.
+    let mut random = Random::new(8, "spread");
+    let mut counts = [0u32; 10];
+    for _ in 0..100_000 {
+        let n = random.between(1, 10).unwrap();
+        counts[(n - 1) as usize] += 1;
+    }
+    assert!(counts.iter().all(|c| (9_500..=10_500).contains(c)), "{counts:?}");
 }
