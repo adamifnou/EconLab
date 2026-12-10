@@ -1,6 +1,6 @@
 use econlab_kernel::{
-    Change, EntityId, EntityType, Invariant, Property, Resource, ResourceNature, Status, StockFlow,
-    TransactionError, TransactionInfo, Value, ValueType, World,
+    Change, EntityId, EntityType, Invariant, Property, RegistrationError, Resource, ResourceNature,
+    Status, StockFlow, TransactionError, TransactionInfo, Value, ValueType, World,
 };
 
 fn info(kind: &str, tick: u64) -> TransactionInfo {
@@ -123,4 +123,43 @@ fn a_refused_transaction_changes_nothing_and_a_later_valid_one_commits_as_if_it_
     };
     assert_eq!(follow_up(&mut world), follow_up(&mut control));
     assert_eq!(snapshot(&world), snapshot(&control));
+}
+
+#[test]
+fn an_empty_or_repeated_invariant_name_is_refused_and_its_check_never_runs() {
+    let (mut world, z) = baseline();
+    let refuse_all = |name: &str| Invariant {
+        name: name.to_string(),
+        check: Box::new(|_, _| Err("refuse all".into())),
+    };
+
+    assert_eq!(
+        world.add_invariant(refuse_all("")),
+        Err(RegistrationError::EmptyInvariantName)
+    );
+    world.add_invariant(no_gifts()).unwrap();
+    let duplicate = RegistrationError::DuplicateInvariant("no_gifts".to_string());
+    assert_eq!(
+        world.add_invariant(refuse_all("no_gifts")),
+        Err(duplicate.clone())
+    );
+
+    let empty_text = RegistrationError::EmptyInvariantName.to_string();
+    let duplicate_text = duplicate.to_string();
+    assert!(!empty_text.is_empty());
+    assert!(duplicate_text.contains("no_gifts"), "{duplicate_text}");
+    assert_ne!(empty_text, duplicate_text);
+
+    // Neither refused check runs: a harmless transaction commits.
+    let mut tx = world.begin(info("ok", 6)).unwrap();
+    tx.set_property(z, "count", Value::Integer(2)).unwrap();
+    assert!(tx.commit().is_ok());
+
+    // The first "no_gifts" still works.
+    let mut tx = world.begin(info("gift", 7)).unwrap();
+    tx.add(z, "gloop", 1).unwrap();
+    assert!(matches!(
+        tx.commit(),
+        Err(TransactionError::Invariant { name, .. }) if name == "no_gifts"
+    ));
 }
