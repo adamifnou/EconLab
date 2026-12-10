@@ -2,6 +2,7 @@
 
 mod administrative_allocation;
 mod check;
+mod fixed_money;
 mod recipe;
 mod subsistence;
 mod village;
@@ -25,6 +26,7 @@ pub fn catalogue() -> Vec<Module> {
         subsistence::module(),
         recipe::module(),
         administrative_allocation::module(),
+        fixed_money::module(),
     ]
 }
 

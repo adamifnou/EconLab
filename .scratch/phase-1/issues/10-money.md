@@ -153,3 +153,4 @@ Prices, wages and any module that pays; `village()`, which stays without money; 
 - A check that refuses expiry stops the start or a step with an error.
 - `World::entity_types` lists types in registration order.
 - `Setup::add_invariant` adds a check named `<module id>/<name>`.
+- `fixed_money` refuses any transaction that changes the total, as the example table shows.
