@@ -127,6 +127,25 @@ impl fmt::Display for EntityError {
     }
 }
 
+impl fmt::Display for TransactionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EmptyKind => write!(f, "a transaction needs a kind"),
+            Self::TickInPast { last, given } => write!(
+                f,
+                "tick {given} is earlier than the last committed tick {last}"
+            ),
+            Self::UnknownEntity(id) => {
+                write!(f, "the source or related entity {} does not exist", id.0)
+            }
+            Self::UnknownCause(id) => write!(f, "cause {} is not a committed event", id.0),
+            Self::NothingToCommit => write!(f, "the transaction made no changes"),
+            Self::Refused(error) => write!(f, "an operation was refused: {error}"),
+        }
+    }
+}
+
 impl std::error::Error for ValueError {}
 impl std::error::Error for RegistrationError {}
 impl std::error::Error for EntityError {}
+impl std::error::Error for TransactionError {}

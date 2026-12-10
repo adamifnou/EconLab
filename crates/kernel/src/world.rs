@@ -29,7 +29,7 @@ pub struct World {
     entities: Vec<Record>,
     /// Indexed by event id, in commit order.
     pub(crate) events: Vec<Event>,
-    /// Next event id: events are never reused, even after `take_events`.
+    /// Next event id: ids are never reused, even after `take_events`.
     pub(crate) next_event: u64,
     /// Tick of the last committed transaction; kept apart so taking events leaves it.
     pub(crate) last_tick: u64,
