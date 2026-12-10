@@ -62,12 +62,11 @@ impl World {
                 ));
             }
             check_constraints(&property.name, &property.value_type)?;
-            check_value(property, &property.default, |_| {
-                Err(ValueError::ReferenceDefault)
-            })
-            .map_err(|reason| RegistrationError::InvalidDefault {
-                property: property.name.clone(),
-                reason,
+            property.check_value(&property.default).map_err(|reason| {
+                RegistrationError::InvalidDefault {
+                    property: property.name.clone(),
+                    reason,
+                }
             })?;
         }
         let table = Table::new(entity_type.properties.iter().map(|p| &p.value_type));
@@ -136,7 +135,7 @@ impl World {
     }
 
     fn validate_value(&self, property: &Property, value: &Value) -> Result<(), EntityError> {
-        check_value(property, value, |id| self.check_reference(id)).map_err(|reason| {
+        check_value_with(property, value, |id| self.check_reference(id)).map_err(|reason| {
             EntityError::InvalidValue {
                 property: property.name.clone(),
                 reason,
@@ -330,10 +329,18 @@ fn check_constraints(property: &str, value_type: &ValueType) -> Result<(), Regis
     }
 }
 
+impl Property {
+    /// Checks a value against this property's type and constraints, as a default is checked:
+    /// any non-null reference is refused, since a default cannot name an entity.
+    pub fn check_value(&self, value: &Value) -> Result<(), ValueError> {
+        check_value_with(self, value, |_| Err(ValueError::ReferenceDefault))
+    }
+}
+
 /// Checks a value against its property's type and constraints.
 ///
 /// `reference` judges an entity reference, which depends on where the value is used.
-fn check_value(
+fn check_value_with(
     property: &Property,
     value: &Value,
     reference: impl Fn(EntityId) -> Result<(), ValueError>,
