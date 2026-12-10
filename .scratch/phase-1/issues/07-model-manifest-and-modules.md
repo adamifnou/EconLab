@@ -242,3 +242,4 @@ impl Property {
 - [x] Whole models run, swap modules and repeat (already worked)
 - [x] Review findings resolved
 - [x] Review and verification passed
+- [x] Follow-up: an empty initial group (count 0) is checked as if it had one entity
