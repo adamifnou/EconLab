@@ -3,7 +3,7 @@ use econlab_kernel::{
     ResourceError, ResourceNature, Status, TransactionError, TransactionInfo, Value, ValueType,
     engine_version,
 };
-use econlab_model::{EntityGroup, Manifest, ManifestError, Model};
+use econlab_model::{EntityGroup, Manifest, ManifestError, Model, standard_phases};
 
 mod common;
 use common::bare_manifest;
@@ -300,4 +300,30 @@ fn bad_registrations_and_bad_initial_groups_are_refused_with_messages_that_name_
             assert_ne!(a, b);
         }
     }
+}
+
+#[test]
+fn the_standard_phases_are_steps_two_to_nine_and_a_manifest_can_use_them() {
+    let phases = standard_phases();
+    assert_eq!(
+        phases,
+        [
+            "demographics",
+            "policy",
+            "information",
+            "planning",
+            "production",
+            "allocation",
+            "settlement",
+            "insolvency",
+        ]
+    );
+
+    let manifest = Manifest {
+        phases,
+        ..bare_manifest()
+    };
+    let mut model = Model::start(manifest.clone(), &[]).unwrap();
+    assert_eq!(model.manifest(), &manifest);
+    assert_eq!(model.step(), Ok(1));
 }

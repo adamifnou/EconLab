@@ -1,10 +1,10 @@
-use econlab_kernel::ValueType;
+use econlab_kernel::{EntityType, ValueType};
 use econlab_model::{
-    Interface, Manifest, ManifestError, Model, Module, ModuleUse, Parameter, Setup,
+    Category, Interface, Manifest, ManifestError, Model, Module, ModuleUse, Parameter, Setup,
 };
 
 mod common;
-use common::{Installed, bare_manifest, module};
+use common::{ALL_CATEGORIES, Installed, bare_manifest, module};
 
 fn nothing(_: &mut Setup<'_>) -> Installed {
     Ok(())
@@ -209,4 +209,199 @@ fn a_module_is_checked_version_then_interface_then_parameters_and_in_manifest_or
         start(&[("grid_maker", 1), ("faulty", 2), ("cow", 99)], &catalogue),
         Some(missing_parameter)
     );
+}
+
+fn conflicting(id: &str, with: &[&str]) -> Module {
+    Module {
+        conflicts: with.iter().map(|id| id.to_string()).collect(),
+        ..made(id, 1, &[], &[])
+    }
+}
+
+fn listed(modules: &[&str]) -> Vec<ModuleUse> {
+    modules
+        .iter()
+        .map(|id| ModuleUse {
+            id: id.to_string(),
+            version: 1,
+            parameters: vec![],
+        })
+        .collect()
+}
+
+fn conflict(module: &str, with: &str) -> Option<ManifestError> {
+    Some(ManifestError::Conflict {
+        module: module.to_string(),
+        with: with.to_string(),
+    })
+}
+
+#[test]
+fn two_listed_modules_may_not_conflict_whichever_declares_it() {
+    let alpha = || conflicting("alpha", &["beta"]);
+    let beta = || conflicting("beta", &[]);
+    let beta_declares = || conflicting("beta", &["alpha"]);
+    let alpha_quiet = || conflicting("alpha", &[]);
+    let filler = || conflicting("filler", &[]);
+    let run = |modules: &[&str], catalogue: &[Module]| {
+        let manifest = Manifest {
+            modules: listed(modules),
+            ..bare_manifest()
+        };
+        Model::start(manifest, catalogue).err()
+    };
+
+    // The error names the earlier listed module, then the later.
+    let found = run(&["alpha", "beta"], &[alpha(), beta()]);
+    assert_eq!(found, conflict("alpha", "beta"));
+    mentions(found.as_ref().unwrap(), &["alpha", "beta"]);
+    assert_eq!(
+        run(&["beta", "alpha"], &[alpha(), beta()]),
+        conflict("beta", "alpha")
+    );
+    assert_eq!(
+        run(&["alpha", "beta"], &[alpha_quiet(), beta_declares()]),
+        conflict("alpha", "beta")
+    );
+    assert_eq!(
+        run(&["beta", "alpha"], &[alpha_quiet(), beta_declares()]),
+        conflict("beta", "alpha")
+    );
+    // Not next to each other.
+    assert_eq!(
+        run(&["alpha", "filler", "beta"], &[alpha(), beta(), filler()]),
+        conflict("alpha", "beta")
+    );
+    // Declared against a module that is not listed.
+    assert_eq!(
+        run(&["alpha", "filler"], &[alpha(), beta(), filler()]),
+        None
+    );
+    assert_eq!(run(&["alpha"], &[conflicting("alpha", &["ghost"])]), None);
+}
+
+fn using(id: &str, categories: &[Category]) -> Module {
+    Module {
+        categories: categories.to_vec(),
+        ..made(id, 1, &[], &[])
+    }
+}
+
+/// Words only, so "ExternalSector" matches however the message spells it.
+fn squashed(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect::<String>()
+        .to_lowercase()
+}
+
+#[test]
+fn every_category_is_used_or_absent_but_not_both() {
+    let absent_but = |used: Category| {
+        ALL_CATEGORIES
+            .into_iter()
+            .filter(|category| *category != used)
+            .collect::<Vec<_>>()
+    };
+    let run = |absent: Vec<Category>, modules: &[&str], catalogue: &[Module]| {
+        let manifest = Manifest {
+            modules: listed(modules),
+            absent,
+            ..bare_manifest()
+        };
+        Model::start(manifest, catalogue).err()
+    };
+
+    for category in ALL_CATEGORIES {
+        let error = run(absent_but(category), &[], &[]);
+        assert_eq!(error, Some(ManifestError::UndeclaredCategory(category)));
+        assert!(
+            squashed(&error.unwrap().to_string()).contains(&squashed(&format!("{category:?}"))),
+            "{category:?}"
+        );
+    }
+
+    let banker = using("banker", &[Category::Finance]);
+    let used = run(ALL_CATEGORIES.to_vec(), &["banker"], &[banker.clone()]);
+    assert_eq!(
+        used,
+        Some(ManifestError::UsedCategory {
+            category: Category::Finance,
+            module: "banker".to_string(),
+        })
+    );
+    let message = used.unwrap().to_string();
+    assert!(message.contains("banker"), "{message}");
+    assert!(squashed(&message).contains("finance"), "{message}");
+
+    // Used and not absent; and shared by two modules.
+    let absent = absent_but(Category::Finance);
+    assert_eq!(run(absent.clone(), &["banker"], &[banker.clone()]), None);
+    let lender = using("lender", &[Category::Finance]);
+    assert_eq!(run(absent, &["banker", "lender"], &[banker, lender]), None);
+}
+
+#[test]
+fn conflicts_come_after_module_checks_and_before_category_and_registration_checks() {
+    let needs_cap = Module {
+        parameters: vec![Parameter {
+            name: "cap".to_string(),
+            value_type: ValueType::Boolean,
+            default: None,
+            unit: None,
+        }],
+        ..made("capped", 1, &[], &[])
+    };
+    let catalogue = [
+        conflicting("alpha", &["beta"]),
+        conflicting("beta", &[]),
+        needs_cap,
+    ];
+    let duplicate_types = || {
+        let entity_type = EntityType {
+            name: "Pot".to_string(),
+            version: 1,
+            properties: vec![],
+        };
+        vec![entity_type.clone(), entity_type]
+    };
+    let without_finance = || {
+        ALL_CATEGORIES
+            .into_iter()
+            .filter(|category| *category != Category::Finance)
+            .collect::<Vec<_>>()
+    };
+    let run = |modules: &[&str], absent: Vec<Category>, entity_types: Vec<EntityType>| {
+        let manifest = Manifest {
+            modules: listed(modules),
+            absent,
+            entity_types,
+            ..bare_manifest()
+        };
+        Model::start(manifest, &catalogue).err()
+    };
+    let all = || ALL_CATEGORIES.to_vec();
+
+    // A later module's parameter fault, before an earlier pair's conflict.
+    assert_eq!(
+        run(&["alpha", "beta", "capped"], all(), vec![]),
+        Some(ManifestError::MissingParameter {
+            module: "capped".to_string(),
+            parameter: "cap".to_string(),
+        })
+    );
+    // A conflict, before a category fault.
+    assert_eq!(
+        run(&["alpha", "beta"], without_finance(), vec![]),
+        conflict("alpha", "beta")
+    );
+    // A category fault, before a registration error.
+    assert_eq!(
+        run(&[], without_finance(), duplicate_types()),
+        Some(ManifestError::UndeclaredCategory(Category::Finance))
+    );
+    assert!(matches!(
+        run(&[], all(), duplicate_types()),
+        Some(ManifestError::Registration(_))
+    ));
 }
