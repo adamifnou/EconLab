@@ -58,7 +58,7 @@ pub struct Tick<'a> {
 }
 
 impl Simulation {
-    pub fn start(world: World, schedule: Schedule) -> Result<Simulation, ScheduleError> {
+    pub fn start(mut world: World, schedule: Schedule) -> Result<Simulation, ScheduleError> {
         let Schedule {
             calendar,
             phases,
@@ -128,6 +128,7 @@ impl Simulation {
             });
         }
         plan.sort_by_key(|(phase, _)| *phase); // stable: listed order holds within a phase
+        close_tick(&mut world, 0);
         Ok(Simulation {
             world,
             plan: plan.into_iter().map(|(_, planned)| planned).collect(),
@@ -153,6 +154,7 @@ impl Simulation {
                 reason: error.to_string(),
             })?;
         }
+        close_tick(&mut self.world, number);
         self.tick = number;
         Ok(number)
     }
@@ -169,6 +171,22 @@ impl Simulation {
     pub fn take_events(&mut self) -> Vec<Event> {
         self.world.take_events()
     }
+}
+
+/// Expires all non-storable stock in one transaction; a tick with none records nothing.
+fn close_tick(world: &mut World, tick: u64) {
+    let mut tx = world
+        .begin(TransactionInfo {
+            kind: "expire".to_string(),
+            tick,
+            source: None,
+            related: vec![],
+            causes: vec![],
+        })
+        .expect("closing the current tick is never in the past or blocked by unexpired stock");
+    tx.expire();
+    // NothingToCommit is the ordinary "none to expire" case.
+    let _ = tx.commit();
 }
 
 impl Deref for Tick<'_> {
