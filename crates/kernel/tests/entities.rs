@@ -134,3 +134,108 @@ fn bad_type_and_property_names_are_refused_and_nothing_is_registered() {
     );
     assert_eq!(world.entity_type("Quux"), None);
 }
+
+fn constrained(value_type: ValueType, default: Value) -> Property {
+    Property {
+        name: "p".to_string(),
+        value_type,
+        optional: true,
+        default,
+        unit: None,
+        mutable: true,
+    }
+}
+
+fn float_bounds(min: f64, max: f64) -> ValueType {
+    ValueType::Float {
+        min: Some(min),
+        max: Some(max),
+    }
+}
+
+fn enumeration(allowed: &[&str]) -> ValueType {
+    ValueType::Enumeration {
+        allowed: allowed.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+#[test]
+fn bad_constraints_are_refused_and_equal_bounds_are_accepted() {
+    let mut world = World::new();
+    let p = || "p".to_string();
+    let refused = [
+        (
+            ValueType::Integer {
+                min: Some(5),
+                max: Some(4),
+            },
+            RegistrationError::MinimumAboveMaximum(p()),
+        ),
+        (
+            float_bounds(2.5, 2.4),
+            RegistrationError::MinimumAboveMaximum(p()),
+        ),
+        (
+            float_bounds(f64::NAN, 1.0),
+            RegistrationError::NonFiniteBound(p()),
+        ),
+        (
+            float_bounds(0.0, f64::NAN),
+            RegistrationError::NonFiniteBound(p()),
+        ),
+        (
+            float_bounds(f64::INFINITY, 1.0),
+            RegistrationError::NonFiniteBound(p()),
+        ),
+        (
+            float_bounds(0.0, f64::INFINITY),
+            RegistrationError::NonFiniteBound(p()),
+        ),
+        (
+            float_bounds(f64::NEG_INFINITY, 1.0),
+            RegistrationError::NonFiniteBound(p()),
+        ),
+        (
+            float_bounds(0.0, f64::NEG_INFINITY),
+            RegistrationError::NonFiniteBound(p()),
+        ),
+        (
+            enumeration(&[]),
+            RegistrationError::NoEnumerationValues(p()),
+        ),
+        (
+            enumeration(&["red", "teal", "red"]),
+            RegistrationError::DuplicateEnumerationValue(p()),
+        ),
+    ];
+    for (i, (value_type, error)) in refused.into_iter().enumerate() {
+        let name = format!("Bad{i}");
+        let result = world.register_type(entity_type(
+            &name,
+            1,
+            vec![constrained(value_type, Value::Null)],
+        ));
+        assert_eq!(result, Err(error), "case {i}");
+        assert_eq!(world.entity_type(&name), None, "case {i}");
+    }
+
+    let equal_bounds = entity_type(
+        "Equal",
+        1,
+        vec![
+            constrained(
+                ValueType::Integer {
+                    min: Some(3),
+                    max: Some(3),
+                },
+                Value::Integer(3),
+            ),
+            Property {
+                name: "q".to_string(),
+                ..constrained(float_bounds(1.5, 1.5), Value::Float(1.5))
+            },
+        ],
+    );
+    world.register_type(equal_bounds.clone()).unwrap();
+    assert_eq!(world.entity_type("Equal"), Some(&equal_bounds));
+}
