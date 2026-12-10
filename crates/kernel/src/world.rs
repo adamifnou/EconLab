@@ -115,6 +115,11 @@ impl World {
         Some(&self.types[index].definition)
     }
 
+    /// In registration order.
+    pub fn entity_types(&self) -> impl Iterator<Item = &EntityType> {
+        self.types.iter().map(|entry| &entry.definition)
+    }
+
     pub(crate) fn create_entity(
         &mut self,
         type_name: &str,
