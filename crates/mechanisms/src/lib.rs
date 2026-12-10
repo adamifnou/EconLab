@@ -127,3 +127,8 @@ fn commit(tx: Transaction<'_>) -> Result<(), Failure> {
         Err(refused) => Err(refused.into()),
     }
 }
+
+/// Runs the guide's examples as tests.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/creating-worlds.md")]
+struct CreatingWorlds;
