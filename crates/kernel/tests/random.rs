@@ -327,3 +327,38 @@ fn between_matches_the_calculation_and_refuses_an_empty_range() {
         "{counts:?}"
     );
 }
+
+/// Expected orders come from an independent Python calculation of Scope 4.
+#[test]
+fn shuffle_matches_the_calculation_and_gives_every_order_equally() {
+    let mut random = Random::new(31, "deck");
+    let mut items: Vec<u32> = (0..10).collect();
+    random.shuffle(&mut items);
+    assert_eq!(items, [6, 2, 0, 9, 3, 4, 1, 8, 7, 5]);
+    // The second shuffle carries on from where the first stopped.
+    let mut items: Vec<u32> = (0..10).collect();
+    random.shuffle(&mut items);
+    assert_eq!(items, [5, 0, 6, 4, 3, 9, 2, 7, 8, 1]);
+
+    // Items that are not Copy all survive.
+    let mut words: Vec<String> = "abcde".chars().map(String::from).collect();
+    Random::new(31, "deck").shuffle(&mut words);
+    assert_eq!(words, ["e", "c", "d", "b", "a"]);
+
+    // Lists of 0 and 1 work and draw nothing.
+    let mut random = Random::new(31, "deck");
+    random.shuffle(&mut Vec::<u32>::new());
+    random.shuffle(&mut [7]);
+    assert_eq!(random.next_u64(), 0x7ef0a0f0ac9b7947);
+
+    // 60,000 shuffles of 3 items: each of the 6 orders comes up 9,500 to 10,500 times.
+    let mut random = Random::new(2, "orders");
+    let mut counts = std::collections::BTreeMap::new();
+    for _ in 0..60_000 {
+        let mut items = [1, 2, 3];
+        random.shuffle(&mut items);
+        *counts.entry(items).or_insert(0u32) += 1;
+    }
+    assert_eq!(counts.len(), 6, "{counts:?}");
+    assert!(counts.values().all(|c| (9_500..=10_500).contains(c)), "{counts:?}");
+}
