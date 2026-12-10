@@ -72,13 +72,10 @@ fn phases_run_in_declared_order_and_processes_in_listed_order_within_each_tick()
     };
     let mut sim = Simulation::start(world, schedule).unwrap();
     assert_eq!(sim.tick(), 0);
-    let kinds = |events: Vec<econlab_kernel::Event>| -> Vec<(String, u64)> {
-        events
-            .into_iter()
-            .map(|ev| (ev.info.kind, ev.info.tick))
-            .collect()
-    };
-    assert_eq!(kinds(sim.take_events()), vec![("setup".to_string(), 0)]);
+    assert_eq!(
+        kinds_and_ticks(sim.take_events()),
+        vec![("setup".to_string(), 0)]
+    );
 
     for t in 1..=3u64 {
         assert_eq!(sim.step(), Ok(t));
@@ -86,7 +83,7 @@ fn phases_run_in_declared_order_and_processes_in_listed_order_within_each_tick()
         let expected: Vec<_> = ["a1", "a2", "b1", "b2"]
             .map(|k| (k.to_string(), t))
             .to_vec();
-        assert_eq!(kinds(sim.take_events()), expected);
+        assert_eq!(kinds_and_ticks(sim.take_events()), expected);
     }
     assert_eq!(sim.world().stock(e, "gloop"), Ok(12));
 }
@@ -702,11 +699,114 @@ fn the_same_model_gives_identical_results_whether_or_not_events_are_taken_along_
         2 * 3,
         "setup entity plus spawns at ticks 30 and 60"
     );
-    assert!(flows[0].inflows > 0 && flows[1].inflows > 0, "{flows:?}");
+    assert!(flows[1].inflows > 0, "{flows:?}");
+    // Bake runs on ticks 2, 9, ..., 65: ten times, 2 gloop each.
+    assert_eq!(flows[0].inflows, 20);
     assert!(events.iter().any(|ev| ev.info.kind == "expire"));
     assert_eq!(
         long_model(false),
         (stocks.clone(), flows.clone(), events.clone())
     );
     assert_eq!(long_model(true), (stocks, flows, events));
+}
+
+/// Each tick: "first" adds 1 gloop; "second" and "third" add as much as the events they can see.
+/// On tick 3 a last process fails the step.
+fn events_seen_run(take_each_step: bool) -> (i64, Vec<econlab_kernel::Event>) {
+    use econlab_kernel::StepError;
+    let (world, e) = gloop_wibble_world();
+    let second: Run = Box::new(move |tick| {
+        let mut tx = tick.begin("second", None, &[], &[])?;
+        let seen = tx.events().len() as i64;
+        tx.add(e, "gloop", seen)?;
+        tx.commit()?;
+        Ok(())
+    });
+    let third: Run = Box::new(move |tick| {
+        let seen = tick.events().len() as i64;
+        let mut tx = tick.begin("third", None, &[], &[])?;
+        tx.add(e, "gloop", seen)?;
+        tx.commit()?;
+        Ok(())
+    });
+    let boom: Run = Box::new(|tick| match tick.number() {
+        3 => Err("boom".into()),
+        _ => Ok(()),
+    });
+    let processes = vec![
+        adder("first", "alpha", e, "gloop", 1),
+        custom("second", "beta", "day", 0, second),
+        custom("third", "gamma", "day", 0, third),
+        custom("boom", "delta", "day", 0, boom),
+    ];
+    let phases = ["alpha", "beta", "gamma", "delta"];
+    let mut sim = Simulation::start(world, schedule("day", &[], &phases, processes)).unwrap();
+    let mut events = vec![];
+    for t in 1..=3u64 {
+        let result = sim.step();
+        match t {
+            3 => assert!(matches!(result, Err(StepError::Process { tick: 3, .. }))),
+            _ => assert_eq!(result, Ok(t)),
+        }
+        if take_each_step {
+            events.extend(sim.take_events());
+        }
+    }
+    events.extend(sim.take_events());
+    (sim.world().stock(e, "gloop").unwrap(), events)
+}
+
+#[test]
+fn processes_see_only_the_current_ticks_events_whether_or_not_the_host_takes_events() {
+    // Per tick: first 1, second sees 1, third sees 2 = 4; three ticks (the last one failing late).
+    let (stock, events) = events_seen_run(false);
+    assert_eq!(stock, 12);
+    assert_eq!(events_seen_run(true), (stock, events.clone()));
+    let mut want = vec![("setup".to_string(), 0)];
+    for t in 1..=3 {
+        want.extend(["first", "second", "third"].map(|k| (k.to_string(), t)));
+    }
+    assert_eq!(kinds_and_ticks(events.clone()), want);
+    for (i, ev) in events.iter().enumerate() {
+        assert!(events[..i].iter().all(|earlier| earlier.id != ev.id));
+    }
+}
+
+#[test]
+fn an_event_made_through_a_tick_carries_its_exact_source_related_and_causes() {
+    let (mut world, e) = gloop_wibble_world();
+    let mut tx = world
+        .begin(TransactionInfo {
+            kind: "setup".to_string(),
+            tick: 0,
+            source: None,
+            related: vec![],
+            causes: vec![],
+        })
+        .unwrap();
+    let other = tx.create_entity("Zorp", &[]).unwrap();
+    tx.commit().unwrap();
+    let run: Run = Box::new(move |tick| {
+        let mut tx = tick.begin("first", None, &[], &[])?;
+        tx.add(e, "gloop", 1)?;
+        let cause = tx.commit()?;
+        let mut tx = tick.begin("second", Some(e), &[other, e], &[cause])?;
+        tx.add(e, "gloop", 1)?;
+        tx.commit()?;
+        Ok(())
+    });
+    let processes = vec![custom("both", "alpha", "day", 0, run)];
+    let mut sim = Simulation::start(world, schedule("day", &[], &["alpha"], processes)).unwrap();
+    sim.step().unwrap();
+    let events = sim.take_events();
+    assert_eq!(
+        events[3].info,
+        TransactionInfo {
+            kind: "second".to_string(),
+            tick: 1,
+            source: Some(e),
+            related: vec![other, e],
+            causes: vec![events[2].id],
+        }
+    );
 }
