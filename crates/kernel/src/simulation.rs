@@ -1,5 +1,6 @@
 //! The scheduler: advances a world one tick at a time, in a fixed order.
 
+use std::collections::BTreeSet;
 use std::ops::Deref;
 
 use crate::error::{ScheduleError, StepError, TransactionError};
@@ -63,23 +64,69 @@ impl Simulation {
             phases,
             processes,
         } = schedule;
-        // shortcut: a process with an unknown phase or period is dropped, until start refuses it.
-        let mut plan: Vec<(usize, Planned)> = processes
-            .into_iter()
-            .filter_map(|process| {
-                let phase = phases.iter().position(|p| *p == process.phase)?;
-                let length = if process.every == calendar.unit {
-                    1
-                } else {
-                    calendar
-                        .periods
-                        .iter()
-                        .find(|p| p.name == process.every)?
-                        .ticks
-                };
-                Some((phase, Planned { length, process }))
-            })
-            .collect();
+        if calendar.unit.is_empty() {
+            return Err(ScheduleError::EmptyUnit);
+        }
+        let mut periods = BTreeSet::from([calendar.unit.as_str()]);
+        for period in &calendar.periods {
+            if period.name.is_empty() {
+                return Err(ScheduleError::EmptyPeriodName);
+            }
+            if !periods.insert(&period.name) {
+                return Err(ScheduleError::DuplicatePeriod(period.name.clone()));
+            }
+            if period.ticks == 0 {
+                return Err(ScheduleError::ZeroLength(period.name.clone()));
+            }
+        }
+        let mut names = BTreeSet::new();
+        for phase in &phases {
+            if phase.is_empty() {
+                return Err(ScheduleError::EmptyPhaseName);
+            }
+            if !names.insert(phase) {
+                return Err(ScheduleError::DuplicatePhase(phase.clone()));
+            }
+        }
+        let mut names = BTreeSet::new();
+        let mut plan = Vec::with_capacity(processes.len());
+        for process in processes {
+            if process.name.is_empty() {
+                return Err(ScheduleError::EmptyProcessName);
+            }
+            if !names.insert(process.name.clone()) {
+                return Err(ScheduleError::DuplicateProcess(process.name));
+            }
+            let Some(phase) = phases.iter().position(|p| *p == process.phase) else {
+                return Err(ScheduleError::UnknownPhase {
+                    process: process.name,
+                    phase: process.phase,
+                });
+            };
+            let length = if process.every == calendar.unit {
+                1
+            } else if let Some(period) = calendar.periods.iter().find(|p| p.name == process.every) {
+                period.ticks
+            } else {
+                return Err(ScheduleError::UnknownPeriod {
+                    process: process.name,
+                    period: process.every,
+                });
+            };
+            if process.offset >= length {
+                return Err(ScheduleError::OffsetTooLarge {
+                    process: process.name,
+                    offset: process.offset,
+                    length,
+                });
+            }
+            plan.push((phase, Planned { length, process }));
+        }
+        if world.last_tick > 0 {
+            return Err(ScheduleError::AlreadyRan {
+                last: world.last_tick,
+            });
+        }
         plan.sort_by_key(|(phase, _)| *phase); // stable: listed order holds within a phase
         Ok(Simulation {
             world,
