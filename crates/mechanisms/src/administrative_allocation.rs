@@ -1,7 +1,5 @@
 //! Assigns labour to producers and shares out the good, by rule instead of by price.
 
-use std::cmp::Reverse;
-
 use econlab_kernel::{EntityId, Tick};
 use econlab_model::{Category, Module};
 
@@ -92,12 +90,8 @@ fn allocate(
     }
     if available < wanted {
         let amounts: Vec<i64> = wants.iter().map(|(_, want)| *want).collect();
-        let ties = tick.random("ties");
-        let draws: Vec<u64> = wants
-            .iter()
-            .map(|(id, _)| ties.for_entity(*id).next_u64())
-            .collect();
-        for ((_, want), share) in wants.iter_mut().zip(split(&amounts, &draws, available)?) {
+        let u = tick.random("rounding").between(0, wanted - 1)?;
+        for ((_, want), share) in wants.iter_mut().zip(split(&amounts, available, u)) {
             *want = share;
         }
     }
@@ -122,21 +116,18 @@ fn allocate(
     commit(tx)
 }
 
-/// Shares `available` in proportion to `wants` (whose sum exceeds it), rounded down. The units
-/// left over go one each to the largest remainders, then the highest draw, then the earliest entry.
-fn split(wants: &[i64], draws: &[u64], available: i64) -> Result<Vec<i64>, Failure> {
+/// Shares `available` among `wants` (whose sum exceeds it): each gets its exact share rounded up or
+/// down, with chance equal to its remainder, by one draw `u` below the sum of the wants.
+fn split(wants: &[i64], available: i64, u: i64) -> Vec<i64> {
     let total: i128 = wants.iter().map(|w| i128::from(*w)).sum();
-    let exact = |want: i64| i128::from(want) * i128::from(available);
-    let mut shares: Vec<i64> = wants
+    let mut claimed: i128 = 0;
+    wants
         .iter()
-        .map(|w| i64::try_from(exact(*w) / total))
-        .collect::<Result<_, _>>()?;
-    let given: i64 = shares.iter().sum();
-    let mut order: Vec<usize> = (0..wants.len()).collect();
-    order.sort_by_cached_key(|i| (Reverse(exact(wants[*i]) % total), Reverse(draws[*i]), *i));
-    let leftover = usize::try_from(available - given)?;
-    for i in order.into_iter().take(leftover) {
-        shares[i] += 1;
-    }
-    Ok(shares)
+        .map(|want| {
+            let before = (claimed * i128::from(available) + i128::from(u)) / total;
+            claimed += i128::from(*want);
+            let after = (claimed * i128::from(available) + i128::from(u)) / total;
+            i64::try_from(after - before).expect("a share is at most its want")
+        })
+        .collect()
 }

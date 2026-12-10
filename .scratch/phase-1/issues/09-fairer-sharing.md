@@ -125,3 +125,5 @@ Labour and batch sizes (see Why now); remembering what a household was owed; mor
 - [ ] `npm run check` passes.
 
 ## Progress
+
+- [x] Leftover loaves are shared by chance (Scope 1 tables).
