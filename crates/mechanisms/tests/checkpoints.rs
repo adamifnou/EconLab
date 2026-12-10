@@ -1,8 +1,8 @@
 //! Saving a model as text and loading it again carries on exactly as if it had never stopped.
 
-use econlab_kernel::Value;
+use econlab_kernel::{EntityType, Property, StepError, Value, ValueType};
 use econlab_mechanisms::{catalogue, money_village, village};
-use econlab_model::{Manifest, Model};
+use econlab_model::{Category, EntityGroup, Manifest, Model};
 
 mod common;
 
@@ -161,4 +161,81 @@ fn a_saved_and_loaded_model_matches_an_uninterrupted_run_every_day() {
             model = save_and_load(&model, name);
         }
     }
+}
+
+/// A test module whose process, on day 5, tries to create 5 money out of nothing.
+fn money_maker() -> econlab_model::Module {
+    common::module("maker", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("make", "settlement", |tick| {
+            if tick.number() == 5 {
+                let mut tx = tick.begin("make", None, &[], &[])?;
+                tx.create_entity("purse", &[("money", Value::Integer(5))])?;
+                tx.commit()?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+fn purse_manifest() -> Manifest {
+    let purse = |amount: i64| EntityGroup {
+        entity_type: "purse".to_string(),
+        count: 1,
+        values: vec![("money".to_string(), Value::Integer(amount))],
+        stocks: vec![],
+    };
+    let mut modules = vec![common::uses("fixed_money"), common::uses("maker")];
+    modules[0].parameters = vec![("property".to_string(), Value::String("money".to_string()))];
+    Manifest {
+        modules,
+        absent: common::ALL_CATEGORIES
+            .into_iter()
+            .filter(|category| *category != Category::Finance)
+            .collect(),
+        entity_types: vec![EntityType {
+            name: "purse".to_string(),
+            version: 1,
+            properties: vec![Property {
+                name: "money".to_string(),
+                value_type: ValueType::Integer {
+                    min: Some(0),
+                    max: None,
+                },
+                optional: false,
+                default: Value::Integer(0),
+                unit: None,
+                mutable: true,
+            }],
+        }],
+        resources: vec![],
+        initial: vec![purse(10), purse(5)],
+        ..village()
+    }
+}
+
+#[test]
+fn fixed_money_still_refuses_to_make_money_after_loading() {
+    let mut modules = catalogue();
+    modules.push(money_maker());
+    let mut model = Model::start(purse_manifest(), &modules).unwrap();
+    for day in 1..=3 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    let text = model.save().unwrap();
+    assert_eq!(model.step(), Ok(4));
+    let uninterrupted = model.step();
+    let Err(StepError::Process {
+        tick: 5, reason, ..
+    }) = &uninterrupted
+    else {
+        panic!("expected the supply check to stop day 5: {uninterrupted:?}");
+    };
+    assert!(reason.contains("fixed_money/supply"), "{reason}");
+
+    let mut loaded = Model::load(&text, &modules).unwrap();
+    assert_eq!(loaded.step(), Ok(4));
+    assert_eq!(loaded.step(), uninterrupted);
+    assert_eq!(loaded.tick(), 4);
+    assert_eq!(loaded.world().entity_ids().count(), 2);
 }

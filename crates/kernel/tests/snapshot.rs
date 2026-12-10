@@ -1,6 +1,6 @@
 use econlab_kernel::{
-    Calendar, EntityId, EntityType, Period, Process, Property, Resource, ResourceNature, Schedule,
-    Simulation, Status, Tick, TransactionInfo, Value, ValueType, World,
+    Calendar, Change, EntityId, EntityType, Invariant, Period, Process, Property, Resource,
+    ResourceNature, Schedule, Simulation, Status, Tick, TransactionInfo, Value, ValueType, World,
 };
 
 type Run = Box<dyn Fn(&mut Tick<'_>) -> Result<(), Box<dyn std::error::Error>>>;
@@ -285,4 +285,323 @@ fn a_restored_simulation_carries_on_exactly_like_the_uninterrupted_one() {
         5 + 1 + 4,
         "weekly spawns on 7, 14, 21, 28"
     );
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Fail {
+    /// A process returns an error.
+    Process,
+    /// A process's transaction is refused (removing stock it does not have).
+    Refusal,
+    /// Closing the tick: the expiry of non-storable stock is refused.
+    Expiry,
+}
+
+#[derive(Clone)]
+struct Opts {
+    extra_type: bool,
+    extra_resource: bool,
+    drop_resource: bool,
+    max: i64,
+    scale: i64,
+    fail: Option<(u64, Fail)>,
+}
+
+fn opts() -> Opts {
+    Opts {
+        extra_type: false,
+        extra_resource: false,
+        drop_resource: false,
+        max: 10,
+        scale: 1,
+        fail: None,
+    }
+}
+
+/// Two Zorps; each day the first gains gloop and `n = day * scale`.
+fn mini(o: Opts) -> Simulation {
+    let mut world = World::new();
+    let n = Property {
+        optional: false,
+        default: Value::Integer(0),
+        ..prop(
+            "n",
+            ValueType::Integer {
+                min: Some(0),
+                max: Some(o.max),
+            },
+        )
+    };
+    let zorp = EntityType {
+        name: "Zorp".to_string(),
+        version: 1,
+        properties: vec![n],
+    };
+    world.register_type(zorp).unwrap();
+    if o.extra_type {
+        let extra = EntityType {
+            name: "Extra".to_string(),
+            version: 1,
+            properties: vec![],
+        };
+        world.register_type(extra).unwrap();
+    }
+    let mut names = vec![("gloop", true)];
+    if !o.drop_resource {
+        names.push(("wibble", false));
+    }
+    if o.extra_resource {
+        names.push(("bloop", true));
+    }
+    for (name, storable) in names {
+        world
+            .register_resource(Resource {
+                name: name.to_string(),
+                unit: "gram".to_string(),
+                nature: ResourceNature::Consumable,
+                storable,
+                transformable: true,
+                transferable: true,
+                location_dependent: false,
+            })
+            .unwrap();
+    }
+    if o.fail.is_some_and(|(_, f)| f == Fail::Expiry) {
+        world
+            .add_invariant(Invariant {
+                name: "no-expiry".to_string(),
+                check: Box::new(|_, changes| {
+                    if changes.iter().any(|c| matches!(c, Change::Expired { .. })) {
+                        Err("nothing may expire".into())
+                    } else {
+                        Ok(())
+                    }
+                }),
+            })
+            .unwrap();
+    }
+    let mut tx = world
+        .begin(TransactionInfo {
+            kind: "setup".to_string(),
+            tick: 0,
+            source: None,
+            related: vec![],
+            causes: vec![],
+        })
+        .unwrap();
+    let e0 = tx.create_entity("Zorp", &[]).unwrap();
+    tx.create_entity("Zorp", &[]).unwrap();
+    tx.commit().unwrap();
+    let grow: Run = Box::new(move |tick| {
+        let day = tick.number();
+        let mut tx = tick.begin("grow", None, &[], &[])?;
+        if o.fail == Some((day, Fail::Process)) {
+            return Err("boom".into());
+        }
+        if o.fail == Some((day, Fail::Refusal)) {
+            tx.remove(e0, "gloop", 1_000)?;
+        }
+        if o.fail == Some((day, Fail::Expiry)) {
+            tx.add(e0, "wibble", 1)?;
+        }
+        tx.add(e0, "gloop", 1)?;
+        tx.set_property(e0, "n", Value::Integer(day as i64 * o.scale))?;
+        tx.commit()?;
+        Ok(())
+    });
+    let schedule = Schedule {
+        calendar: Calendar {
+            unit: "day".to_string(),
+            periods: vec![],
+        },
+        phases: vec!["alpha".to_string()],
+        processes: vec![process("grow", "alpha", "day", grow)],
+    };
+    Simulation::start(world, schedule, 7).unwrap()
+}
+
+fn look(sim: &Simulation) -> Vec<String> {
+    let w = sim.world();
+    let mut out = vec![
+        format!("tick {}", sim.tick()),
+        format!("{:?}", w.check_stocks()),
+    ];
+    for e in w.entity_ids() {
+        out.push(format!(
+            "{e:?} {} {} {:?} {:?} {:?} {:?}",
+            w.type_name(e).unwrap(),
+            w.created_at(e).unwrap(),
+            w.status(e).unwrap(),
+            w.property(e, "n"),
+            w.stock(e, "gloop"),
+            w.stock(e, "wibble"),
+        ));
+    }
+    out.push(format!(
+        "{:?} {:?}",
+        w.stock_flow("gloop"),
+        w.stock_flow("wibble")
+    ));
+    out
+}
+
+fn stopped_at_3(fail: Fail) -> (Simulation, econlab_kernel::StepError) {
+    let mut sim = mini(Opts {
+        fail: Some((3, fail)),
+        ..opts()
+    });
+    assert_eq!(sim.step(), Ok(1));
+    assert_eq!(sim.step(), Ok(2));
+    let error = sim.step().unwrap_err();
+    (sim, error)
+}
+
+#[test]
+fn a_stopped_simulation_refuses_a_snapshot_with_the_error_that_stopped_it() {
+    use econlab_kernel::StepError;
+    for fail in [Fail::Process, Fail::Refusal, Fail::Expiry] {
+        let (sim, error) = stopped_at_3(fail);
+        let expected = |e: &StepError| match fail {
+            Fail::Process | Fail::Refusal => matches!(e, StepError::Process { tick: 3, .. }),
+            Fail::Expiry => matches!(e, StepError::Refused { tick: 3, .. }),
+        };
+        assert!(expected(&error), "{error:?}");
+        for _ in 0..2 {
+            assert_eq!(sim.snapshot().err(), Some(error.clone()));
+        }
+    }
+}
+
+#[test]
+fn restoring_a_good_snapshot_into_a_stopped_simulation_lets_it_step_again() {
+    for fail in [Fail::Process, Fail::Refusal, Fail::Expiry] {
+        let (mut sim, error) = stopped_at_3(fail);
+        assert_eq!(sim.step(), Err(error));
+        let mut twin = mini(opts());
+        assert_eq!(twin.step(), Ok(1));
+        let snapshot = twin.snapshot().unwrap();
+        sim.restore(&snapshot).unwrap();
+        assert_eq!(sim.tick(), 1);
+        assert_eq!(sim.step(), Ok(2));
+        assert_eq!(twin.step(), Ok(2));
+        assert_eq!(look(&sim), look(&twin));
+    }
+}
+
+#[test]
+fn a_refused_restore_changes_nothing_and_the_simulation_carries_on_like_an_untouched_twin() {
+    let ahead = |o: Opts| {
+        let mut sim = mini(o);
+        for day in 1..=5 {
+            assert_eq!(sim.step(), Ok(day));
+        }
+        sim.snapshot().unwrap()
+    };
+    let refused = [
+        (
+            "an extra type",
+            ahead(Opts {
+                extra_type: true,
+                ..opts()
+            }),
+        ),
+        (
+            "an extra resource",
+            ahead(Opts {
+                extra_resource: true,
+                ..opts()
+            }),
+        ),
+        (
+            "a missing resource",
+            ahead(Opts {
+                drop_resource: true,
+                ..opts()
+            }),
+        ),
+        (
+            "a value out of the type's range",
+            ahead(Opts {
+                max: 100,
+                scale: 10,
+                ..opts()
+            }),
+        ),
+    ];
+    let wanted = |o: Opts| {
+        let mut sim = mini(o);
+        assert_eq!(sim.step(), Ok(1));
+        assert_eq!(sim.step(), Ok(2));
+        sim
+    };
+    let mut target = wanted(opts());
+    let mut twin = wanted(opts());
+    for (name, snapshot) in &refused {
+        assert!(target.restore(snapshot).is_err(), "{name}");
+        assert_eq!(look(&target), look(&twin), "{name}");
+    }
+    // Targets that lack a type or resource the snapshot has, or the reverse.
+    let wide = ahead(opts());
+    let mut other = wanted(Opts {
+        extra_type: true,
+        ..opts()
+    });
+    assert!(other.restore(&wide).is_err());
+    let mut other = wanted(Opts {
+        extra_resource: true,
+        ..opts()
+    });
+    assert!(other.restore(&wide).is_err());
+
+    assert_eq!(
+        format!("{:?}", target.take_events()),
+        format!("{:?}", twin.take_events())
+    );
+    for day in 3..=8 {
+        assert_eq!(target.step(), Ok(day));
+        assert_eq!(twin.step(), Ok(day));
+        assert_eq!(look(&target), look(&twin));
+        assert_eq!(
+            format!("{:?}", target.take_events()),
+            format!("{:?}", twin.take_events())
+        );
+    }
+}
+
+#[test]
+fn a_refused_restore_leaves_untaken_events_in_place() {
+    let mut target = mini(opts());
+    let mut twin = mini(opts());
+    for _ in 0..2 {
+        target.step().unwrap();
+        twin.step().unwrap();
+    }
+    let bad = mini(Opts {
+        extra_type: true,
+        ..opts()
+    })
+    .snapshot()
+    .unwrap();
+    assert!(target.restore(&bad).is_err());
+    let events = target.take_events();
+    assert!(!events.is_empty());
+    assert_eq!(format!("{events:?}"), format!("{:?}", twin.take_events()));
+}
+
+#[test]
+fn a_refused_restore_into_a_stopped_simulation_leaves_it_stopped() {
+    for fail in [Fail::Process, Fail::Refusal, Fail::Expiry] {
+        let (mut sim, error) = stopped_at_3(fail);
+        let before = look(&sim);
+        let bad = mini(Opts {
+            extra_type: true,
+            ..opts()
+        })
+        .snapshot()
+        .unwrap();
+        assert!(sim.restore(&bad).is_err());
+        assert_eq!(look(&sim), before);
+        assert_eq!(sim.step(), Err(error.clone()));
+        assert_eq!(sim.snapshot().err(), Some(error));
+    }
 }

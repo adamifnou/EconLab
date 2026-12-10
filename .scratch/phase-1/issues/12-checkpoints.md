@@ -141,3 +141,4 @@ Reading and writing files on disk; manifest files and how people edit them; auto
 - [x] 2. Model: `save` and `load` carry on exactly (tests/checkpoints.rs in the mechanisms)
 - [x] 3. Saves with unknown, repeated or missing fields are refused (tests/checkpoints.rs in the model)
 - [x] 4. Invalid states are refused (tests/checkpoints.rs in the model)
+- [x] 5. Tests for the remaining criteria; all passed at once
