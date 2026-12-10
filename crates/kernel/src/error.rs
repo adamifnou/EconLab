@@ -142,6 +142,8 @@ pub enum ScheduleError {
     AlreadyRan {
         last: u64,
     },
+    /// Closing tick 0.
+    Stocks(StockMismatch),
 }
 
 /// Why a step failed.
@@ -154,6 +156,8 @@ pub enum StepError {
         process: String,
         reason: String,
     },
+    /// Closing the tick found a mismatch.
+    Stocks { tick: u64, mismatch: StockMismatch },
 }
 
 impl From<EntityError> for TransactionError {
@@ -344,6 +348,7 @@ impl fmt::Display for ScheduleError {
                 f,
                 "the world already has a transaction at tick {last}; only tick 0 may be set up"
             ),
+            Self::Stocks(mismatch) => write!(f, "closing tick 0 failed: {mismatch}"),
         }
     }
 }
@@ -360,6 +365,9 @@ impl fmt::Display for StepError {
                 f,
                 "process {process} in phase {phase} failed at tick {tick}: {reason}"
             ),
+            Self::Stocks { tick, mismatch } => {
+                write!(f, "closing tick {tick} failed: {mismatch}")
+            }
         }
     }
 }

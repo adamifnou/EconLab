@@ -164,3 +164,4 @@ Commands scheduled for a future tick, the default phase sequence, the Model Mani
 - [x] Processes run on the ticks their period and offset give
 - [x] Start refuses bad schedules and worlds that already ran, saying why
 - [x] Closing a tick expires non-storable stock
+- [x] Closing a tick checks the stocks; a failed step stops the simulation

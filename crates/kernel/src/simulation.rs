@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::ops::Deref;
 
-use crate::error::{ScheduleError, StepError, TransactionError};
+use crate::error::{ScheduleError, StepError, StockMismatch, TransactionError};
 use crate::schema::EntityId;
 use crate::transaction::{Event, EventId, Transaction, TransactionInfo};
 use crate::world::World;
@@ -43,6 +43,8 @@ pub struct Simulation {
     pub(crate) world: World,
     plan: Vec<Planned>,
     tick: u64,
+    /// The failure that stopped the simulation; every later step returns it.
+    stopped: Option<StepError>,
 }
 
 /// A process with its period length resolved, in the order it runs within a tick.
@@ -128,16 +130,28 @@ impl Simulation {
             });
         }
         plan.sort_by_key(|(phase, _)| *phase); // stable: listed order holds within a phase
-        close_tick(&mut world, 0);
+        close_tick(&mut world, 0).map_err(ScheduleError::Stocks)?;
         Ok(Simulation {
             world,
             plan: plan.into_iter().map(|(_, planned)| planned).collect(),
             tick: 0,
+            stopped: None,
         })
     }
 
     /// Runs one tick and returns its number.
     pub fn step(&mut self) -> Result<u64, StepError> {
+        if let Some(error) = &self.stopped {
+            return Err(error.clone());
+        }
+        let result = self.run_tick();
+        if let Err(error) = &result {
+            self.stopped = Some(error.clone());
+        }
+        result
+    }
+
+    fn run_tick(&mut self) -> Result<u64, StepError> {
         let number = self.tick + 1;
         for Planned { length, process } in &self.plan {
             if number % length != process.offset {
@@ -154,7 +168,10 @@ impl Simulation {
                 reason: error.to_string(),
             })?;
         }
-        close_tick(&mut self.world, number);
+        close_tick(&mut self.world, number).map_err(|mismatch| StepError::Stocks {
+            tick: number,
+            mismatch,
+        })?;
         self.tick = number;
         Ok(number)
     }
@@ -173,8 +190,8 @@ impl Simulation {
     }
 }
 
-/// Expires all non-storable stock in one transaction; a tick with none records nothing.
-fn close_tick(world: &mut World, tick: u64) {
+/// Expires all non-storable stock in one transaction (a tick with none records nothing), then checks stocks.
+fn close_tick(world: &mut World, tick: u64) -> Result<(), StockMismatch> {
     let mut tx = world
         .begin(TransactionInfo {
             kind: "expire".to_string(),
@@ -187,6 +204,7 @@ fn close_tick(world: &mut World, tick: u64) {
     tx.expire();
     // NothingToCommit is the ordinary "none to expire" case.
     let _ = tx.commit();
+    world.check_stocks()
 }
 
 impl Deref for Tick<'_> {
