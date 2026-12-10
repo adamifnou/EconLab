@@ -172,5 +172,5 @@ Behaviours, in order:
 - [x] B7 change mutable properties; refuse bad changes, leaving state unchanged
 - [x] B8 lifecycle table; ids not reused; every other transition refused
 - [x] B9 ended and archived entities are readable, not changeable, not referenceable
-- [ ] B9b errors are std errors whose messages say why
+- [x] B9b errors are std errors whose messages say why
 - [ ] B10 same operations twice give identical results

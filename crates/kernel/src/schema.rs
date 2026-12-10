@@ -42,34 +42,6 @@ pub enum Value {
     Reference(EntityId),
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum ValueError {
-    NullNotAllowed,
-    WrongType,
-    NotFinite,
-    OutOfRange,
-    NotAllowed,
-    ReferenceNotFound,
-    ReferenceClosed,
-    ReferenceDefault,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum RegistrationError {
-    EmptyTypeName,
-    DuplicateTypeName(String),
-    EmptyPropertyName,
-    DuplicatePropertyName(String),
-    MinimumAboveMaximum(String),
-    NonFiniteBound(String),
-    NoEnumerationValues(String),
-    DuplicateEnumerationValue(String),
-    InvalidDefault {
-        property: String,
-        reason: ValueError,
-    },
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Created,
@@ -77,24 +49,6 @@ pub enum Status {
     Inactive,
     Ended,
     Archived,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum EntityError {
-    UnknownType(String),
-    UnknownProperty(String),
-    UnknownEntity(EntityId),
-    DuplicateProperty(String),
-    ImmutableProperty(String),
-    InvalidValue {
-        property: String,
-        reason: ValueError,
-    },
-    InvalidTransition {
-        from: Status,
-        to: Status,
-    },
-    EntityClosed(EntityId),
 }
 
 impl Status {

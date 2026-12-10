@@ -2,10 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::schema::{
-    EntityError, EntityId, EntityType, Property, RegistrationError, Status, Value, ValueError,
-    ValueType,
-};
+use crate::error::{EntityError, RegistrationError, ValueError};
+use crate::schema::{EntityId, EntityType, Property, Status, Value, ValueType};
 use crate::store::Table;
 
 #[derive(Debug)]

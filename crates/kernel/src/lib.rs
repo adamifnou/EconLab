@@ -1,13 +1,12 @@
 //! Engine kernel: economy-agnostic.
 
+mod error;
 mod schema;
 mod store;
 mod world;
 
-pub use schema::{
-    EntityError, EntityId, EntityType, Property, RegistrationError, Status, Value, ValueError,
-    ValueType,
-};
+pub use error::{EntityError, RegistrationError, ValueError};
+pub use schema::{EntityId, EntityType, Property, Status, Value, ValueType};
 pub use world::World;
 
 /// The engine version a Model Manifest declares: this package's Cargo version.
