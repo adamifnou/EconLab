@@ -378,3 +378,6 @@ impl ResourceEntry {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
