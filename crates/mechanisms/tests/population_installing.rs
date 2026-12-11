@@ -550,7 +550,7 @@ fn it_installs_with_or_without_money_in_village_and_with_the_unit_as_every() {
     };
     let mut world = spec();
     world.homes = vec![home(0, 0); 2];
-    world.people = vec![person(-9000, Some(0)), person(-9000, None)];
+    world.people = vec![person(-9000, Some(1)), person(-9000, None)];
     installs("no money", world.manifest());
 
     let mut manifest = world.manifest();

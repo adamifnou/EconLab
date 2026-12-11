@@ -1,6 +1,6 @@
 //! What modules check at install, since the compiler cannot.
 
-use econlab_kernel::{Resource, ValueType, World};
+use econlab_kernel::{Property, Resource, ValueType, World};
 
 use crate::Failure;
 
@@ -39,17 +39,75 @@ pub(crate) fn entity_type(
     Ok(())
 }
 
-/// The property, already a whole number with a minimum, has a minimum of exactly 1.
-pub(crate) fn minimum_one(world: &World, name: &str, property: &str) -> Result<(), Failure> {
+/// The property, already a whole number with a minimum, has a minimum of exactly `want`.
+pub(crate) fn minimum(world: &World, name: &str, property: &str, want: i64) -> Result<(), Failure> {
     let found = world
         .entity_type(name)
         .and_then(|t| t.properties.iter().find(|p| p.name == property));
     match found.map(|p| &p.value_type) {
-        Some(ValueType::Integer { min: Some(min), .. }) if *min != 1 => {
-            Err(format!("property {property} of type {name} has a minimum other than 1").into())
-        }
+        Some(ValueType::Integer { min: Some(min), .. }) if *min != want => Err(format!(
+            "property {property} of type {name} has a minimum other than {want}"
+        )
+        .into()),
         _ => Ok(()),
     }
+}
+
+/// The property, already a whole number, has a maximum of at most `limit`.
+pub(crate) fn maximum(
+    world: &World,
+    name: &str,
+    property: &str,
+    limit: i64,
+) -> Result<(), Failure> {
+    let cause = match found(world, name, property)?.value_type {
+        ValueType::Integer { max: None, .. } => Some("has no maximum".to_string()),
+        ValueType::Integer { max: Some(max), .. } if max > limit => {
+            Some(format!("has a maximum above {limit}"))
+        }
+        _ => None,
+    };
+    match cause {
+        Some(cause) => Err(format!("property {property} of type {name} {cause}").into()),
+        None => Ok(()),
+    }
+}
+
+/// The type and its property exist.
+fn found<'a>(world: &'a World, name: &str, property: &str) -> Result<&'a Property, Failure> {
+    let Some(entity_type) = world.entity_type(name) else {
+        return Err(format!("type {name} does not exist").into());
+    };
+    let found = entity_type.properties.iter().find(|p| p.name == property);
+    found.ok_or_else(|| format!("type {name} has no property {property}").into())
+}
+
+/// A required whole number of any bounds that no one may change.
+pub(crate) fn fixed_whole(world: &World, name: &str, property: &str) -> Result<(), Failure> {
+    let found = found(world, name, property)?;
+    let cause = match found.value_type {
+        _ if found.optional => Some("is optional"),
+        ValueType::Integer { .. } if found.mutable => Some("is mutable"),
+        ValueType::Integer { .. } => None,
+        _ => Some("is not a whole number"),
+    };
+    cause.map_or(Ok(()), |cause| {
+        Err(format!("property {property} of type {name} {cause}").into())
+    })
+}
+
+/// An optional reference that can be changed.
+pub(crate) fn reference(world: &World, name: &str, property: &str) -> Result<(), Failure> {
+    let found = found(world, name, property)?;
+    let cause = match found.value_type {
+        ValueType::Reference if !found.optional => Some("is required"),
+        ValueType::Reference if !found.mutable => Some("is immutable"),
+        ValueType::Reference => None,
+        _ => Some("is not a reference"),
+    };
+    cause.map_or(Ok(()), |cause| {
+        Err(format!("property {property} of type {name} {cause}").into())
+    })
 }
 
 pub(crate) fn resource<'a>(world: &'a World, name: &str) -> Result<&'a Resource, Failure> {

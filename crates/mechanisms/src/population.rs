@@ -1,16 +1,16 @@
 //! People who are born, grow up, leave home, grow old and die, inside the households.
 
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use econlab_kernel::{
     EntityId, Process, Status, Tick, Transaction, TransactionInfo, Value, ValueType, World,
 };
-use econlab_model::{Category, Module, Parameter};
+use econlab_model::{Category, Module, Parameter, Setup};
 
 use crate::{
-    Failure, OVERFLOW, active, commit, integer, set_whole, share, text, text_parameter, whole,
-    whole_parameter,
+    Failure, OVERFLOW, active, check, commit, integer, set_whole, share, text, text_parameter,
+    whole, whole_parameter,
 };
 
 /// One row of the age table.
@@ -47,66 +47,10 @@ pub(crate) fn module() -> Module {
             whole_parameter("adult_age", 1, None),
         ],
         install: |setup| {
-            let person = text(setup, "person")?;
-            let household = text(setup, "household")?;
-            let ages = text(setup, "ages")?;
-            let year = text(setup, "year")?;
-            let every = text(setup, "every")?;
-            let adult_age = whole(setup, "adult_age")?;
-            let year = setup
-                .ticks(&year)
-                .ok_or_else(|| format!("{year} is not a unit or period of the calendar"))?;
-            let year = i64::try_from(year).map_err(|_| OVERFLOW)?;
-            let run = setup
-                .ticks(&every)
-                .ok_or_else(|| format!("{every} is not a unit or period of the calendar"))?;
-            let run = i64::try_from(run).map_err(|_| OVERFLOW)?;
-            let money = match setup.parameter("money") {
-                Some(Value::String(name)) => Some(name.clone()),
-                _ => None,
-            };
-            let (recipient, good) = (text(setup, "recipient")?, text(setup, "good")?);
-            // `n` runs in a year, so a draw spans `n * 100000` before the chances so far are cut.
-            let span = (year / run).checked_mul(100_000).ok_or(OVERFLOW)?;
-            let world = setup.world();
-            let heirs = active(world, &recipient);
-            let &[recipient] = heirs.as_slice() else {
-                let found = heirs.len();
-                return Err(format!("need one active {recipient}, found {found}").into());
-            };
-            let rows = rows(world, &ages)?;
-            let people = people(world, &person);
-            let households = active(world, &household);
-            let mut tx = world.begin(TransactionInfo {
-                kind: "settle".to_string(),
-                tick: 0,
-                source: None,
-                related: vec![],
-                causes: vec![],
-            })?;
-            // Those without a home move in turn, in identifier order, over the households.
-            let mut turn = households.iter().cycle();
-            for id in &people {
-                if tx.property(*id, "home")? == Value::Null {
-                    let Some(home) = turn.next() else { break };
-                    tx.set_property(*id, "home", Value::Reference(*home))?;
-                }
-            }
-            count(&mut tx, &people, &households, &rows, 0, year)?;
-            commit(tx)?;
-            let config = Config {
-                person,
-                household,
-                ages,
-                good,
-                money,
-                recipient,
-                year,
-                run,
-                adult_age,
-                span,
-            };
+            let config = configure(setup)?;
+            settle(setup.world(), &config)?;
             // The last tick of each period is the one whose number is a multiple of its length.
+            let every = text(setup, "every")?;
             setup.add_process(Process {
                 name: "life".to_string(),
                 phase: "demographics".to_string(),
@@ -117,6 +61,148 @@ pub(crate) fn module() -> Module {
             Ok(())
         },
     }
+}
+
+/// The parameters and the calendar, once the types and the recipient have been checked.
+fn configure(setup: &mut Setup<'_>) -> Result<Config, Failure> {
+    let (year, every) = (text(setup, "year")?, text(setup, "every")?);
+    let ticks = |setup: &Setup<'_>, name: &str| -> Result<i64, Failure> {
+        let found = setup
+            .ticks(name)
+            .ok_or_else(|| format!("{name} is not a unit or period of the calendar"))?;
+        Ok(i64::try_from(found).map_err(|_| OVERFLOW)?)
+    };
+    let (ticks_in_year, run) = (ticks(setup, &year)?, ticks(setup, &every)?);
+    if ticks_in_year < 1 || run < 1 || ticks_in_year % run != 0 {
+        return Err(format!("{year} must be a whole number of {every}").into());
+    }
+    let money = match setup.parameter("money") {
+        Some(Value::String(name)) => Some(name.clone()),
+        _ => None,
+    };
+    let adult_age = whole(setup, "adult_age")?;
+    let (person, household) = (text(setup, "person")?, text(setup, "household")?);
+    let (ages, good) = (text(setup, "ages")?, text(setup, "good")?);
+    let kind = text(setup, "recipient")?;
+    // `n` runs in a year, so a draw spans `n * 100000` before the chances so far are cut.
+    let span = (ticks_in_year / run).checked_mul(100_000).ok_or(OVERFLOW)?;
+    let world = setup.world();
+    check_types(world, [&person, &household, &ages, &kind], &good, &money)?;
+    let found = active(world, &kind);
+    let &[recipient] = found.as_slice() else {
+        let found = found.len();
+        return Err(format!("need one active {kind}, found {found}").into());
+    };
+    Ok(Config {
+        person,
+        household,
+        ages,
+        good,
+        money,
+        recipient,
+        year: ticks_in_year,
+        run,
+        adult_age,
+        span,
+    })
+}
+
+/// What the types must have, since the compiler cannot say. `types` are the person, household,
+/// age table and recipient types.
+fn check_types(
+    world: &World,
+    types: [&str; 4],
+    good: &str,
+    money: &Option<String>,
+) -> Result<(), Failure> {
+    let [person, household, ages, recipient] = types;
+    let named = [
+        ("person", person),
+        ("household", household),
+        ("ages", ages),
+        ("recipient", recipient),
+    ];
+    for (index, first) in named.into_iter().enumerate() {
+        for second in named.into_iter().skip(index + 1) {
+            check::different("type", first, second)?;
+        }
+    }
+    check::transferable(world, good)?;
+    check::fixed_whole(world, person, "born")?;
+    check::reference(world, person, "home")?;
+    check::reference(world, person, "parent")?;
+    let counted = ["need", "hours"];
+    check::entity_type(world, household, &counted, &counted)?;
+    let table = ["from", "births", "deaths", "need", "hours"];
+    check::entity_type(world, ages, &table, &[])?;
+    for property in counted {
+        check::minimum(world, household, property, 0)?;
+    }
+    for property in table {
+        check::minimum(world, ages, property, 0)?;
+    }
+    for property in ["births", "deaths"] {
+        check::maximum(world, ages, property, 100_000)?;
+    }
+    if let Some(money) = money {
+        for held in [household, recipient] {
+            check::entity_type(world, held, &[money], &[money])?;
+            check::minimum(world, held, money, 0)?;
+        }
+    }
+    Ok(())
+}
+
+/// Places the homeless in turn and counts, in one `settle` event, after checking the table and
+/// the people.
+fn settle(world: &mut World, config: &Config) -> Result<(), Failure> {
+    let rows = rows(world, &config.ages)?;
+    if rows.first().is_none_or(|row| row.from != 0) {
+        return Err(format!("no row of {} has `from` 0", config.ages).into());
+    }
+    if rows.windows(2).any(|pair| pair[0].from == pair[1].from) {
+        return Err(format!("two rows of {} have the same `from`", config.ages).into());
+    }
+    for id in active(world, &config.person) {
+        if integer(world, id, "born")? > 0 {
+            return Err(format!("a {} starts with `born` above 0", config.person).into());
+        }
+    }
+    let (people, households) = (
+        people(world, &config.person),
+        active(world, &config.household),
+    );
+    let mut tx = world.begin(TransactionInfo {
+        kind: "settle".to_string(),
+        tick: 0,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    })?;
+    // Those without a home move in turn, in identifier order, over the households.
+    let mut turn = households.iter().cycle();
+    let mut housed = BTreeSet::new();
+    for id in &people {
+        let home = match tx.property(*id, "home")? {
+            Value::Reference(home) => home,
+            _ => {
+                let Some(home) = turn.next() else {
+                    let kind = &config.household;
+                    return Err(format!("no active {kind} for a person to live in").into());
+                };
+                tx.set_property(*id, "home", Value::Reference(*home))?;
+                *home
+            }
+        };
+        if matches!(tx.status(*id), Ok(Status::Active)) {
+            housed.insert(home);
+        }
+    }
+    if households.iter().any(|home| !housed.contains(home)) {
+        return Err(format!("a {} has nobody living in it", config.household).into());
+    }
+    count(&mut tx, &people, &households, &rows, 0, config.year)?;
+    commit(tx)
 }
 
 /// What a run needs, fixed at install.
