@@ -141,3 +141,12 @@ pub fn business_manifest(plan: &Plan, bakery: &Bakery) -> Manifest {
     ];
     manifest
 }
+
+/// The same world, where the household offers this many hours of labour on day 1.
+pub fn offering(mut manifest: Manifest, hours: i64) -> Manifest {
+    manifest.modules.push(uses("labour_supply"));
+    manifest.initial[0]
+        .values
+        .push(("hours".to_string(), Value::Integer(hours)));
+    manifest
+}
