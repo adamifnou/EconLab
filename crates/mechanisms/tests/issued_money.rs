@@ -1,6 +1,6 @@
 //! The module `issued_money`: money created and destroyed only by an institution.
 
-use econlab_kernel::{Change, Event, Status, Value, ValueType};
+use econlab_kernel::{Change, Event, Status, StepError, Value, ValueType};
 use econlab_mechanisms::catalogue;
 use econlab_model::{Category, Interface, Model, Parameter};
 
@@ -382,4 +382,290 @@ fn only_the_bank_found_at_install_runs_the_policy() {
             );
         }
     }
+}
+
+fn kinds_of_policy(events: &[Event]) -> Vec<(u64, String)> {
+    events
+        .iter()
+        .filter(|event| event.info.kind != "probe")
+        .map(|event| (event.info.tick, event.info.kind.clone()))
+        .collect()
+}
+
+fn money_held(model: &Model) -> Vec<i64> {
+    let world = model.world();
+    world
+        .entity_ids()
+        .filter_map(|id| match world.property(id, "money") {
+            Ok(Value::Integer(n)) => Some(n),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn every_a_7_day_period_changes_money_on_days_7_and_14_only() {
+    let mut manifest = world_of(
+        vec![holders("household", 2, 0)],
+        policy("household", 4, "week"),
+    );
+    manifest.calendar.periods = vec![econlab_kernel::Period {
+        name: "week".to_string(),
+        ticks: 7,
+    }];
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    model.take_events();
+    let mut events = vec![];
+    for day in 1..=15_u64 {
+        assert_eq!(model.step(), Ok(day));
+        let total: i64 = money_held(&model).iter().sum();
+        assert_eq!(
+            total,
+            [0, 4, 8][usize::from(day >= 7) + usize::from(day >= 14)],
+            "day {day}"
+        );
+        events.extend(model.take_events());
+    }
+    assert_eq!(
+        kinds_of_policy(&events),
+        [(7, "issue".to_string()), (14, "issue".to_string())]
+    );
+}
+
+thread_local! {
+    static SWITCH_OFF: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Listed after `issued_money`: on day 1, before the policy phase, switches off the entities
+/// whose position (the bank is 0) is a set bit of `SWITCH_OFF`.
+fn switcher() -> econlab_model::Module {
+    common::module("switcher", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("off", "demographics", |tick| {
+            if tick.number() == 1 && SWITCH_OFF.get() != 0 {
+                let ids: Vec<_> = tick.entity_ids().collect();
+                let mut tx = tick.begin("probe", None, &[], &[])?;
+                for (position, id) in ids.iter().enumerate() {
+                    if SWITCH_OFF.get() & (1 << position) != 0 {
+                        tx.set_status(*id, Status::Inactive)?;
+                    }
+                }
+                tx.commit()?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+/// Three households holding `money` each, `switched_off` positions inactive from day 1, and one
+/// day run. Returns the model, the money held after it and the policy's events.
+fn one_day(money: i64, amount: i64, switched_off: u32) -> (Model, Vec<(u64, String)>) {
+    SWITCH_OFF.set(switched_off);
+    let mut manifest = world_of(
+        vec![holders("household", 3, money)],
+        policy("household", amount, "day"),
+    );
+    manifest.modules.push(common::uses("switcher"));
+    let mut modules = catalogue();
+    modules.push(switcher());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    model.take_events();
+    assert_eq!(model.step(), Ok(1));
+    let events = model.take_events();
+    let kinds = kinds_of_policy(&events);
+    (model, kinds)
+}
+
+fn households_money(model: &Model) -> Vec<i64> {
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    ids[1..]
+        .iter()
+        .map(|id| number(model.world(), *id, "money"))
+        .collect()
+}
+
+#[test]
+fn inactive_holders_are_passed_over_and_nothing_happens_without_active_holders_or_an_amount() {
+    // Household 3 (position 3) is inactive: issuing 4 gives 2 each to the others.
+    let (model, kinds) = one_day(0, 4, 1 << 3);
+    assert_eq!(households_money(&model), [2, 2, 0]);
+    assert_eq!(kinds, [(1, "issue".to_string())]);
+
+    // Withdrawing 4 from holders of 5 takes 2 each from the active two, none from the inactive.
+    let (model, kinds) = one_day(5, -4, 1 << 3);
+    assert_eq!(households_money(&model), [3, 3, 5]);
+    assert_eq!(kinds, [(1, "withdraw".to_string())]);
+    let bank = model.world().entity_ids().next().unwrap();
+    assert_eq!(number(model.world(), bank, "issued"), 15);
+    assert_eq!(number(model.world(), bank, "destroyed"), 4);
+
+    // No active holder, either way: no event, no change.
+    for amount in [7, -4] {
+        let (model, kinds) = one_day(5, amount, 0b1110);
+        assert_eq!(households_money(&model), [5, 5, 5], "amount {amount}");
+        assert!(kinds.is_empty(), "amount {amount}: {kinds:?}");
+        let bank = model.world().entity_ids().next().unwrap();
+        assert_eq!(number(model.world(), bank, "issued"), 15);
+        assert_eq!(number(model.world(), bank, "destroyed"), 0);
+    }
+
+    // An amount of 0.
+    let (model, kinds) = one_day(5, 0, 0);
+    assert_eq!(households_money(&model), [5, 5, 5]);
+    assert!(kinds.is_empty(), "{kinds:?}");
+}
+
+#[test]
+fn the_institution_can_receive_its_own_new_money_and_it_counts_in_the_total() {
+    let mut manifest = world_of(vec![holders("household", 2, 5)], policy("bank", 7, "day"));
+    manifest.entity_types[0]
+        .properties
+        .push(common::holder_type("x").properties.remove(0));
+    manifest.initial[0]
+        .values
+        .push(("money".to_string(), Value::Integer(3)));
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let bank = ids[0];
+    assert_eq!(number(model.world(), bank, "issued"), 13);
+    model.take_events();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(number(model.world(), bank, "money"), 10);
+    assert_eq!(number(model.world(), bank, "issued"), 20);
+    let total: i64 = money_held(&model).iter().sum();
+    assert_eq!(total, 20);
+    let events = model.take_events();
+    assert_eq!(events.len(), 1);
+    assert_eq!(
+        property_changes(&events[0]),
+        [
+            (
+                bank,
+                "issued".to_string(),
+                Value::Integer(13),
+                Value::Integer(20)
+            ),
+            (
+                bank,
+                "money".to_string(),
+                Value::Integer(3),
+                Value::Integer(10)
+            ),
+        ]
+    );
+}
+
+#[test]
+fn the_starting_money_is_one_event_at_tick_0_whose_change_is_the_total_issued() {
+    let manifest = world_of(
+        vec![holders("household", 1, 4), holders("household", 1, 6)],
+        policy("household", 1, "day"),
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let bank = model.world().entity_ids().next().unwrap();
+    let events = model.take_events();
+    let found = issues(&events);
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        property_changes(found[0]),
+        [(
+            bank,
+            "issued".to_string(),
+            Value::Integer(0),
+            Value::Integer(10)
+        )]
+    );
+}
+
+fn one_holder(money: i64, amount: i64) -> Model {
+    let manifest = world_of(
+        vec![holders("household", 1, money)],
+        policy("household", amount, "day"),
+    );
+    Model::start(manifest, &catalogue()).unwrap()
+}
+
+fn assert_stopped_at(result: Result<u64, StepError>, tick: u64) {
+    match result {
+        Err(StepError::Process {
+            tick: at, process, ..
+        }) => {
+            assert_eq!((at, process.as_str()), (tick, "issued_money/policy"));
+        }
+        other => panic!("expected the policy to stop the simulation, got {other:?}"),
+    }
+}
+
+#[test]
+fn amounts_near_the_i64_limit_work_and_passing_it_is_a_step_error() {
+    // Issuing i64::MAX once works; the next day would pass the limit.
+    let mut model = one_holder(0, i64::MAX);
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(number(model.world(), ids[1], "money"), i64::MAX);
+    assert_eq!(number(model.world(), ids[0], "issued"), i64::MAX);
+    model.take_events();
+    assert_stopped_at(model.step(), 2);
+    assert_eq!(model.tick(), 1);
+    assert_eq!(number(model.world(), ids[1], "money"), i64::MAX);
+    assert_eq!(number(model.world(), ids[0], "issued"), i64::MAX);
+    assert!(model.take_events().is_empty());
+
+    // Starting with i64::MAX, one more is too much.
+    let mut model = one_holder(i64::MAX, 1);
+    assert_stopped_at(model.step(), 1);
+
+    // Withdrawing i64::MAX works, takes all, and leaves nothing to take.
+    let mut model = one_holder(i64::MAX, -i64::MAX);
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.take_events();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(number(model.world(), ids[1], "money"), 0);
+    assert_eq!(number(model.world(), ids[0], "destroyed"), i64::MAX);
+    assert_eq!(number(model.world(), ids[0], "issued"), i64::MAX);
+    assert_eq!(model.take_events().len(), 1);
+    assert_eq!(model.step(), Ok(2));
+    assert!(model.take_events().is_empty());
+}
+
+#[test]
+fn a_rounded_issue_or_withdrawal_works_with_very_large_amounts() {
+    // Issuing i64::MAX to two holders: the shares are 2^62 - 1 and 2^62, either way round.
+    let (low, high) = (i64::MAX / 2, i64::MAX / 2 + 1);
+    let mut seen = [false; 2];
+    for seed in 0..40_u64 {
+        let mut manifest = world_of(
+            vec![holders("household", 2, 0)],
+            policy("household", i64::MAX, "day"),
+        );
+        manifest.seed = seed;
+        let mut model = Model::start(manifest, &catalogue()).unwrap();
+        assert_eq!(model.step(), Ok(1));
+        let money = households_money(&model);
+        assert!(money == [low, high] || money == [high, low], "{money:?}");
+        seen[usize::from(money[0] == high)] = true;
+    }
+    assert_eq!(seen, [true; 2]);
+
+    // Withdrawing 3 from holders of 2^62 and 2^62 - 1 (together i64::MAX) takes 1 and 2.
+    let (big, small) = (i64::MAX / 2 + 1, i64::MAX / 2);
+    let mut seen = [false; 2];
+    for seed in 0..40_u64 {
+        let mut manifest = world_of(
+            vec![holders("household", 1, big), holders("household", 1, small)],
+            policy("household", -3, "day"),
+        );
+        manifest.seed = seed;
+        let mut model = Model::start(manifest, &catalogue()).unwrap();
+        assert_eq!(model.step(), Ok(1));
+        let taken = [
+            big - households_money(&model)[0],
+            small - households_money(&model)[1],
+        ];
+        assert!(taken == [1, 2] || taken == [2, 1], "{taken:?}");
+        seen[usize::from(taken[0] == 2)] = true;
+        let bank = model.world().entity_ids().next().unwrap();
+        assert_eq!(number(model.world(), bank, "destroyed"), 3);
+    }
+    assert_eq!(seen, [true; 2]);
 }

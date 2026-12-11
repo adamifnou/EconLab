@@ -656,3 +656,28 @@ pub fn number(world: &World, id: econlab_kernel::EntityId, name: &str) -> i64 {
         other => panic!("{other:?}"),
     }
 }
+
+/// `money_village()` with a central bank and `issued_money` in place of `fixed_money`: it
+/// issues `amount` (or withdraws, if negative) from `holder` every day. The bank is created last.
+pub fn issued_village(holder: &str, amount: i64) -> Manifest {
+    let mut manifest = money_village();
+    manifest.modules[1] = ModuleUse {
+        id: "issued_money".to_string(),
+        version: 1,
+        parameters: policy(holder, amount, "day"),
+    };
+    manifest.entity_types.push(bank_type());
+    manifest.initial.push(one_bank());
+    manifest
+        .absent
+        .retain(|category| *category != Category::Institutions);
+    manifest
+}
+
+/// The ids of the entities of one type, in id order.
+pub fn of_type(world: &World, entity_type: &str) -> Vec<EntityId> {
+    world
+        .entity_ids()
+        .filter(|id| world.type_name(*id) == Ok(entity_type))
+        .collect()
+}

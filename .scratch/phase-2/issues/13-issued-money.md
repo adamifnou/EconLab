@@ -199,3 +199,4 @@ Issuing a percentage; several rules, or rules that change during the run; severa
 - [x] 4. Refuses money the institution did not record.
 - [x] 5. Refuses a world it cannot run.
 - [x] 6. Only the institution found at install runs the policy.
+- [x] 7. Village tables, periods, limits, saves and the guide.
