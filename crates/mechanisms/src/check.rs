@@ -39,6 +39,19 @@ pub(crate) fn entity_type(
     Ok(())
 }
 
+/// The property, already a whole number with a minimum, has a minimum of exactly 1.
+pub(crate) fn minimum_one(world: &World, name: &str, property: &str) -> Result<(), Failure> {
+    let found = world
+        .entity_type(name)
+        .and_then(|t| t.properties.iter().find(|p| p.name == property));
+    match found.map(|p| &p.value_type) {
+        Some(ValueType::Integer { min: Some(min), .. }) if *min != 1 => {
+            Err(format!("property {property} of type {name} has a minimum other than 1").into())
+        }
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn resource<'a>(world: &'a World, name: &str) -> Result<&'a Resource, Failure> {
     world
         .resource(name)

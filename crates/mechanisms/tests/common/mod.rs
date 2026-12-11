@@ -1,6 +1,7 @@
 //! Helpers shared by the test files; each file uses only some of them.
 #![allow(dead_code)]
 
+use econlab_kernel::StepError;
 use econlab_kernel::{Change, Process, TransactionError};
 use econlab_kernel::{
     EntityId, EntityType, Event, Property, StockFlow, Tick, Value, ValueType, World,
@@ -238,11 +239,14 @@ pub fn money_stub() -> Module {
 /// The village with only this module listed, its parameters as the village gives them and an
 /// empty world, so that nothing else can be refused first. `administrative_allocation` comes
 /// after a stub that provides `household_demand`, so that subsistence is never the refuser.
+/// `adjusting_prices` starts from `adjusting_manifest` and is placed likewise.
 /// `posted_prices` starts from `money_village()` and comes after that stub and one that
 /// provides `money`, so that neither `subsistence` nor `fixed_money` is ever the refuser.
 fn alone(module: &str) -> (Manifest, Vec<Module>) {
     let mut manifest = if module == "posted_prices" {
         money_village()
+    } else if module == "adjusting_prices" {
+        adjusting_manifest((5, 5), 0, &[], &[])
     } else {
         village()
     };
@@ -258,7 +262,7 @@ fn alone(module: &str) -> (Manifest, Vec<Module>) {
         manifest.modules.insert(0, uses("demand_stub"));
         modules.push(demand_stub(2));
     }
-    if module == "posted_prices" {
+    if module == "posted_prices" || module == "adjusting_prices" {
         manifest.modules.insert(0, uses("money_stub"));
         manifest.modules.insert(0, uses("demand_stub"));
         modules.push(demand_stub(2));
@@ -546,6 +550,83 @@ pub fn market_manifest(
     manifest
 }
 
+/// A required, mutable whole number of at least 1: a household's `wage` or a producer's `price`.
+fn rate(name: &str) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type: whole(Some(1)),
+        optional: false,
+        default: Value::Integer(1),
+        unit: None,
+        mutable: true,
+    }
+}
+
+/// Like `market_manifest`, with only `adjusting_prices`: households are (wanted, money, hours,
+/// wage) and producers (money, bread held, price), created in this order. `changes` are the
+/// percentages of `wage_change` and `price_change`.
+pub fn adjusting_manifest(
+    changes: (i64, i64),
+    seed: u64,
+    households: &[(i64, i64, i64, i64)],
+    producers: &[(i64, i64, i64)],
+) -> Manifest {
+    let mut manifest = market_manifest(1, 1, seed, &[], &[]);
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "posted_prices")
+        .unwrap();
+    used.id = "adjusting_prices".to_string();
+    used.parameters
+        .retain(|(name, _)| name != "wage" && name != "price");
+    used.parameters.extend([
+        ("wage_change".to_string(), Value::Integer(changes.0)),
+        ("price_change".to_string(), Value::Integer(changes.1)),
+    ]);
+    for (entity_type, name) in [("household", "wage"), ("bakery", "price")] {
+        manifest
+            .entity_types
+            .iter_mut()
+            .find(|entity| entity.name == entity_type)
+            .unwrap()
+            .properties
+            .push(rate(name));
+    }
+    let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
+    let stock = |amount: i64| {
+        if amount > 0 {
+            vec![("bread".to_string(), amount)]
+        } else {
+            vec![]
+        }
+    };
+    let mut initial = vec![];
+    for (wanted, money, hours, wage) in households {
+        initial.push(EntityGroup {
+            entity_type: "household".to_string(),
+            count: 1,
+            values: vec![
+                whole("wanted", *wanted),
+                whole("money", *money),
+                whole("hours", *hours),
+                whole("wage", *wage),
+            ],
+            stocks: vec![],
+        });
+    }
+    for (money, bread, price) in producers {
+        initial.push(EntityGroup {
+            entity_type: "bakery".to_string(),
+            count: 1,
+            values: vec![whole("money", *money), whole("price", *price)],
+            stocks: stock(*bread),
+        });
+    }
+    manifest.initial = initial;
+    manifest
+}
+
 /// The money of an entity.
 pub fn money_of(world: &World, id: EntityId) -> i64 {
     match world.property(id, "money") {
@@ -660,7 +741,11 @@ pub fn number(world: &World, id: econlab_kernel::EntityId, name: &str) -> i64 {
 /// `money_village()` with a central bank and `issued_money` in place of `fixed_money`: it
 /// issues `amount` (or withdraws, if negative) from `holder` every day. The bank is created last.
 pub fn issued_village(holder: &str, amount: i64) -> Manifest {
-    let mut manifest = money_village();
+    issuing(money_village(), holder, amount)
+}
+
+/// The same for any village that lists `fixed_money` second.
+pub fn issuing(mut manifest: Manifest, holder: &str, amount: i64) -> Manifest {
     manifest.modules[1] = ModuleUse {
         id: "issued_money".to_string(),
         version: 1,
@@ -671,6 +756,47 @@ pub fn issued_village(holder: &str, amount: i64) -> Manifest {
     manifest
         .absent
         .retain(|category| *category != Category::Institutions);
+    manifest
+}
+
+/// `money_village()` with `adjusting_prices` (changes of 5) in place of `posted_prices`, the
+/// bakery starting with 6000: each household eats `each_eats` loaves a day and starts at this
+/// wage, and the bakery at this price.
+pub fn adjusting_village(each_eats: i64, wage: i64, price: i64) -> Manifest {
+    let mut manifest = money_village();
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "posted_prices")
+        .unwrap();
+    used.id = "adjusting_prices".to_string();
+    used.parameters
+        .retain(|(name, _)| name != "wage" && name != "price");
+    used.parameters.extend([
+        ("wage_change".to_string(), Value::Integer(5)),
+        ("price_change".to_string(), Value::Integer(5)),
+    ]);
+    for (entity_type, group, name, start) in [
+        ("household", 0, "wage", wage),
+        ("bakery", 1, "price", price),
+    ] {
+        manifest
+            .entity_types
+            .iter_mut()
+            .find(|entity| entity.name == entity_type)
+            .unwrap()
+            .properties
+            .push(rate(name));
+        manifest.initial[group]
+            .values
+            .push((name.to_string(), Value::Integer(start)));
+    }
+    let set = |group: &mut EntityGroup, name: &str, value: i64| {
+        group.values.retain(|(known, _)| known != name);
+        group.values.push((name.to_string(), Value::Integer(value)));
+    };
+    set(&mut manifest.initial[0], "need", each_eats);
+    set(&mut manifest.initial[1], "money", 6000);
     manifest
 }
 
@@ -758,4 +884,73 @@ pub fn property_changes(event: &Event) -> Vec<(EntityId, String, Value, Value)> 
         .collect();
     changes.sort_by_key(|c| (c.0, c.1.clone()));
     changes
+}
+
+// ---- Running one day of a market world ----
+
+pub struct Day {
+    pub model: Model,
+    pub ids: Vec<EntityId>,
+    pub events: Vec<Event>,
+}
+
+impl Day {
+    pub fn money(&self, at: usize) -> i64 {
+        money_of(self.model.world(), self.ids[at])
+    }
+    pub fn stock(&self, at: usize, resource: &str) -> i64 {
+        self.model.world().stock(self.ids[at], resource).unwrap()
+    }
+    pub fn count(&self, kind: &str) -> usize {
+        self.events.iter().filter(|e| e.info.kind == kind).count()
+    }
+    /// What each entity (by position) received in the events of this kind.
+    pub fn got(&self, kind: &str) -> Vec<i64> {
+        let moved = transfers(&self.events, 1, kind);
+        self.ids
+            .iter()
+            .map(|id| moved.iter().filter(|t| t.1 == *id).map(|t| t.3).sum())
+            .collect()
+    }
+    /// What each entity (by position) gave in the events of this kind.
+    pub fn gave(&self, kind: &str) -> Vec<i64> {
+        let moved = transfers(&self.events, 1, kind);
+        self.ids
+            .iter()
+            .map(|id| moved.iter().filter(|t| t.0 == *id).map(|t| t.3).sum())
+            .collect()
+    }
+}
+
+pub fn run_with(manifest: Manifest, modules: &[Module]) -> Day {
+    let mut model = Model::start(manifest, modules).unwrap();
+    let ids = model.world().entity_ids().collect();
+    model.step().unwrap();
+    let events = model.take_events();
+    Day { model, ids, events }
+}
+
+pub fn run(manifest: Manifest) -> Day {
+    run_with(manifest, &market_modules())
+}
+
+pub struct Random(pub u64);
+
+impl Random {
+    pub fn below(&mut self, n: i64) -> i64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % n as u64) as i64
+    }
+}
+
+pub fn process_error(model: &mut Model) -> StepError {
+    let error = model.step().unwrap_err();
+    assert!(
+        matches!(error, StepError::Process { tick: 1, .. }),
+        "{error:?}"
+    );
+    assert_eq!(model.step(), Err(error.clone()));
+    error
 }

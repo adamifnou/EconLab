@@ -1,0 +1,55 @@
+//! Hires labour and sells the good at prices each seller sets for itself.
+
+use econlab_kernel::ValueType;
+use econlab_model::{Category, Module, Parameter};
+
+use crate::{
+    interface,
+    market::{Price, install},
+    text_parameter, whole,
+};
+
+/// A percentage from 0 to 100, with no default.
+fn percentage(name: &str) -> Parameter {
+    Parameter {
+        name: name.to_string(),
+        value_type: ValueType::Integer {
+            min: Some(0),
+            max: Some(100),
+        },
+        default: None,
+        unit: None,
+    }
+}
+
+pub(crate) fn module() -> Module {
+    Module {
+        id: "adjusting_prices".to_string(),
+        version: 1,
+        categories: vec![Category::Allocation],
+        provides: vec![interface("allocation", 1)],
+        requires: vec![interface("household_demand", 2), interface("money", 1)],
+        conflicts: vec![
+            "administrative_allocation".to_string(),
+            "posted_prices".to_string(),
+        ],
+        parameters: vec![
+            text_parameter("household"),
+            text_parameter("producer"),
+            text_parameter("labour"),
+            text_parameter("good"),
+            text_parameter("money"),
+            percentage("wage_change"),
+            percentage("price_change"),
+        ],
+        install: |setup| {
+            let (wage_change, price_change) =
+                (whole(setup, "wage_change")?, whole(setup, "price_change")?);
+            install(
+                setup,
+                Price::Own("wage", wage_change),
+                Price::Own("price", price_change),
+            )
+        },
+    }
+}

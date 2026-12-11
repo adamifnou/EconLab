@@ -1,9 +1,11 @@
 //! The economic modules a manifest can choose from: SRS 3.1's Layer 4.
 
+mod adjusting_prices;
 mod administrative_allocation;
 mod check;
 mod fixed_money;
 mod issued_money;
+mod market;
 mod posted_prices;
 mod recipe;
 mod share;
@@ -31,6 +33,7 @@ pub fn catalogue() -> Vec<Module> {
         administrative_allocation::module(),
         fixed_money::module(),
         posted_prices::module(),
+        adjusting_prices::module(),
         issued_money::module(),
     ]
 }
