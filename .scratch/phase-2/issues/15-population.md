@@ -193,3 +193,4 @@ Couples and marriage; men and women as separate kinds of people; migration; heal
 
 - [x] 1. `Setup::ticks`
 - [x] 2. installing: placing people, `settle`
+- [x] 3. counting by age at each run

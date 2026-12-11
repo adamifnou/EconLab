@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use econlab_kernel::{EntityId, Status, Transaction, TransactionInfo, Value, ValueType, World};
+use econlab_kernel::{
+    EntityId, Process, Status, Tick, Transaction, TransactionInfo, Value, ValueType, World,
+};
 use econlab_model::{Category, Module, Parameter};
 
 use crate::{
@@ -45,6 +47,7 @@ pub(crate) fn module() -> Module {
             let household = text(setup, "household")?;
             let ages = text(setup, "ages")?;
             let year = text(setup, "year")?;
+            let every = text(setup, "every")?;
             let year = setup
                 .ticks(&year)
                 .ok_or_else(|| format!("{year} is not a unit or period of the calendar"))?;
@@ -69,9 +72,34 @@ pub(crate) fn module() -> Module {
                 }
             }
             count(&mut tx, &people, &households, &rows, 0, year)?;
-            commit(tx)
+            commit(tx)?;
+            // The last tick of each period is the one whose number is a multiple of its length.
+            setup.add_process(Process {
+                name: "life".to_string(),
+                phase: "demographics".to_string(),
+                every,
+                offset: 0,
+                run: Box::new(move |tick| life(tick, &person, &household, &ages, year)),
+            });
+            Ok(())
         },
     }
+}
+
+/// One run: the people's ages have moved on, so each household's totals are counted again.
+fn life(
+    tick: &mut Tick<'_>,
+    person: &str,
+    household: &str,
+    ages: &str,
+    year: i64,
+) -> Result<(), Failure> {
+    let rows = rows(tick, ages)?;
+    let (people, households) = (active(tick, person), active(tick, household));
+    let t = i64::try_from(tick.number()).map_err(|_| OVERFLOW)?;
+    let mut tx = tick.begin("count", None, &[], &[])?;
+    count(&mut tx, &people, &households, &rows, t, year)?;
+    commit(tx)
 }
 
 /// The age table, from the active rows, in order of `from`.
