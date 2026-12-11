@@ -1,6 +1,6 @@
 //! Money created and destroyed only by an institution, which keeps the running totals.
 
-use econlab_kernel::{Change, EntityId, Invariant, Process, Tick, TransactionInfo, World};
+use econlab_kernel::{Change, EntityId, Invariant, Process, Status, Tick, TransactionInfo, World};
 use econlab_model::{Category, Module};
 
 use crate::{
@@ -32,7 +32,7 @@ pub(crate) fn module() -> Module {
             let holder = text(setup, "holder")?;
             let amount = whole(setup, "amount")?;
             let every = text(setup, "every")?;
-            if ["issued", "destroyed"].contains(&property.as_str()) {
+            if TOTALS.contains(&property.as_str()) {
                 return Err(format!("the money property cannot be named {property}").into());
             }
             let world = setup.world();
@@ -72,7 +72,7 @@ pub(crate) fn module() -> Module {
                 phase: "policy".to_string(),
                 every,
                 offset: 0,
-                run: Box::new(move |tick| policy(tick, &issuer, &holder, &property, amount)),
+                run: Box::new(move |tick| policy(tick, bank, &holder, &property, amount)),
             });
             Ok(())
         },
@@ -83,51 +83,40 @@ pub(crate) fn module() -> Module {
 /// in proportion to what they hold, and moves the institution's running total by the same.
 fn policy(
     tick: &mut Tick<'_>,
-    issuer: &str,
+    bank: EntityId,
     holder: &str,
     property: &str,
     amount: i64,
 ) -> Result<(), Failure> {
-    let (Some(&bank), holders) = (active(tick, issuer).first(), active(tick, holder)) else {
-        return Ok(());
-    };
-    if amount == 0 || holders.is_empty() {
+    let holders = active(tick, holder);
+    if amount == 0 || holders.is_empty() || !matches!(tick.status(bank), Ok(Status::Active)) {
         return Ok(());
     }
-    let issuing = amount > 0;
     let held = holders
         .iter()
         .map(|id| integer(tick, *id, property))
         .collect::<Result<Vec<_>, _>>()?;
-    let weights = if issuing {
-        vec![1; holders.len()]
-    } else {
-        held.clone()
+    let issuing = amount > 0;
+    let (kind, running, weights) = match issuing {
+        true => ("issue", "issued", vec![1; holders.len()]),
+        false => ("withdraw", "destroyed", held.clone()),
     };
     let all = share::sum(&weights)?;
-    let total = amount.abs().min(if issuing { amount } else { all });
-    let (kind, running) = if issuing {
-        ("issue", "issued")
-    } else {
-        ("withdraw", "destroyed")
-    };
+    let total = if issuing { amount } else { all.min(-amount) };
+    if total == 0 {
+        return Ok(());
+    }
     // Taking everything leaves nothing to chance.
-    let shares = if total == all && !issuing {
+    let shares = if !issuing && total == all {
         weights
     } else {
         let u = tick.random(kind).between(0, all - 1)?;
         share::split(&weights, total, u)
     };
-    if total == 0 {
-        return Ok(());
-    }
+    let sign = if issuing { 1 } else { -1 };
     let mut tx = tick.begin(kind, Some(bank), &[], &[])?;
     for ((id, was), part) in holders.iter().zip(&held).zip(&shares) {
-        let now = if issuing {
-            was.checked_add(*part)
-        } else {
-            was.checked_sub(*part)
-        };
+        let now = was.checked_add(sign * *part);
         set_whole(&mut tx, *id, property, now.ok_or(OVERFLOW)?)?;
     }
     let before = integer(&tx, bank, running)?;
