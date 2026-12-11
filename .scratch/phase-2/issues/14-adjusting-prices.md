@@ -1,6 +1,6 @@
 # 14: Prices and wages that adjust
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 13
 **SRS:** 3.2, 5.3, 9.1, 9.2, 9.3, 15.3, 16.1, 16.4, 16.5, 17.2, FR-29, AC-03, AC-04, AC-05, AC-08, AC-10, AC-13, AC-17
@@ -143,21 +143,21 @@ Producers choosing how much to hire or make; prices that account for costs; buye
 
 ## Acceptance criteria
 
-- [ ] Scope 1's example gives the result shown. Where a group is rationed, each draw gives the shares of ticket 11's rule, including when two groups in one market are.
-- [ ] With both changes at 0 and `money_village()`'s wage and price, every day of 365 ends with the same money, stocks and `unmet` as `posted_prices`.
-- [ ] Every row of Scope 2's two tables holds, in both markets.
-- [ ] Two sellers of one type can end a day with different prices, and the next day the cheaper one sells first.
-- [ ] Both tables in *What the village shows* hold, the second for seeds 1 to 5.
-- [ ] Each market's goods and money change hands in one transaction, and its price changes in one `reprice` event after it. A market where no price changes has no such event.
-- [ ] Nobody gets more than it wants or can afford, sells more than it holds, or goes below 0 money. Every price stays at 1 or more. The total of money changes only as `fixed_money` or `issued_money` allows.
-- [ ] Inactive entities take no part and keep their prices. With no producers, households, labour, goods or money, the day still completes.
-- [ ] Amounts and prices near the `i64` limit work, and passing it stops the simulation with an error, not a panic.
-- [ ] Each reason to refuse in Scope 3 returns `ManifestError::Install` with a message naming the cause. A change below 0 or above 100 returns `InvalidParameter`. Listing it before what it requires returns `MissingInterface`, and listing it with either module it conflicts with returns `Conflict`.
-- [ ] A run saved and loaded after day 10 matches an uninterrupted one on each day to 30, events included.
-- [ ] Two runs with the same seed are identical, and another seed differs in a shortage.
-- [ ] `econlab-kernel` and `econlab-model` are unchanged, and all of tickets 02 to 13's behaviours still hold.
-- [ ] The guide's new example runs in `cargo test`.
-- [ ] `npm run check` passes.
+- [x] Scope 1's example gives the result shown. Where a group is rationed, each draw gives the shares of ticket 11's rule, including when two groups in one market are.
+- [x] With both changes at 0 and `money_village()`'s wage and price, every day of 365 ends with the same money, stocks and `unmet` as `posted_prices`.
+- [x] Every row of Scope 2's two tables holds, in both markets.
+- [x] Two sellers of one type can end a day with different prices, and the next day the cheaper one sells first.
+- [x] Both tables in *What the village shows* hold, the second for seeds 1 to 5.
+- [x] Each market's goods and money change hands in one transaction, and its price changes in one `reprice` event after it. A market where no price changes has no such event.
+- [x] Nobody gets more than it wants or can afford, sells more than it holds, or goes below 0 money. Every price stays at 1 or more. The total of money changes only as `fixed_money` or `issued_money` allows.
+- [x] Inactive entities take no part and keep their prices. With no producers, households, labour, goods or money, the day still completes.
+- [x] Amounts and prices near the `i64` limit work, and passing it stops the simulation with an error, not a panic.
+- [x] Each reason to refuse in Scope 3 returns `ManifestError::Install` with a message naming the cause. A change below 0 or above 100 returns `InvalidParameter`. Listing it before what it requires returns `MissingInterface`, and listing it with either module it conflicts with returns `Conflict`.
+- [x] A run saved and loaded after day 10 matches an uninterrupted one on each day to 30, events included.
+- [x] Two runs with the same seed are identical, and another seed differs in a shortage.
+- [x] `econlab-kernel` and `econlab-model` are unchanged, and all of tickets 02 to 13's behaviours still hold.
+- [x] The guide's new example runs in `cargo test`.
+- [x] `npm run check` passes.
 
 ## Progress
 
