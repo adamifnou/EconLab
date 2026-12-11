@@ -365,6 +365,10 @@ fn a_household_with_another_adult_stays_open_holding_what_it_had() {
 }
 
 thread_local! {
+    /// What the probe drew for births, by (tick, entity, runs a year).
+    static BIRTHS: std::cell::RefCell<std::collections::BTreeMap<(u64, u64, i64), i64>> =
+        Default::default();
+
     /// What the probe drew, by (stream, entity, heirs).
     static DRAWN: std::cell::RefCell<std::collections::BTreeMap<(&'static str, u64, i64), i64>> =
         Default::default();
@@ -372,6 +376,17 @@ thread_local! {
 
 fn install_probe(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
     setup.add_process(common::daily("life", "demographics", |tick| {
+        if tick.number() % 30 == 0 {
+            for entity in 0..64 {
+                for runs in [1, 12] {
+                    let draw = tick
+                        .random("birth")
+                        .for_entity(id(entity))
+                        .between(0, runs * 100_000 - 1)?;
+                    BIRTHS.with(|b| b.borrow_mut().insert((tick.number(), entity, runs), draw));
+                }
+            }
+        }
         if tick.number() == 360 {
             for stream in ["money", "goods", "orphans"] {
                 for entity in 0..64 {
@@ -774,4 +789,132 @@ fn with_no_other_household_the_children_stay_and_the_household_stays_open() {
     assert_eq!(model.world().status(house), Ok(Status::Ended));
     assert_eq!(held(&model, house), (0, 0));
     assert_eq!(held(&model, state), (101, 7));
+}
+
+/// What the module's birth draws are at each run of the first year, from a probe, by
+/// (tick, entity, runs a year).
+fn birth_draws(world: &Spec) -> std::collections::BTreeMap<(u64, u64, i64), i64> {
+    drawn(world, "money", 0, 1); // runs the probe
+    BIRTHS.with(|b| b.borrow().clone())
+}
+
+#[test]
+fn people_give_birth_by_the_birth_draw_to_newborns_who_wait_for_the_next_run() {
+    // Eight adults in households of their own, each with a 50,000 in 100,000 chance a year.
+    let mut found = [0, 0];
+    for seed in 1..=3 {
+        for (which, (every, runs)) in [("year", 1), ("month", 12)].into_iter().enumerate() {
+            let mut world = spec();
+            world.seed = seed;
+            world.every = every.to_string();
+            world.rows = vec![row(0, 50_000, 0, 2, 0)];
+            world.homes = vec![home(0, 0); 8];
+            world.people = (0..8).map(|n| person(-9000, Some(n))).collect();
+            let draws = birth_draws(&world);
+
+            // The births the draws give: people in identifier order, newborns from the next run.
+            let step = 360 / runs as u64;
+            let first = world.person_number(0);
+            let (mut alive, mut next, mut expected) =
+                (Vec::from_iter(first..first + 8), first + 8, vec![]);
+            for tick in (step..=360).step_by(step as usize) {
+                for id in alive.clone() {
+                    if draws[&(tick, id, runs)] < 50_000 {
+                        expected.push((tick, id));
+                        alive.push(next);
+                        next += 1;
+                    }
+                }
+            }
+            found[which] += expected.len();
+
+            let mut model = world.start().unwrap();
+            for _ in 0..360 {
+                model.step().unwrap();
+            }
+            let events = model.take_events();
+            let births: Vec<_> = events.iter().filter(|e| e.info.kind == "birth").collect();
+            let got: Vec<_> = births
+                .iter()
+                .map(|e| (e.info.tick, e.info.source.unwrap()))
+                .collect();
+            let want: Vec<_> = expected.iter().map(|(t, who)| (*t, id(*who))).collect();
+            assert_eq!(got, want, "{every} {seed}");
+
+            // Each newborn: born this tick, the parent's child, in the parent's home, active.
+            for event in births {
+                let parent = event.info.source.unwrap();
+                let made: Vec<_> = event
+                    .changes
+                    .iter()
+                    .filter_map(|c| match c {
+                        Change::Created { entity } => Some(*entity),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(made.len(), 1);
+                let baby = made[0];
+                let get = |name| model.world().property(baby, name).unwrap();
+                assert_eq!(get("born"), Value::Integer(event.info.tick as i64));
+                assert_eq!(get("parent"), Value::Reference(parent));
+                assert_eq!(get("home"), model.world().property(parent, "home").unwrap());
+                assert_eq!(model.world().status(baby), Ok(Status::Active));
+            }
+        }
+    }
+    assert!(found[0] > 0 && found[1] > 0, "{found:?}");
+
+    // With a certain birth every year from age 0: one person makes 2 at 360, and both make 4 at
+    // 720, the newborn being a child still. The count includes each newborn.
+    let mut world = spec();
+    world.rows = vec![row(0, 100_000, 0, 2, 3)];
+    world.every = "year".to_string();
+    world.homes = vec![home(0, 0)];
+    world.people = vec![person(-9000, Some(0))];
+    let mut model = world.start().unwrap();
+    let house = world.household_id(0);
+    let living = |model: &econlab_model::Model| {
+        model
+            .world()
+            .entity_ids()
+            .filter(|id| model.world().property(*id, "born").is_ok())
+            .filter(|id| model.world().status(*id) == Ok(Status::Active))
+            .count()
+    };
+    for _ in 0..360 {
+        model.step().unwrap();
+    }
+    assert_eq!(living(&model), 2);
+    assert_eq!(totals(&model, house), whole_pair(4, 6));
+    let first = world.person_number(0);
+    let births = |events: &[Event], tick: u64| -> Vec<_> {
+        events
+            .iter()
+            .filter(|e| e.info.kind == "birth" && e.info.tick == tick)
+            .map(|e| e.info.source.unwrap())
+            .collect()
+    };
+    let mut log = model.take_events();
+    assert_eq!(births(&log, 360), [id(first)]);
+    for _ in 0..360 {
+        model.step().unwrap();
+    }
+    log.extend(model.take_events());
+    assert_eq!(births(&log, 720), [id(first), id(first + 1)]);
+    assert_eq!(living(&model), 4);
+    assert_eq!(totals(&model, house), whole_pair(8, 12));
+
+    // Someone who dies in the run does not give birth.
+    let mut world = spec();
+    world.rows = vec![row(0, 100_000, 100_000, 2, 3)];
+    world.every = "year".to_string();
+    world.homes = vec![home(0, 0); 3];
+    world.people = (0..3).map(|n| person(-9000, Some(n))).collect();
+    let mut model = world.start().unwrap();
+    for _ in 0..360 {
+        model.step().unwrap();
+    }
+    let log = model.take_events();
+    assert_eq!(log.iter().filter(|e| e.info.kind == "death").count(), 3);
+    assert_eq!(log.iter().filter(|e| e.info.kind == "birth").count(), 0);
 }
