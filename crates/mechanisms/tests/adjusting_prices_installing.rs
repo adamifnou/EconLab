@@ -131,7 +131,7 @@ fn it_refuses_what_posted_prices_refuses_and_a_wage_or_price_that_is_not_a_requi
         wrong_forms.push((
             "a maximum",
             "maximum",
-            Box::new(move |p: &mut Property| p.value_type = whole(Some(1), Some(100))),
+            Box::new(move |p: &mut Property| p.value_type = whole(Some(least + 1), Some(100))),
         ));
         for (case, cause, wrong) in wrong_forms {
             assert_refused_naming(
