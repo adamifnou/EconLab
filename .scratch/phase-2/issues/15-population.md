@@ -192,3 +192,4 @@ Couples and marriage; men and women as separate kinds of people; migration; heal
 ## Progress
 
 - [x] 1. `Setup::ticks`
+- [x] 2. installing: placing people, `settle`
