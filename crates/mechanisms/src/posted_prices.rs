@@ -5,7 +5,7 @@ use econlab_model::{Category, Module};
 use crate::{
     interface,
     market::{Price, install},
-    text_parameter, whole, whole_parameter,
+    optional_text_parameter, text_parameter, whole, whole_parameter,
 };
 
 pub(crate) fn module() -> Module {
@@ -24,6 +24,7 @@ pub(crate) fn module() -> Module {
             text_parameter("money"),
             whole_parameter("wage", 1, None),
             whole_parameter("price", 1, None),
+            optional_text_parameter("hiring"),
         ],
         install: |setup| {
             let (wage, price) = (whole(setup, "wage")?, whole(setup, "price")?);

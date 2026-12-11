@@ -173,3 +173,5 @@ Debts, loans and bankruptcy (Phase 3); several owners or shares; selling a busin
 - [ ] `npm run check` passes.
 
 ## Progress
+
+- [x] 1. the labour market's optional `hiring` cap

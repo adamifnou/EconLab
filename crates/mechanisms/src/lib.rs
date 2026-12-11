@@ -56,6 +56,14 @@ fn text_parameter(name: &str) -> Parameter {
     }
 }
 
+/// A text parameter that may be left null.
+fn optional_text_parameter(name: &str) -> Parameter {
+    Parameter {
+        default: Some(Value::Null),
+        ..text_parameter(name)
+    }
+}
+
 /// A whole number from `min`, with no default unless one is given.
 fn whole_parameter(name: &str, min: i64, default: Option<i64>) -> Parameter {
     Parameter {
@@ -73,6 +81,14 @@ fn text(setup: &Setup<'_>, name: &str) -> Result<String, Failure> {
     match setup.parameter(name) {
         Some(Value::String(value)) => Ok(value.clone()),
         _ => Err(format!("parameter {name} must be text").into()),
+    }
+}
+
+/// The text of an optional parameter, `None` if null.
+fn optional_text(setup: &Setup<'_>, name: &str) -> Option<String> {
+    match setup.parameter(name) {
+        Some(Value::String(value)) => Some(value.clone()),
+        _ => None,
     }
 }
 
