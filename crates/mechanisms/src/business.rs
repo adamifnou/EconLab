@@ -1,6 +1,6 @@
 //! Businesses that plan their hiring from the capital they hold.
 
-use econlab_kernel::{Tick, ValueType};
+use econlab_kernel::{Process, Tick, ValueType};
 use econlab_model::{Category, Module, Parameter};
 
 use crate::{
@@ -53,6 +53,9 @@ pub(crate) fn module() -> Module {
             let producer = text(setup, "producer")?;
             let (good, capital) = (text(setup, "good")?, text(setup, "capital")?);
             let labour = text(setup, "labour")?;
+            let wear = whole(setup, "wear")?;
+            let every = text(setup, "every")?;
+            let (wear_producer, wear_capital) = (producer.clone(), capital.clone());
             let build_producer = producer.clone();
             let build_capital = capital.clone();
             let hours_per_capital = whole(setup, "hours_per_capital")?;
@@ -65,6 +68,14 @@ pub(crate) fn module() -> Module {
                     (hours_per_capital, labour_per_capital),
                 )
             }));
+            // The last tick of each period is the one whose number is a multiple of its length.
+            setup.add_process(Process {
+                name: "run".to_string(),
+                phase: "settlement".to_string(),
+                every,
+                offset: 0,
+                run: Box::new(move |tick| run(tick, &wear_producer, &wear_capital, wear)),
+            });
             setup.add_process(daily("plan", "policy", move |tick| {
                 plan(
                     tick,
@@ -122,4 +133,30 @@ fn build(
         }
     }
     commit(tx)
+}
+
+/// One run. Wear: each unit of capital wears out if its draw from the business's `wear` stream
+/// is below `wear`. shortcut: one draw per unit, so the cost grows with the capital held.
+fn run(tick: &mut Tick<'_>, producer: &str, capital: &str, wear: i64) -> Result<(), Failure> {
+    if wear == 0 {
+        return Ok(());
+    }
+    for id in active(tick, producer) {
+        let held = tick.stock(id, capital)?;
+        let mut worn = 0;
+        if wear >= 100_000 {
+            worn = held;
+        } else {
+            let mut draws = tick.random("wear").for_entity(id);
+            for _ in 0..held {
+                worn += i64::from(draws.between(0, 99_999)? < wear);
+            }
+        }
+        if worn > 0 {
+            let mut tx = tick.begin("wear", Some(id), &[], &[])?;
+            tx.remove(id, capital, worn)?;
+            commit(tx)?;
+        }
+    }
+    Ok(())
 }
