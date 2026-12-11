@@ -195,3 +195,4 @@ Couples and marriage; men and women as separate kinds of people; migration; heal
 - [x] 2. installing: placing people, `settle`
 - [x] 3. counting by age at each run
 - [x] 4. leaving home
+- [x] 5. dying, and closing a household (no heirs yet)
