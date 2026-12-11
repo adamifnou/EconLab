@@ -150,3 +150,10 @@ pub fn offering(mut manifest: Manifest, hours: i64) -> Manifest {
         .push(("hours".to_string(), Value::Integer(hours)));
     manifest
 }
+
+/// The same world with this `wear` and seed.
+pub fn wearing(mut manifest: Manifest, wear: i64, seed: u64) -> Manifest {
+    set_parameter(&mut manifest, "business", "wear", Value::Integer(wear));
+    manifest.seed = seed;
+    manifest
+}
