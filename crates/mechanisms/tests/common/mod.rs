@@ -1,6 +1,8 @@
 //! Helpers shared by the test files; each file uses only some of them.
 #![allow(dead_code)]
 
+pub mod population;
+
 use econlab_kernel::StepError;
 use econlab_kernel::{Change, Process, TransactionError};
 use econlab_kernel::{

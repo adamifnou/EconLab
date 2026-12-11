@@ -7,3 +7,6 @@ publish = false
 [dependencies]
 econlab-kernel = { path = "../kernel" }
 econlab-model = { path = "../model" }
+
+[dev-dependencies]
+serde_json = "1"
