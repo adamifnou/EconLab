@@ -546,6 +546,83 @@ pub fn market_manifest(
     manifest
 }
 
+/// A required, mutable whole number of at least 1: a household's `wage` or a producer's `price`.
+fn rate(name: &str) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type: whole(Some(1)),
+        optional: false,
+        default: Value::Integer(1),
+        unit: None,
+        mutable: true,
+    }
+}
+
+/// Like `market_manifest`, with only `adjusting_prices`: households are (wanted, money, hours,
+/// wage) and producers (money, bread held, price), created in this order. `changes` are the
+/// percentages of `wage_change` and `price_change`.
+pub fn adjusting_manifest(
+    changes: (i64, i64),
+    seed: u64,
+    households: &[(i64, i64, i64, i64)],
+    producers: &[(i64, i64, i64)],
+) -> Manifest {
+    let mut manifest = market_manifest(1, 1, seed, &[], &[]);
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "posted_prices")
+        .unwrap();
+    used.id = "adjusting_prices".to_string();
+    used.parameters
+        .retain(|(name, _)| name != "wage" && name != "price");
+    used.parameters.extend([
+        ("wage_change".to_string(), Value::Integer(changes.0)),
+        ("price_change".to_string(), Value::Integer(changes.1)),
+    ]);
+    for (entity_type, name) in [("household", "wage"), ("bakery", "price")] {
+        manifest
+            .entity_types
+            .iter_mut()
+            .find(|entity| entity.name == entity_type)
+            .unwrap()
+            .properties
+            .push(rate(name));
+    }
+    let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
+    let stock = |amount: i64| {
+        if amount > 0 {
+            vec![("bread".to_string(), amount)]
+        } else {
+            vec![]
+        }
+    };
+    let mut initial = vec![];
+    for (wanted, money, hours, wage) in households {
+        initial.push(EntityGroup {
+            entity_type: "household".to_string(),
+            count: 1,
+            values: vec![
+                whole("wanted", *wanted),
+                whole("money", *money),
+                whole("hours", *hours),
+                whole("wage", *wage),
+            ],
+            stocks: vec![],
+        });
+    }
+    for (money, bread, price) in producers {
+        initial.push(EntityGroup {
+            entity_type: "bakery".to_string(),
+            count: 1,
+            values: vec![whole("money", *money), whole("price", *price)],
+            stocks: stock(*bread),
+        });
+    }
+    manifest.initial = initial;
+    manifest
+}
+
 /// The money of an entity.
 pub fn money_of(world: &World, id: EntityId) -> i64 {
     match world.property(id, "money") {
