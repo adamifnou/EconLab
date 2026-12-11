@@ -331,21 +331,8 @@ fn pause_one(tick: &mut econlab_kernel::Tick<'_>, who: u64) -> common::Installed
     Ok(())
 }
 
-fn pause_seven(tick: &mut econlab_kernel::Tick<'_>) -> common::Installed {
-    pause_one(tick, 7)
-}
-
-fn pause_eight(tick: &mut econlab_kernel::Tick<'_>) -> common::Installed {
-    pause_one(tick, 8)
-}
-
-fn install_pause_seven(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
-    setup.add_process(daily("pause", "demographics", pause_seven));
-    Ok(())
-}
-
-fn install_pause_eight(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
-    setup.add_process(daily("pause", "demographics", pause_eight));
+fn install_pause_of<const WHO: u64>(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(daily("pause", "demographics", |tick| pause_one(tick, WHO)));
     Ok(())
 }
 
@@ -364,8 +351,8 @@ fn an_inactive_member_moves_out_with_the_last_adult_dying_or_stays_when_there_is
         world.every = "year".to_string();
         world.rows = rows.clone();
         world.homes = vec![home(101, 7); homes];
-        // The adult, 60, dies in the run at tick 360; the other, 40, is paused then.
-        world.people = vec![person(-21_600, Some(0)), person(-14_400, Some(0))];
+        // The adult, 60, dies in the run at tick 360; the other, 41, is paused then (42 at tick 720, 43 at 1080).
+        world.people = vec![person(-21_600, Some(0)), person(-14_760, Some(0))];
         if homes == 2 {
             // Someone safe, 30, lives in the other household.
             world.people.push(person(-10_800, Some(1)));
@@ -379,7 +366,7 @@ fn an_inactive_member_moves_out_with_the_last_adult_dying_or_stays_when_there_is
     let sleeper = |world: &Spec| world.person_id(1);
 
     // Another household: the sleeper moves there in the death event, and later lives on.
-    let (world, mut model) = run(2, install_pause_eight);
+    let (world, mut model) = run(2, install_pause_of::<8>);
     assert_eq!(world.person_number(1), 8);
     model.take_events();
     for _ in 0..360 {
@@ -417,7 +404,7 @@ fn an_inactive_member_moves_out_with_the_last_adult_dying_or_stays_when_there_is
     assert_eq!((of("birth"), of("death")), (1, 1));
 
     // No other household: it stays open with its money and bread, and the sleeper stays in it.
-    let (world, mut model) = run(1, install_pause_seven);
+    let (world, mut model) = run(1, install_pause_of::<7>);
     assert_eq!(world.person_number(1), 7);
     for _ in 0..360 {
         model.step().unwrap();
