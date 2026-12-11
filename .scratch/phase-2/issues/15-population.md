@@ -190,3 +190,5 @@ Couples and marriage; men and women as separate kinds of people; migration; heal
 - [ ] `npm run check` passes.
 
 ## Progress
+
+- [x] 1. `Setup::ticks`
