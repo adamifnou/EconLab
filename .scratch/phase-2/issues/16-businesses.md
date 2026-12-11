@@ -175,3 +175,4 @@ Debts, loans and bankruptcy (Phase 3); several owners or shares; selling a busin
 ## Progress
 
 - [x] 1. the labour market's optional `hiring` cap
+- [x] 2. `business` in the catalogue; Plan sets `hiring`

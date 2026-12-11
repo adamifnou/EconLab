@@ -2,6 +2,7 @@
 
 mod adjusting_prices;
 mod administrative_allocation;
+mod business;
 mod check;
 mod fixed_money;
 mod issued_money;
@@ -37,6 +38,7 @@ pub fn catalogue() -> Vec<Module> {
         adjusting_prices::module(),
         issued_money::module(),
         population::module(),
+        business::module(),
     ]
 }
 
