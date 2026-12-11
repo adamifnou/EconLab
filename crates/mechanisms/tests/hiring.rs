@@ -49,7 +49,7 @@ fn posted_prices_hires_no_more_hours_than_the_hiring_property() {
     let manifest = market_manifest(1, 1, 1, &[(0, 0, 5)], &[(100, 0)]);
     let day = run(capped(manifest, "posted_prices", 3));
     assert_eq!(day.got("hire")[1], 3);
-    assert_eq!(day.gave("hire")[1], 3);
+    assert_eq!(day.gave("hire")[0], 3);
 }
 
 #[test]
@@ -57,5 +57,5 @@ fn adjusting_prices_hires_no_more_hours_than_the_hiring_property() {
     let manifest = adjusting_manifest((0, 0), 1, &[(0, 0, 5, 1)], &[(100, 0, 1)]);
     let day = run(capped(manifest, "adjusting_prices", 3));
     assert_eq!(day.got("hire")[1], 3);
-    assert_eq!(day.gave("hire")[1], 3);
+    assert_eq!(day.gave("hire")[0], 3);
 }
