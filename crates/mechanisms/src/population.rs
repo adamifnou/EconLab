@@ -1,5 +1,6 @@
 //! People who are born, grow up, leave home, grow old and die, inside the households.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use econlab_kernel::{
@@ -152,13 +153,16 @@ struct People {
 }
 
 impl People {
-    /// The homes of the first group with anyone alive in it: the children of the dead person,
-    /// their siblings, their parent. Each heir counts once, in identifier order.
-    fn heirs(&self, dead: usize) -> Vec<EntityId> {
+    /// The homes of the first group with anyone alive in it: the children of the dead person and
+    /// those who just `moved` in with someone, their siblings, their parent. Each heir counts once,
+    /// in identifier order.
+    fn heirs(&self, dead: usize, moved: &[EntityId]) -> Vec<EntityId> {
         let dead = &self.members[dead];
         let alive = || self.members.iter().filter(|m| m.alive && m.home.is_some());
         let groups: [Vec<&Member>; 3] = [
-            alive().filter(|m| m.parent == Some(dead.id)).collect(),
+            alive()
+                .filter(|m| m.parent == Some(dead.id) || moved.contains(&m.id))
+                .collect(),
             alive()
                 .filter(|m| dead.parent.is_some() && m.parent == dead.parent)
                 .collect(),
@@ -274,12 +278,26 @@ fn die(
             }
         }
         let Some(home) = closing else {
-            let mut tx = tick.begin("death", Some(id), &[], &[])?;
-            tx.set_status(id, Status::Ended)?;
-            commit(tx)?;
+            bury(tick, id)?;
             continue;
         };
-        let heirs = people.heirs(index);
+        // Those left in a household without adults move out together, if there is anywhere to go.
+        let left: Vec<usize> = (0..people.members.len())
+            .filter(|n| people.members[*n].alive && people.members[*n].home == Some(home))
+            .collect();
+        let mut target = None;
+        if !left.is_empty() {
+            target = new_home(tick, config, people, id, home)?;
+            let Some(target) = target else {
+                bury(tick, id)?;
+                continue;
+            };
+            for n in &left {
+                people.members[*n].home = Some(target);
+            }
+        }
+        let moved: Vec<EntityId> = left.iter().map(|n| people.members[*n].id).collect();
+        let heirs = people.heirs(index, &moved);
         let money = match &config.money {
             Some(name) => integer(tick, home, name)?,
             None => 0,
@@ -298,6 +316,11 @@ fn die(
         let (money_shares, goods_shares) = (draw("money", money)?, draw("goods", goods)?);
         let mut tx = tick.begin("death", Some(id), &[], &[])?;
         tx.set_status(id, Status::Ended)?;
+        for id in &moved {
+            if let Some(target) = target {
+                tx.set_property(*id, "home", Value::Reference(target))?;
+            }
+        }
         if heirs.is_empty() {
             give(&mut tx, config, home, config.recipient, (money, goods))?;
         }
@@ -312,6 +335,43 @@ fn die(
         commit(tx)?;
     }
     Ok(())
+}
+
+/// Ends a person whose household stays as it is.
+fn bury(tick: &mut Tick<'_>, id: EntityId) -> Result<(), Failure> {
+    let mut tx = tick.begin("death", Some(id), &[], &[])?;
+    tx.set_status(id, Status::Ended)?;
+    commit(tx)
+}
+
+/// Where those left in the dead person's household go: the home of their oldest living adult
+/// child, else a household drawn among the others. `None` if there is no other household.
+fn new_home(
+    tick: &Tick<'_>,
+    config: &Config,
+    people: &People,
+    dead: EntityId,
+    home: EntityId,
+) -> Result<Option<EntityId>, Failure> {
+    let oldest = people
+        .members
+        .iter()
+        .filter(|m| m.alive && m.adult && m.parent == Some(dead))
+        .min_by_key(|m| (Reverse(m.lived), m.id))
+        .and_then(|m| m.home);
+    if oldest.is_some() {
+        return Ok(oldest);
+    }
+    let others: Vec<_> = active(tick, &config.household)
+        .into_iter()
+        .filter(|other| *other != home)
+        .collect();
+    let Some(last) = others.len().checked_sub(1) else {
+        return Ok(None);
+    };
+    let last = i64::try_from(last).map_err(|_| OVERFLOW)?;
+    let at = tick.random("orphans").for_entity(dead).between(0, last)?;
+    Ok(others.get(usize::try_from(at)?).copied())
 }
 
 /// Moves money and goods from one household to another, leaving out an amount of 0.

@@ -197,3 +197,4 @@ Couples and marriage; men and women as separate kinds of people; migration; heal
 - [x] 4. leaving home
 - [x] 5. dying, and closing a household (no heirs yet)
 - [x] 6. heirs
+- [x] 7. children left behind
