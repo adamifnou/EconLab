@@ -2,7 +2,9 @@
 #![allow(dead_code)]
 
 use econlab_kernel::{Change, Process, TransactionError};
-use econlab_kernel::{EntityId, Event, StockFlow, Tick, Value, World};
+use econlab_kernel::{
+    EntityId, EntityType, Event, Property, StockFlow, Tick, Value, ValueType, World,
+};
 use econlab_mechanisms::{catalogue, money_village, village};
 use econlab_model::{
     Category, EntityGroup, Interface, Manifest, ManifestError, Model, Module, ModuleUse,
@@ -557,4 +559,100 @@ pub fn deactivating(mut manifest: Manifest, before: &[usize], between: &[usize])
     INACTIVE.with(|off| *off.borrow_mut() = (before.to_vec(), between.to_vec()));
     manifest.modules.push(uses("deactivate"));
     manifest
+}
+
+// ---- issued_money ----
+
+fn whole(min: Option<i64>) -> ValueType {
+    ValueType::Integer { min, max: None }
+}
+
+fn counter(name: &str) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type: whole(Some(0)),
+        optional: false,
+        default: Value::Integer(0),
+        unit: None,
+        mutable: true,
+    }
+}
+
+/// The institution's type: a `bank` with the running totals.
+pub fn bank_type() -> EntityType {
+    EntityType {
+        name: "bank".to_string(),
+        version: 1,
+        properties: vec![counter("issued"), counter("destroyed")],
+    }
+}
+
+/// A type holding `money`.
+pub fn holder_type(name: &str) -> EntityType {
+    EntityType {
+        name: name.to_string(),
+        version: 1,
+        properties: vec![counter("money")],
+    }
+}
+
+/// One bank, whose totals start at 0.
+pub fn one_bank() -> EntityGroup {
+    EntityGroup {
+        entity_type: "bank".to_string(),
+        count: 1,
+        values: vec![
+            ("issued".to_string(), Value::Integer(0)),
+            ("destroyed".to_string(), Value::Integer(0)),
+        ],
+        stocks: vec![],
+    }
+}
+
+/// `count` holders of `entity_type`, each starting with `money`.
+pub fn holders(entity_type: &str, count: u32, money: i64) -> EntityGroup {
+    EntityGroup {
+        entity_type: entity_type.to_string(),
+        count,
+        values: vec![("money".to_string(), Value::Integer(money))],
+        stocks: vec![],
+    }
+}
+
+/// The module's parameters: the bank issues `amount` to `holder` every `every`.
+pub fn policy(holder: &str, amount: i64, every: &str) -> Vec<(String, Value)> {
+    let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
+    vec![
+        text("property", "money"),
+        text("issuer", "bank"),
+        text("holder", holder),
+        ("amount".to_string(), Value::Integer(amount)),
+        text("every", every),
+    ]
+}
+
+/// Only `issued_money`, over a bank and these holders (type `household`).
+pub fn world_of(groups: Vec<EntityGroup>, parameters: Vec<(String, Value)>) -> Manifest {
+    let mut used = uses("issued_money");
+    used.parameters = parameters;
+    let mut initial = vec![one_bank()];
+    initial.extend(groups);
+    Manifest {
+        modules: vec![used],
+        absent: ALL_CATEGORIES
+            .into_iter()
+            .filter(|c| !matches!(c, Category::Finance | Category::Institutions))
+            .collect(),
+        entity_types: vec![bank_type(), holder_type("household")],
+        resources: vec![],
+        initial,
+        ..village()
+    }
+}
+
+pub fn number(world: &World, id: econlab_kernel::EntityId, name: &str) -> i64 {
+    match world.property(id, name) {
+        Ok(Value::Integer(n)) => n,
+        other => panic!("{other:?}"),
+    }
 }
