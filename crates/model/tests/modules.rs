@@ -454,3 +454,17 @@ fn a_module_repeating_or_blanking_an_invariant_name_is_refused_and_the_first_sti
         "{refused}"
     );
 }
+
+fn install_reads_calendar(setup: &mut Setup<'_>) -> Installed {
+    assert_eq!(setup.ticks("day"), Some(1));
+    assert_eq!(setup.ticks("week"), Some(7));
+    assert_eq!(setup.ticks("month"), None);
+    assert_eq!(setup.ticks(""), None);
+    Ok(())
+}
+
+#[test]
+fn a_module_can_read_the_length_of_the_unit_and_of_each_period_in_ticks() {
+    let catalogue = [module("m", install_reads_calendar)];
+    Model::start(manifest(&["m"], vec![pot_type()], 0), &catalogue).unwrap();
+}
