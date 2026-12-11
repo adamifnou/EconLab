@@ -11,8 +11,8 @@ use crate::{
 pub(crate) enum Price {
     /// One price for every seller.
     Posted(i64),
-    /// The named property of each seller.
-    Own(&'static str),
+    /// The named property of each seller, which moves after the market by this percentage.
+    Own(&'static str, i64),
 }
 
 /// What one of the two daily markets trades, and at what price.
@@ -58,7 +58,7 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
         if offer > 0 {
             let price = match price {
                 Price::Posted(price) => *price,
-                Price::Own(property) => integer(tick, id, property)?,
+                Price::Own(property, _) => integer(tick, id, property)?,
             };
             sellers.push((price, id, offer));
         }
@@ -67,6 +67,7 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
 
     let mut rationing = tick.random("rationing");
     let mut income = vec![0i64; sellers.len()];
+    let mut sold = vec![0i64; sellers.len()];
     let mut trades: Vec<(EntityId, EntityId, i64)> = vec![];
     let mut start = 0;
     while start < sellers.len() {
@@ -101,6 +102,7 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
                 cash[b] = cash[b].checked_sub(cost).ok_or(OVERFLOW)?;
                 left[b] -= amount;
                 income[start + s] = income[start + s].checked_add(cost).ok_or(OVERFLOW)?;
+                sold[start + s] += amount;
                 trades.push((sellers[start + s].1, buyers[b], amount));
             }
             demands[b] -= amount;
@@ -114,25 +116,41 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
         }
         start = end;
     }
-    if trades.is_empty() {
-        return Ok(());
+    if !trades.is_empty() {
+        let mut tx = tick.begin(kind, None, &[], &[])?;
+        for (id, after) in buyers.iter().zip(&cash) {
+            set_whole(&mut tx, *id, money, *after)?;
+        }
+        for ((_, id, _), income) in sellers.iter().zip(&income) {
+            let held = integer(&tx, *id, money)?;
+            set_whole(
+                &mut tx,
+                *id,
+                money,
+                held.checked_add(*income).ok_or(OVERFLOW)?,
+            )?;
+        }
+        for (seller, buyer, amount) in trades {
+            tx.transfer(seller, buyer, resource, amount)?;
+        }
+        commit(tx)?;
     }
 
-    let mut tx = tick.begin(kind, None, &[], &[])?;
-    for (id, after) in buyers.iter().zip(&cash) {
-        set_whole(&mut tx, *id, money, *after)?;
+    if let Price::Own(property, percent) = price {
+        // Sellers that sold out rise by one step, the others fall by one; the rest keep theirs.
+        let mut tx = tick.begin("reprice", None, &[], &[])?;
+        for ((price, id, offer), sold) in sellers.iter().zip(&sold) {
+            // At least 1, unless the percentage is 0.
+            let step = i64::try_from(i128::from(*price) * i128::from(*percent) / 100)?
+                .max(i64::from(*percent > 0));
+            let next = if sold == offer {
+                price.checked_add(step).ok_or(OVERFLOW)?
+            } else {
+                price.saturating_sub(step).max(1)
+            };
+            set_whole(&mut tx, *id, property, next)?;
+        }
+        commit(tx)?;
     }
-    for ((_, id, _), income) in sellers.iter().zip(&income) {
-        let held = integer(&tx, *id, money)?;
-        set_whole(
-            &mut tx,
-            *id,
-            money,
-            held.checked_add(*income).ok_or(OVERFLOW)?,
-        )?;
-    }
-    for (seller, buyer, amount) in trades {
-        tx.transfer(seller, buyer, resource, amount)?;
-    }
-    commit(tx)
+    Ok(())
 }

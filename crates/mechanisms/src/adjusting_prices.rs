@@ -6,7 +6,7 @@ use econlab_model::{Category, Module, Parameter};
 use crate::{
     check, daily, interface,
     market::{Market, Price, market},
-    text, text_parameter,
+    text, text_parameter, whole,
 };
 
 /// A percentage from 0 to 100, with no default.
@@ -48,6 +48,8 @@ pub(crate) fn module() -> Module {
             let labour = text(setup, "labour")?;
             let good = text(setup, "good")?;
             let money = text(setup, "money")?;
+            let (wage_change, price_change) =
+                (whole(setup, "wage_change")?, whole(setup, "price_change")?);
             if money == "wanted" {
                 return Err("parameter money names the property wanted".into());
             }
@@ -63,7 +65,7 @@ pub(crate) fn module() -> Module {
                 sellers: household.clone(),
                 resource: labour,
                 money: money.clone(),
-                price: Price::Own("wage"),
+                price: Price::Own("wage", wage_change),
                 wanted: None,
                 kind: "hire",
             };
@@ -72,7 +74,7 @@ pub(crate) fn module() -> Module {
                 sellers: producer,
                 resource: good,
                 money,
-                price: Price::Own("price"),
+                price: Price::Own("price", price_change),
                 wanted: Some("wanted"),
                 kind: "sell",
             };

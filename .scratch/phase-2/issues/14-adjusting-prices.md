@@ -162,3 +162,4 @@ Producers choosing how much to hire or make; prices that account for costs; buye
 ## Progress
 
 - Buyers buy from the cheapest sellers first (Scope 1).
+- Each seller moves its own price after each market, in one `reprice` event (Scope 2).
