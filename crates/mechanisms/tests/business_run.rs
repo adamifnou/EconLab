@@ -50,7 +50,7 @@ thread_local! {
 /// Stands in for `business`: a process of the same name and phase draws the same stream
 /// ("wear", for the bakery) and counts the units whose draw is below the chance.
 fn install_probe(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
-    setup.add_process(daily("business/run", "settlement", |tick| {
+    setup.add_process(daily("run", "settlement", |tick| {
         let bakery = tick.entity_ids().nth(1).unwrap();
         let mut draws = tick.random("wear").for_entity(bakery);
         let mut worn = 0;
@@ -74,13 +74,14 @@ fn each_unit_wears_when_its_draw_from_the_wear_stream_is_below_the_chance() {
             .iter()
             .position(|m| m.id == "business")
             .unwrap();
-        manifest.modules[at] = uses("wear_probe");
+        manifest.modules[at] = uses("business");
         WEAR.set(30_000);
         let mut modules = catalogue();
+        modules.retain(|m| m.id != "business");
         modules.push(common::demand_stub(2));
         modules.push(common::money_stub());
         modules.push(module(
-            "wear_probe",
+            "business",
             vec![Category::Ownership],
             vec![],
             vec![],
