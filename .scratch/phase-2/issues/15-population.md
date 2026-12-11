@@ -201,3 +201,4 @@ Couples and marriage; men and women as separate kinds of people; migration; heal
 - [x] 8. births
 - [x] 9. refusals
 - [x] acceptance tests for chances, the 50-year world, villages, saves and edges
+- [x] 10. a home must be an active household; the guide

@@ -2,7 +2,7 @@
 
 A **world** is an economy you describe and then run. You say who lives in it, what they own and which rules they follow. EconLab runs it one day at a time.
 
-For now, worlds are written in Rust. You don't need to know Rust well: you can copy the examples here and change the values. All four examples are run by `cargo test`.
+For now, worlds are written in Rust. You don't need to know Rust well: you can copy the examples here and change the values. All five examples are run by `cargo test`.
 
 You need Rust installed and a copy of this repository.
 
@@ -546,6 +546,179 @@ day 10: a household has 10 money
 ```
 
 Each household gets 1 a day, so after ten days each has 10. The bakery keeps its 60.
+
+### `population` (version 1, category Demographics)
+
+People are born, grow up, leave home, grow old and die. Each person lives in a household. The household still works, eats and holds the money and goods; this module sets its `need` and `hours` to the total of its members, so the other modules don't change. It provides and requires nothing, and works with or without money.
+
+| Setting | Meaning |
+|---|---|
+| `person`, `household`, `ages` | the three types: people, households, and the rows of the age table |
+| `recipient` | a type with exactly one active entity, such as the state. It inherits when there are no heirs. |
+| `good` | the resource that households store, which must be transferable |
+| `money` | the name of the money property; none by default |
+| `year` | the calendar's unit or period that is one year |
+| `every` | the unit or period after which the module runs. `year` must be a whole number of these. |
+| `adult_age` | in years, from 1 |
+
+The age table has one entity of the `ages` type for each row:
+
+| `from` | `births` | `deaths` | `need` | `hours` |
+|---|---|---|---|---|
+| 0 | 0 | 200 | 2 | 0 |
+| 20 | 5000 | 300 | 3 | 8 |
+| 65 | 0 | 6000 | 2 | 0 |
+
+A person uses the row with the highest `from` that is not above their age in years. `births` and `deaths` are chances per 100,000 a year, up to 100,000. One row must start from 0, and no two rows may start from the same age. All five are required whole numbers with a minimum of 0, and `births` and `deaths` need a maximum of at most 100,000.
+
+The types need these properties:
+
+| Type | Properties |
+|---|---|
+| `person` | `born`: required, immutable, the tick of birth, 0 or below for people alive at the start. `home` and `parent`: optional, mutable references. |
+| `household` | `need` and `hours`: required, mutable whole numbers with a minimum of 0 and no maximum. If `money` is set, the household and the recipient types also need it, in the same form. |
+
+People who start without a `home` are placed in the active households in turn. Each active household needs a living member, and nobody may start with `born` above 0.
+
+The module runs on the last tick of each `every`. Each run, in this order:
+
+1. Adults who weren't adults at the last run, and whose household has another adult, found a household of their own. It starts with the type's default values, so a world with `adjusting_prices` should give `wage` a sensible default.
+2. People die by chance.
+3. People give birth by chance. A newborn faces these chances from the next run.
+4. Each household's `need` and `hours` are set again.
+
+However often it runs, the chance of dying in a year is the row's `deaths`, and the expected births in a year are its `births`.
+
+When someone dies and no adult is left in the household, it closes. Children left there move to the home of the dead person's oldest grown child, or to another household chosen by chance; if there is no other household, they stay and it stays open. Money and goods are shared equally, with chance deciding the odd unit, between the first of these groups with anyone living: the children (including those just moved), their siblings, their parent. With none, the recipient gets them. If the household still has an adult, it keeps what it has.
+
+Some limits: each child has one parent. People alive at the start have no known parent. Hunger kills nobody, and prices don't change births. Ended people and households stay in the world, so very long runs slow down. Ages move only at a run, so `need` and `hours` change at most once per `every`.
+
+Here is `village()` with 20 people, two in each household, run for five years. Births are at 20% a year, so the number of people grows:
+
+```rust
+use econlab_kernel::{EntityType, Period, Property, Status, Value, ValueType};
+use econlab_mechanisms::{catalogue, village};
+use econlab_model::{Category, EntityGroup, Model, ModuleUse};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut manifest = village();
+    let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
+    let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
+
+    // 1. A year of 360 days, and a month of 30. Households now get their need and hours from
+    // the module, so they must be mutable.
+    for (name, ticks) in [("month", 30), ("year", 360)] {
+        manifest.calendar.periods.push(Period { name: name.to_string(), ticks });
+    }
+    for property in &mut manifest.entity_types[0].properties {
+        property.mutable = true;
+    }
+
+    // 2. The three new types: the age table, the people and the state, which inherits.
+    let count = |name: &str, max: Option<i64>| Property {
+        name: name.to_string(),
+        value_type: ValueType::Integer { min: Some(0), max },
+        optional: false,
+        default: Value::Integer(0),
+        unit: None,
+        mutable: false,
+    };
+    let reference = |name: &str| Property {
+        name: name.to_string(),
+        value_type: ValueType::Reference,
+        optional: true,
+        default: Value::Null,
+        unit: None,
+        mutable: true,
+    };
+    let born = Property {
+        value_type: ValueType::Integer { min: None, max: None },
+        ..count("born", None)
+    };
+    let kind = |name: &str, properties| EntityType {
+        name: name.to_string(),
+        version: 1,
+        properties,
+    };
+    manifest.entity_types.push(kind(
+        "ages",
+        vec![
+            count("from", None),
+            count("births", Some(100_000)),
+            count("deaths", Some(100_000)),
+            count("need", None),
+            count("hours", None),
+        ],
+    ));
+    manifest.entity_types.push(kind("person", vec![born, reference("home"), reference("parent")]));
+    manifest.entity_types.push(kind("state", vec![]));
+
+    // 3. The age table, one state, and 20 adults aged 25, placed two to a household.
+    for row in [(0, 0, 200, 2, 0), (20, 20_000, 300, 3, 8), (65, 0, 6_000, 2, 0)] {
+        manifest.initial.push(EntityGroup {
+            entity_type: "ages".to_string(),
+            count: 1,
+            values: vec![
+                whole("from", row.0),
+                whole("births", row.1),
+                whole("deaths", row.2),
+                whole("need", row.3),
+                whole("hours", row.4),
+            ],
+            stocks: vec![],
+        });
+    }
+    for (entity_type, count, values) in
+        [("state", 1, vec![]), ("person", 20, vec![whole("born", -9000)])]
+    {
+        manifest.initial.push(EntityGroup {
+            entity_type: entity_type.to_string(),
+            count,
+            values,
+            stocks: vec![],
+        });
+    }
+
+    // 4. List the module, once a month.
+    manifest.absent.retain(|category| *category != Category::Demographics);
+    manifest.modules.push(ModuleUse {
+        id: "population".to_string(),
+        version: 1,
+        parameters: vec![
+            text("person", "person"),
+            text("household", "household"),
+            text("ages", "ages"),
+            text("recipient", "state"),
+            text("good", "bread"),
+            text("year", "year"),
+            text("every", "month"),
+            whole("adult_age", 20),
+        ],
+    });
+
+    // 5. Run five years and count the people alive.
+    let mut model = Model::start(manifest, &catalogue())?;
+    for _ in 0..5 * 360 {
+        model.step()?;
+    }
+    let world = model.world();
+    let mut people = 0;
+    for id in world.entity_ids() {
+        if world.type_name(id)? == "person" && world.status(id)? == Status::Active {
+            people += 1;
+        }
+    }
+    println!("after five years: {people} people");
+#   assert_eq!(people, 43);
+    Ok(())
+}
+```
+
+Save it as `crates/mechanisms/examples/population.rs` and run `cargo run -p econlab-mechanisms --example population`. It prints:
+
+```text
+after five years: 43 people
+```
 
 ## When a world is refused
 
