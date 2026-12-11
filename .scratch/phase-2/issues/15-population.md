@@ -1,6 +1,6 @@
 # 15: Population
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 14
 **SRS:** 3.2, 4.2, 5.3, 7.5, 12.1, 15.3, 16.1, 16.2, 16.4, 17.2, FR-30, AC-03, AC-04, AC-05, AC-08, AC-10, AC-13, AC-18
@@ -169,25 +169,25 @@ Couples and marriage; men and women as separate kinds of people; migration; heal
 
 ## Acceptance criteria
 
-- [ ] `Setup::ticks` gives the length of the unit and of each period, and nothing for another name.
-- [ ] Installing places people and sets `need` and `hours` as in Scope 3, in one `settle` event.
-- [ ] Each row of the age table applies from exactly its age, at a birthday on a run and between runs.
-- [ ] A child leaves home at the first run as an adult if another adult stays, once only, and otherwise stays.
-- [ ] Every row of Scope 5's table gives the result shown, with each death one transaction. Where shares or orphans are drawn, each draw gives the result of Scope 5's rule. With no other household, orphans stay.
-- [ ] Both examples of *Examples* with numbers hold: the table, and the village that matches.
-- [ ] For each of the three frequencies, deaths among the 10,000 in one year are within 4 standard deviations (200) of 5,000. With `births` at 50,000 from age 20 and no deaths, births are within 283 of 5,000.
-- [ ] Over 50 years of a world of 1,000 people with births and deaths at every age, run monthly, for seeds 1 to 3: the number of living people always equals the starting number plus `birth` events minus `death` events; and total births and deaths are each within 4 times the square root of the number expected, summing the chances of the people alive at each run.
-- [ ] In that world, with money and goods, the totals never change, every living person's home is an active household, every active household has a living member, and `need` and `hours` equal the members' totals after every run.
-- [ ] A village with `population` runs for 5 years with births and deaths, with `administrative_allocation`, `posted_prices` and `adjusting_prices`, and with `fixed_money` and `issued_money`, without errors.
-- [ ] When everyone dies, the day still completes and the recipient holds everything.
-- [ ] Inactive people keep their place, and are not counted, born to or killed.
-- [ ] Amounts near the `i64` limit work, and passing it stops the simulation with an error, not a panic.
-- [ ] Each reason to refuse in Scope 3 returns `ManifestError::Install` with a message naming the cause. It also installs in `village()`, which has no money.
-- [ ] A run saved and loaded midway matches an uninterrupted one on every later day, events included, with births, deaths and a closed household before and after.
-- [ ] Two runs with the same seed are identical, and another seed differs.
-- [ ] `econlab-kernel` is unchanged, and all of tickets 02 to 14's behaviours still hold.
-- [ ] The guide's new example runs in `cargo test`.
-- [ ] `npm run check` passes.
+- [x] `Setup::ticks` gives the length of the unit and of each period, and nothing for another name.
+- [x] Installing places people and sets `need` and `hours` as in Scope 3, in one `settle` event.
+- [x] Each row of the age table applies from exactly its age, at a birthday on a run and between runs.
+- [x] A child leaves home at the first run as an adult if another adult stays, once only, and otherwise stays.
+- [x] Every row of Scope 5's table gives the result shown, with each death one transaction. Where shares or orphans are drawn, each draw gives the result of Scope 5's rule. With no other household, orphans stay.
+- [x] Both examples of *Examples* with numbers hold: the table, and the village that matches.
+- [x] For each of the three frequencies, deaths among the 10,000 in one year are within 4 standard deviations (200) of 5,000. With `births` at 50,000 from age 20 and no deaths, births are within 283 of 5,000.
+- [x] Over 50 years of a world of 1,000 people with births and deaths at every age, run monthly, for seeds 1 to 3: the number of living people always equals the starting number plus `birth` events minus `death` events; and total births and deaths are each within 4 times the square root of the number expected, summing the chances of the people alive at each run.
+- [x] In that world, with money and goods, the totals never change, every living person's home is an active household, every active household has a living member, and `need` and `hours` equal the members' totals after every run.
+- [x] A village with `population` runs for 5 years with births and deaths, with `administrative_allocation`, `posted_prices` and `adjusting_prices`, and with `fixed_money` and `issued_money`, without errors.
+- [x] When everyone dies, the day still completes and the recipient holds everything.
+- [x] Inactive people keep their place, and are not counted, born to or killed.
+- [x] Amounts near the `i64` limit work, and passing it stops the simulation with an error, not a panic.
+- [x] Each reason to refuse in Scope 3 returns `ManifestError::Install` with a message naming the cause. It also installs in `village()`, which has no money.
+- [x] A run saved and loaded midway matches an uninterrupted one on every later day, events included, with births, deaths and a closed household before and after.
+- [x] Two runs with the same seed are identical, and another seed differs.
+- [x] `econlab-kernel` is unchanged, and all of tickets 02 to 14's behaviours still hold.
+- [x] The guide's new example runs in `cargo test`.
+- [x] `npm run check` passes.
 
 ## Progress
 
@@ -203,3 +203,4 @@ Couples and marriage; men and women as separate kinds of people; migration; heal
 - [x] acceptance tests for chances, the 50-year world, villages, saves and edges
 - [x] 10. a home must be an active household; the guide
 - [x] review: inactive members move out of a closing household
+- Ruling (not in the ticket): when a household closes, its inactive members move with the children left there, or stay if they stay; they never inherit. Recorded in the guide.
