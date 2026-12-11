@@ -1,0 +1,168 @@
+//! Money created and destroyed only by an institution, which keeps the running totals.
+
+use econlab_kernel::{Change, EntityId, Invariant, Process, Status, Tick, TransactionInfo, World};
+use econlab_model::{Category, Module};
+
+use crate::{
+    Failure, OVERFLOW, active, check, commit, fixed_money, integer, interface, set_whole, share,
+    text, text_parameter, whole, whole_parameter,
+};
+
+/// The institution's running totals.
+const TOTALS: &[&str] = &["issued", "destroyed"];
+
+pub(crate) fn module() -> Module {
+    Module {
+        id: "issued_money".to_string(),
+        version: 1,
+        categories: vec![Category::Finance, Category::Institutions],
+        provides: vec![interface("money", 1)],
+        requires: vec![],
+        conflicts: vec!["fixed_money".to_string()],
+        parameters: vec![
+            text_parameter("property"),
+            text_parameter("issuer"),
+            text_parameter("holder"),
+            whole_parameter("amount", -i64::MAX, None),
+            text_parameter("every"),
+        ],
+        install: |setup| {
+            let property = text(setup, "property")?;
+            let issuer = text(setup, "issuer")?;
+            let holder = text(setup, "holder")?;
+            let amount = whole(setup, "amount")?;
+            let every = text(setup, "every")?;
+            if TOTALS.contains(&property.as_str()) {
+                return Err(format!("the money property cannot be named {property}").into());
+            }
+            let world = setup.world();
+            check::entity_type(world, &issuer, TOTALS, TOTALS)?;
+            check::entity_type(world, &holder, &[&property], &[])?;
+            let started = fixed_money::starting_money(world, &property)?;
+            let banks = active(world, &issuer);
+            let &[bank] = banks.as_slice() else {
+                let found = banks.len();
+                return Err(format!("need one active {issuer}, found {found}").into());
+            };
+            for total in TOTALS {
+                let at = integer(world, bank, total)?;
+                if at != 0 {
+                    return Err(format!("{total} of {issuer} must start at 0, not {at}").into());
+                }
+            }
+            if started > 0 {
+                let mut tx = world.begin(TransactionInfo {
+                    kind: "issue".to_string(),
+                    tick: 0,
+                    source: Some(bank),
+                    related: vec![],
+                    causes: vec![],
+                })?;
+                set_whole(&mut tx, bank, "issued", started)?;
+                commit(tx)?;
+            }
+            let guarded = property.clone();
+            setup.add_invariant(Invariant {
+                name: "supply".to_string(),
+                check: Box::new(move |world, changes| supply(world, changes, &guarded, bank)),
+            })?;
+            // The last tick of each period is the one whose number is a multiple of its length.
+            setup.add_process(Process {
+                name: "policy".to_string(),
+                phase: "policy".to_string(),
+                every,
+                offset: 0,
+                run: Box::new(move |tick| policy(tick, bank, &holder, &property, amount)),
+            });
+            Ok(())
+        },
+    }
+}
+
+/// Creates `amount` for the active holders, shared equally, or destroys `-amount` taken from them
+/// in proportion to what they hold, and moves the institution's running total by the same.
+fn policy(
+    tick: &mut Tick<'_>,
+    bank: EntityId,
+    holder: &str,
+    property: &str,
+    amount: i64,
+) -> Result<(), Failure> {
+    let holders = active(tick, holder);
+    if amount == 0 || holders.is_empty() || !matches!(tick.status(bank), Ok(Status::Active)) {
+        return Ok(());
+    }
+    let held = holders
+        .iter()
+        .map(|id| integer(tick, *id, property))
+        .collect::<Result<Vec<_>, _>>()?;
+    let issuing = amount > 0;
+    let (kind, running, weights) = match issuing {
+        true => ("issue", "issued", vec![1; holders.len()]),
+        false => ("withdraw", "destroyed", held.clone()),
+    };
+    let all = share::sum(&weights)?;
+    let total = if issuing { amount } else { all.min(-amount) };
+    if total == 0 {
+        return Ok(());
+    }
+    // Taking everything leaves nothing to chance.
+    let shares = if !issuing && total == all {
+        weights
+    } else {
+        let u = tick.random(kind).between(0, all - 1)?;
+        share::split(&weights, total, u)
+    };
+    let sign = if issuing { 1 } else { -1 };
+    let mut tx = tick.begin(kind, Some(bank), &[], &[])?;
+    for ((id, was), part) in holders.iter().zip(&held).zip(&shares) {
+        let now = was.checked_add(sign * *part);
+        set_whole(&mut tx, *id, property, now.ok_or(OVERFLOW)?)?;
+    }
+    let before = integer(&tx, bank, running)?;
+    set_whole(
+        &mut tx,
+        bank,
+        running,
+        before.checked_add(total).ok_or(OVERFLOW)?,
+    )?;
+    commit(tx)
+}
+
+/// Money may change only as far as the institution's totals rise to record it, and they never fall.
+fn supply(
+    world: &World,
+    changes: &[Change],
+    property: &str,
+    bank: EntityId,
+) -> Result<(), Failure> {
+    let net = fixed_money::net_change(world, changes, property)?;
+    let rise = |name: &str| -> i128 {
+        changes
+            .iter()
+            .map(|change| match change {
+                Change::Property {
+                    entity,
+                    name: changed,
+                    before,
+                    after,
+                } if *entity == bank && changed == name => {
+                    fixed_money::amount(after) - fixed_money::amount(before)
+                }
+                _ => 0,
+            })
+            .sum()
+    };
+    let (issued, destroyed) = (rise("issued"), rise("destroyed"));
+    if issued < 0 || destroyed < 0 {
+        return Err("a running total of the institution may not fall".into());
+    }
+    if net != issued - destroyed {
+        return Err(format!(
+            "the total of {property} would change by {net:+}, but the institution records {:+}",
+            issued - destroyed
+        )
+        .into());
+    }
+    Ok(())
+}

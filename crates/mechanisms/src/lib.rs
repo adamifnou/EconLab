@@ -3,6 +3,7 @@
 mod administrative_allocation;
 mod check;
 mod fixed_money;
+mod issued_money;
 mod posted_prices;
 mod recipe;
 mod share;
@@ -30,6 +31,7 @@ pub fn catalogue() -> Vec<Module> {
         administrative_allocation::module(),
         fixed_money::module(),
         posted_prices::module(),
+        issued_money::module(),
     ]
 }
 

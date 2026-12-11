@@ -29,8 +29,8 @@ pub(crate) fn module() -> Module {
 }
 
 /// Every type with the property must hold it as a required, mutable whole number from exactly 0,
-/// and the starting money must fit in an `i64`.
-fn starting_money(world: &World, property: &str) -> Result<(), Failure> {
+/// and the starting money must fit in an `i64`. Returns that total.
+pub(crate) fn starting_money(world: &World, property: &str) -> Result<i64, Failure> {
     let mut found = false;
     for entity_type in world.entity_types() {
         let Some(declared) = entity_type.properties.iter().find(|p| p.name == property) else {
@@ -47,14 +47,12 @@ fn starting_money(world: &World, property: &str) -> Result<(), Failure> {
         return Err(format!("no type has the property {property}").into());
     }
     let total: i128 = world.entity_ids().map(|id| held(world, id, property)).sum();
-    if total > i128::from(i64::MAX) {
-        return Err(format!("the total of {property} is more than {}", i64::MAX).into());
-    }
-    Ok(())
+    i64::try_from(total)
+        .map_err(|_| format!("the total of {property} is more than {}", i64::MAX).into())
 }
 
 /// A value as money: whole numbers count as themselves, anything else (null) as 0.
-fn amount(value: &Value) -> i128 {
+pub(crate) fn amount(value: &Value) -> i128 {
     match value {
         Value::Integer(n) => i128::from(*n),
         _ => 0,
@@ -68,7 +66,13 @@ fn held(world: &World, id: EntityId, property: &str) -> i128 {
         .map_or(0, |value| amount(&value))
 }
 
-fn supply(world: &World, changes: &[Change], property: &str) -> Result<(), Failure> {
+/// How much money a transaction creates (or destroys, if negative) over the whole world. Refuses
+/// debts, and an ended entity that still holds money.
+pub(crate) fn net_change(
+    world: &World,
+    changes: &[Change],
+    property: &str,
+) -> Result<i128, Failure> {
     // Money each touched entity held before the transaction.
     let mut before: BTreeMap<EntityId, i128> = BTreeMap::new();
     for change in changes {
@@ -107,9 +111,12 @@ fn supply(world: &World, changes: &[Change], property: &str) -> Result<(), Failu
         }
         total += now - was;
     }
-    if total == 0 {
-        Ok(())
-    } else {
-        Err(format!("the total of {property} would change by {total:+}").into())
+    Ok(total)
+}
+
+fn supply(world: &World, changes: &[Change], property: &str) -> Result<(), Failure> {
+    match net_change(world, changes, property)? {
+        0 => Ok(()),
+        total => Err(format!("the total of {property} would change by {total:+}").into()),
     }
 }

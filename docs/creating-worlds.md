@@ -2,7 +2,7 @@
 
 A **world** is an economy you describe and then run. You say who lives in it, what they own and which rules they follow. EconLab runs it one day at a time.
 
-For now, worlds are written in Rust. You don't need to know Rust well: you can copy the examples here and change the values. Both examples are run by `cargo test`.
+For now, worlds are written in Rust. You don't need to know Rust well: you can copy the examples here and change the values. All three examples are run by `cargo test`.
 
 You need Rust installed and a copy of this repository.
 
@@ -308,15 +308,116 @@ Producers pay for labour, and households pay for the good. Use it instead of `ad
 
 The money property must be a mutable whole number from 0, with no maximum. Give producers some to start with, or they can't hire anyone.
 
-List it after `subsistence` and `fixed_money`.
+List it after `subsistence` and after `fixed_money` or `issued_money`, whichever you use.
 
 ### `fixed_money` (version 1, category Finance)
 
-Stops the simulation if money is ever made or lost.
+Stops the simulation if money is ever made or lost. Use it when nobody creates or destroys money. It can't be listed together with `issued_money`.
 
 | Setting | Meaning |
 |---|---|
 | `property` | the name of the money property |
+
+### `issued_money` (version 1, categories Finance and Institutions)
+
+An institution, such as a central bank, creates new money or takes it away once each period, and keeps the totals. It replaces `fixed_money`: they can't both be listed.
+
+| Setting | Meaning |
+|---|---|
+| `property` | the name of the money property |
+| `issuer` | the type of the institution, such as `central_bank` |
+| `holder` | the type that receives new money, and gives it up when money is taken |
+| `amount` | a whole number: the money to create each period, or to take away if negative |
+| `every` | the period: the calendar's unit, such as `day`, or one of its periods |
+
+The issuer type needs these two properties. Both must be required, mutable whole numbers from 0 with no maximum, and start at 0:
+
+| Property | Meaning |
+|---|---|
+| `issued` | all the money created so far, counting the money the world starts with |
+| `destroyed` | all the money taken away so far |
+
+There must be exactly one active entity of the issuer type. The holder type needs the money property.
+
+Everyone's money always equals `issued` minus `destroyed`. Nothing else can change the money: if anything tries, the simulation stops.
+
+New money is shared out equally between the active holders, and chance decides who gets the odd unit. Money taken away comes from the holders in proportion to what each holds, so nobody goes below 0. If there is nothing left to take, nothing happens.
+
+Here is `money_village()` with a central bank that creates 10 money a day for the households:
+
+```rust
+use econlab_kernel::{EntityType, Property, Value, ValueType};
+use econlab_mechanisms::{catalogue, money_village};
+use econlab_model::{Category, EntityGroup, Model, ModuleUse};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 1. Take money_village() and add a central bank.
+    let mut manifest = money_village();
+    manifest.entity_types.push(EntityType {
+        name: "central_bank".to_string(),
+        version: 1,
+        properties: ["issued", "destroyed"]
+            .into_iter()
+            .map(|name| Property {
+                name: name.to_string(),
+                value_type: ValueType::Integer { min: Some(0), max: None },
+                optional: false,
+                default: Value::Integer(0),
+                unit: None,
+                mutable: true,
+            })
+            .collect(),
+    });
+    manifest.initial.push(EntityGroup {
+        entity_type: "central_bank".to_string(),
+        count: 1,
+        values: vec![],
+        stocks: vec![],
+    });
+    manifest.absent.retain(|category| *category != Category::Institutions);
+
+    // 2. Replace fixed_money, which is module 1, with issued_money.
+    manifest.modules[1] = ModuleUse {
+        id: "issued_money".to_string(),
+        version: 1,
+        parameters: vec![
+            ("property".to_string(), Value::String("money".to_string())),
+            ("issuer".to_string(), Value::String("central_bank".to_string())),
+            ("holder".to_string(), Value::String("household".to_string())),
+            ("amount".to_string(), Value::Integer(10)),
+            ("every".to_string(), Value::String("day".to_string())),
+        ],
+    };
+
+    // 3. Run ten days.
+    let mut model = Model::start(manifest, &catalogue())?;
+    let mut day = 0;
+    for _ in 0..10 {
+        day = model.step()?;
+    }
+
+    // 4. Print each household's money.
+    let world = model.world();
+    for id in world.entity_ids() {
+        if world.type_name(id)? == "household" {
+            let Value::Integer(money) = world.property(id, "money")? else {
+                panic!("money is a whole number");
+            };
+            println!("day {day}: a household has {money} money");
+#           assert_eq!(money, 10);
+        }
+    }
+    Ok(())
+}
+```
+
+Save it as `crates/mechanisms/examples/issued_money.rs` and run `cargo run -p econlab-mechanisms --example issued_money`. It prints one line for each of the ten households:
+
+```text
+day 10: a household has 10 money
+```
+
+Each household gets 1 a day, so after ten days each has 10. The bakery keeps its 60.
 
 ## When a world is refused
 
@@ -326,7 +427,7 @@ Stops the simulation if money is ever made or lost.
 |---|---|
 | `category Finance is neither used by a listed module nor declared absent` | Add the category to `absent`, or list a module that belongs to it. |
 | `category Finance is declared absent but module fixed_money belongs to it` | Remove the category from `absent`. |
-| `module posted_prices requires interface money version 1, which no earlier module provides` | List the module that provides it first: here, `fixed_money`. |
+| `module posted_prices requires interface money version 1, which no earlier module provides` | List `fixed_money` or `issued_money` first, before `posted_prices`. |
 | `module recipe is asked for at version 2 but the catalogue has version 1` | Use the version it has. |
 | `parameter price of module posted_prices has no default and is not set` | Add the setting. |
 | `module recipe failed to install: ...` | The rest of the message says what is missing: usually a type, resource or property the module needs. |
