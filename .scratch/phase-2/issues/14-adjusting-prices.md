@@ -91,7 +91,7 @@ Version 1, category Allocation. It provides `allocation` version 1, requires `ho
 
 **Installing.** It refuses whatever `posted_prices` would. It also refuses, saying why, if:
 
-- the household type lacks `wage`, or the producer type lacks `price`, as a required, mutable whole number with a minimum of 1 or more and no maximum;
+- the household type lacks `wage`, or the producer type lacks `price`, as a required, mutable whole number with a minimum of exactly 1 and no maximum;
 - `money` is `wage` or `price`.
 
 ### 4. The guide
@@ -124,7 +124,7 @@ Each result was tried first in a throwaway model, with at least 40 seeds.
 
 ## Design limits
 
-- `econlab-kernel`, `econlab-model`, `village()`, `money_village()` and the other modules' behaviour do not change, including `posted_prices`' random draws. If one must, stop and ask the user. Sharing `posted_prices`' code is fine.
+- `econlab-kernel`, `econlab-model`, `village()`, `money_village()` and the other modules' behaviour do not change, including `posted_prices`' random draws. One exception: when demand passes the `i64` limit and nobody sells, a `posted_prices` day now completes. If one must, stop and ask the user. Sharing `posted_prices`' code is fine.
 - The module keeps its state in the world (ADR 0005), so saves need no change.
 - In each market, each entity's money is set at most once, and each price at most once.
 - A market's cost is at most the number of buyers times the number of different prices, plus `n log n` in the number of entities. It stops early once nobody can buy more.

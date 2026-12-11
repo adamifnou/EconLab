@@ -329,7 +329,7 @@ After each market, each seller moves its own price for the next day:
 
 The household type needs a `wage` property, and the producer type needs a `price` property. Each must be a required, mutable whole number with a minimum of 1 and no maximum. You set their starting values in `initial`. The money property can't be called `wage` or `price`.
 
-Count money in small units, such as cents. A price of 2 can only move by 1, which is half of it. At 200, a 5% step is 10.
+Count money in small units, such as cents. At 5%, a price of 2 still moves by 1, which is half of it. At 200, a 5% step is 10.
 
 Use it instead of `posted_prices` or `administrative_allocation`; it can't be listed with either.
 
