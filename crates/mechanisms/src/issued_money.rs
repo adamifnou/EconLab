@@ -51,15 +51,16 @@ pub(crate) fn module() -> Module {
                 phase: "policy".to_string(),
                 every,
                 offset: 0,
-                run: Box::new(move |tick| issue(tick, &issuer, &holder, &property, amount)),
+                run: Box::new(move |tick| policy(tick, &issuer, &holder, &property, amount)),
             });
             Ok(())
         },
     }
 }
 
-/// Creates `amount` for the active holders, shared equally, and raises the institution's `issued`.
-fn issue(
+/// Creates `amount` for the active holders, shared equally, or destroys `-amount` taken from them
+/// in proportion to what they hold, and moves the institution's running total by the same.
+fn policy(
     tick: &mut Tick<'_>,
     issuer: &str,
     holder: &str,
@@ -69,28 +70,51 @@ fn issue(
     let (Some(&bank), holders) = (active(tick, issuer).first(), active(tick, holder)) else {
         return Ok(());
     };
-    if amount <= 0 || holders.is_empty() {
+    if amount == 0 || holders.is_empty() {
         return Ok(());
     }
-    let count = i64::try_from(holders.len()).map_err(|_| OVERFLOW)?;
-    let u = tick.random("issue").between(0, count - 1)?;
-    let shares = share::split(&vec![1; holders.len()], amount, u);
-    let mut tx = tick.begin("issue", Some(bank), &[], &[])?;
-    for (id, given) in holders.iter().zip(&shares) {
-        let held = integer(&tx, *id, property)?;
-        set_whole(
-            &mut tx,
-            *id,
-            property,
-            held.checked_add(*given).ok_or(OVERFLOW)?,
-        )?;
+    let issuing = amount > 0;
+    let held = holders
+        .iter()
+        .map(|id| integer(tick, *id, property))
+        .collect::<Result<Vec<_>, _>>()?;
+    let weights = if issuing {
+        vec![1; holders.len()]
+    } else {
+        held.clone()
+    };
+    let all = share::sum(&weights)?;
+    let total = amount.abs().min(if issuing { amount } else { all });
+    let (kind, running) = if issuing {
+        ("issue", "issued")
+    } else {
+        ("withdraw", "destroyed")
+    };
+    // Taking everything leaves nothing to chance.
+    let shares = if total == all && !issuing {
+        weights
+    } else {
+        let u = tick.random(kind).between(0, all - 1)?;
+        share::split(&weights, total, u)
+    };
+    if total == 0 {
+        return Ok(());
     }
-    let issued = integer(&tx, bank, "issued")?;
+    let mut tx = tick.begin(kind, Some(bank), &[], &[])?;
+    for ((id, was), part) in holders.iter().zip(&held).zip(&shares) {
+        let now = if issuing {
+            was.checked_add(*part)
+        } else {
+            was.checked_sub(*part)
+        };
+        set_whole(&mut tx, *id, property, now.ok_or(OVERFLOW)?)?;
+    }
+    let before = integer(&tx, bank, running)?;
     set_whole(
         &mut tx,
         bank,
-        "issued",
-        issued.checked_add(amount).ok_or(OVERFLOW)?,
+        running,
+        before.checked_add(total).ok_or(OVERFLOW)?,
     )?;
     commit(tx)
 }
