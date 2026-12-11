@@ -377,8 +377,9 @@ fn die(
         let left: Vec<usize> = (0..people.members.len())
             .filter(|n| people.members[*n].alive && people.members[*n].home == Some(home))
             .collect();
+        let idle = inactive_at(tick, config, home);
         let mut target = None;
-        if !left.is_empty() {
+        if !left.is_empty() || !idle.is_empty() {
             target = new_home(tick, config, people, id, home)?;
             let Some(target) = target else {
                 bury(tick, id)?;
@@ -408,7 +409,7 @@ fn die(
         let (money_shares, goods_shares) = (draw("money", money)?, draw("goods", goods)?);
         let mut tx = tick.begin("death", Some(id), &[], &[])?;
         tx.set_status(id, Status::Ended)?;
-        for id in &moved {
+        for id in moved.iter().chain(&idle) {
             if let Some(target) = target {
                 tx.set_property(*id, "home", Value::Reference(target))?;
             }
@@ -468,6 +469,15 @@ fn bury(tick: &mut Tick<'_>, id: EntityId) -> Result<(), Failure> {
     let mut tx = tick.begin("death", Some(id), &[], &[])?;
     tx.set_status(id, Status::Ended)?;
     commit(tx)
+}
+
+/// The members of a household who are not active but not ended, in identifier order.
+fn inactive_at(world: &World, config: &Config, home: EntityId) -> Vec<EntityId> {
+    people(world, &config.person)
+        .into_iter()
+        .filter(|id| !matches!(world.status(*id), Ok(Status::Active)))
+        .filter(|id| world.property(*id, "home") == Ok(Value::Reference(home)))
+        .collect()
 }
 
 /// Where those left in the dead person's household go: the home of their oldest living adult
