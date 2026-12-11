@@ -113,10 +113,6 @@ impl Spec {
         id(number as u64)
     }
 
-    pub fn row_id(&self, number: usize) -> EntityId {
-        id((self.homes.len() + number) as u64)
-    }
-
     pub fn state_id(&self) -> EntityId {
         id((self.homes.len() + self.rows.len()) as u64)
     }

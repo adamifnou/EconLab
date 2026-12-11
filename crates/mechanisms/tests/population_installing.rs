@@ -2,7 +2,7 @@
 
 use econlab_kernel::{Period, Property, Value, ValueType};
 use econlab_mechanisms::{catalogue, village};
-use econlab_model::{Category, EntityGroup, Manifest, ManifestError, Model};
+use econlab_model::{EntityGroup, Manifest, ManifestError, Model};
 
 mod common;
 use common::population::{Spec, home, id, person, row, spec};
@@ -206,10 +206,27 @@ fn it_refuses_a_type_resource_period_or_property_that_is_missing_or_wrong() {
                 &mut cases,
                 &format!("{second} the same as {first}"),
                 Box::new(move |m| set_parameter(m, "population", second, text(first_type))),
-                &[first_type],
+                &[first, second, "both", first_type],
             );
         }
     }
+    // With one household, the recipient being it is the only fault.
+    refuse(
+        &mut cases,
+        "recipient the same as household, with one household",
+        Box::new(|m| {
+            // Household 1 goes, and its person moves into household 0.
+            let second = m.initial.iter().rposition(|g| g.entity_type == "household");
+            m.initial.remove(second.unwrap());
+            for (name, value) in &mut groups_of(m, "person").last().unwrap().values {
+                if name == "home" {
+                    *value = Value::Reference(id(0));
+                }
+            }
+            set_parameter(m, "population", "recipient", text("household"));
+        }),
+        &["recipient", "household", "both"],
+    );
 
     // The properties.
     let float = || ValueType::Float {
@@ -577,23 +594,7 @@ fn it_installs_with_or_without_money_in_village_and_with_the_unit_as_every() {
     // In `village()`, which has no money, with the types added and its households inhabited.
     let mut inhabited = spec();
     inhabited.people = (0..10).map(|_| person(-9000, None)).collect();
-    let added = inhabited.manifest();
-    let mut manifest = village();
-    manifest
-        .absent
-        .retain(|category| *category != Category::Demographics);
-    manifest.calendar.periods = added.calendar.periods.clone();
-    for name in ["need", "hours"] {
-        property(&mut manifest, "household", name).mutable = true;
-    }
-    for kind in added.entity_types {
-        if kind.name != "household" {
-            manifest.entity_types.push(kind);
-        }
-    }
-    manifest.initial.extend(added.initial);
-    manifest.modules.extend(added.modules);
-    installs("in village()", manifest);
+    installs("in village()", inhabited.added_to(village()));
 }
 
 #[test]

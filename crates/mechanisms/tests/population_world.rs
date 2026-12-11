@@ -10,11 +10,12 @@ mod common;
 use common::population::{Row, Spec, home, person, row, spec};
 
 fn rows() -> Vec<Row> {
-    // Children, adults who have about 0.06 children a year each and die at 5% a year, the old.
+    // Every age has births and deaths: adults have about 0.06 children a year each and die at
+    // 5% a year; the children and the old have a few births and the old die fast.
     vec![
-        row(0, 0, 500, 2, 0),
+        row(0, 500, 500, 2, 0),
         row(20, 6_000, 5_000, 3, 8),
-        row(65, 0, 25_000, 2, 0),
+        row(65, 1_000, 25_000, 2, 0),
     ]
 }
 
