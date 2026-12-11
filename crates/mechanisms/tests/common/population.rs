@@ -291,6 +291,33 @@ impl Spec {
         }
     }
 
+    /// `base` (a village, whose first entities are its households, one per `home` number used by
+    /// the people) with `population` added: the people, the table and the recipient of this spec.
+    pub fn added_to(&self, mut base: Manifest) -> Manifest {
+        let added = self.manifest();
+        base.absent
+            .retain(|category| *category != Category::Demographics);
+        base.calendar.periods = added.calendar.periods;
+        for kind in &mut base.entity_types {
+            if kind.name == "household" {
+                for property in &mut kind.properties {
+                    if property.name == "need" || property.name == "hours" {
+                        property.mutable = true;
+                    }
+                }
+            }
+        }
+        base.entity_types.extend(
+            added
+                .entity_types
+                .into_iter()
+                .filter(|k| k.name != "household"),
+        );
+        base.initial.extend(added.initial);
+        base.modules.extend(added.modules);
+        base
+    }
+
     /// Starts the model, with the real catalogue.
     pub fn start(&self) -> Result<Model, econlab_model::ManifestError> {
         Model::start(self.manifest(), &catalogue())
