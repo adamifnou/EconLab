@@ -1,6 +1,7 @@
 //! Helpers shared by the test files; each file uses only some of them.
 #![allow(dead_code)]
 
+use econlab_kernel::StepError;
 use econlab_kernel::{Change, Process, TransactionError};
 use econlab_kernel::{
     EntityId, EntityType, Event, Property, StockFlow, Tick, Value, ValueType, World,
@@ -883,4 +884,73 @@ pub fn property_changes(event: &Event) -> Vec<(EntityId, String, Value, Value)> 
         .collect();
     changes.sort_by_key(|c| (c.0, c.1.clone()));
     changes
+}
+
+// ---- Running one day of a market world ----
+
+pub struct Day {
+    pub model: Model,
+    pub ids: Vec<EntityId>,
+    pub events: Vec<Event>,
+}
+
+impl Day {
+    pub fn money(&self, at: usize) -> i64 {
+        money_of(self.model.world(), self.ids[at])
+    }
+    pub fn stock(&self, at: usize, resource: &str) -> i64 {
+        self.model.world().stock(self.ids[at], resource).unwrap()
+    }
+    pub fn count(&self, kind: &str) -> usize {
+        self.events.iter().filter(|e| e.info.kind == kind).count()
+    }
+    /// What each entity (by position) received in the events of this kind.
+    pub fn got(&self, kind: &str) -> Vec<i64> {
+        let moved = transfers(&self.events, 1, kind);
+        self.ids
+            .iter()
+            .map(|id| moved.iter().filter(|t| t.1 == *id).map(|t| t.3).sum())
+            .collect()
+    }
+    /// What each entity (by position) gave in the events of this kind.
+    pub fn gave(&self, kind: &str) -> Vec<i64> {
+        let moved = transfers(&self.events, 1, kind);
+        self.ids
+            .iter()
+            .map(|id| moved.iter().filter(|t| t.0 == *id).map(|t| t.3).sum())
+            .collect()
+    }
+}
+
+pub fn run_with(manifest: Manifest, modules: &[Module]) -> Day {
+    let mut model = Model::start(manifest, modules).unwrap();
+    let ids = model.world().entity_ids().collect();
+    model.step().unwrap();
+    let events = model.take_events();
+    Day { model, ids, events }
+}
+
+pub fn run(manifest: Manifest) -> Day {
+    run_with(manifest, &market_modules())
+}
+
+pub struct Random(pub u64);
+
+impl Random {
+    pub fn below(&mut self, n: i64) -> i64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % n as u64) as i64
+    }
+}
+
+pub fn process_error(model: &mut Model) -> StepError {
+    let error = model.step().unwrap_err();
+    assert!(
+        matches!(error, StepError::Process { tick: 1, .. }),
+        "{error:?}"
+    );
+    assert_eq!(model.step(), Err(error.clone()));
+    error
 }

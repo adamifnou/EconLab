@@ -3,65 +3,17 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
-use econlab_kernel::{Change, EntityId, Event, StepError, StockFlow, Value};
+use econlab_kernel::{Change, EntityId, Event, StockFlow, Value};
 use econlab_mechanisms::{catalogue, money_village, village};
-use econlab_model::{Manifest, Model, Module, Setup};
+use econlab_model::{Manifest, Model, Setup};
 
 mod common;
 use common::{
-    Installed, daily, deactivating, kinds, market_manifest, market_modules, money_of,
-    set_parameter, transfers,
+    Day, Installed, Random, daily, deactivating, kinds, market_manifest, market_modules, money_of,
+    process_error, run, set_parameter, transfers,
 };
 
 const MAX: i64 = i64::MAX;
-
-// ---- Running one day of a market world ----
-
-struct Day {
-    model: Model,
-    ids: Vec<EntityId>,
-    events: Vec<Event>,
-}
-
-impl Day {
-    fn money(&self, at: usize) -> i64 {
-        money_of(self.model.world(), self.ids[at])
-    }
-    fn stock(&self, at: usize, resource: &str) -> i64 {
-        self.model.world().stock(self.ids[at], resource).unwrap()
-    }
-    fn count(&self, kind: &str) -> usize {
-        self.events.iter().filter(|e| e.info.kind == kind).count()
-    }
-    /// What each entity (by position) received in the events of this kind.
-    fn got(&self, kind: &str) -> Vec<i64> {
-        let moved = transfers(&self.events, 1, kind);
-        self.ids
-            .iter()
-            .map(|id| moved.iter().filter(|t| t.1 == *id).map(|t| t.3).sum())
-            .collect()
-    }
-    /// What each entity (by position) gave in the events of this kind.
-    fn gave(&self, kind: &str) -> Vec<i64> {
-        let moved = transfers(&self.events, 1, kind);
-        self.ids
-            .iter()
-            .map(|id| moved.iter().filter(|t| t.0 == *id).map(|t| t.3).sum())
-            .collect()
-    }
-}
-
-fn run_with(manifest: Manifest, modules: &[Module]) -> Day {
-    let mut model = Model::start(manifest, modules).unwrap();
-    let ids = model.world().entity_ids().collect();
-    model.step().unwrap();
-    let events = model.take_events();
-    Day { model, ids, events }
-}
-
-fn run(manifest: Manifest) -> Day {
-    run_with(manifest, &market_modules())
-}
 
 // ---- Finding a seed for each draw `u` ----
 
@@ -335,17 +287,6 @@ fn at_a_price_of_1_the_bakery_goes_broke_in_6_days_and_nobody_eats_after() {
 
 // ---- Properties over many random worlds ----
 
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, n: i64) -> i64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 % n as u64) as i64
-    }
-}
-
 /// Checks one day's market against the ticket's rule. `buyers` and `sellers` are positions.
 /// `demands` is what each buyer demands, `offers` what each seller offers.
 #[allow(clippy::too_many_arguments)]
@@ -579,16 +520,6 @@ fn a_day_completes_without_producers_households_labour_bread_or_money_and_a_mark
 }
 
 // ---- Amounts at the limit ----
-
-fn process_error(model: &mut Model) -> StepError {
-    let error = model.step().unwrap_err();
-    assert!(
-        matches!(error, StepError::Process { tick: 1, .. }),
-        "{error:?}"
-    );
-    assert_eq!(model.step(), Err(error.clone()));
-    error
-}
 
 #[test]
 fn amounts_near_the_i64_limit_trade_exactly() {
