@@ -317,3 +317,121 @@ fn a_birth_tick_near_the_smallest_whole_number_or_too_many_runs_a_year_stop_with
     let failure = first_failure(manifest, 3);
     assert!(failure.is_some(), "{failure:?}");
 }
+
+/// Pauses the person with this identifier over tick 360, so the run at tick 360 passes them by.
+fn pause_one(tick: &mut econlab_kernel::Tick<'_>, who: u64) -> common::Installed {
+    let status = match tick.number() {
+        359 => Status::Inactive,
+        361 => Status::Active,
+        _ => return Ok(()),
+    };
+    let mut tx = tick.begin("pause", None, &[], &[])?;
+    tx.set_status(id(who), status)?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn pause_seven(tick: &mut econlab_kernel::Tick<'_>) -> common::Installed {
+    pause_one(tick, 7)
+}
+
+fn pause_eight(tick: &mut econlab_kernel::Tick<'_>) -> common::Installed {
+    pause_one(tick, 8)
+}
+
+fn install_pause_seven(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(daily("pause", "demographics", pause_seven));
+    Ok(())
+}
+
+fn install_pause_eight(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(daily("pause", "demographics", pause_eight));
+    Ok(())
+}
+
+#[test]
+fn an_inactive_member_moves_out_with_the_last_adult_dying_or_stays_when_there_is_nowhere_to_go() {
+    // Rows: under 40 safe; 40 to 42 certain births; 43 to 49 certain death; 50 and over certain death.
+    let rows = vec![
+        row(0, 0, 0, 2, 0),
+        row(40, 100_000, 0, 4, 10),
+        row(43, 0, 100_000, 4, 10),
+        row(50, 0, 100_000, 5, 12),
+    ];
+    let run = |homes: usize, install: fn(&mut econlab_model::Setup<'_>) -> common::Installed| {
+        let mut world: Spec = spec();
+        world.money = true;
+        world.every = "year".to_string();
+        world.rows = rows.clone();
+        world.homes = vec![home(101, 7); homes];
+        // The adult, 60, dies in the run at tick 360; the other, 40, is paused then.
+        world.people = vec![person(-21_600, Some(0)), person(-14_400, Some(0))];
+        if homes == 2 {
+            // Someone safe, 30, lives in the other household.
+            world.people.push(person(-10_800, Some(1)));
+        }
+        let mut manifest = world.manifest();
+        manifest.modules.insert(0, uses("pause"));
+        let mut modules = catalogue();
+        modules.push(module("pause", vec![], vec![], vec![], install));
+        (world.clone(), Model::start(manifest, &modules).unwrap())
+    };
+    let sleeper = |world: &Spec| world.person_id(1);
+
+    // Another household: the sleeper moves there in the death event, and later lives on.
+    let (world, mut model) = run(2, install_pause_eight);
+    assert_eq!(world.person_number(1), 8);
+    model.take_events();
+    for _ in 0..360 {
+        model.step().unwrap();
+    }
+    let events = model.take_events();
+    let death = events
+        .iter()
+        .find(|e| e.info.kind == "death" && e.info.source == Some(world.person_id(0)))
+        .unwrap();
+    assert!(death.changes.iter().any(|c| matches!(c,
+        Change::Property { entity, name, after, .. }
+            if *entity == sleeper(&world)
+                && name == "home"
+                && *after == Value::Reference(world.household_id(1)))));
+    assert_eq!(
+        model.world().status(world.household_id(0)),
+        Ok(Status::Ended)
+    );
+    assert_eq!(
+        model.world().property(sleeper(&world), "home"),
+        Ok(Value::Reference(world.household_id(1)))
+    );
+    // Back at tick 361: a birth at tick 720 and a death at tick 1080, with no error.
+    for _ in 360..1200 {
+        model.step().unwrap();
+    }
+    let events = model.take_events();
+    let of = |kind: &str| {
+        events
+            .iter()
+            .filter(|e| e.info.kind == kind && e.info.source == Some(sleeper(&world)))
+            .count()
+    };
+    assert_eq!((of("birth"), of("death")), (1, 1));
+
+    // No other household: it stays open with its money and bread, and the sleeper stays in it.
+    let (world, mut model) = run(1, install_pause_seven);
+    assert_eq!(world.person_number(1), 7);
+    for _ in 0..360 {
+        model.step().unwrap();
+    }
+    assert_eq!(
+        model.world().status(world.household_id(0)),
+        Ok(Status::Active)
+    );
+    assert_eq!(
+        held(&model, world.household_id(0)),
+        (Value::Integer(101), 7)
+    );
+    assert_eq!(
+        model.world().property(sleeper(&world), "home"),
+        Ok(Value::Reference(world.household_id(0)))
+    );
+}
