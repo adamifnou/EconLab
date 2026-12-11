@@ -53,10 +53,24 @@ pub fn home(money: i64, bread: i64) -> Home {
 pub struct Person {
     pub born: i64,
     pub home: Option<usize>,
+    /// The number of an earlier person, who is this one's parent.
+    pub parent: Option<usize>,
 }
 
 pub fn person(born: i64, home: Option<usize>) -> Person {
-    Person { born, home }
+    Person {
+        born,
+        home,
+        parent: None,
+    }
+}
+
+/// A person whose parent is the earlier person number `parent`.
+pub fn child(born: i64, home: Option<usize>, parent: usize) -> Person {
+    Person {
+        parent: Some(parent),
+        ..person(born, home)
+    }
 }
 
 #[derive(Clone)]
@@ -87,7 +101,8 @@ pub fn spec() -> Spec {
     }
 }
 
-fn id(number: u64) -> EntityId {
+/// The entity with this identifier, if the world has issued it.
+pub fn id(number: u64) -> EntityId {
     serde_json::from_value(serde_json::json!(number)).unwrap()
 }
 
@@ -232,6 +247,12 @@ impl Spec {
                 values.push((
                     "home".to_string(),
                     Value::Reference(self.household_id(number)),
+                ));
+            }
+            if let Some(number) = who.parent {
+                values.push((
+                    "parent".to_string(),
+                    Value::Reference(self.person_id(number)),
                 ));
             }
             initial.push(group("person", values, 0));

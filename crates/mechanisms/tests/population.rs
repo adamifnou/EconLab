@@ -1,5 +1,5 @@
 mod common;
-use common::population::{home, person, row, spec};
+use common::population::{Spec, child, home, id, person, row, spec};
 use econlab_kernel::{Change, EntityId, Event, Status, Value};
 
 #[test]
@@ -362,4 +362,199 @@ fn a_household_with_another_adult_stays_open_holding_what_it_had() {
         Ok(Value::Integer(5))
     );
     assert_eq!(model.world().stock(world.state_id(), "bread"), Ok(2));
+}
+
+thread_local! {
+    /// What the probe drew, by (stream, entity, heirs).
+    static DRAWN: std::cell::RefCell<std::collections::HashMap<(&'static str, u64, i64), i64>> =
+        Default::default();
+}
+
+fn install_probe(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(common::daily("life", "demographics", |tick| {
+        if tick.number() == 360 {
+            for stream in ["money", "goods", "orphans"] {
+                for entity in 0..64 {
+                    for heirs in 1..=3 {
+                        let draw = tick
+                            .random(stream)
+                            .for_entity(id(entity))
+                            .between(0, heirs - 1)?;
+                        DRAWN.with(|d| d.borrow_mut().insert((stream, entity, heirs), draw));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+/// The draw the module's process "population/life" makes at tick 360 in this seed's world: a
+/// probe module of the same id and process name draws from the same stream.
+fn drawn(world: &Spec, stream: &'static str, entity: u64, heirs: i64) -> i64 {
+    let probe = common::module(
+        "population",
+        vec![econlab_model::Category::Demographics],
+        vec![],
+        vec![],
+        install_probe,
+    );
+    let mut manifest = world.manifest();
+    manifest.modules[0].parameters.clear();
+    let mut model = econlab_model::Model::start(manifest, &[probe]).unwrap();
+    for _ in 0..360 {
+        model.step().unwrap();
+    }
+    DRAWN.with(|d| d.borrow()[&(stream, entity, heirs)])
+}
+
+/// Four age rows: nobody dies under 25; from 25 up to 49, certain death at a run; 50 to 99, safe;
+/// 100 and over, certain death.
+fn mortal() -> Spec {
+    let mut world = spec();
+    world.money = true;
+    world.every = "year".to_string();
+    world.rows = vec![
+        row(0, 0, 0, 2, 0),
+        row(25, 0, 100_000, 2, 0),
+        row(50, 0, 0, 2, 0),
+        row(100, 0, 100_000, 2, 0),
+    ];
+    world
+}
+
+const DEAD: i64 = -36_000; // 101 at tick 360: dies then
+const SAFE: i64 = -20_000; // 56: lives
+
+fn held(model: &econlab_model::Model, id: EntityId) -> (i64, i64) {
+    match (
+        model.world().property(id, "money"),
+        model.world().stock(id, "bread"),
+    ) {
+        (Ok(Value::Integer(money)), Ok(bread)) => (money, bread),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn what_the_dead_held_goes_to_the_first_group_of_living_heirs() {
+    // Household 0 holds 100 money and 7 bread and has the dead person (person `dead`) alone in
+    // it; every other household is empty. `gets` is who ends up with it all: a household, or the
+    // state if None.
+    let cases: [(&str, Vec<_>, Option<usize>); 6] = [
+        ("no relatives", vec![person(DEAD, Some(0))], None),
+        (
+            "a sibling and a parent elsewhere",
+            vec![
+                person(SAFE, Some(1)),
+                child(DEAD, Some(0), 0),
+                child(SAFE, Some(2), 0),
+            ],
+            Some(2),
+        ),
+        (
+            "a parent elsewhere",
+            vec![person(SAFE, Some(1)), child(DEAD, Some(0), 0)],
+            Some(1),
+        ),
+        (
+            "a grown child, a sibling and a parent elsewhere",
+            vec![
+                person(SAFE, Some(1)),
+                child(DEAD, Some(0), 0),
+                child(SAFE, Some(2), 0),
+                child(SAFE, Some(3), 1),
+            ],
+            Some(3),
+        ),
+        (
+            "two grown children in one household",
+            vec![
+                person(DEAD, Some(0)),
+                child(SAFE, Some(1), 0),
+                child(SAFE, Some(1), 0),
+            ],
+            Some(1),
+        ),
+        (
+            // Person 3 dies at the first run, leaving household 1 closed. At the second, person 1
+            // dies; the ended child gets nothing, so the sibling's household 3 does.
+            "an ended child and a sibling",
+            vec![
+                person(SAFE, Some(2)),
+                child(-35_640, Some(0), 0),
+                child(SAFE, Some(3), 0),
+                child(-9000, Some(1), 1),
+            ],
+            Some(3),
+        ),
+    ];
+    for (name, people, gets) in cases {
+        let ticks = if name.starts_with("an ended") {
+            720
+        } else {
+            360
+        };
+        let mut world = mortal();
+        world.homes = vec![home(0, 0); 4];
+        world.homes[0] = home(100, 7);
+        world.people = people;
+        let mut model = world.start().unwrap();
+        for _ in 0..ticks {
+            model.step().unwrap();
+        }
+        let holders = [0, 1, 2, 3].map(|n| world.household_id(n));
+        let receiver = gets.map_or(world.state_id(), |n| world.household_id(n));
+        for holder in holders.into_iter().chain([world.state_id()]) {
+            let expected = if holder == receiver { (100, 7) } else { (0, 0) };
+            assert_eq!(held(&model, holder), expected, "{name}");
+        }
+    }
+}
+
+#[test]
+fn two_heirs_in_different_households_share_by_the_draws_of_the_sharing_rule() {
+    // The dead person (person 0) holds 101 money and 7 bread; children 1 and 2 live elsewhere.
+    let mut shares = [
+        std::collections::BTreeSet::new(),
+        std::collections::BTreeSet::new(),
+    ];
+    for seed in 1..=16 {
+        let mut world = mortal();
+        world.homes = vec![home(101, 7), home(0, 0), home(0, 0)];
+        world.people = vec![
+            person(DEAD, Some(0)),
+            child(SAFE, Some(1), 0),
+            child(SAFE, Some(2), 0),
+        ];
+        let mut manifest = world.manifest();
+        manifest.seed = seed;
+        let mut model =
+            econlab_model::Model::start(manifest, &econlab_mechanisms::catalogue()).unwrap();
+        for _ in 0..360 {
+            model.step().unwrap();
+        }
+        // Wants of 1 each, so the first heir gets floor((A + u) / 2) - floor(u / 2).
+        let first = |amount: i64, u: i64| (amount + u) / 2 - u / 2;
+        let dead = (world.homes.len() + world.rows.len() + 1) as u64; // person 0's identifier
+        let u_money = drawn(&world, "money", dead, 2);
+        let u_goods = drawn(&world, "goods", dead, 2);
+        let (money, bread) = (first(101, u_money), first(7, u_goods));
+        assert_eq!(
+            held(&model, world.household_id(1)),
+            (money, bread),
+            "seed {seed}"
+        );
+        assert_eq!(
+            held(&model, world.household_id(2)),
+            (101 - money, 7 - bread),
+            "seed {seed}"
+        );
+        assert_eq!(held(&model, world.state_id()), (0, 0));
+        shares[0].insert(money);
+        shares[1].insert(bread);
+    }
+    assert_eq!(shares[0].len(), 2, "money rounds both ways over the seeds");
+    assert_eq!(shares[1].len(), 2, "bread rounds both ways over the seeds");
 }
