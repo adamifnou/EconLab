@@ -247,8 +247,8 @@ struct Member {
 #[derive(Default)]
 struct Home {
     adults: usize,
-    /// Indices into `People::members` of the active people, in order.
-    active: Vec<usize>,
+    /// Indices into `People::members` of the active people.
+    active: BTreeSet<usize>,
     /// The inactive people who are not ended, in identifier order.
     idle: Vec<EntityId>,
 }
@@ -301,7 +301,7 @@ impl People {
             if let Some(home) = home {
                 let at = homes.entry(home).or_default();
                 at.adults += usize::from(adult);
-                at.active.push(members.len());
+                at.active.insert(members.len());
             }
             members.push(Member {
                 id,
@@ -356,7 +356,7 @@ fn leave(tick: &mut Tick<'_>, config: &Config, people: &mut People) -> Result<()
             continue;
         }
         at_home.adults -= 1;
-        at_home.active.retain(|n| *n != index);
+        at_home.active.remove(&index);
         let mut tx = tick.begin("leave", Some(member.id), &[], &[])?;
         let founded = tx.create_entity(&config.household, &[])?;
         tx.set_status(founded, Status::Active)?;
@@ -366,7 +366,7 @@ fn leave(tick: &mut Tick<'_>, config: &Config, people: &mut People) -> Result<()
             founded,
             Home {
                 adults: 1,
-                active: vec![index],
+                active: BTreeSet::from([index]),
                 idle: vec![],
             },
         );
@@ -407,7 +407,7 @@ fn die(
         };
         let at_home = people.homes.entry(home).or_default();
         at_home.adults -= usize::from(adult);
-        at_home.active.retain(|n| *n != index);
+        at_home.active.remove(&index);
         if at_home.adults > 0 {
             bury(tick, id)?;
         } else {
@@ -428,8 +428,19 @@ fn close(
     home: EntityId,
 ) -> Result<(), Failure> {
     let id = people.members[dead].id;
-    let (left, idle) = match people.homes.get(&home) {
-        Some(at_home) => (at_home.active.clone(), at_home.idle.clone()),
+    // Nowhere to go for those left: the household stays open.
+    let nobody_left = people
+        .homes
+        .get(&home)
+        .is_none_or(|at| at.active.is_empty() && at.idle.is_empty());
+    if !nobody_left && matches!(people.households.as_slice(), [only] if *only == home) {
+        return bury(tick, id);
+    }
+    let (left, idle): (Vec<usize>, Vec<EntityId>) = match people.homes.get(&home) {
+        Some(at_home) => (
+            at_home.active.iter().copied().collect(),
+            at_home.idle.clone(),
+        ),
         None => (vec![], vec![]),
     };
     let mut target = None;
@@ -443,7 +454,6 @@ fn close(
         }
         let at_target = people.homes.entry(target).or_default();
         at_target.active.extend(&left);
-        at_target.active.sort_unstable();
         at_target.idle.extend(&idle);
         at_target.idle.sort_unstable();
     }
