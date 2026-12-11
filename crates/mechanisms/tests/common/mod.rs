@@ -740,7 +740,11 @@ pub fn number(world: &World, id: econlab_kernel::EntityId, name: &str) -> i64 {
 /// `money_village()` with a central bank and `issued_money` in place of `fixed_money`: it
 /// issues `amount` (or withdraws, if negative) from `holder` every day. The bank is created last.
 pub fn issued_village(holder: &str, amount: i64) -> Manifest {
-    let mut manifest = money_village();
+    issuing(money_village(), holder, amount)
+}
+
+/// The same for any village that lists `fixed_money` second.
+pub fn issuing(mut manifest: Manifest, holder: &str, amount: i64) -> Manifest {
     manifest.modules[1] = ModuleUse {
         id: "issued_money".to_string(),
         version: 1,
@@ -751,6 +755,47 @@ pub fn issued_village(holder: &str, amount: i64) -> Manifest {
     manifest
         .absent
         .retain(|category| *category != Category::Institutions);
+    manifest
+}
+
+/// `money_village()` with `adjusting_prices` (changes of 5) in place of `posted_prices`, the
+/// bakery starting with 6000: each household eats `each_eats` loaves a day and starts at this
+/// wage, and the bakery at this price.
+pub fn adjusting_village(each_eats: i64, wage: i64, price: i64) -> Manifest {
+    let mut manifest = money_village();
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "posted_prices")
+        .unwrap();
+    used.id = "adjusting_prices".to_string();
+    used.parameters
+        .retain(|(name, _)| name != "wage" && name != "price");
+    used.parameters.extend([
+        ("wage_change".to_string(), Value::Integer(5)),
+        ("price_change".to_string(), Value::Integer(5)),
+    ]);
+    for (entity_type, group, name, start) in [
+        ("household", 0, "wage", wage),
+        ("bakery", 1, "price", price),
+    ] {
+        manifest
+            .entity_types
+            .iter_mut()
+            .find(|entity| entity.name == entity_type)
+            .unwrap()
+            .properties
+            .push(rate(name));
+        manifest.initial[group]
+            .values
+            .push((name.to_string(), Value::Integer(start)));
+    }
+    let set = |group: &mut EntityGroup, name: &str, value: i64| {
+        group.values.retain(|(known, _)| known != name);
+        group.values.push((name.to_string(), Value::Integer(value)));
+    };
+    set(&mut manifest.initial[0], "need", each_eats);
+    set(&mut manifest.initial[1], "money", 6000);
     manifest
 }
 
