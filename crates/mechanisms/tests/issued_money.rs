@@ -1,11 +1,11 @@
 //! The module `issued_money`: money created and destroyed only by an institution.
 
-use econlab_kernel::{Change, Event, Status, StepError, Value, ValueType};
+use econlab_kernel::{Event, Status, StepError, Value, ValueType};
 use econlab_mechanisms::catalogue;
 use econlab_model::{Category, Interface, Model, Parameter};
 
 mod common;
-use common::{holders, number, policy, world_of};
+use common::{everyones_money, holders, number, policy, property_changes, world_of};
 
 fn issues(events: &[Event]) -> Vec<&Event> {
     events.iter().filter(|e| e.info.kind == "issue").collect()
@@ -128,25 +128,6 @@ fn draw_on_day_1(seed: u64, stream: &str, max: i64) -> i64 {
     DRAWN.with(|drawn| drawn.get())
 }
 
-/// The property changes of an event, sorted, as (entity, name, before, after).
-fn property_changes(event: &Event) -> Vec<(econlab_kernel::EntityId, String, Value, Value)> {
-    let mut changes: Vec<_> = event
-        .changes
-        .iter()
-        .map(|change| match change {
-            Change::Property {
-                entity,
-                name,
-                before,
-                after,
-            } => (*entity, name.clone(), before.clone(), after.clone()),
-            other => panic!("unexpected change {other:?}"),
-        })
-        .collect();
-    changes.sort_by_key(|c| (c.0, c.1.clone()));
-    changes
-}
-
 #[test]
 fn issuing_7_to_three_holders_shares_it_by_the_draw_and_records_one_issue_event() {
     let expected = [[2, 2, 3], [2, 3, 2], [3, 2, 2]];
@@ -180,19 +161,6 @@ fn issuing_7_to_three_holders_shares_it_by_the_draw_and_records_one_issue_event(
         assert_eq!(event.info.kind, "issue", "u {u}");
         assert_eq!(event.info.source, Some(bank), "u {u}");
         assert_eq!(event.info.tick, 1, "u {u}");
-        let mut changes: Vec<(econlab_kernel::EntityId, String, Value, Value)> = event
-            .changes
-            .iter()
-            .map(|change| match change {
-                Change::Property {
-                    entity,
-                    name,
-                    before,
-                    after,
-                } => (*entity, name.clone(), before.clone(), after.clone()),
-                other => panic!("u {u}: unexpected change {other:?}"),
-            })
-            .collect();
         let mut wanted: Vec<_> = (1..=3)
             .map(|i| {
                 (
@@ -209,9 +177,8 @@ fn issuing_7_to_three_holders_shares_it_by_the_draw_and_records_one_issue_event(
             Value::Integer(0),
             Value::Integer(7),
         ));
-        changes.sort_by_key(|c| (c.0, c.1.clone()));
         wanted.sort_by_key(|c| (c.0, c.1.clone()));
-        assert_eq!(changes, wanted, "u {u}");
+        assert_eq!(property_changes(event), wanted, "u {u}");
     }
     assert_eq!(seen, [true; 3], "every u should occur within 200 seeds");
 }
@@ -392,17 +359,6 @@ fn kinds_of_policy(events: &[Event]) -> Vec<(u64, String)> {
         .collect()
 }
 
-fn money_held(model: &Model) -> Vec<i64> {
-    let world = model.world();
-    world
-        .entity_ids()
-        .filter_map(|id| match world.property(id, "money") {
-            Ok(Value::Integer(n)) => Some(n),
-            _ => None,
-        })
-        .collect()
-}
-
 #[test]
 fn every_a_7_day_period_changes_money_on_days_7_and_14_only() {
     let mut manifest = world_of(
@@ -418,7 +374,7 @@ fn every_a_7_day_period_changes_money_on_days_7_and_14_only() {
     let mut events = vec![];
     for day in 1..=15_u64 {
         assert_eq!(model.step(), Ok(day));
-        let total: i64 = money_held(&model).iter().sum();
+        let total: i64 = everyones_money(model.world()).iter().sum();
         assert_eq!(
             total,
             [0, 4, 8][usize::from(day >= 7) + usize::from(day >= 14)],
@@ -532,7 +488,7 @@ fn the_institution_can_receive_its_own_new_money_and_it_counts_in_the_total() {
     assert_eq!(model.step(), Ok(1));
     assert_eq!(number(model.world(), bank, "money"), 10);
     assert_eq!(number(model.world(), bank, "issued"), 20);
-    let total: i64 = money_held(&model).iter().sum();
+    let total: i64 = everyones_money(model.world()).iter().sum();
     assert_eq!(total, 20);
     let events = model.take_events();
     assert_eq!(events.len(), 1);

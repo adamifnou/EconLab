@@ -681,3 +681,81 @@ pub fn of_type(world: &World, entity_type: &str) -> Vec<EntityId> {
         .filter(|id| world.type_name(*id) == Ok(entity_type))
         .collect()
 }
+
+// ---- checkpoints ----
+
+pub fn show(v: &Value) -> String {
+    match v {
+        Value::Float(f) => format!("Float({:016x})", f.to_bits()),
+        other => format!("{other:?}"),
+    }
+}
+
+/// Everything observable about a model, floats by their bits.
+pub fn observe(model: &Model) -> Vec<String> {
+    let w = model.world();
+    let resources: Vec<&str> = model
+        .manifest()
+        .resources
+        .iter()
+        .map(|r| r.name.as_str())
+        .collect();
+    let mut out = vec![
+        format!("tick {}", model.tick()),
+        format!("{:?}", w.check_stocks()),
+        format!("{:?}", model.manifest()),
+    ];
+    for e in w.entity_ids() {
+        let kind = w.type_name(e).unwrap();
+        let props: Vec<String> = w
+            .entity_type(kind)
+            .unwrap()
+            .properties
+            .iter()
+            .map(|p| show(&w.property(e, &p.name).unwrap()))
+            .collect();
+        let stocks: Vec<String> = resources
+            .iter()
+            .map(|r| format!("{:?}", w.stock(e, r)))
+            .collect();
+        out.push(format!(
+            "{e:?} {kind} {} {:?} {props:?} {stocks:?}",
+            w.created_at(e).unwrap(),
+            w.status(e).unwrap(),
+        ));
+    }
+    for r in &resources {
+        out.push(format!("{r} {:?}", w.stock_flow(r)));
+    }
+    out
+}
+
+/// Every entity's money, in id order, for the entities whose type has the property `money`.
+pub fn everyones_money(world: &World) -> Vec<i64> {
+    world
+        .entity_ids()
+        .filter_map(|id| match world.property(id, "money") {
+            Ok(Value::Integer(n)) => Some(n),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The property changes of an event, sorted, as (entity, name, before, after).
+pub fn property_changes(event: &Event) -> Vec<(EntityId, String, Value, Value)> {
+    let mut changes: Vec<_> = event
+        .changes
+        .iter()
+        .map(|change| match change {
+            Change::Property {
+                entity,
+                name,
+                before,
+                after,
+            } => (*entity, name.clone(), before.clone(), after.clone()),
+            other => panic!("unexpected change {other:?}"),
+        })
+        .collect();
+    changes.sort_by_key(|c| (c.0, c.1.clone()));
+    changes
+}

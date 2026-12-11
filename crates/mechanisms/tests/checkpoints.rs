@@ -5,54 +5,9 @@ use econlab_mechanisms::{catalogue, money_village, village};
 use econlab_model::{Category, EntityGroup, Manifest, Model};
 
 mod common;
+use common::{observe, show};
 
 const DAYS: u64 = 365;
-
-fn show(v: &Value) -> String {
-    match v {
-        Value::Float(f) => format!("Float({:016x})", f.to_bits()),
-        other => format!("{other:?}"),
-    }
-}
-
-/// Everything observable about a model, floats by their bits.
-fn observe(model: &Model) -> Vec<String> {
-    let w = model.world();
-    let resources: Vec<&str> = model
-        .manifest()
-        .resources
-        .iter()
-        .map(|r| r.name.as_str())
-        .collect();
-    let mut out = vec![
-        format!("tick {}", model.tick()),
-        format!("{:?}", w.check_stocks()),
-        format!("{:?}", model.manifest()),
-    ];
-    for e in w.entity_ids() {
-        let kind = w.type_name(e).unwrap();
-        let props: Vec<String> = w
-            .entity_type(kind)
-            .unwrap()
-            .properties
-            .iter()
-            .map(|p| show(&w.property(e, &p.name).unwrap()))
-            .collect();
-        let stocks: Vec<String> = resources
-            .iter()
-            .map(|r| format!("{:?}", w.stock(e, r)))
-            .collect();
-        out.push(format!(
-            "{e:?} {kind} {} {:?} {props:?} {stocks:?}",
-            w.created_at(e).unwrap(),
-            w.status(e).unwrap(),
-        ));
-    }
-    for r in &resources {
-        out.push(format!("{r} {:?}", w.stock_flow(r)));
-    }
-    out
-}
 
 type Day = (Vec<String>, String);
 

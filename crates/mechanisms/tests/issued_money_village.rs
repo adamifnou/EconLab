@@ -5,7 +5,7 @@ use econlab_mechanisms::catalogue;
 use econlab_model::Model;
 
 mod common;
-use common::{issued_village, number, of_type};
+use common::{everyones_money, issued_village, number, of_type};
 
 fn money(model: &Model, ids: &[EntityId]) -> i64 {
     ids.iter()
@@ -17,13 +17,7 @@ fn money(model: &Model, ids: &[EntityId]) -> i64 {
 fn assert_supply(model: &Model, label: &str) {
     let world = model.world();
     let bank = of_type(world, "bank")[0];
-    let held: i64 = world
-        .entity_ids()
-        .filter_map(|id| match world.property(id, "money") {
-            Ok(Value::Integer(n)) => Some(n),
-            _ => None,
-        })
-        .sum();
+    let held: i64 = everyones_money(world).iter().sum();
     let issued = number(world, bank, "issued");
     let destroyed = number(world, bank, "destroyed");
     assert_eq!(held, issued - destroyed, "{label}");

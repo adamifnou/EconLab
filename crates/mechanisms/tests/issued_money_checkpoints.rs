@@ -5,28 +5,7 @@ use econlab_mechanisms::catalogue;
 use econlab_model::{Manifest, Model};
 
 mod common;
-use common::{holders, issued_village, number, policy, world_of};
-
-/// Everything observable about a model: the tick, and every entity's properties and status.
-fn observe(model: &Model) -> Vec<String> {
-    let world = model.world();
-    let mut out = vec![format!("tick {}", model.tick())];
-    for id in world.entity_ids() {
-        let kind = world.type_name(id).unwrap();
-        let props: Vec<Value> = world
-            .entity_type(kind)
-            .unwrap()
-            .properties
-            .iter()
-            .map(|p| world.property(id, &p.name).unwrap())
-            .collect();
-        out.push(format!(
-            "{id:?} {kind} {:?} {props:?}",
-            world.status(id).unwrap()
-        ));
-    }
-    out
-}
+use common::{everyones_money, holders, issued_village, number, observe, policy, world_of};
 
 type Day = (Vec<String>, String);
 
@@ -121,19 +100,15 @@ fn a_loaded_world_still_refuses_money_nobody_recorded() {
     else {
         panic!("expected the supply check to stop day 15");
     };
-    assert!(reason.contains("issued_money/supply"), "{reason}");
+    assert!(
+        reason.contains("invariant issued_money/supply refused"),
+        "{reason}"
+    );
     // Day 15's policy had already run; the refused 3 did not happen.
     assert_eq!(loaded.tick(), 14);
     let bank = loaded.world().entity_ids().next().unwrap();
     assert_eq!(number(loaded.world(), bank, "destroyed"), 0);
-    let held: i64 = loaded
-        .world()
-        .entity_ids()
-        .filter_map(|id| match loaded.world().property(id, "money") {
-            Ok(Value::Integer(n)) => Some(n),
-            _ => None,
-        })
-        .sum();
+    let held: i64 = everyones_money(loaded.world()).iter().sum();
     assert_eq!(held, number(loaded.world(), bank, "issued"));
 }
 

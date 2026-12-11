@@ -422,7 +422,10 @@ fn every_row_of_the_guard_table_gives_the_result_shown() {
                 assert_eq!(model.take_events().len(), 1, "{label}");
             }
             (Refused, Err(StepError::Process { reason, .. })) => {
-                assert!(reason.contains("issued_money/supply"), "{label}: {reason}");
+                assert!(
+                    reason.contains("invariant issued_money/supply refused"),
+                    "{label}: {reason}"
+                );
                 let after: Vec<Vec<i64>> = ids.iter().map(|id| snapshot(&model, *id)).collect();
                 assert_eq!(after, before, "{label}");
                 let status_after: Vec<_> = ids.iter().map(|id| model.world().status(*id)).collect();
