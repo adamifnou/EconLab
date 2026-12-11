@@ -1,6 +1,6 @@
 # 13: Money issued by an institution
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** 12
 **SRS:** 3.2, 6.1, 6.2, 10.2, 15.3, 16.1, 16.3, 17.2, FR-28, AC-03, AC-04, AC-05, AC-10, AC-13, AC-16
