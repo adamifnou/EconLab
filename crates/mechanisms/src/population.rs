@@ -73,9 +73,13 @@ fn configure(setup: &mut Setup<'_>) -> Result<Config, Failure> {
         Ok(i64::try_from(found).map_err(|_| OVERFLOW)?)
     };
     let (ticks_in_year, run) = (ticks(setup, &year)?, ticks(setup, &every)?);
-    if ticks_in_year < 1 || run < 1 || ticks_in_year % run != 0 {
+    // `checked_div` also refuses a period of 0 ticks, which the kernel already does.
+    let runs = ticks_in_year
+        .checked_div(run)
+        .filter(|runs| *runs > 0 && ticks_in_year.checked_rem(run) == Some(0));
+    let Some(runs) = runs else {
         return Err(format!("{year} must be a whole number of {every}").into());
-    }
+    };
     let money = match setup.parameter("money") {
         Some(Value::String(name)) => Some(name.clone()),
         _ => None,
@@ -85,7 +89,7 @@ fn configure(setup: &mut Setup<'_>) -> Result<Config, Failure> {
     let (ages, good) = (text(setup, "ages")?, text(setup, "good")?);
     let kind = text(setup, "recipient")?;
     // `n` runs in a year, so a draw spans `n * 100000` before the chances so far are cut.
-    let span = (ticks_in_year / run).checked_mul(100_000).ok_or(OVERFLOW)?;
+    let span = runs.checked_mul(100_000).ok_or(OVERFLOW)?;
     let world = setup.world();
     check_types(world, [&person, &household, &ages, &kind], &good, &money)?;
     let found = active(world, &kind);
@@ -163,13 +167,15 @@ fn settle(world: &mut World, config: &Config) -> Result<(), Failure> {
     if rows.windows(2).any(|pair| pair[0].from == pair[1].from) {
         return Err(format!("two rows of {} have the same `from`", config.ages).into());
     }
-    for id in active(world, &config.person) {
+    let active_people = active(world, &config.person);
+    for id in &active_people {
+        let id = *id;
         if integer(world, id, "born")? > 0 {
             return Err(format!("a {} starts with `born` above 0", config.person).into());
         }
     }
     let (people, households) = (
-        people(world, &config.person),
+        unended(world, &config.person),
         active(world, &config.household),
     );
     let mut tx = world.begin(TransactionInfo {
@@ -205,7 +211,7 @@ fn settle(world: &mut World, config: &Config) -> Result<(), Failure> {
     if households.iter().any(|home| !housed.contains(home)) {
         return Err(format!("a {} has nobody living in it", config.household).into());
     }
-    count(&mut tx, &people, &households, &rows, 0, config.year)?;
+    count(&mut tx, &active_people, &households, &rows, 0, config.year)?;
     commit(tx)
 }
 
@@ -237,10 +243,22 @@ struct Member {
     alive: bool,
 }
 
-/// The active people in identifier order, and how many adults live in each household.
+/// Who lives in a household, as read at the start of a run and kept current.
+#[derive(Default)]
+struct Home {
+    adults: usize,
+    /// Indices into `People::members` of the active people, in order.
+    active: Vec<usize>,
+    /// The inactive people who are not ended, in identifier order.
+    idle: Vec<EntityId>,
+}
+
+/// The active people in identifier order, who lives in each household, and the active households
+/// in identifier order.
 struct People {
     members: Vec<Member>,
-    adults: BTreeMap<EntityId, usize>,
+    homes: BTreeMap<EntityId, Home>,
+    households: Vec<EntityId>,
 }
 
 impl People {
@@ -269,7 +287,7 @@ impl People {
         let before = t.checked_sub(config.run).ok_or(OVERFLOW)?;
         let adult_at = |lived: i64| lived / config.year >= config.adult_age;
         let mut members = vec![];
-        let mut adults: BTreeMap<EntityId, usize> = BTreeMap::new();
+        let mut homes: BTreeMap<EntityId, Home> = BTreeMap::new();
         for id in active(tick, &config.person) {
             let reference = |name| match tick.property(id, name) {
                 Ok(Value::Reference(found)) => Ok(Some(found)),
@@ -280,8 +298,10 @@ impl People {
             let born = integer(tick, id, "born")?;
             let lived = lived(t, born)?;
             let adult = adult_at(lived);
-            if let (true, Some(home)) = (adult, home) {
-                *adults.entry(home).or_default() += 1;
+            if let Some(home) = home {
+                let at = homes.entry(home).or_default();
+                at.adults += usize::from(adult);
+                at.active.push(members.len());
             }
             members.push(Member {
                 id,
@@ -293,7 +313,18 @@ impl People {
                 alive: true,
             });
         }
-        Ok(People { members, adults })
+        for id in unended(tick, &config.person) {
+            let idle = !matches!(tick.status(id), Ok(Status::Active));
+            if let (true, Ok(Value::Reference(home))) = (idle, tick.property(id, "home")) {
+                homes.entry(home).or_default().idle.push(id);
+            }
+        }
+        let households = active(tick, &config.household);
+        Ok(People {
+            members,
+            homes,
+            households,
+        })
     }
 }
 
@@ -318,26 +349,35 @@ fn life(tick: &mut Tick<'_>, config: &Config) -> Result<(), Failure> {
 /// Step 1: adults who were not adults at the last run found a household of their own, if
 /// another adult stays at home.
 fn leave(tick: &mut Tick<'_>, config: &Config, people: &mut People) -> Result<(), Failure> {
-    for member in &mut people.members {
+    for (index, member) in people.members.iter_mut().enumerate() {
         let Some(home) = member.home else { continue };
-        let at_home = people.adults.entry(home).or_default();
-        if !member.adult || member.was_adult || *at_home < 2 {
+        let at_home = people.homes.entry(home).or_default();
+        if !member.adult || member.was_adult || at_home.adults < 2 {
             continue;
         }
-        *at_home -= 1;
+        at_home.adults -= 1;
+        at_home.active.retain(|n| *n != index);
         let mut tx = tick.begin("leave", Some(member.id), &[], &[])?;
         let founded = tx.create_entity(&config.household, &[])?;
         tx.set_status(founded, Status::Active)?;
         tx.set_property(member.id, "home", Value::Reference(founded))?;
         commit(tx)?;
-        people.adults.insert(founded, 1);
+        people.homes.insert(
+            founded,
+            Home {
+                adults: 1,
+                active: vec![index],
+                idle: vec![],
+            },
+        );
+        people.households.push(founded);
         member.home = Some(founded);
     }
     Ok(())
 }
 
 /// Step 2: each person dies by the chance of their age row. A household left without an adult
-/// closes, its money and goods going to the recipient.
+/// closes.
 fn die(
     tick: &mut Tick<'_>,
     config: &Config,
@@ -361,73 +401,92 @@ fn die(
         }
         let (id, home, adult) = (member.id, member.home, member.adult);
         member.alive = false;
-        let mut closing = None;
-        if let Some(home) = home {
-            let adults = people.adults.entry(home).or_default();
-            *adults -= usize::from(adult);
-            if *adults == 0 {
-                closing = Some(home);
-            }
-        }
-        let Some(home) = closing else {
+        let Some(home) = home else {
             bury(tick, id)?;
             continue;
         };
-        // Those left in a household without adults move out together, if there is anywhere to go.
-        let left: Vec<usize> = (0..people.members.len())
-            .filter(|n| people.members[*n].alive && people.members[*n].home == Some(home))
-            .collect();
-        let idle = inactive_at(tick, config, home);
-        let mut target = None;
-        if !left.is_empty() || !idle.is_empty() {
-            target = new_home(tick, config, people, id, home)?;
-            let Some(target) = target else {
-                bury(tick, id)?;
-                continue;
-            };
-            for n in &left {
-                people.members[*n].home = Some(target);
-            }
+        let at_home = people.homes.entry(home).or_default();
+        at_home.adults -= usize::from(adult);
+        at_home.active.retain(|n| *n != index);
+        if at_home.adults > 0 {
+            bury(tick, id)?;
+        } else {
+            close(tick, config, people, index, home)?;
         }
-        let moved: Vec<EntityId> = left.iter().map(|n| people.members[*n].id).collect();
-        let heirs = people.heirs(index, &moved);
-        let money = match &config.money {
-            Some(name) => integer(tick, home, name)?,
-            None => 0,
-        };
-        let goods = tick.stock(home, &config.good)?;
-        // Nothing is drawn for an amount of 0, nor when the recipient inherits.
-        let draw = |stream: &str, amount: i64| match heirs.len() {
-            0 => Ok(vec![]),
-            _ if amount == 0 => Ok(vec![]),
-            n => {
-                let last = i64::try_from(n - 1).map_err(|_| OVERFLOW)?;
-                let u = tick.random(stream).for_entity(id).between(0, last)?;
-                Ok::<_, Failure>(share::split(&vec![1; n], amount, u))
-            }
-        };
-        let (money_shares, goods_shares) = (draw("money", money)?, draw("goods", goods)?);
-        let mut tx = tick.begin("death", Some(id), &[], &[])?;
-        tx.set_status(id, Status::Ended)?;
-        for id in moved.iter().chain(&idle) {
-            if let Some(target) = target {
-                tx.set_property(*id, "home", Value::Reference(target))?;
-            }
-        }
-        if heirs.is_empty() {
-            give(&mut tx, config, home, config.recipient, (money, goods))?;
-        }
-        for (number, heir) in heirs.iter().enumerate() {
-            let shares = (
-                money_shares.get(number).copied().unwrap_or(0),
-                goods_shares.get(number).copied().unwrap_or(0),
-            );
-            give(&mut tx, config, home, *heir, shares)?;
-        }
-        tx.set_status(home, Status::Ended)?;
-        commit(tx)?;
     }
     Ok(())
+}
+
+/// Ends the dead person's household, whose last adult has died. Those left in it, active or not,
+/// move together to a new home, or the household stays open if there is nowhere to go. Its goods
+/// and money go to the heirs, or to the recipient if there are none.
+fn close(
+    tick: &mut Tick<'_>,
+    config: &Config,
+    people: &mut People,
+    dead: usize,
+    home: EntityId,
+) -> Result<(), Failure> {
+    let id = people.members[dead].id;
+    let (left, idle) = match people.homes.get(&home) {
+        Some(at_home) => (at_home.active.clone(), at_home.idle.clone()),
+        None => (vec![], vec![]),
+    };
+    let mut target = None;
+    if !left.is_empty() || !idle.is_empty() {
+        target = new_home(tick, people, id, home)?;
+        let Some(target) = target else {
+            return bury(tick, id);
+        };
+        for n in &left {
+            people.members[*n].home = Some(target);
+        }
+        let at_target = people.homes.entry(target).or_default();
+        at_target.active.extend(&left);
+        at_target.active.sort_unstable();
+        at_target.idle.extend(&idle);
+        at_target.idle.sort_unstable();
+    }
+    people.homes.remove(&home);
+    if let Ok(at) = people.households.binary_search(&home) {
+        people.households.remove(at);
+    }
+    let moved: Vec<EntityId> = left.iter().map(|n| people.members[*n].id).collect();
+    let mut heirs = people.heirs(dead, &moved);
+    if heirs.is_empty() {
+        heirs.push(config.recipient);
+    }
+    let money = match &config.money {
+        Some(name) => integer(tick, home, name)?,
+        None => 0,
+    };
+    let goods = tick.stock(home, &config.good)?;
+    // Nothing is drawn for an amount of 0.
+    let draw = |stream: &str, amount: i64| {
+        if amount == 0 {
+            return Ok(vec![]);
+        }
+        let last = i64::try_from(heirs.len() - 1).map_err(|_| OVERFLOW)?;
+        let u = tick.random(stream).for_entity(id).between(0, last)?;
+        Ok::<_, Failure>(share::split(&vec![1; heirs.len()], amount, u))
+    };
+    let (money_shares, goods_shares) = (draw("money", money)?, draw("goods", goods)?);
+    let mut tx = tick.begin("death", Some(id), &[], &[])?;
+    tx.set_status(id, Status::Ended)?;
+    if let Some(target) = target {
+        for moving in moved.iter().chain(&idle) {
+            tx.set_property(*moving, "home", Value::Reference(target))?;
+        }
+    }
+    for (number, heir) in heirs.iter().enumerate() {
+        let shares = (
+            money_shares.get(number).copied().unwrap_or(0),
+            goods_shares.get(number).copied().unwrap_or(0),
+        );
+        give(&mut tx, config, home, *heir, shares)?;
+    }
+    tx.set_status(home, Status::Ended)?;
+    commit(tx)
 }
 
 /// Step 3: each person still alive may give birth, by the chance of their age row. The newborn
@@ -471,20 +530,10 @@ fn bury(tick: &mut Tick<'_>, id: EntityId) -> Result<(), Failure> {
     commit(tx)
 }
 
-/// The members of a household who are not active but not ended, in identifier order.
-fn inactive_at(world: &World, config: &Config, home: EntityId) -> Vec<EntityId> {
-    people(world, &config.person)
-        .into_iter()
-        .filter(|id| !matches!(world.status(*id), Ok(Status::Active)))
-        .filter(|id| world.property(*id, "home") == Ok(Value::Reference(home)))
-        .collect()
-}
-
 /// Where those left in the dead person's household go: the home of their oldest living adult
 /// child, else a household drawn among the others. `None` if there is no other household.
 fn new_home(
     tick: &Tick<'_>,
-    config: &Config,
     people: &People,
     dead: EntityId,
     home: EntityId,
@@ -498,16 +547,17 @@ fn new_home(
     if oldest.is_some() {
         return Ok(oldest);
     }
-    let others: Vec<_> = active(tick, &config.household)
-        .into_iter()
-        .filter(|other| *other != home)
+    let others: Vec<_> = people
+        .households
+        .iter()
+        .filter(|other| **other != home)
         .collect();
     let Some(last) = others.len().checked_sub(1) else {
         return Ok(None);
     };
     let last = i64::try_from(last).map_err(|_| OVERFLOW)?;
     let at = tick.random("orphans").for_entity(dead).between(0, last)?;
-    Ok(others.get(usize::try_from(at)?).copied())
+    Ok(others.get(usize::try_from(at)?).map(|other| **other))
 }
 
 /// Moves money and goods from one household to another, leaving out an amount of 0.
@@ -547,7 +597,7 @@ fn rows(world: &World, ages: &str) -> Result<Vec<Row>, Failure> {
 }
 
 /// The people who are not ended, in identifier order.
-fn people(world: &World, person: &str) -> Vec<EntityId> {
+fn unended(world: &World, person: &str) -> Vec<EntityId> {
     world
         .entity_ids()
         .filter(|id| world.type_name(*id).is_ok_and(|name| name == person))
@@ -567,8 +617,8 @@ fn row_at(rows: &[Row], age: i64) -> Result<&Row, Failure> {
     Ok(at.and_then(|at| rows.get(at)).ok_or("no age row applies")?)
 }
 
-/// Sets each active household's `need` and `hours` to the totals of its active members, in one
-/// pass over the people.
+/// Sets each active household's `need` and `hours` to the totals of the active `people` living in
+/// it, in one pass.
 fn count(
     tx: &mut Transaction<'_>,
     people: &[EntityId],
@@ -580,9 +630,6 @@ fn count(
     let mut totals: BTreeMap<EntityId, (i64, i64)> =
         households.iter().map(|id| (*id, (0, 0))).collect();
     for id in people {
-        if !matches!(tx.status(*id), Ok(Status::Active)) {
-            continue;
-        }
         let Value::Reference(home) = tx.property(*id, "home")? else {
             continue;
         };

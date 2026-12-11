@@ -41,11 +41,8 @@ pub(crate) fn entity_type(
 
 /// The property, already a whole number with a minimum, has a minimum of exactly `want`.
 pub(crate) fn minimum(world: &World, name: &str, property: &str, want: i64) -> Result<(), Failure> {
-    let found = world
-        .entity_type(name)
-        .and_then(|t| t.properties.iter().find(|p| p.name == property));
-    match found.map(|p| &p.value_type) {
-        Some(ValueType::Integer { min: Some(min), .. }) if *min != want => Err(format!(
+    match found(world, name, property)?.value_type {
+        ValueType::Integer { min: Some(min), .. } if min != want => Err(format!(
             "property {property} of type {name} has a minimum other than {want}"
         )
         .into()),
@@ -82,31 +79,36 @@ fn found<'a>(world: &'a World, name: &str, property: &str) -> Result<&'a Propert
     found.ok_or_else(|| format!("type {name} has no property {property}").into())
 }
 
-/// A required whole number of any bounds that no one may change.
-pub(crate) fn fixed_whole(world: &World, name: &str, property: &str) -> Result<(), Failure> {
-    let found = found(world, name, property)?;
-    let cause = match found.value_type {
-        _ if found.optional => Some("is optional"),
-        ValueType::Integer { .. } if found.mutable => Some("is mutable"),
-        ValueType::Integer { .. } => None,
-        _ => Some("is not a whole number"),
-    };
+/// The property exists and `cause` finds nothing wrong with it.
+fn property_ok(
+    world: &World,
+    name: &str,
+    property: &str,
+    cause: impl Fn(&Property) -> Option<&'static str>,
+) -> Result<(), Failure> {
+    let cause = cause(found(world, name, property)?);
     cause.map_or(Ok(()), |cause| {
         Err(format!("property {property} of type {name} {cause}").into())
     })
 }
 
+/// A required whole number of any bounds that no one may change.
+pub(crate) fn fixed_whole(world: &World, name: &str, property: &str) -> Result<(), Failure> {
+    property_ok(world, name, property, |found| match found.value_type {
+        _ if found.optional => Some("is optional"),
+        ValueType::Integer { .. } if found.mutable => Some("is mutable"),
+        ValueType::Integer { .. } => None,
+        _ => Some("is not a whole number"),
+    })
+}
+
 /// An optional reference that can be changed.
 pub(crate) fn reference(world: &World, name: &str, property: &str) -> Result<(), Failure> {
-    let found = found(world, name, property)?;
-    let cause = match found.value_type {
+    property_ok(world, name, property, |found| match found.value_type {
         ValueType::Reference if !found.optional => Some("is required"),
         ValueType::Reference if !found.mutable => Some("is immutable"),
         ValueType::Reference => None,
         _ => Some("is not a reference"),
-    };
-    cause.map_or(Ok(()), |cause| {
-        Err(format!("property {property} of type {name} {cause}").into())
     })
 }
 
