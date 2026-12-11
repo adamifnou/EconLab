@@ -6,6 +6,7 @@ mod check;
 mod fixed_money;
 mod issued_money;
 mod market;
+mod population;
 mod posted_prices;
 mod recipe;
 mod share;
@@ -35,6 +36,7 @@ pub fn catalogue() -> Vec<Module> {
         posted_prices::module(),
         adjusting_prices::module(),
         issued_money::module(),
+        population::module(),
     ]
 }
 

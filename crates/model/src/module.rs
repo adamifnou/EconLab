@@ -1,7 +1,7 @@
 //! What a module declares, and what it sees while installing.
 
 use econlab_kernel::{
-    Invariant, Process, Property, Random, RegistrationError, Value, ValueType, World,
+    Calendar, Invariant, Process, Property, Random, RegistrationError, Value, ValueType, World,
 };
 
 use crate::error::ManifestError;
@@ -47,6 +47,7 @@ pub struct Setup<'a> {
     pub(crate) world: &'a mut World,
     pub(crate) seed: u64,
     pub(crate) module: &'a str,
+    pub(crate) calendar: &'a Calendar,
     /// Every declared parameter, in declared order.
     pub(crate) parameters: &'a [(String, Value)],
     pub(crate) processes: &'a mut Vec<Process>,
@@ -130,6 +131,16 @@ impl Setup<'_> {
             .iter()
             .find(|(declared, _)| declared == name)
             .map(|(_, value)| value)
+    }
+
+    /// The length in ticks of the calendar's unit or of one of its periods; `None` for any other name.
+    pub fn ticks(&self, name: &str) -> Option<u64> {
+        let calendar = self.calendar;
+        if calendar.unit == name {
+            return Some(1);
+        }
+        let period = calendar.periods.iter().find(|p| p.name == name);
+        period.map(|p| p.ticks)
     }
 
     /// The world, for changes at tick 0.

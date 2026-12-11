@@ -74,6 +74,7 @@ impl Model {
                 world: &mut world,
                 seed: manifest.seed,
                 module: &module.id,
+                calendar: &manifest.calendar,
                 parameters: &used.parameters,
                 processes: &mut processes,
             };

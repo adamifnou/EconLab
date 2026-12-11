@@ -196,7 +196,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     check::entity_type(world, &producer, &producers, &producers)?;
     for (name, own) in [(&household, wage), (&producer, price)] {
         if let Some(property) = own {
-            check::minimum_one(world, name, property)?;
+            check::minimum(world, name, property, 1)?;
         }
     }
     check::transferable(world, &labour)?;

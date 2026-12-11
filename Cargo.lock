@@ -27,6 +27,7 @@ version = "0.0.0"
 dependencies = [
  "econlab-kernel",
  "econlab-model",
+ "serde_json",
 ]
 
 [[package]]
