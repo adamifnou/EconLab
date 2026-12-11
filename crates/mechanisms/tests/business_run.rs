@@ -4,6 +4,8 @@ use std::cell::Cell;
 
 use common::business::{Bakery, Plan, business_manifest, wearing};
 use common::{daily, module, run, run_with, uses};
+use common::{deactivating, set_parameter};
+use econlab_kernel::{Status, Value};
 use econlab_mechanisms::catalogue;
 use econlab_model::Category;
 
@@ -106,4 +108,65 @@ fn each_unit_wears_when_its_draw_from_the_wear_stream_is_below_the_chance() {
         partial > 0,
         "the probe never saw a partial wear: the test proves nothing"
     );
+}
+
+// ---- Close ----
+
+#[derive(Clone, Copy)]
+enum Owner {
+    Active,
+    Nobody,
+    Inactive,
+}
+
+/// The world of 5 money, 3 loaves and 10 capital, in a business that closes below 10, run for
+/// a day. Entities: 0 the household, 1 the bakery, 2 the state.
+fn closing(owner: Owner, money: i64) -> common::Day {
+    let mut manifest = world(0, 1);
+    manifest.initial[1]
+        .values
+        .retain(|(name, _)| name != "money");
+    manifest.initial[1]
+        .values
+        .push(("money".to_string(), Value::Integer(money)));
+    manifest.initial[1].stocks.push(("bread".to_string(), 3));
+    set_parameter(&mut manifest, "business", "close_below", Value::Integer(10));
+    if !matches!(owner, Owner::Nobody) {
+        let household = Value::Reference(common::population::id(0));
+        manifest.initial[1]
+            .values
+            .push(("owner".to_string(), household));
+    }
+    if matches!(owner, Owner::Inactive) {
+        manifest = deactivating(manifest, &[0], &[]);
+    }
+    run(manifest)
+}
+
+#[test]
+fn a_business_below_close_below_gives_everything_to_its_owner_or_else_the_recipient_and_ends() {
+    for (owner, receiver) in [(Owner::Active, 0), (Owner::Nobody, 2), (Owner::Inactive, 2)] {
+        let day = closing(owner, 5);
+        let world = day.model.world();
+        assert_eq!(world.status(day.ids[1]), Ok(Status::Ended));
+        assert_eq!(day.count("close"), 1);
+        let close = day.events.iter().find(|e| e.info.kind == "close").unwrap();
+        assert_eq!(close.info.source, Some(day.ids[1]));
+        for resource in ["bread", "capital"] {
+            assert_eq!(day.stock(1, resource), 0, "{resource}");
+        }
+        assert_eq!(day.money(1), 0);
+        assert_eq!(day.stock(receiver, "bread"), 3);
+        assert_eq!(day.stock(receiver, "capital"), 10);
+        assert_eq!(day.money(receiver), 5);
+    }
+}
+
+#[test]
+fn a_business_with_at_least_close_below_stays_open() {
+    let day = closing(Owner::Active, 10);
+    assert_eq!(day.model.world().status(day.ids[1]), Ok(Status::Active));
+    assert_eq!(day.count("close"), 0);
+    assert_eq!(day.stock(1, "capital"), 10);
+    assert_eq!(day.stock(1, "bread"), 3);
 }
