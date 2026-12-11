@@ -45,7 +45,7 @@ fn assert_refused_naming(case: &str, change: impl FnOnce(&mut Manifest), words: 
 }
 
 #[test]
-fn it_refuses_what_posted_prices_refuses_and_a_wage_or_price_that_is_not_a_required_mutable_whole_number_from_1()
+fn it_refuses_what_posted_prices_refuses_and_a_wage_or_price_that_is_not_a_required_mutable_whole_number_with_a_minimum_of_exactly_1()
  {
     // Unknown types, resources and money property.
     for name in ["household", "producer", "labour", "good", "money"] {
@@ -169,17 +169,24 @@ fn it_refuses_what_posted_prices_refuses_and_a_wage_or_price_that_is_not_a_requi
             &[name, "money"],
         );
     }
-    // A minimum of 2 or more is fine, and it does not need urgent.
-    for entity_property in [("household", "wage"), ("bakery", "price")] {
-        let installed = refusal(MODULE, |manifest| {
-            change_property(manifest, entity_property.0, entity_property.1, |p| {
-                p.value_type = whole(Some(2), None);
-                p.default = Value::Integer(2);
-            });
-            without_property(manifest, "household", "urgent");
-        });
-        assert_eq!(installed, None, "{entity_property:?}");
+    // A minimum of 2 is refused too: it must be exactly 1.
+    for (entity, property) in [("household", "wage"), ("bakery", "price")] {
+        assert_refused_naming(
+            &format!("{property} minimum 2"),
+            |manifest| {
+                change_property(manifest, entity, property, |p| {
+                    p.value_type = whole(Some(2), None);
+                    p.default = Value::Integer(2);
+                });
+            },
+            &[property, entity, "minimum"],
+        );
     }
+    // With a minimum of 1, it installs without `urgent`.
+    let installed = refusal(MODULE, |manifest| {
+        without_property(manifest, "household", "urgent");
+    });
+    assert_eq!(installed, None);
 }
 
 #[test]
