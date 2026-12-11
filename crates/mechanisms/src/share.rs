@@ -1,4 +1,4 @@
-//! Sharing a shortage by chance, used by both allocation modules.
+//! Sharing an amount by chance, for the allocation modules (a shortage) and `issued_money`.
 
 use crate::{Failure, OVERFLOW};
 
