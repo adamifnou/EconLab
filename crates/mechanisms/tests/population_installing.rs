@@ -595,3 +595,23 @@ fn it_installs_with_or_without_money_in_village_and_with_the_unit_as_every() {
     manifest.modules.extend(added.modules);
     installs("in village()", manifest);
 }
+
+#[test]
+fn it_refuses_an_active_person_whose_home_is_not_a_household() {
+    // Household 0 has two people, so none is empty; the third lives in the recipient (id 4) or in
+    // an age row (id 1).
+    let mut failures = vec![];
+    for (label, home_id) in [("the recipient", 4), ("an age row", 1)] {
+        let mut world = spec();
+        world.homes = vec![home(0, 0)];
+        world.people = vec![
+            person(-9000, Some(0)),
+            person(-9000, Some(0)),
+            person(-9000, Some(home_id)),
+        ];
+        if let Some(why) = problem(world.manifest(), &["home"]) {
+            failures.push(format!("living in {label}: {why}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

@@ -37,15 +37,10 @@ fn each_of_10_000_people_aged_30_has_the_same_chance_of_dying_in_a_year_however_
 }
 
 #[test]
-fn the_expected_births_in_a_year_are_the_rows_however_often_it_runs() {
+fn the_expected_births_in_a_year_are_the_rows() {
     // Adults of 20 and over have a 50,000 in 100,000 chance a year; children none, so the
-    // newborns give no births.
-    for every in ["year", "month", "day"] {
-        let (births, deaths) = year_of(vec![row(0, 0, 0, 2, 0), row(20, 50_000, 0, 3, 8)], every);
-        assert_eq!(deaths, 0);
-        assert!(
-            births.abs_diff(5_000) <= 283,
-            "every {every}: {births} born"
-        );
-    }
+    // newborns give no births. Monthly, as the deaths already cover the other frequencies.
+    let (births, deaths) = year_of(vec![row(0, 0, 0, 2, 0), row(20, 50_000, 0, 3, 8)], "month");
+    assert_eq!(deaths, 0);
+    assert!(births.abs_diff(5_000) <= 283, "{births} born");
 }
