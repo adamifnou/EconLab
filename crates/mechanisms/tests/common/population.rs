@@ -85,6 +85,7 @@ pub struct Spec {
     pub every: String,
     pub year: String,
     pub adult_age: i64,
+    pub seed: u64,
 }
 
 /// No households or people yet; the ticket's table; money off; every month; adults from 20.
@@ -98,6 +99,7 @@ pub fn spec() -> Spec {
         every: "month".to_string(),
         year: "year".to_string(),
         adult_age: 20,
+        seed: 1,
     }
 }
 
@@ -120,7 +122,12 @@ impl Spec {
     }
 
     pub fn person_id(&self, number: usize) -> EntityId {
-        id((self.homes.len() + self.rows.len() + 1 + number) as u64)
+        id(self.person_number(number))
+    }
+
+    /// The identifier of the person, as a number.
+    pub fn person_number(&self, number: usize) -> u64 {
+        (self.homes.len() + self.rows.len() + 1 + number) as u64
     }
 
     /// The manifest: `village()`'s resources, phases and calendar (plus month = 30 and
@@ -279,6 +286,7 @@ impl Spec {
             entity_types,
             initial,
             calendar,
+            seed: self.seed,
             ..base
         }
     }
