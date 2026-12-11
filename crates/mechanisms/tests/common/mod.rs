@@ -238,11 +238,14 @@ pub fn money_stub() -> Module {
 /// The village with only this module listed, its parameters as the village gives them and an
 /// empty world, so that nothing else can be refused first. `administrative_allocation` comes
 /// after a stub that provides `household_demand`, so that subsistence is never the refuser.
+/// `adjusting_prices` starts from `adjusting_manifest` and is placed likewise.
 /// `posted_prices` starts from `money_village()` and comes after that stub and one that
 /// provides `money`, so that neither `subsistence` nor `fixed_money` is ever the refuser.
 fn alone(module: &str) -> (Manifest, Vec<Module>) {
     let mut manifest = if module == "posted_prices" {
         money_village()
+    } else if module == "adjusting_prices" {
+        adjusting_manifest((5, 5), 0, &[], &[])
     } else {
         village()
     };
@@ -258,7 +261,7 @@ fn alone(module: &str) -> (Manifest, Vec<Module>) {
         manifest.modules.insert(0, uses("demand_stub"));
         modules.push(demand_stub(2));
     }
-    if module == "posted_prices" {
+    if module == "posted_prices" || module == "adjusting_prices" {
         manifest.modules.insert(0, uses("money_stub"));
         manifest.modules.insert(0, uses("demand_stub"));
         modules.push(demand_stub(2));
