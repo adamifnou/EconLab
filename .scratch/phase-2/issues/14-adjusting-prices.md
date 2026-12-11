@@ -160,3 +160,5 @@ Producers choosing how much to hire or make; prices that account for costs; buye
 - [ ] `npm run check` passes.
 
 ## Progress
+
+- Buyers buy from the cheapest sellers first (Scope 1).

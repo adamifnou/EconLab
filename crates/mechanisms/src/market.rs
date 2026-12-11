@@ -1,0 +1,138 @@
+//! One daily market, shared by `posted_prices` and `adjusting_prices`.
+
+use econlab_kernel::{EntityId, Tick};
+
+use crate::{
+    Failure, OVERFLOW, active, commit, integer, set_whole,
+    share::{split, sum},
+};
+
+/// Where a seller's price comes from.
+pub(crate) enum Price {
+    /// One price for every seller.
+    Posted(i64),
+    /// The named property of each seller.
+    Own(&'static str),
+}
+
+/// What one of the two daily markets trades, and at what price.
+pub(crate) struct Market {
+    pub(crate) buyers: String,
+    pub(crate) sellers: String,
+    pub(crate) resource: String,
+    pub(crate) money: String,
+    pub(crate) price: Price,
+    /// A property capping what each buyer demands, besides what it can afford.
+    pub(crate) wanted: Option<&'static str>,
+    /// The kind of event the market records.
+    pub(crate) kind: &'static str,
+}
+
+/// One day's market: `sellers` offer all they hold of `resource`; `buyers` demand what they can
+/// afford (and no more than their `wanted` property, if given). Sellers are grouped by price and
+/// the groups trade from the cheapest. In a group the smaller side trades in full, the other is
+/// rationed by chance, and all goods and money change hands in one transaction.
+pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure> {
+    let Market {
+        buyers: buyer_type,
+        sellers: seller_type,
+        resource,
+        money,
+        price,
+        wanted,
+        kind,
+    } = market;
+    let (mut buyers, mut cash, mut left) = (vec![], vec![], vec![]);
+    for id in active(tick, buyer_type) {
+        buyers.push(id);
+        cash.push(integer(tick, id, money)?);
+        left.push(match wanted {
+            Some(wanted) => integer(tick, id, wanted)?,
+            None => i64::MAX,
+        });
+    }
+    // Sellers with something to offer: (price, seller, offer), cheapest first, ties by identifier.
+    let mut sellers: Vec<(i64, EntityId, i64)> = vec![];
+    for id in active(tick, seller_type) {
+        let offer = tick.stock(id, resource)?;
+        if offer > 0 {
+            let price = match price {
+                Price::Posted(price) => *price,
+                Price::Own(property) => integer(tick, id, property)?,
+            };
+            sellers.push((price, id, offer));
+        }
+    }
+    sellers.sort_by_key(|seller| seller.0);
+
+    let mut rationing = tick.random("rationing");
+    let mut income = vec![0i64; sellers.len()];
+    let mut trades: Vec<(EntityId, EntityId, i64)> = vec![];
+    let mut start = 0;
+    while start < sellers.len() {
+        let price = sellers[start].0;
+        let end = start + sellers[start..].iter().take_while(|s| s.0 == price).count();
+        let mut demands: Vec<i64> = cash
+            .iter()
+            .zip(&left)
+            .map(|(cash, left)| (cash / price).min(*left))
+            .collect();
+        let demanded = sum(&demands)?;
+        // Cash only falls and prices only rise from here, so nobody can buy more.
+        if demanded == 0 {
+            break;
+        }
+        let mut offers: Vec<i64> = sellers[start..end].iter().map(|s| s.2).collect();
+        let offered = sum(&offers)?;
+        // Only the larger side is rationed, by one draw below its total.
+        if demanded > offered {
+            let u = rationing.between(0, demanded - 1)?;
+            demands = split(&demands, offered, u);
+        } else if offered > demanded {
+            let u = rationing.between(0, offered - 1)?;
+            offers = split(&offers, demanded, u);
+        }
+        // Both sides now trade everything left, at the group's price.
+        let (mut b, mut s) = (0, 0);
+        while b < buyers.len() && s < offers.len() {
+            let amount = demands[b].min(offers[s]);
+            if amount > 0 {
+                let cost = amount.checked_mul(price).ok_or(OVERFLOW)?;
+                cash[b] = cash[b].checked_sub(cost).ok_or(OVERFLOW)?;
+                left[b] -= amount;
+                income[start + s] = income[start + s].checked_add(cost).ok_or(OVERFLOW)?;
+                trades.push((sellers[start + s].1, buyers[b], amount));
+            }
+            demands[b] -= amount;
+            offers[s] -= amount;
+            if demands[b] == 0 {
+                b += 1;
+            }
+            if offers[s] == 0 {
+                s += 1;
+            }
+        }
+        start = end;
+    }
+    if trades.is_empty() {
+        return Ok(());
+    }
+
+    let mut tx = tick.begin(kind, None, &[], &[])?;
+    for (id, after) in buyers.iter().zip(&cash) {
+        set_whole(&mut tx, *id, money, *after)?;
+    }
+    for ((_, id, _), income) in sellers.iter().zip(&income) {
+        let held = integer(&tx, *id, money)?;
+        set_whole(
+            &mut tx,
+            *id,
+            money,
+            held.checked_add(*income).ok_or(OVERFLOW)?,
+        )?;
+    }
+    for (seller, buyer, amount) in trades {
+        tx.transfer(seller, buyer, resource, amount)?;
+    }
+    commit(tx)
+}
