@@ -2,7 +2,7 @@
 
 A **world** is an economy you describe and then run. You say who lives in it, what they own and which rules they follow. EconLab runs it one day at a time.
 
-For now, worlds are written in Rust. You don't need to know Rust well: you can copy the examples here and change the values. All three examples are run by `cargo test`.
+For now, worlds are written in Rust. You don't need to know Rust well: you can copy the examples here and change the values. All four examples are run by `cargo test`.
 
 You need Rust installed and a copy of this repository.
 
@@ -297,7 +297,7 @@ List it after `subsistence`.
 
 ### `posted_prices` (version 1, category Allocation)
 
-Producers pay for labour, and households pay for the good. Use it instead of `administrative_allocation`; they can't both be listed.
+Producers pay for labour, and households pay for the good. Use it instead of `administrative_allocation` or `adjusting_prices`; it can't be listed with either.
 
 | Setting | Meaning |
 |---|---|
@@ -309,6 +309,134 @@ Producers pay for labour, and households pay for the good. Use it instead of `ad
 The money property must be a mutable whole number from 0, with no maximum. Give producers some to start with, or they can't hire anyone.
 
 List it after `subsistence` and after `fixed_money` or `issued_money`, whichever you use.
+
+### `adjusting_prices` (version 1, category Allocation)
+
+Like `posted_prices`, but each seller has its own price, and the prices change. Buyers go to the cheapest sellers first.
+
+After each market, each seller moves its own price for the next day:
+
+- a seller that sold everything it offered raises its price by one step;
+- a seller that kept some of it lowers its price by one step, but never below 1;
+- a seller with nothing to offer keeps its price.
+
+| Setting | Meaning |
+|---|---|
+| `household`, `producer` | the two types |
+| `labour`, `good` | the two resources, both transferable |
+| `money` | the name of the money property, which both types need |
+| `wage_change`, `price_change` | from 0 to 100: the percentage of one step. A step is rounded down, but is at least 1. 0 means prices never change. |
+
+The household type needs a `wage` property, and the producer type needs a `price` property. Each must be a required, mutable whole number with a minimum of 1 and no maximum. You set their starting values in `initial`. The money property can't be called `wage` or `price`.
+
+Count money in small units, such as cents. A price of 2 can only move by 1, which is half of it. At 200, a 5% step is 10.
+
+Use it instead of `posted_prices` or `administrative_allocation`; it can't be listed with either.
+
+List it after `subsistence` and after `fixed_money` or `issued_money`, whichever you use.
+
+**A village can stop for good.** A producer spends all it can on labour, whatever it sells. If wages outrun sales, its money can reach 0, and then nobody is hired again. This is an outcome, not an error.
+
+Here is `money_village()` with `adjusting_prices` in place of `posted_prices`. Households start at a wage of 75, the bakery at a price of 150, and the bakery has 6000 money. Each market changes prices by 5%:
+
+```rust
+use econlab_kernel::{Property, Value, ValueType};
+use econlab_mechanisms::{catalogue, money_village};
+use econlab_model::{Model, ModuleUse};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 1. Take money_village() and replace posted_prices with adjusting_prices.
+    let mut manifest = money_village();
+    let market = manifest
+        .modules
+        .iter()
+        .position(|module| module.id == "posted_prices")
+        .expect("the village has a market");
+    let text = |value: &str| Value::String(value.to_string());
+    manifest.modules[market] = ModuleUse {
+        id: "adjusting_prices".to_string(),
+        version: 1,
+        parameters: vec![
+            ("household".to_string(), text("household")),
+            ("producer".to_string(), text("bakery")),
+            ("labour".to_string(), text("labour")),
+            ("good".to_string(), text("bread")),
+            ("money".to_string(), text("money")),
+            ("wage_change".to_string(), Value::Integer(5)),
+            ("price_change".to_string(), Value::Integer(5)),
+        ],
+    };
+
+    // 2. Add the wage and the price to the entity types, and their starting values.
+    let seller = |name: &str| Property {
+        name: name.to_string(),
+        value_type: ValueType::Integer { min: Some(1), max: None },
+        optional: false,
+        default: Value::Integer(1),
+        unit: None,
+        mutable: true,
+    };
+    for entity_type in &mut manifest.entity_types {
+        match entity_type.name.as_str() {
+            "household" => entity_type.properties.push(seller("wage")),
+            "bakery" => entity_type.properties.push(seller("price")),
+            _ => {}
+        }
+    }
+    for group in &mut manifest.initial {
+        match group.entity_type.as_str() {
+            "household" => group.values.push(("wage".to_string(), Value::Integer(75))),
+            "bakery" => {
+                group.values.push(("price".to_string(), Value::Integer(150)));
+                for (name, value) in &mut group.values {
+                    if name == "money" {
+                        *value = Value::Integer(6000);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // 3. Start it and run ten days, printing the bread price each day.
+#   let expected = [143, 136, 130, 124, 118, 123, 129, 135, 129, 123];
+    let mut model = Model::start(manifest, &catalogue())?;
+    for _ in 0..10 {
+        let day = model.step()?;
+        let world = model.world();
+        for id in world.entity_ids() {
+            if world.type_name(id)? == "bakery" {
+                let Value::Integer(price) = world.property(id, "price")? else {
+                    panic!("price is a whole number");
+                };
+                println!("day {day}: bread costs {price}");
+#               assert_eq!(price, expected[day as usize - 1]);
+            }
+#           if day == 1 && world.type_name(id)? == "household" {
+#               assert_eq!(world.property(id, "wage")?, Value::Integer(78));
+#           }
+        }
+    }
+    Ok(())
+}
+```
+
+Save it as `crates/mechanisms/examples/adjusting_prices.rs` and run `cargo run -p econlab-mechanisms --example adjusting_prices`. It prints one line a day:
+
+```text
+day 1: bread costs 143
+day 2: bread costs 136
+day 3: bread costs 130
+day 4: bread costs 124
+day 5: bread costs 118
+day 6: bread costs 123
+day 7: bread costs 129
+day 8: bread costs 135
+day 9: bread costs 129
+day 10: bread costs 123
+```
+
+On day 1 every household sold all its hours, so every wage rose from 75 to 78. The bakery kept 10 of its 40 loaves, so its price fell from 150 to 143. Over a year both drift down towards 1, because these people want less bread than they can make.
 
 ### `fixed_money` (version 1, category Finance)
 
@@ -438,4 +566,3 @@ If a day fails, `step()` returns an error and the simulation stops at the last d
 
 - Saving a world to a file, or making one without writing Rust.
 - Changing a world by hand while it runs.
-- Wages and prices that change.
