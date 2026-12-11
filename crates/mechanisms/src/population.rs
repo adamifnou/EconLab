@@ -16,6 +16,7 @@ use crate::{
 /// One row of the age table.
 struct Row {
     from: i64,
+    births: i64,
     deaths: i64,
     need: i64,
     hours: i64,
@@ -161,7 +162,7 @@ impl People {
         let alive = || self.members.iter().filter(|m| m.alive && m.home.is_some());
         let groups: [Vec<&Member>; 3] = [
             alive()
-                .filter(|m| m.parent == Some(dead.id) || moved.contains(&m.id))
+                .filter(|m| m.parent == Some(dead.id) || moved.binary_search(&m.id).is_ok())
                 .collect(),
             alive()
                 .filter(|m| dead.parent.is_some() && m.parent == dead.parent)
@@ -214,6 +215,7 @@ fn life(tick: &mut Tick<'_>, config: &Config) -> Result<(), Failure> {
     let mut people = People::read(tick, config, t)?;
     leave(tick, config, &mut people)?;
     die(tick, config, &mut people, &rows)?;
+    give_birth(tick, config, &people, &rows, t)?;
     let (ids, households) = (
         active(tick, &config.person),
         active(tick, &config.household),
@@ -337,6 +339,40 @@ fn die(
     Ok(())
 }
 
+/// Step 3: each person still alive may give birth, by the chance of their age row. The newborn
+/// is a person of this tick, in the parent's household.
+fn give_birth(
+    tick: &mut Tick<'_>,
+    config: &Config,
+    people: &People,
+    rows: &[Row],
+    t: i64,
+) -> Result<(), Failure> {
+    for member in people.members.iter().filter(|m| m.alive) {
+        let Some(home) = member.home else { continue };
+        let chance = row_at(rows, member.lived / config.year)?.births;
+        let draw = tick
+            .random("birth")
+            .for_entity(member.id)
+            .between(0, config.span - 1)?;
+        if draw >= chance {
+            continue;
+        }
+        let mut tx = tick.begin("birth", Some(member.id), &[], &[])?;
+        let baby = tx.create_entity(
+            &config.person,
+            &[
+                ("born", Value::Integer(t)),
+                ("parent", Value::Reference(member.id)),
+                ("home", Value::Reference(home)),
+            ],
+        )?;
+        tx.set_status(baby, Status::Active)?;
+        commit(tx)?;
+    }
+    Ok(())
+}
+
 /// Ends a person whose household stays as it is.
 fn bury(tick: &mut Tick<'_>, id: EntityId) -> Result<(), Failure> {
     let mut tx = tick.begin("death", Some(id), &[], &[])?;
@@ -400,6 +436,7 @@ fn rows(world: &World, ages: &str) -> Result<Vec<Row>, Failure> {
     for id in active(world, ages) {
         rows.push(Row {
             from: integer(world, id, "from")?,
+            births: integer(world, id, "births")?,
             deaths: integer(world, id, "deaths")?,
             need: integer(world, id, "need")?,
             hours: integer(world, id, "hours")?,
