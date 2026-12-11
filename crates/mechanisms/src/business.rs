@@ -52,9 +52,19 @@ pub(crate) fn module() -> Module {
         install: |setup| {
             let producer = text(setup, "producer")?;
             let (good, capital) = (text(setup, "good")?, text(setup, "capital")?);
+            let labour = text(setup, "labour")?;
+            let build_producer = producer.clone();
+            let build_capital = capital.clone();
             let hours_per_capital = whole(setup, "hours_per_capital")?;
             let labour_per_capital = whole(setup, "labour_per_capital")?;
             let invest = whole(setup, "invest")?;
+            setup.add_process(daily("build", "planning", move |tick| {
+                build(
+                    tick,
+                    (&build_producer, &labour, &build_capital),
+                    (hours_per_capital, labour_per_capital),
+                )
+            }));
             setup.add_process(daily("plan", "policy", move |tick| {
                 plan(
                     tick,
@@ -88,6 +98,28 @@ fn plan(
                 .ok_or(OVERFLOW)?;
         }
         set_whole(&mut tx, id, "hiring", hiring)?;
+    }
+    commit(tx)
+}
+
+/// Of the labour each business holds, what is above its capacity becomes capital, in whole
+/// units of `labour_per_capital`.
+fn build(
+    tick: &mut Tick<'_>,
+    (producer, labour, capital): (&str, &str, &str),
+    (hours_per_capital, labour_per_capital): (i64, i64),
+) -> Result<(), Failure> {
+    let mut tx = tick.begin("build", None, &[], &[])?;
+    for id in active(&tx, producer) {
+        let capacity = tx
+            .stock(id, capital)?
+            .checked_mul(hours_per_capital)
+            .ok_or(OVERFLOW)?;
+        let units = (tx.stock(id, labour)? - capacity).max(0) / labour_per_capital;
+        if units > 0 {
+            let used = units.checked_mul(labour_per_capital).ok_or(OVERFLOW)?;
+            tx.transform(id, &[(labour, used)], &[(capital, units)])?;
+        }
     }
     commit(tx)
 }

@@ -176,3 +176,4 @@ Debts, loans and bankruptcy (Phase 3); several owners or shares; selling a busin
 
 - [x] 1. the labour market's optional `hiring` cap
 - [x] 2. `business` in the catalogue; Plan sets `hiring`
+- [x] 3. Build turns hours above capacity into capital
