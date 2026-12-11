@@ -192,3 +192,5 @@ Issuing a percentage; several rules, or rules that change during the run; severa
 - [ ] `npm run check` passes.
 
 ## Progress
+
+- [x] 1. Installs, and counts the starting money as issued.

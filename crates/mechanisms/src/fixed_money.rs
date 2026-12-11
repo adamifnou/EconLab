@@ -29,8 +29,8 @@ pub(crate) fn module() -> Module {
 }
 
 /// Every type with the property must hold it as a required, mutable whole number from exactly 0,
-/// and the starting money must fit in an `i64`.
-fn starting_money(world: &World, property: &str) -> Result<(), Failure> {
+/// and the starting money must fit in an `i64`. Returns that total.
+pub(crate) fn starting_money(world: &World, property: &str) -> Result<i64, Failure> {
     let mut found = false;
     for entity_type in world.entity_types() {
         let Some(declared) = entity_type.properties.iter().find(|p| p.name == property) else {
@@ -47,10 +47,8 @@ fn starting_money(world: &World, property: &str) -> Result<(), Failure> {
         return Err(format!("no type has the property {property}").into());
     }
     let total: i128 = world.entity_ids().map(|id| held(world, id, property)).sum();
-    if total > i128::from(i64::MAX) {
-        return Err(format!("the total of {property} is more than {}", i64::MAX).into());
-    }
-    Ok(())
+    i64::try_from(total)
+        .map_err(|_| format!("the total of {property} is more than {}", i64::MAX).into())
 }
 
 /// A value as money: whole numbers count as themselves, anything else (null) as 0.
