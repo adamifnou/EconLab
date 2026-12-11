@@ -196,3 +196,4 @@ Issuing a percentage; several rules, or rules that change during the run; severa
 - [x] 1. Installs, and counts the starting money as issued.
 - [x] 2. Issues money in equal shares.
 - [x] 3. Withdraws money in proportion to holdings.
+- [x] 4. Refuses money the institution did not record.

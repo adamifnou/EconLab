@@ -1,6 +1,6 @@
 //! Money created and destroyed only by an institution, which keeps the running totals.
 
-use econlab_kernel::{Process, Tick, TransactionInfo};
+use econlab_kernel::{Change, EntityId, Invariant, Process, Tick, TransactionInfo, World};
 use econlab_model::{Category, Module};
 
 use crate::{
@@ -45,6 +45,11 @@ pub(crate) fn module() -> Module {
                 set_whole(&mut tx, bank, "issued", started)?;
                 commit(tx)?;
             }
+            let guarded = property.clone();
+            setup.add_invariant(Invariant {
+                name: "supply".to_string(),
+                check: Box::new(move |world, changes| supply(world, changes, &guarded, bank)),
+            })?;
             // The last tick of each period is the one whose number is a multiple of its length.
             setup.add_process(Process {
                 name: "policy".to_string(),
@@ -117,4 +122,42 @@ fn policy(
         before.checked_add(total).ok_or(OVERFLOW)?,
     )?;
     commit(tx)
+}
+
+/// Money may change only as far as the institution's totals rise to record it, and they never fall.
+fn supply(
+    world: &World,
+    changes: &[Change],
+    property: &str,
+    bank: EntityId,
+) -> Result<(), Failure> {
+    let net = fixed_money::net_change(world, changes, property)?;
+    let rise = |name: &str| -> i128 {
+        changes
+            .iter()
+            .map(|change| match change {
+                Change::Property {
+                    entity,
+                    name: changed,
+                    before,
+                    after,
+                } if *entity == bank && changed == name => {
+                    fixed_money::amount(after) - fixed_money::amount(before)
+                }
+                _ => 0,
+            })
+            .sum()
+    };
+    let (issued, destroyed) = (rise("issued"), rise("destroyed"));
+    if issued < 0 || destroyed < 0 {
+        return Err("a running total of the institution may not fall".into());
+    }
+    if net != issued - destroyed {
+        return Err(format!(
+            "the total of {property} would change by {net:+}, but the institution records {:+}",
+            issued - destroyed
+        )
+        .into());
+    }
+    Ok(())
 }
