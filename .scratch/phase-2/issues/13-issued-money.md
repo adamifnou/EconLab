@@ -171,6 +171,7 @@ Issuing a percentage; several rules, or rules that change during the run; severa
 - New money is a gift and a withdrawal takes without payment, as there is nothing to buy or sell in exchange until Phase 3.
 - The guard sees what changed, not which module did it. A module that raised the institution's `issued` itself could create money. Modules are trusted code, and the event would show it.
 - Prices are still fixed, so new money does not raise them. That is the next ticket.
+- The policy starts on the first period and has no announcement or effective tick, which SRS 10.3 asks of every policy. A policy that starts or changes during the run needs them.
 
 ## Acceptance criteria
 
