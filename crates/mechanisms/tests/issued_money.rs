@@ -311,3 +311,75 @@ fn withdrawing_takes_in_proportion_by_the_draw_and_at_most_what_holders_have() {
     let bank = model.world().entity_ids().next().unwrap();
     assert_eq!(number(model.world(), bank, "destroyed"), 0);
 }
+
+thread_local! {
+    static SWITCH_TO: std::cell::Cell<Status> = const { std::cell::Cell::new(Status::Inactive) };
+}
+
+/// Listed after `issued_money`: creates a second active bank after install, and on day 1,
+/// before the policy phase, switches the first bank to the status chosen.
+fn second_bank() -> econlab_model::Module {
+    common::module("second_bank", vec![], vec![], vec![], |setup| {
+        let world = setup.world();
+        let mut tx = world.begin(econlab_kernel::TransactionInfo {
+            kind: "probe".to_string(),
+            tick: 0,
+            source: None,
+            related: vec![],
+            causes: vec![],
+        })?;
+        let id = tx.create_entity("bank", &[])?;
+        tx.set_status(id, Status::Active)?;
+        tx.commit()?;
+        setup.add_process(common::daily("switch", "demographics", |tick| {
+            if tick.number() == 1 {
+                let first = tick.entity_ids().next().unwrap();
+                let mut tx = tick.begin("probe", None, &[], &[])?;
+                tx.set_status(first, SWITCH_TO.get())?;
+                tx.commit()?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn only_the_bank_found_at_install_runs_the_policy() {
+    for status in [Status::Inactive, Status::Ended] {
+        for amount in [7, -4] {
+            let label = format!("first bank {status:?}, amount {amount}");
+            SWITCH_TO.set(status);
+            let mut manifest = world_of(
+                vec![holders("household", 2, 5)],
+                policy("household", amount, "day"),
+            );
+            manifest.modules.push(common::uses("second_bank"));
+            let mut modules = catalogue();
+            modules.push(second_bank());
+            let mut model = Model::start(manifest, &modules).unwrap();
+            model.take_events();
+            assert_eq!(model.step(), Ok(1), "{label}");
+            let ids: Vec<_> = model.world().entity_ids().collect();
+            assert_eq!(ids.len(), 4, "{label}");
+            let (first, second) = (ids[0], ids[3]);
+            assert_eq!(model.world().status(first), Ok(status), "{label}");
+            for id in &ids[1..3] {
+                assert_eq!(number(model.world(), *id, "money"), 5, "{label}");
+            }
+            assert_eq!(number(model.world(), first, "issued"), 10, "{label}");
+            for (id, name) in [
+                (first, "destroyed"),
+                (second, "issued"),
+                (second, "destroyed"),
+            ] {
+                assert_eq!(number(model.world(), id, name), 0, "{label}: {name}");
+            }
+            let events = model.take_events();
+            assert!(
+                events.iter().all(|event| event.info.kind == "probe"),
+                "{label}: {events:?}"
+            );
+        }
+    }
+}
