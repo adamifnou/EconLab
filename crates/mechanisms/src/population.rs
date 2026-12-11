@@ -8,7 +8,7 @@ use econlab_kernel::{
 use econlab_model::{Category, Module, Parameter};
 
 use crate::{
-    Failure, OVERFLOW, active, commit, integer, set_whole, text, text_parameter, whole,
+    Failure, OVERFLOW, active, commit, integer, set_whole, share, text, text_parameter, whole,
     whole_parameter,
 };
 
@@ -139,6 +139,7 @@ struct Member {
     /// Whole ticks lived by the end of the last tick, at least 0.
     lived: i64,
     home: Option<EntityId>,
+    parent: Option<EntityId>,
     adult: bool,
     was_adult: bool,
     alive: bool,
@@ -151,16 +152,36 @@ struct People {
 }
 
 impl People {
+    /// The homes of the first group with anyone alive in it: the children of the dead person,
+    /// their siblings, their parent. Each heir counts once, in identifier order.
+    fn heirs(&self, dead: usize) -> Vec<EntityId> {
+        let dead = &self.members[dead];
+        let alive = || self.members.iter().filter(|m| m.alive && m.home.is_some());
+        let groups: [Vec<&Member>; 3] = [
+            alive().filter(|m| m.parent == Some(dead.id)).collect(),
+            alive()
+                .filter(|m| dead.parent.is_some() && m.parent == dead.parent)
+                .collect(),
+            alive().filter(|m| Some(m.id) == dead.parent).collect(),
+        ];
+        let first = groups.into_iter().find(|group| !group.is_empty());
+        first.map_or(vec![], |group| {
+            group.iter().filter_map(|m| m.home).collect()
+        })
+    }
+
     fn read(tick: &Tick<'_>, config: &Config, t: i64) -> Result<People, Failure> {
         let before = t.checked_sub(config.run).ok_or(OVERFLOW)?;
         let adult_at = |lived: i64| lived / config.year >= config.adult_age;
         let mut members = vec![];
         let mut adults: BTreeMap<EntityId, usize> = BTreeMap::new();
         for id in active(tick, &config.person) {
-            let home = match tick.property(id, "home")? {
-                Value::Reference(home) => Some(home),
-                _ => None,
+            let reference = |name| match tick.property(id, name) {
+                Ok(Value::Reference(found)) => Ok(Some(found)),
+                Ok(_) => Ok(None),
+                Err(refused) => Err(refused),
             };
+            let (home, parent) = (reference("home")?, reference("parent")?);
             let born = integer(tick, id, "born")?;
             let lived = lived(t, born)?;
             let adult = adult_at(lived);
@@ -171,6 +192,7 @@ impl People {
                 id,
                 lived,
                 home,
+                parent,
                 adult,
                 was_adult: adult_at(self::lived(before, born)?),
                 alive: true,
@@ -226,7 +248,8 @@ fn die(
     people: &mut People,
     rows: &[Row],
 ) -> Result<(), Failure> {
-    for member in &mut people.members {
+    for index in 0..people.members.len() {
+        let member = &mut people.members[index];
         let age = member.lived / config.year;
         let chance = row_at(rows, age)?.deaths;
         // `k` runs of this year are already survived.
@@ -240,41 +263,74 @@ fn die(
         if draw >= chance {
             continue;
         }
+        let (id, home, adult) = (member.id, member.home, member.adult);
         member.alive = false;
-        let mut tx = tick.begin("death", Some(member.id), &[], &[])?;
-        tx.set_status(member.id, Status::Ended)?;
-        if let Some(home) = member.home {
+        let mut closing = None;
+        if let Some(home) = home {
             let adults = people.adults.entry(home).or_default();
-            *adults -= usize::from(member.adult);
+            *adults -= usize::from(adult);
             if *adults == 0 {
-                close(&mut tx, config, home)?;
+                closing = Some(home);
             }
         }
+        let Some(home) = closing else {
+            let mut tx = tick.begin("death", Some(id), &[], &[])?;
+            tx.set_status(id, Status::Ended)?;
+            commit(tx)?;
+            continue;
+        };
+        let heirs = people.heirs(index);
+        let money = match &config.money {
+            Some(name) => integer(tick, home, name)?,
+            None => 0,
+        };
+        let goods = tick.stock(home, &config.good)?;
+        // Nothing is drawn for an amount of 0, nor when the recipient inherits.
+        let draw = |stream: &str, amount: i64| match heirs.len() {
+            0 => Ok(vec![]),
+            _ if amount == 0 => Ok(vec![]),
+            n => {
+                let last = i64::try_from(n - 1).map_err(|_| OVERFLOW)?;
+                let u = tick.random(stream).for_entity(id).between(0, last)?;
+                Ok::<_, Failure>(share::split(&vec![1; n], amount, u))
+            }
+        };
+        let (money_shares, goods_shares) = (draw("money", money)?, draw("goods", goods)?);
+        let mut tx = tick.begin("death", Some(id), &[], &[])?;
+        tx.set_status(id, Status::Ended)?;
+        if heirs.is_empty() {
+            give(&mut tx, config, home, config.recipient, (money, goods))?;
+        }
+        for (number, heir) in heirs.iter().enumerate() {
+            let shares = (
+                money_shares.get(number).copied().unwrap_or(0),
+                goods_shares.get(number).copied().unwrap_or(0),
+            );
+            give(&mut tx, config, home, *heir, shares)?;
+        }
+        tx.set_status(home, Status::Ended)?;
         commit(tx)?;
     }
     Ok(())
 }
 
-/// Moves everything the household holds to the recipient, then ends it.
-fn close(tx: &mut Transaction<'_>, config: &Config, home: EntityId) -> Result<(), Failure> {
-    let goods = tx.stock(home, &config.good)?;
+/// Moves money and goods from one household to another, leaving out an amount of 0.
+fn give(
+    tx: &mut Transaction<'_>,
+    config: &Config,
+    from: EntityId,
+    to: EntityId,
+    (money, goods): (i64, i64),
+) -> Result<(), Failure> {
     if goods > 0 {
-        tx.transfer(home, config.recipient, &config.good, goods)?;
+        tx.transfer(from, to, &config.good, goods)?;
     }
-    if let Some(money) = &config.money {
-        let held = integer(tx, home, money)?;
-        if held > 0 {
-            let had = integer(tx, config.recipient, money)?;
-            set_whole(
-                tx,
-                config.recipient,
-                money,
-                had.checked_add(held).ok_or(OVERFLOW)?,
-            )?;
-            set_whole(tx, home, money, 0)?;
-        }
+    if let (Some(name), true) = (&config.money, money > 0) {
+        let had = integer(tx, to, name)?;
+        set_whole(tx, to, name, had.checked_add(money).ok_or(OVERFLOW)?)?;
+        let left = integer(tx, from, name)? - money;
+        set_whole(tx, from, name, left)?;
     }
-    tx.set_status(home, Status::Ended)?;
     Ok(())
 }
 
