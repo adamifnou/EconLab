@@ -578,20 +578,22 @@ The types need these properties:
 | `person` | `born`: required, immutable, the tick of birth, 0 or below for people alive at the start. `home` and `parent`: optional, mutable references. |
 | `household` | `need` and `hours`: required, mutable whole numbers with a minimum of 0 and no maximum. If `money` is set, the household and the recipient types also need it, in the same form. |
 
-People who start without a `home` are placed in the active households in turn. Each active household needs a living member, and nobody may start with `born` above 0.
+People who start without a `home` are placed in the active households in turn. Each active household needs a living member, and nobody may start with `born` above 0. Every active person's `home` must be an active household. `born` has no maximum, since newborns take the current tick.
 
 The module runs on the last tick of each `every`. Each run, in this order:
 
-1. Adults who weren't adults at the last run, and whose household has another adult, found a household of their own. It starts with the type's default values, so a world with `adjusting_prices` should give `wage` a sensible default.
+1. Adults who weren't adults at the last run, and whose household has another adult, found a household of their own. It starts with the type's default values, so a world with `adjusting_prices` should give `wage` a sensible default. It also takes the type's default money, so give `money` a default of 0. With `fixed_money` or `issued_money`, any other default stops the simulation.
 2. People die by chance.
 3. People give birth by chance. A newborn faces these chances from the next run.
 4. Each household's `need` and `hours` are set again.
 
 However often it runs, the chance of dying in a year is the row's `deaths`, and the expected births in a year are its `births`.
 
-When someone dies and no adult is left in the household, it closes. Children left there move to the home of the dead person's oldest grown child, or to another household chosen by chance; if there is no other household, they stay and it stays open. Money and goods are shared equally, with chance deciding the odd unit, between the first of these groups with anyone living: the children (including those just moved), their siblings, their parent. With none, the recipient gets them. If the household still has an adult, it keeps what it has.
+When someone dies and no adult is left in the household, it closes. Children left there move to the home of the dead person's oldest grown child, or to another household chosen by chance; if there is no other household, they stay and it stays open. If a household closes while one of its members is inactive, that member moves with the children left there (and stays if they stay). Inactive people don't inherit.
 
-Some limits: each child has one parent. People alive at the start have no known parent. Hunger kills nobody, and prices don't change births. Ended people and households stay in the world, so very long runs slow down. Ages move only at a run, so `need` and `hours` change at most once per `every`.
+Money and goods are shared equally, with chance deciding the odd unit, between the first of these groups with anyone living: the dead person's children and those who just moved, then the dead person's siblings (people with the same `parent`), then their parent. With none, the recipient gets them. If the household still has an adult, it keeps what it has.
+
+Some limits: each child has one parent. A birth rate taken from figures for women must be halved for this reason. People alive at the start have no known parent. Households may store only `good`; if a closing household holds another resource, the simulation stops with an error. When two adults of one household die in the same run, the later one in identifier order leaves the estate, so the first one's children may get nothing. Hunger kills nobody, and prices don't change births. Ended people and households stay in the world, so very long runs slow down. Ages move only at a run, so `need` and `hours` change at most once per `every`.
 
 Here is `village()` with 20 people, two in each household, run for five years. Births are at 20% a year, so the number of people grows:
 
