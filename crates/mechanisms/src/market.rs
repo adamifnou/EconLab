@@ -1,10 +1,12 @@
 //! One daily market, shared by `posted_prices` and `adjusting_prices`.
 
 use econlab_kernel::{EntityId, Tick};
+use econlab_model::Setup;
 
 use crate::{
-    Failure, OVERFLOW, active, commit, integer, set_whole,
+    Failure, OVERFLOW, active, check, commit, daily, integer, set_whole,
     share::{split, sum},
+    text,
 };
 
 /// Where a seller's price comes from.
@@ -152,5 +154,64 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
         }
         commit(tx)?;
     }
+    Ok(())
+}
+
+/// Installs the two daily markets, `labour` in planning and `goods` in allocation, with the
+/// prices `hire` and `sell`. Own prices live in the `wage` of households and the `price` of
+/// producers, which must be required, mutable whole numbers from 1.
+pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result<(), Failure> {
+    let household = text(setup, "household")?;
+    let producer = text(setup, "producer")?;
+    let labour = text(setup, "labour")?;
+    let good = text(setup, "good")?;
+    let money = text(setup, "money")?;
+    let own = matches!(hire, Price::Own(..));
+    let (wage, price): (&[&str], &[&str]) = if own {
+        (&["wage"], &["price"])
+    } else {
+        (&[], &[])
+    };
+    for set_by_module in ["wanted"].iter().chain(wage).chain(price) {
+        if money == *set_by_module {
+            return Err(format!("parameter money names the property {money}").into());
+        }
+    }
+    let world = setup.world();
+    let set = [&[&money[..]][..], wage].concat();
+    let producers = [&[&money[..]][..], price].concat();
+    check::entity_type(world, &household, &[&["wanted"][..], &set].concat(), &set)?;
+    check::entity_type(world, &producer, &producers, &producers)?;
+    for (name, property) in [(&household, wage), (&producer, price)] {
+        for property in property {
+            check::at_least_one(world, name, property)?;
+        }
+    }
+    check::transferable(world, &labour)?;
+    check::transferable(world, &good)?;
+    check::different("type", ("household", &household), ("producer", &producer))?;
+    check::different("resource", ("labour", &labour), ("good", &good))?;
+    let hire = Market {
+        buyers: producer.clone(),
+        sellers: household.clone(),
+        resource: labour,
+        money: money.clone(),
+        price: hire,
+        wanted: None,
+        kind: "hire",
+    };
+    let sell = Market {
+        buyers: household,
+        sellers: producer,
+        resource: good,
+        money,
+        price: sell,
+        wanted: Some("wanted"),
+        kind: "sell",
+    };
+    setup.add_process(daily("labour", "planning", move |tick| market(tick, &hire)));
+    setup.add_process(daily("goods", "allocation", move |tick| {
+        market(tick, &sell)
+    }));
     Ok(())
 }

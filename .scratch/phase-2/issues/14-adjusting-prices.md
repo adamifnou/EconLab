@@ -163,3 +163,4 @@ Producers choosing how much to hire or make; prices that account for costs; buye
 
 - Buyers buy from the cheapest sellers first (Scope 1).
 - Each seller moves its own price after each market, in one `reprice` event (Scope 2).
+- `adjusting_prices` refuses what it cannot use (Scope 3).
