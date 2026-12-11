@@ -1,6 +1,6 @@
 //! The module `issued_money`: money created and destroyed only by an institution.
 
-use econlab_kernel::{EntityType, Event, Property, Status, Value, ValueType, World};
+use econlab_kernel::{Change, EntityType, Event, Property, Status, Value, ValueType, World};
 use econlab_mechanisms::{catalogue, village};
 use econlab_model::{Category, EntityGroup, Interface, Manifest, Model, Parameter};
 
@@ -172,4 +172,116 @@ fn issued_money_is_catalogued_and_counts_the_starting_money_as_issued() {
     let bank = model.world().entity_ids().next().unwrap();
     assert_eq!(number(model.world(), bank, "issued"), 0);
     assert!(issues(&model.take_events()).is_empty());
+}
+
+thread_local! {
+    static DRAWN: std::cell::Cell<i64> = const { std::cell::Cell::new(-1) };
+}
+
+/// Stands in for `issued_money` (same id, same process name, so the same random stream) and
+/// records what `tick.random("issue").between(0, 2)` gives on day 1.
+fn probe() -> econlab_model::Module {
+    let mut stand_in = common::module(
+        "issued_money",
+        vec![Category::Finance, Category::Institutions],
+        vec![],
+        vec![],
+        |setup| {
+            setup.add_process(common::daily("policy", "policy", |tick| {
+                if tick.number() == 1 {
+                    let u = tick.random("issue").between(0, 2)?;
+                    DRAWN.with(|drawn| drawn.set(u));
+                }
+                Ok(())
+            }));
+            Ok(())
+        },
+    );
+    stand_in.parameters = catalogue()
+        .into_iter()
+        .find(|m| m.id == "issued_money")
+        .map(|m| m.parameters)
+        .unwrap_or_default();
+    stand_in
+}
+
+/// The draw of day 1 for this seed, as the public random stream gives it.
+fn draw_on_day_1(seed: u64) -> i64 {
+    let mut manifest = world_of(
+        vec![holders("household", 3, 0)],
+        policy("household", 7, "day"),
+    );
+    manifest.seed = seed;
+    let mut model = Model::start(manifest, &[probe()]).unwrap();
+    model.step().unwrap();
+    DRAWN.with(|drawn| drawn.get())
+}
+
+#[test]
+fn issuing_7_to_three_holders_shares_it_by_the_draw_and_records_one_issue_event() {
+    let expected = [[2, 2, 3], [2, 3, 2], [3, 2, 2]];
+    let mut seen = [false; 3];
+    for seed in 0..200_u64 {
+        let u = draw_on_day_1(seed) as usize;
+        if seen[u] {
+            continue;
+        }
+        seen[u] = true;
+        let mut manifest = world_of(
+            vec![holders("household", 3, 0)],
+            policy("household", 7, "day"),
+        );
+        manifest.seed = seed;
+        let mut model = Model::start(manifest, &catalogue()).unwrap();
+        model.take_events();
+        assert_eq!(model.step(), Ok(1), "u {u}");
+        let ids: Vec<_> = model.world().entity_ids().collect();
+        let bank = ids[0];
+        let money: Vec<i64> = ids[1..]
+            .iter()
+            .map(|id| number(model.world(), *id, "money"))
+            .collect();
+        assert_eq!(money, expected[u], "u {u}");
+        assert_eq!(number(model.world(), bank, "issued"), 7, "u {u}");
+        assert_eq!(number(model.world(), bank, "destroyed"), 0, "u {u}");
+        let events = model.take_events();
+        assert_eq!(events.len(), 1, "u {u}: {events:?}");
+        let event = &events[0];
+        assert_eq!(event.info.kind, "issue", "u {u}");
+        assert_eq!(event.info.source, Some(bank), "u {u}");
+        assert_eq!(event.info.tick, 1, "u {u}");
+        let mut changes: Vec<(econlab_kernel::EntityId, String, Value, Value)> = event
+            .changes
+            .iter()
+            .map(|change| match change {
+                Change::Property {
+                    entity,
+                    name,
+                    before,
+                    after,
+                } => (*entity, name.clone(), before.clone(), after.clone()),
+                other => panic!("u {u}: unexpected change {other:?}"),
+            })
+            .collect();
+        let mut wanted: Vec<_> = (1..=3)
+            .map(|i| {
+                (
+                    ids[i],
+                    "money".to_string(),
+                    Value::Integer(0),
+                    Value::Integer(expected[u][i - 1]),
+                )
+            })
+            .collect();
+        wanted.push((
+            bank,
+            "issued".to_string(),
+            Value::Integer(0),
+            Value::Integer(7),
+        ));
+        changes.sort_by_key(|c| (c.0, c.1.clone()));
+        wanted.sort_by_key(|c| (c.0, c.1.clone()));
+        assert_eq!(changes, wanted, "u {u}");
+    }
+    assert_eq!(seen, [true; 3], "every u should occur within 200 seeds");
 }
