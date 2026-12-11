@@ -4,9 +4,12 @@ use econlab_kernel::{Change, EntityId, Invariant, Process, Tick, TransactionInfo
 use econlab_model::{Category, Module};
 
 use crate::{
-    Failure, OVERFLOW, active, commit, fixed_money, integer, interface, set_whole, share, text,
-    text_parameter, whole, whole_parameter,
+    Failure, OVERFLOW, active, check, commit, fixed_money, integer, interface, set_whole, share,
+    text, text_parameter, whole, whole_parameter,
 };
+
+/// The institution's running totals.
+const TOTALS: &[&str] = &["issued", "destroyed"];
 
 pub(crate) fn module() -> Module {
     Module {
@@ -29,11 +32,24 @@ pub(crate) fn module() -> Module {
             let holder = text(setup, "holder")?;
             let amount = whole(setup, "amount")?;
             let every = text(setup, "every")?;
+            if ["issued", "destroyed"].contains(&property.as_str()) {
+                return Err(format!("the money property cannot be named {property}").into());
+            }
             let world = setup.world();
+            check::entity_type(world, &issuer, TOTALS, TOTALS)?;
+            check::entity_type(world, &holder, &[&property], &[])?;
             let started = fixed_money::starting_money(world, &property)?;
-            let Some(&bank) = active(world, &issuer).first() else {
-                return Err(format!("no active entity of type {issuer}").into());
+            let banks = active(world, &issuer);
+            let &[bank] = banks.as_slice() else {
+                let found = banks.len();
+                return Err(format!("need one active {issuer}, found {found}").into());
             };
+            for total in TOTALS {
+                let at = integer(world, bank, total)?;
+                if at != 0 {
+                    return Err(format!("{total} of {issuer} must start at 0, not {at}").into());
+                }
+            }
             if started > 0 {
                 let mut tx = world.begin(TransactionInfo {
                     kind: "issue".to_string(),

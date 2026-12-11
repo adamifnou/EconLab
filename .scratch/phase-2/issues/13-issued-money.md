@@ -197,3 +197,4 @@ Issuing a percentage; several rules, or rules that change during the run; severa
 - [x] 2. Issues money in equal shares.
 - [x] 3. Withdraws money in proportion to holdings.
 - [x] 4. Refuses money the institution did not record.
+- [x] 5. Refuses a world it cannot run.
