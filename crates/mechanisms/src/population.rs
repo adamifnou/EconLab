@@ -8,7 +8,8 @@ use econlab_kernel::{
 use econlab_model::{Category, Module, Parameter};
 
 use crate::{
-    Failure, OVERFLOW, active, commit, integer, set_whole, text, text_parameter, whole_parameter,
+    Failure, OVERFLOW, active, commit, integer, set_whole, text, text_parameter, whole,
+    whole_parameter,
 };
 
 /// One row of the age table.
@@ -48,10 +49,15 @@ pub(crate) fn module() -> Module {
             let ages = text(setup, "ages")?;
             let year = text(setup, "year")?;
             let every = text(setup, "every")?;
+            let adult_age = whole(setup, "adult_age")?;
             let year = setup
                 .ticks(&year)
                 .ok_or_else(|| format!("{year} is not a unit or period of the calendar"))?;
             let year = i64::try_from(year).map_err(|_| OVERFLOW)?;
+            let run = setup
+                .ticks(&every)
+                .ok_or_else(|| format!("{every} is not a unit or period of the calendar"))?;
+            let run = i64::try_from(run).map_err(|_| OVERFLOW)?;
             let world = setup.world();
             let rows = rows(world, &ages)?;
             let people = people(world, &person);
@@ -79,27 +85,86 @@ pub(crate) fn module() -> Module {
                 phase: "demographics".to_string(),
                 every,
                 offset: 0,
-                run: Box::new(move |tick| life(tick, &person, &household, &ages, year)),
+                run: Box::new(move |tick| {
+                    let names = Names {
+                        person: &person,
+                        household: &household,
+                        ages: &ages,
+                    };
+                    life(
+                        tick,
+                        &names,
+                        Years {
+                            year,
+                            run,
+                            adult_age,
+                        },
+                    )
+                }),
             });
             Ok(())
         },
     }
 }
 
-/// One run: the people's ages have moved on, so each household's totals are counted again.
-fn life(
-    tick: &mut Tick<'_>,
-    person: &str,
-    household: &str,
-    ages: &str,
+/// The names of the types the module works with.
+struct Names<'a> {
+    person: &'a str,
+    household: &'a str,
+    ages: &'a str,
+}
+
+/// Lengths in ticks (`year`, and `run` between runs) and in years (`adult_age`).
+#[derive(Clone, Copy)]
+struct Years {
     year: i64,
-) -> Result<(), Failure> {
-    let rows = rows(tick, ages)?;
-    let (people, households) = (active(tick, person), active(tick, household));
+    run: i64,
+    adult_age: i64,
+}
+
+/// One run: new adults leave, then the people's ages have moved on, so each household's totals
+/// are counted again.
+fn life(tick: &mut Tick<'_>, names: &Names<'_>, years: Years) -> Result<(), Failure> {
+    let rows = rows(tick, names.ages)?;
     let t = i64::try_from(tick.number()).map_err(|_| OVERFLOW)?;
+    leave(tick, names, years, t)?;
+    let (people, households) = (active(tick, names.person), active(tick, names.household));
     let mut tx = tick.begin("count", None, &[], &[])?;
-    count(&mut tx, &people, &households, &rows, t, year)?;
+    count(&mut tx, &people, &households, &rows, t, years.year)?;
     commit(tx)
+}
+
+/// Step 1: adults who were not adults at the last run found a household of their own, if
+/// another adult stays at home.
+fn leave(tick: &mut Tick<'_>, names: &Names<'_>, years: Years, t: i64) -> Result<(), Failure> {
+    let before = t.checked_sub(years.run).ok_or(OVERFLOW)?;
+    let mut adults: BTreeMap<EntityId, usize> = BTreeMap::new();
+    let mut new = vec![];
+    for id in active(tick, names.person) {
+        let Value::Reference(home) = tick.property(id, "home")? else {
+            continue;
+        };
+        let born = integer(tick, id, "born")?;
+        if age(t, born, years.year)? >= years.adult_age {
+            *adults.entry(home).or_default() += 1;
+            if age(before, born, years.year)? < years.adult_age {
+                new.push((id, home));
+            }
+        }
+    }
+    for (id, home) in new {
+        let at_home = adults.entry(home).or_default();
+        if *at_home < 2 {
+            continue;
+        }
+        *at_home -= 1;
+        let mut tx = tick.begin("leave", Some(id), &[], &[])?;
+        let founded = tx.create_entity(names.household, &[])?;
+        tx.set_status(founded, Status::Active)?;
+        tx.set_property(id, "home", Value::Reference(founded))?;
+        commit(tx)?;
+    }
+    Ok(())
 }
 
 /// The age table, from the active rows, in order of `from`.
@@ -154,10 +219,8 @@ fn count(
             continue;
         };
         let age = age(t, integer(tx, *id, "born")?, year)?;
-        let at = rows
-            .partition_point(|row| row.from <= age)
-            .saturating_sub(1);
-        let row = rows.get(at).ok_or("the age table is empty")?;
+        let at = rows.partition_point(|row| row.from <= age).checked_sub(1);
+        let row = at.and_then(|at| rows.get(at)).ok_or("no age row applies")?;
         total.0 = total.0.checked_add(row.need).ok_or(OVERFLOW)?;
         total.1 = total.1.checked_add(row.hours).ok_or(OVERFLOW)?;
     }
