@@ -195,6 +195,10 @@ fn settle(world: &mut World, config: &Config) -> Result<(), Failure> {
             }
         };
         if matches!(tx.status(*id), Ok(Status::Active)) {
+            if households.binary_search(&home).is_err() {
+                let kind = &config.household;
+                return Err(format!("`home` of an active person is not an active {kind}").into());
+            }
             housed.insert(home);
         }
     }
