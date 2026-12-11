@@ -157,34 +157,46 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
     Ok(())
 }
 
+impl Price {
+    /// The property each seller keeps its price in, if it has its own.
+    fn own(&self) -> Option<&'static str> {
+        match self {
+            Price::Posted(_) => None,
+            Price::Own(property, _) => Some(property),
+        }
+    }
+}
+
 /// Installs the two daily markets, `labour` in planning and `goods` in allocation, with the
 /// prices `hire` and `sell`. Own prices live in the `wage` of households and the `price` of
-/// producers, which must be required, mutable whole numbers from 1.
+/// producers, which must be required, mutable whole numbers with a minimum of exactly 1.
 pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result<(), Failure> {
     let household = text(setup, "household")?;
     let producer = text(setup, "producer")?;
     let labour = text(setup, "labour")?;
     let good = text(setup, "good")?;
     let money = text(setup, "money")?;
-    let own = matches!(hire, Price::Own(..));
-    let (wage, price): (&[&str], &[&str]) = if own {
-        (&["wage"], &["price"])
-    } else {
-        (&[], &[])
-    };
-    for set_by_module in ["wanted"].iter().chain(wage).chain(price) {
-        if money == *set_by_module {
+    let (wage, price) = (hire.own(), sell.own());
+    for set_by_module in wage.into_iter().chain(price).chain(["wanted"]) {
+        if money == set_by_module {
             return Err(format!("parameter money names the property {money}").into());
         }
     }
     let world = setup.world();
-    let set = [&[&money[..]][..], wage].concat();
-    let producers = [&[&money[..]][..], price].concat();
-    check::entity_type(world, &household, &[&["wanted"][..], &set].concat(), &set)?;
+    let mut households = vec![&money[..]];
+    households.extend(wage);
+    let mut producers = vec![&money[..]];
+    producers.extend(price);
+    check::entity_type(
+        world,
+        &household,
+        &[&["wanted"][..], &households].concat(),
+        &households,
+    )?;
     check::entity_type(world, &producer, &producers, &producers)?;
-    for (name, property) in [(&household, wage), (&producer, price)] {
-        for property in property {
-            check::at_least_one(world, name, property)?;
+    for (name, own) in [(&household, wage), (&producer, price)] {
+        if let Some(property) = own {
+            check::minimum_one(world, name, property)?;
         }
     }
     check::transferable(world, &labour)?;

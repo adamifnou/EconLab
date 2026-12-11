@@ -166,3 +166,4 @@ Producers choosing how much to hire or make; prices that account for costs; buye
 - `adjusting_prices` refuses what it cannot use (Scope 3).
 - The village results, rationing draws, limits, inactivity and saving are tested.
 - The guide covers `adjusting_prices` (Scope 4).
+- `wage` and `price` must have a minimum of exactly 1 (found in review; the user chose this).
