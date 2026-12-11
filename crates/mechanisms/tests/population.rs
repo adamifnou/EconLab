@@ -1,6 +1,6 @@
 mod common;
 use common::population::{home, person, row, spec};
-use econlab_kernel::{EntityId, Event, Status, Value};
+use econlab_kernel::{Change, EntityId, Event, Status, Value};
 
 #[test]
 fn installing_places_homeless_people_in_turn_and_sets_each_households_need_and_hours() {
@@ -224,4 +224,142 @@ fn a_new_adult_leaves_at_the_first_run_only_if_another_adult_stays() {
         [1, 2, 3, 4, 7].map(|number| home_of(&model, number)),
         [first, homes[1], second, homes[2], last]
     );
+}
+
+/// The death events, each with the entities it ended.
+fn deaths(events: &[Event]) -> Vec<(u64, Option<EntityId>, Vec<EntityId>)> {
+    events
+        .iter()
+        .filter(|e| e.info.kind == "death")
+        .map(|e| {
+            let ended = e.changes.iter().filter_map(|change| match change {
+                Change::Status {
+                    entity,
+                    before: Status::Active,
+                    after: Status::Ended,
+                } => Some(*entity),
+                _ => None,
+            });
+            let mut ended: Vec<_> = ended.collect();
+            ended.sort();
+            (e.info.tick, e.info.source, ended)
+        })
+        .collect()
+}
+
+#[test]
+fn people_die_by_chance_and_a_household_without_an_adult_closes_into_the_recipient() {
+    // Y = 360, 100 households of one adult aged 24, each holding 7 money and 3 bread.
+    let table = |chance: i64, every: &str, ticks: usize| {
+        let mut world = spec();
+        world.money = true;
+        world.every = every.to_string();
+        world.rows = vec![row(0, 0, chance, 2, 0)];
+        world.homes = vec![home(7, 3); 100];
+        world.people = (0..100).map(|number| person(-9000, Some(number))).collect();
+        let mut model = world.start().unwrap();
+        let mut events = vec![];
+        let mut dead_before_the_last_tick = 0;
+        for tick in 1..=ticks {
+            model.step().unwrap();
+            if tick == 359 {
+                dead_before_the_last_tick = (0..100)
+                    .filter(|&n| model.world().status(world.person_id(n)) == Ok(Status::Ended))
+                    .count();
+            }
+            events.extend(model.take_events());
+        }
+        (world, model, events, dead_before_the_last_tick)
+    };
+    let everyone_died =
+        |world: &common::population::Spec, model: &econlab_model::Model, events: &[Event]| {
+            let found = deaths(events);
+            assert_eq!(found.len(), 100);
+            for number in 0..100 {
+                let (person, household) = (world.person_id(number), world.household_id(number));
+                let mine: Vec<_> = found.iter().filter(|d| d.1 == Some(person)).collect();
+                assert_eq!(mine.len(), 1, "person {number}");
+                assert_eq!(mine[0].2, [household, person], "person {number}");
+                assert_eq!(model.world().status(person), Ok(Status::Ended));
+                assert_eq!(model.world().status(household), Ok(Status::Ended));
+            }
+            // With no heirs, the state holds all of it.
+            assert_eq!(
+                model.world().property(world.state_id(), "money"),
+                Ok(Value::Integer(700))
+            );
+            assert_eq!(model.world().stock(world.state_id(), "bread"), Ok(300));
+            found
+        };
+
+    // Everyone dies at the one run, and not before.
+    let (world, model, events, early) = table(100_000, "year", 400);
+    assert_eq!(early, 0);
+    assert!(
+        everyone_died(&world, &model, &events)
+            .iter()
+            .all(|d| d.0 == 360)
+    );
+
+    // Monthly, the chance rises to 1 by the twelfth run: some die earlier, all by 360.
+    let (world, model, events, early) = table(100_000, "month", 400);
+    let found = everyone_died(&world, &model, &events);
+    assert!(early > 0 && early < 100, "{early}");
+    assert!(found.iter().all(|d| d.0 <= 360 && d.0 % 30 == 0));
+
+    // No chance, no death, in two years.
+    let (world, model, events, early) = table(0, "month", 720);
+    assert_eq!((early, deaths(&events).len()), (0, 0));
+    assert_eq!(model.world().status(world.person_id(0)), Ok(Status::Active));
+    assert_eq!(
+        model.world().property(world.state_id(), "money"),
+        Ok(Value::Integer(0))
+    );
+}
+
+#[test]
+fn a_household_with_another_adult_stays_open_holding_what_it_had() {
+    // Person 0 (24) is sure to die at tick 360; person 1 (70) is not. Person 2 (24) dies alone.
+    let mut world = spec();
+    world.money = true;
+    world.every = "year".to_string();
+    world.rows = vec![
+        row(0, 0, 0, 2, 0),
+        row(20, 0, 100_000, 3, 8),
+        row(65, 0, 0, 2, 0),
+    ];
+    world.homes = vec![home(7, 3), home(5, 2)];
+    world.people = vec![
+        person(-9000, Some(0)),
+        person(-25200, Some(0)),
+        person(-9000, Some(1)),
+    ];
+    let mut model = world.start().unwrap();
+    for _ in 0..360 {
+        model.step().unwrap();
+    }
+    let events = model.take_events();
+    let status = |id| model.world().status(id);
+    assert_eq!(
+        deaths(&events),
+        [
+            (360, Some(world.person_id(0)), vec![world.person_id(0)]),
+            (
+                360,
+                Some(world.person_id(2)),
+                vec![world.household_id(1), world.person_id(2)]
+            ),
+        ]
+    );
+    assert_eq!(status(world.person_id(1)), Ok(Status::Active));
+    assert_eq!(status(world.household_id(0)), Ok(Status::Active));
+    let kept = world.household_id(0);
+    assert_eq!(model.world().property(kept, "money"), Ok(Value::Integer(7)));
+    assert_eq!(model.world().stock(kept, "bread"), Ok(3));
+    assert_eq!(model.world().property(kept, "need"), Ok(Value::Integer(2)));
+    assert_eq!(
+        model.world().property(world.state_id(), "money"),
+        Ok(Value::Integer(5))
+    );
+    assert_eq!(model.world().stock(world.state_id(), "bread"), Ok(2));
 }
