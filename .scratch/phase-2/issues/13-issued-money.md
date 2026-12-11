@@ -1,6 +1,6 @@
 # 13: Money issued by an institution
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 12
 **SRS:** 3.2, 6.1, 6.2, 10.2, 15.3, 16.1, 16.3, 17.2, FR-28, AC-03, AC-04, AC-05, AC-10, AC-13, AC-16
@@ -175,22 +175,22 @@ Issuing a percentage; several rules, or rules that change during the run; severa
 
 ## Acceptance criteria
 
-- [ ] Every row of Scope 2's examples gives the result shown, for every `u`.
-- [ ] Every row of Scope 3's example gives the result shown. A refusal names `issued_money/supply` and changes nothing.
-- [ ] Both tables in *What the village shows* hold: the first for 365 days, the second for 30.
-- [ ] After every day of each run, and of one that withdraws from households, the money held by everyone equals `issued` - `destroyed`.
-- [ ] Each issue or withdrawal is one event, with the kind, source, amounts and running total of Scope 2. The starting money is one `issue` event at tick 0, and a world that starts with none has no such event.
-- [ ] With `every` set to a 7-day period, money changes on days 7, 14 and so on only.
-- [ ] With an inactive or ended institution, no active holder, an `amount` of 0 or nothing to withdraw, the day completes with no event and no change. Inactive holders are passed over.
-- [ ] The institution can receive its own new money, and it counts in the total.
-- [ ] Amounts near the `i64` limit work, and passing it stops the simulation with an error, not a panic.
-- [ ] Each reason to refuse in Scope 4 returns `ManifestError::Install` with a message naming the cause. Listing it with `fixed_money` returns `Conflict`.
-- [ ] The guard also covers types with the money property that are registered after it.
-- [ ] A run saved and loaded after day 10 matches an uninterrupted one on each day to 30, events included, and still refuses unrecorded money.
-- [ ] Two runs with the same seed are identical, and another seed differs where shares are rounded.
-- [ ] `econlab-kernel` and `econlab-model` are unchanged, and all of tickets 02 to 12's behaviours still hold.
-- [ ] The guide's new example runs in `cargo test`.
-- [ ] `npm run check` passes.
+- [x] Every row of Scope 2's examples gives the result shown, for every `u`.
+- [x] Every row of Scope 3's example gives the result shown. A refusal names `issued_money/supply` and changes nothing.
+- [x] Both tables in *What the village shows* hold: the first for 365 days, the second for 30.
+- [x] After every day of each run, and of one that withdraws from households, the money held by everyone equals `issued` - `destroyed`.
+- [x] Each issue or withdrawal is one event, with the kind, source, amounts and running total of Scope 2. The starting money is one `issue` event at tick 0, and a world that starts with none has no such event.
+- [x] With `every` set to a 7-day period, money changes on days 7, 14 and so on only.
+- [x] With an inactive or ended institution, no active holder, an `amount` of 0 or nothing to withdraw, the day completes with no event and no change. Inactive holders are passed over.
+- [x] The institution can receive its own new money, and it counts in the total.
+- [x] Amounts near the `i64` limit work, and passing it stops the simulation with an error, not a panic.
+- [x] Each reason to refuse in Scope 4 returns `ManifestError::Install` with a message naming the cause. Listing it with `fixed_money` returns `Conflict`.
+- [x] The guard also covers types with the money property that are registered after it.
+- [x] A run saved and loaded after day 10 matches an uninterrupted one on each day to 30, events included, and still refuses unrecorded money.
+- [x] Two runs with the same seed are identical, and another seed differs where shares are rounded.
+- [x] `econlab-kernel` and `econlab-model` are unchanged, and all of tickets 02 to 12's behaviours still hold.
+- [x] The guide's new example runs in `cargo test`.
+- [x] `npm run check` passes.
 
 ## Progress
 
@@ -201,3 +201,4 @@ Issuing a percentage; several rules, or rules that change during the run; severa
 - [x] 5. Refuses a world it cannot run.
 - [x] 6. Only the institution found at install runs the policy.
 - [x] 7. Village tables, periods, limits, saves and the guide.
+- [x] Reviewed by `reviewer` and `economist` (no blocking findings) and verified by a fresh `qa`.
