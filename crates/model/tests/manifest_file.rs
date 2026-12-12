@@ -90,6 +90,7 @@ fn text_that_is_not_json_is_refused_with_line_and_column() {
     };
     assert_eq!((line, column), (3, 10));
     assert!(error.to_string().contains("line 3"), "{error}");
+    assert_eq!(error.to_string().matches("line 3").count(), 1, "{error}");
     assert!(error.to_string().contains("column 10"), "{error}");
 
     // A stray comma before the closing brace, at column 14.
@@ -173,7 +174,6 @@ fn a_wrong_shape_is_refused_naming_the_field() {
             with_group().to_text().replace("\"count\": 1,", ""),
             "count",
         ),
-        ("not an object", "[1]".to_string(), ""),
     ];
     for (what, edited, field) in cases {
         let error = refused(&edited);
@@ -183,4 +183,30 @@ fn a_wrong_shape_is_refused_naming_the_field() {
         assert!(message.contains(field), "{what}: {message}");
         assert!(error.to_string().contains(field), "{what}: {error}");
     }
+}
+
+#[test]
+fn text_that_is_not_an_object_is_refused_as_a_wrong_shape_saying_so() {
+    for text in ["[2]", "[1]", "[]", "null", "5", "\"x\""] {
+        let error = refused(text);
+        assert!(
+            matches!(error, ManifestFileError::WrongShape(_)),
+            "{text}: {error:?}"
+        );
+        let message = error.to_string();
+        assert!(message.contains("object"), "{text}: {message}");
+        assert!(!message.contains("Probe"), "{text}: {message}");
+    }
+}
+
+#[test]
+fn a_repeated_format_field_is_refused_as_a_wrong_shape_naming_it() {
+    let text = bare_manifest()
+        .to_text()
+        .replace("\"format\": 1,", "\"format\": 1,\n  \"format\": 1,");
+    let error = refused(&text);
+    let ManifestFileError::WrongShape(message) = &error else {
+        panic!("{error:?}");
+    };
+    assert!(message.contains("format"), "{message}");
 }
