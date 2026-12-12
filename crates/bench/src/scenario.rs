@@ -1,0 +1,340 @@
+//! The benchmark scenario: a village with every Phase 2 mechanism running.
+//!
+//! Issued money, adjusting prices, population and business, over the Phase 1 modules they need.
+//! Built only from the public manifest types and `econlab_mechanisms::money_village`.
+//!
+//! | Parameter | Value |
+//! |---|---|
+//! | seed | `SEED` |
+//! | households | one per person, one adult each, all born 25 years before day 0 |
+//! | age rows (from, births, deaths, need, hours) | `AGE_ROWS`; births and deaths are per 100,000 per year |
+//! | bread eaten per household per day | `EACH_EATS` |
+//! | starting wage, starting price | `WAGE`, `PRICE` |
+//! | bank issues to the bakery | `ISSUED_PER_DAY` a day |
+//! | business | `BUSINESS`; `PEOPLE_PER_BAKERY`, `BAKERY_CAPITAL`, `BAKERY_MONEY` for the starting bakeries |
+
+use econlab_kernel::{
+    EntityId, EntityType, Period, Property, Resource, ResourceNature, Value, ValueType,
+};
+use econlab_mechanisms::money_village;
+use econlab_model::{Category, EntityGroup, Manifest, ModuleUse};
+
+pub const SEED: u64 = 18;
+pub const EACH_EATS: i64 = 3;
+pub const WAGE: i64 = 75;
+pub const PRICE: i64 = 150;
+pub const ISSUED_PER_DAY: i64 = 10;
+/// Ticks in a year, and the unit of the age table.
+pub const YEAR: i64 = 360;
+/// Born this long before day 0, so everyone starts as a 25-year-old adult.
+const BORN: i64 = -25 * YEAR;
+/// `(from age, births, deaths, need, hours)`: children, adults, the old. Chances are per
+/// 100,000 a year. Births do not match deaths (each newborn has about 0.58 children); the
+/// population only looks level over 50 years because everyone starts at 25.
+pub const AGE_ROWS: [(i64, i64, i64, i64, i64); 3] = [
+    (0, 0, 200, 2, 0),
+    (20, 1500, 500, 3, 8),
+    (65, 0, 6_000, 2, 0),
+];
+/// `(invest, wear, founding, keep_per_hour)` of the business module. Founding is low so that
+/// churn stays cheap in ended entities.
+pub const BUSINESS: (i64, i64, i64, i64) = (25, 100, 100, 75);
+/// Hours of work one unit of capital supports a day (the business module's `hours_per_capital`).
+pub const HOURS_PER_CAPITAL: i64 = 8;
+pub const LABOUR_PER_CAPITAL: i64 = 40;
+/// How far each adjustment moves a wage or a price.
+pub const WAGE_CHANGE: i64 = 5;
+pub const PRICE_CHANGE: i64 = 5;
+pub const STAKE: i64 = 750;
+pub const CLOSE_BELOW: i64 = 1;
+
+/// Each starting bakery's capital: 8 hours a unit, 6 hours feed a person's 3 loaves, so 3/4 a
+/// person, and one bakery serves `PEOPLE_PER_BAKERY` people.
+pub const BAKERY_CAPITAL: i64 = 75;
+/// Each starting bakery's money: one day's payroll at the starting wage.
+pub const BAKERY_MONEY: i64 = BAKERY_CAPITAL * HOURS_PER_CAPITAL * WAGE;
+/// One starting bakery per this many people, and at least one.
+pub const PEOPLE_PER_BAKERY: usize = 100;
+
+fn text(name: &str, value: &str) -> (String, Value) {
+    (name.to_string(), Value::String(value.to_string()))
+}
+
+fn whole(name: &str, value: i64) -> (String, Value) {
+    (name.to_string(), Value::Integer(value))
+}
+
+fn property(name: &str, min: Option<i64>, mutable: bool) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type: ValueType::Integer { min, max: None },
+        optional: false,
+        default: Value::Integer(min.unwrap_or(0)),
+        unit: None,
+        mutable,
+    }
+}
+
+fn group(entity_type: &str, values: Vec<(String, Value)>) -> EntityGroup {
+    EntityGroup {
+        entity_type: entity_type.to_string(),
+        count: 1,
+        values,
+        stocks: vec![],
+    }
+}
+
+/// The entity with this number, as the world issues them in creation order.
+fn id(number: u64) -> EntityId {
+    serde_json::from_value(serde_json::json!(number)).expect("an entity number is an identifier")
+}
+
+fn entity_type<'a>(manifest: &'a mut Manifest, name: &str) -> &'a mut EntityType {
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|t| t.name == name)
+        .expect("the village has this type")
+}
+
+fn module<'a>(manifest: &'a mut Manifest, id: &str) -> &'a mut ModuleUse {
+    manifest
+        .modules
+        .iter_mut()
+        .find(|m| m.id == id)
+        .expect("the village uses this module")
+}
+
+/// `money_village()` with `adjusting_prices` in place of `posted_prices`, and `issued_money`
+/// in place of `fixed_money` with a central bank.
+fn money(households: u32) -> Manifest {
+    let mut manifest = money_village();
+    let prices = module(&mut manifest, "posted_prices");
+    prices.id = "adjusting_prices".to_string();
+    prices
+        .parameters
+        .retain(|(name, _)| name != "wage" && name != "price");
+    prices.parameters.extend([
+        whole("wage_change", WAGE_CHANGE),
+        whole("price_change", PRICE_CHANGE),
+        text("hiring", "hiring"),
+    ]);
+    for (type_name, group_at, name, start) in [
+        ("household", 0, "wage", WAGE),
+        ("bakery", 1, "price", PRICE),
+    ] {
+        entity_type(&mut manifest, type_name)
+            .properties
+            .push(property(name, Some(1), true));
+        manifest.initial[group_at].values.push(whole(name, start));
+    }
+    let set = |group: &mut EntityGroup, name: &str, value: i64| {
+        group.values.retain(|(known, _)| known != name);
+        group.values.push(whole(name, value));
+    };
+    set(&mut manifest.initial[0], "need", EACH_EATS);
+    set(&mut manifest.initial[1], "money", BAKERY_MONEY);
+    manifest.initial[0].count = households;
+
+    *module(&mut manifest, "fixed_money") = ModuleUse {
+        id: "issued_money".to_string(),
+        version: 1,
+        parameters: vec![
+            text("property", "money"),
+            text("issuer", "bank"),
+            text("holder", "bakery"),
+            whole("amount", ISSUED_PER_DAY),
+            text("every", "day"),
+        ],
+    };
+    manifest.entity_types.push(EntityType {
+        name: "bank".to_string(),
+        version: 1,
+        properties: vec![
+            property("issued", Some(0), true),
+            property("destroyed", Some(0), true),
+        ],
+    });
+    manifest.initial.push(group(
+        "bank",
+        vec![whole("issued", 0), whole("destroyed", 0)],
+    ));
+    manifest
+        .absent
+        .retain(|category| *category != Category::Institutions);
+    manifest
+}
+
+/// Adds `business`: the first household owns the bakery, a state is the recipient.
+fn with_business(manifest: &mut Manifest, people: usize) {
+    let (invest, wear, founding, keep_per_hour) = BUSINESS;
+    manifest.modules.push(ModuleUse {
+        id: "business".to_string(),
+        version: 1,
+        parameters: vec![
+            text("producer", "bakery"),
+            text("owner", "household"),
+            text("recipient", "state"),
+            text("labour", "labour"),
+            text("good", "bread"),
+            text("capital", "capital"),
+            text("money", "money"),
+            whole("hours_per_capital", HOURS_PER_CAPITAL),
+            whole("labour_per_capital", LABOUR_PER_CAPITAL),
+            whole("invest", invest),
+            whole("wear", wear),
+            whole("keep_per_hour", keep_per_hour),
+            whole("close_below", CLOSE_BELOW),
+            whole("stake", STAKE),
+            whole("founding", founding),
+            text("every", "day"),
+        ],
+    });
+    manifest
+        .absent
+        .retain(|category| *category != Category::Ownership);
+    manifest.resources.push(Resource {
+        name: "capital".to_string(),
+        unit: "unit".to_string(),
+        nature: ResourceNature::Consumable,
+        storable: true,
+        transformable: true,
+        transferable: true,
+        location_dependent: false,
+    });
+    let bakery = entity_type(manifest, "bakery");
+    let money = property("money", Some(0), true);
+    let mut owner = money.clone();
+    owner.name = "owner".to_string();
+    owner.value_type = ValueType::Reference;
+    owner.optional = true;
+    owner.default = Value::Null;
+    bakery
+        .properties
+        .extend([owner, property("hiring", Some(0), true)]);
+    // One bakery per `PEOPLE_PER_BAKERY` people, the k-th owned by household k.
+    let at = manifest
+        .initial
+        .iter()
+        .position(|g| g.entity_type == "bakery")
+        .expect("the village has a bakery");
+    let mut bakery = manifest.initial.remove(at);
+    bakery.stocks.push(("capital".to_string(), BAKERY_CAPITAL));
+    for owner in (0..(people / PEOPLE_PER_BAKERY).max(1)).rev() {
+        let mut one = bakery.clone();
+        one.values
+            .push(("owner".to_string(), Value::Reference(id(owner as u64))));
+        manifest.initial.insert(at, one);
+    }
+}
+
+/// Adds `population` over the households, the age table, and the recipient of the estates
+/// (the same `state` the business uses).
+fn with_population(manifest: &mut Manifest, people: usize) {
+    manifest
+        .absent
+        .retain(|category| *category != Category::Demographics);
+    manifest
+        .calendar
+        .periods
+        .extend([("month", 30), ("year", 360)].map(|(name, ticks)| Period {
+            name: name.to_string(),
+            ticks,
+        }));
+    for property in &mut entity_type(manifest, "household").properties {
+        if property.name == "need" || property.name == "hours" {
+            property.mutable = true;
+        }
+    }
+    let table = ["from", "births", "deaths", "need", "hours"];
+    let table_property = |name: &str| {
+        let mut table = property(name, Some(0), false);
+        if name == "births" || name == "deaths" {
+            table.value_type = ValueType::Integer {
+                min: Some(0),
+                max: Some(100_000),
+            };
+        }
+        table
+    };
+    let reference = |name: &str| Property {
+        name: name.to_string(),
+        value_type: ValueType::Reference,
+        optional: true,
+        default: Value::Null,
+        unit: None,
+        mutable: true,
+    };
+    let mut born = property("born", None, false);
+    born.value_type = ValueType::Integer {
+        min: None,
+        max: None,
+    };
+    manifest.entity_types.extend([
+        EntityType {
+            name: "ages".to_string(),
+            version: 1,
+            properties: table.map(table_property).to_vec(),
+        },
+        EntityType {
+            name: "person".to_string(),
+            version: 1,
+            properties: vec![born, reference("home"), reference("parent")],
+        },
+    ]);
+    for (from, births, deaths, need, hours) in AGE_ROWS {
+        manifest.initial.push(group(
+            "ages",
+            vec![
+                whole("from", from),
+                whole("births", births),
+                whole("deaths", deaths),
+                whole("need", need),
+                whole("hours", hours),
+            ],
+        ));
+    }
+    for number in 0..people {
+        manifest.initial.push(group(
+            "person",
+            vec![
+                whole("born", BORN),
+                ("home".to_string(), Value::Reference(id(number as u64))),
+            ],
+        ));
+    }
+    manifest.modules.push(ModuleUse {
+        id: "population".to_string(),
+        version: 1,
+        parameters: vec![
+            text("person", "person"),
+            text("household", "household"),
+            text("ages", "ages"),
+            text("recipient", "state"),
+            text("good", "bread"),
+            text("year", "year"),
+            text("every", "day"),
+            whole("adult_age", 20),
+            text("money", "money"),
+        ],
+    });
+}
+
+/// The benchmark village: `people` adults, one to a household, with a bakery, a bank, a state,
+/// issued money, adjusting prices, population and business. The seed is fixed.
+pub fn growth_village(people: usize) -> Manifest {
+    let mut manifest = money(u32::try_from(people).expect("a village of fewer than 2^32 people"));
+    with_business(&mut manifest, people);
+    // The state: it receives what the business and the population pass on. Created after the bank.
+    manifest.entity_types.push(EntityType {
+        name: "state".to_string(),
+        version: 1,
+        properties: vec![property("money", Some(0), true)],
+    });
+    manifest
+        .initial
+        .push(group("state", vec![whole("money", 0)]));
+    with_population(&mut manifest, people);
+    manifest.seed = SEED;
+    manifest
+}
