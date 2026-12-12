@@ -55,7 +55,7 @@ fn twenty_years_with_births_deaths_issued_money_and_businesses_complete_and_the_
     let mut model = Model::start(populated(1), &catalogue()).unwrap();
     let state = of_type(model.world(), "state")[0];
     let (mut births, mut deaths, mut founded, mut closed) = (0, 0, 0, 0);
-    let mut received = 0;
+    let (mut received, mut issued) = (0, 0);
     let mut kinds = BTreeSet::new();
     for day in 1..=20 * 360 {
         model
@@ -72,11 +72,26 @@ fn twenty_years_with_births_deaths_issued_money_and_businesses_complete_and_the_
                 kinds.insert(event.info.kind.clone());
             }
             received += got;
+            if kind == "issue" || kind == "withdraw" {
+                issued += event
+                    .changes
+                    .iter()
+                    .map(|change| match change {
+                        Change::Property {
+                            name,
+                            before: Value::Integer(b),
+                            after: Value::Integer(a),
+                            ..
+                        } if name == "money" => a - b,
+                        _ => 0,
+                    })
+                    .sum::<i64>();
+            }
         }
-        // Money changes only by what `issued_money` makes: 6000 and 10 a day.
+        // Money changes only by what `issued_money` made, which is nothing on a day with no bakery.
         assert_eq!(
             everyones_money(model.world()).iter().sum::<i64>(),
-            6000 + 10 * day,
+            6000 + issued,
             "day {day}"
         );
     }
