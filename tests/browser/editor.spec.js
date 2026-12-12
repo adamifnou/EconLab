@@ -72,3 +72,47 @@ test("New after opening something goes back to the new model", async ({ page }) 
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("untitled");
   await expect(page.getByLabel("Seed", { exact: true })).toHaveValue("1");
 });
+
+const checkResult = (page) => page.getByRole("region", { name: "Check result", exact: true });
+
+test("a file that is not JSON is refused at the file stage with its line and column, and opens nothing", async ({
+  page,
+}) => {
+  await page.goto("http://localhost:4173/");
+  await page.getByLabel("Open example", { exact: true }).selectOption("first-village.json");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("village");
+
+  await page.getByLabel("Open file", { exact: true }).setInputFiles({
+    name: "broken.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{\n  "format": 1,\n  oops'),
+  });
+
+  await expect(checkResult(page)).toContainText("file");
+  await expect(checkResult(page)).toContainText("this is not JSON");
+  await expect(checkResult(page)).toContainText("line 3, column");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("village");
+});
+
+test("removing a module another one needs shows the economy refusal within a second and marks that module", async ({
+  page,
+}) => {
+  await page.goto("http://localhost:4173/");
+  await page.getByLabel("Open example", { exact: true }).selectOption("first-village.json");
+  await expect(checkResult(page)).toContainText("ready to run");
+
+  await page.getByRole("button", { name: "Remove module subsistence", exact: true }).click();
+
+  await expect(checkResult(page)).toContainText("economy", { timeout: 1000 });
+  await expect(checkResult(page)).toContainText(
+    "module administrative_allocation requires interface household_demand version 2, which no earlier module provides",
+    { timeout: 1000 },
+  );
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "Module administrative_allocation", exact: true }),
+  ).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    page.getByRole("group", { name: "Module recipe", exact: true }),
+  ).not.toHaveAttribute("aria-invalid", "true");
+});
