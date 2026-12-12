@@ -1,143 +1,14 @@
 //! What the village shows with `business` (ticket 16): growth, shrinking, closing, founding,
 //! a stalled village restarting, and a world where `business` changes nothing.
 
-use econlab_kernel::{EntityType, Resource, ResourceNature, Value};
 use econlab_mechanisms::{catalogue, money_village};
-use econlab_model::{Category, EntityGroup, Manifest, Model, ModuleUse};
+use econlab_model::{Manifest, Model};
 
 mod common;
+use common::business::{Terms, adjusting_with_business, with_business};
 use common::{adjusting_village, of_type};
 
 const DAYS: i64 = 5 * 365;
-
-struct Terms {
-    invest: i64,
-    wear: i64,
-    founding: i64,
-    keep_per_hour: i64,
-    capital: i64,
-}
-
-/// The ticket's measured parameters: stake 750, close_below 1, hours_per_capital 8,
-/// labour_per_capital 40, every day, and a starting bakery of capital 10.
-const MEASURED: Terms = Terms {
-    invest: 25,
-    wear: 100,
-    founding: 2_000,
-    keep_per_hour: 75,
-    capital: 10,
-};
-
-/// The village with `business`: the bakery is owned by the first household, a state is the
-/// recipient (created last), and the labour market is capped by the bakery's `hiring`.
-fn with_business(mut manifest: Manifest, terms: &Terms) -> Manifest {
-    let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
-    let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
-    let market = if manifest.modules.iter().any(|m| m.id == "posted_prices") {
-        "posted_prices"
-    } else {
-        "adjusting_prices"
-    };
-    common::set_parameter(
-        &mut manifest,
-        market,
-        "hiring",
-        Value::String("hiring".into()),
-    );
-    manifest.modules.push(ModuleUse {
-        id: "business".to_string(),
-        version: 1,
-        parameters: vec![
-            text("producer", "bakery"),
-            text("owner", "household"),
-            text("recipient", "state"),
-            text("labour", "labour"),
-            text("good", "bread"),
-            text("capital", "capital"),
-            text("money", "money"),
-            whole("hours_per_capital", 8),
-            whole("labour_per_capital", 40),
-            whole("invest", terms.invest),
-            whole("wear", terms.wear),
-            whole("keep_per_hour", terms.keep_per_hour),
-            whole("close_below", 1),
-            whole("stake", 750),
-            whole("founding", terms.founding),
-            text("every", "day"),
-        ],
-    });
-    manifest
-        .absent
-        .retain(|category| *category != Category::Ownership);
-    manifest.resources.push(Resource {
-        name: "capital".to_string(),
-        unit: "unit".to_string(),
-        nature: ResourceNature::Consumable,
-        storable: true,
-        transformable: true,
-        transferable: true,
-        location_dependent: false,
-    });
-    let bakery = manifest
-        .entity_types
-        .iter_mut()
-        .find(|t| t.name == "bakery")
-        .unwrap();
-    let money = bakery
-        .properties
-        .iter()
-        .find(|p| p.name == "money")
-        .unwrap()
-        .clone();
-    let mut reference = money.clone();
-    reference.name = "owner".to_string();
-    reference.value_type = econlab_kernel::ValueType::Reference;
-    reference.optional = true;
-    reference.default = Value::Null;
-    let mut hiring = money.clone();
-    hiring.name = "hiring".to_string();
-    bakery.properties.extend([reference, hiring]);
-    manifest.entity_types.push(EntityType {
-        name: "state".to_string(),
-        version: 1,
-        properties: vec![money],
-    });
-    let bakery = manifest
-        .initial
-        .iter_mut()
-        .find(|g| g.entity_type == "bakery")
-        .unwrap();
-    bakery.values.push((
-        "owner".to_string(),
-        Value::Reference(common::population::id(0)),
-    ));
-    bakery.stocks.push(("capital".to_string(), terms.capital));
-    manifest.initial.push(EntityGroup {
-        entity_type: "state".to_string(),
-        count: 1,
-        values: vec![whole("money", 0)],
-        stocks: vec![],
-    });
-    manifest
-}
-
-/// Ticket 14's village, each household eating `each_eats`, with a new business's price at 150.
-fn adjusting_with_business(each_eats: i64, seed: u64) -> Manifest {
-    let mut manifest = with_business(adjusting_village(each_eats, 75, 150), &MEASURED);
-    let bakery = manifest
-        .entity_types
-        .iter_mut()
-        .find(|t| t.name == "bakery")
-        .unwrap();
-    bakery
-        .properties
-        .iter_mut()
-        .find(|p| p.name == "price")
-        .unwrap()
-        .default = Value::Integer(150);
-    manifest.seed = seed;
-    manifest
-}
 
 /// What happened in each day of a run: the number of events of each kind.
 fn run(manifest: Manifest, days: i64) -> Vec<std::collections::BTreeMap<String, usize>> {
