@@ -1046,6 +1046,8 @@ fn world_with_dead(ended: usize) -> Simulation {
 }
 
 /// The best time over a few repeats of 100 ticks, building the world outside the timing.
+// Timing is what is measured here, not simulated, so the wall clock is allowed (ADR 0002).
+#[allow(clippy::disallowed_types)]
 fn best_of_100_ticks(ended: usize) -> std::time::Duration {
     (0..3)
         .map(|_| {
