@@ -91,3 +91,5 @@ New in `econlab-model`: `describe_catalogue`, `Model::summary`. New in `econlab-
 2. The summary is generic: living counts, stock totals, and property sums and means. No mechanism-specific figures.
 
 ## Progress
+
+- [x] 1. `describe_catalogue` gives every module in manifest shapes (`crates/model/tests/catalogue.rs`).
