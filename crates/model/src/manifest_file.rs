@@ -59,9 +59,36 @@ struct File<'a> {
 }
 
 /// Only the format, read first. Everything else is skipped, so a repeated `format` still fails.
-#[derive(Deserialize)]
 struct Probe {
     format: Option<serde_json::Value>,
+}
+
+impl<'de> Deserialize<'de> for Probe {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Reads;
+
+        impl<'de> Visitor<'de> for Reads {
+            type Value = Probe;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(f, "a JSON object")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Probe, A::Error> {
+                let mut format = None;
+                while let Some(key) = map.next_key::<String>()? {
+                    if key != "format" {
+                        map.next_value::<IgnoredAny>()?;
+                    } else if format.replace(map.next_value()?).is_some() {
+                        return Err(de::Error::duplicate_field("format"));
+                    }
+                }
+                Ok(Probe { format })
+            }
+        }
+
+        deserializer.deserialize_map(Reads)
+    }
 }
 
 /// The manifest's own fields, ignoring `format`, which `Probe` already checked.
@@ -118,7 +145,12 @@ fn not_json(error: &serde_json::Error) -> ManifestFileError {
     ManifestFileError::NotJson {
         line: error.line(),
         column: error.column(),
-        reason: error.to_string(),
+        // The position is kept in its own fields, not repeated in the reason.
+        reason: {
+            let text = error.to_string();
+            text.rsplit_once(" at line ")
+                .map_or(text.clone(), |(r, _)| r.to_string())
+        },
     }
 }
 

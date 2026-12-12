@@ -91,6 +91,8 @@ New in `econlab-model`: `Manifest::to_text`, `Manifest::from_text`, `ManifestFil
 ## Known limits
 
 - The JSON follows the Rust types, so values read as `{"Integer": 5}` and parameters as `["name", value]` pairs. It is readable but not elegant.
+- A non-finite decimal (infinity, NaN) is written as `null` and refused on reading. `Model::start` refuses such values anyway (found in review).
+- The field named for a wrong-type value is the nearest key before the error, so a `":` inside a string or non-ASCII text earlier on the line can name the wrong one. Only the message is affected (found in review).
 - Without a checksum, an accidental edit that still makes a valid economy goes unnoticed. That is intended, since hand edits are the point.
 
 ## Acceptance criteria
@@ -117,3 +119,4 @@ New in `econlab-model`: `Manifest::to_text`, `Manifest::from_text`, `ManifestFil
 - [x] 2. Malformed text is refused with its own cause: not JSON (line and column), no format, another format, wrong shape naming the field.
 - [x] 3. Builder manifests read back equal; a reloaded manifest gives an identical 30-day checkpoint (AC-14); a clean but invalid file is refused by `Model::start`.
 - [x] 4. `examples/first-village.json` and `examples/growth-village.json` committed, equal to their builders, run 30 days; `ECONLAB_BLESS=1` rewrites them.
+- [x] Review fixes: non-object text is refused as a wrong shape, a repeated `format` is refused, and a not-JSON message gives its position once.
