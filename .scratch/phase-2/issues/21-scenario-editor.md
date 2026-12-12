@@ -94,3 +94,5 @@ New: `ui/` (Svelte app), ADR 0008, npm scripts `dev`, `build`, `test:ui` and `ch
 2. Forms per section, no raw JSON view (agreed with the user, 2026-12-12).
 
 ## Progress
+
+- [x] 1. Manifest text: whole numbers read as BigInt and written back exactly; examples round-trip byte for byte.
