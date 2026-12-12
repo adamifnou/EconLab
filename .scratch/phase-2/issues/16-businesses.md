@@ -28,7 +28,7 @@ A new module, `business`, runs the producers of a world as businesses. It works 
 | | Grows | Shrinks | Closes |
 |---|---|---|---|
 | When | it sold everything it had | it kept some unsold | its money is below `close_below` at a run |
-| What happens | it hires above capacity and builds capital | it doesn't invest, and its capital wears | everything goes to its owner, and it ends |
+| What happens | it hires above capacity and builds capital | it doesn't invest, and its capital wears | its money and goods go to its owner, its capital to the recipient, and it ends |
 
 Capital follows SRS 8.2: `K(t+1) = K(t) + investment − wear`.
 
@@ -93,7 +93,7 @@ The process `business/run` runs in the `settlement` phase, on the last tick of e
 | Step | Who | What happens | Event kind |
 |---|---|---|---|
 | 1. Wear | each business | each unit of capital wears out with chance `wear` / 100,000. The total is drawn by `tick.random("wear").for_entity(business)`, and the units are removed. | `wear` |
-| 2. Close | businesses with money below `close_below` | money, `good`, `capital` and any `labour` go to the owner, then the business ends | `close` |
+| 2. Close | businesses with money below `close_below` | money, `good` and any `labour` go to the owner, and `capital` to the recipient; then the business ends | `close` |
 | 3. Pay | each business | money above `keep_per_hour` × tomorrow's hiring goes to the owner | `pay` |
 | 4. Found | households with at least `stake` money, with chance `founding` / 100,000, drawn by `tick.random("found").for_entity(household).between(0, 99_999)` | a new business with its type's default values, `owner` this household, and `stake` money moved from the household | `found` |
 
@@ -184,3 +184,4 @@ Debts, loans and bankruptcy (Phase 3); several owners or shares; selling a busin
 - [x] 8. refusals
 - Ruling (not in the ticket, by the user): Wear draws `between(0, 99_999)` once per unit of capital, in order, from the business's `wear` stream; a unit wears if its draw is below `wear`. No draws when `wear` is 0 or 100,000. Cost grows with the capital held: a known limit.
 - Ruling (not in the ticket): installing also refuses a producer whose `money` default is not 0, since a founding would otherwise create money.
+- Ruling (by the user): Close sends capital to the recipient, not the owner. Otherwise a household holding capital cannot be closed by `population`, which passes on only money and its good.
