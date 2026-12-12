@@ -9,8 +9,9 @@ use econlab_model::Model;
 
 use crate::clock::Stopwatch;
 use crate::scenario::{
-    AGE_ROWS, BUSINESS, CLOSE_BELOW, EACH_EATS, HOURS_PER_CAPITAL, ISSUED_PER_DAY,
-    LABOUR_PER_CAPITAL, PRICE, PRICE_CHANGE, SEED, STAKE, WAGE, WAGE_CHANGE, YEAR, growth_village,
+    AGE_ROWS, BAKERY_CAPITAL, BAKERY_MONEY, BUSINESS, CLOSE_BELOW, EACH_EATS, HOURS_PER_CAPITAL,
+    ISSUED_PER_DAY, LABOUR_PER_CAPITAL, PEOPLE_PER_BAKERY, PRICE, PRICE_CHANGE, SEED, STAKE, WAGE,
+    WAGE_CHANGE, YEAR, growth_village,
 };
 use crate::{live_bytes, median, peak_bytes, percentile, reset_peak};
 
@@ -257,8 +258,8 @@ fn scenario(out: &mut String) {
          | Business: invest, wear, founding, keep per hour | {invest}, {wear}, {founding}, {keep} |\n\
          | Business: stake, close below | {STAKE}, {CLOSE_BELOW} |\n\
          | Business: hours per capital, labour per capital | {HOURS_PER_CAPITAL}, {LABOUR_PER_CAPITAL} |\n\
-         | First bakery's capital | people x 3/4, at least 10 |\n\
-         | First bakery's money | capital x {HOURS_PER_CAPITAL} x wage ({WAGE}) |"
+         | Starting bakeries | one per {PEOPLE_PER_BAKERY} people, at least one, the k-th owned by household k |\n\
+         | Each starting bakery's capital, money | {BAKERY_CAPITAL}, {BAKERY_MONEY} (capital x {HOURS_PER_CAPITAL} x wage {WAGE}) |"
     );
     for (from, births, deaths, need, hours) in AGE_ROWS {
         let _ = writeln!(

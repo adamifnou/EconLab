@@ -11,7 +11,7 @@
 //! | bread eaten per household per day | `EACH_EATS` |
 //! | starting wage, starting price | `WAGE`, `PRICE` |
 //! | bank issues to the bakery | `ISSUED_PER_DAY` a day |
-//! | business | `BUSINESS`; first bakery's capital and money from `starting_capital`, `starting_money` |
+//! | business | `BUSINESS`; `PEOPLE_PER_BAKERY`, `BAKERY_CAPITAL`, `BAKERY_MONEY` for the starting bakeries |
 
 use econlab_kernel::{
     EntityId, EntityType, Period, Property, Resource, ResourceNature, Value, ValueType,
@@ -48,15 +48,13 @@ pub const PRICE_CHANGE: i64 = 5;
 pub const STAKE: i64 = 750;
 pub const CLOSE_BELOW: i64 = 1;
 
-/// The first bakery's capital: 8 hours a unit, 6 hours feed a person's 3 loaves, so 3/4 a person.
-pub fn starting_capital(people: usize) -> i64 {
-    (people as i64 * 3 / 4).max(10)
-}
-
-/// The first bakery's money: one day's payroll at the starting wage.
-pub fn starting_money(people: usize) -> i64 {
-    starting_capital(people) * HOURS_PER_CAPITAL * WAGE
-}
+/// Each starting bakery's capital: 8 hours a unit, 6 hours feed a person's 3 loaves, so 3/4 a
+/// person, and one bakery serves `PEOPLE_PER_BAKERY` people.
+pub const BAKERY_CAPITAL: i64 = 75;
+/// Each starting bakery's money: one day's payroll at the starting wage.
+pub const BAKERY_MONEY: i64 = BAKERY_CAPITAL * HOURS_PER_CAPITAL * WAGE;
+/// One starting bakery per this many people, and at least one.
+pub const PEOPLE_PER_BAKERY: usize = 100;
 
 fn text(name: &str, value: &str) -> (String, Value) {
     (name.to_string(), Value::String(value.to_string()))
@@ -135,11 +133,7 @@ fn money(households: u32) -> Manifest {
         group.values.push(whole(name, value));
     };
     set(&mut manifest.initial[0], "need", EACH_EATS);
-    set(
-        &mut manifest.initial[1],
-        "money",
-        starting_money(households as usize),
-    );
+    set(&mut manifest.initial[1], "money", BAKERY_MONEY);
     manifest.initial[0].count = households;
 
     *module(&mut manifest, "fixed_money") = ModuleUse {
@@ -218,17 +212,20 @@ fn with_business(manifest: &mut Manifest, people: usize) {
     bakery
         .properties
         .extend([owner, property("hiring", Some(0), true)]);
-    let bakery = manifest
+    // One bakery per `PEOPLE_PER_BAKERY` people, the k-th owned by household k.
+    let at = manifest
         .initial
-        .iter_mut()
-        .find(|g| g.entity_type == "bakery")
+        .iter()
+        .position(|g| g.entity_type == "bakery")
         .expect("the village has a bakery");
-    bakery
-        .values
-        .push(("owner".to_string(), Value::Reference(id(0))));
-    bakery
-        .stocks
-        .push(("capital".to_string(), starting_capital(people)));
+    let mut bakery = manifest.initial.remove(at);
+    bakery.stocks.push(("capital".to_string(), BAKERY_CAPITAL));
+    for owner in (0..(people / PEOPLE_PER_BAKERY).max(1)).rev() {
+        let mut one = bakery.clone();
+        one.values
+            .push(("owner".to_string(), Value::Reference(id(owner as u64))));
+        manifest.initial.insert(at, one);
+    }
 }
 
 /// Adds `population` over the households, the age table, and the recipient of the estates
