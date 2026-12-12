@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { downsample } from "./downsample";
 import { toSeries } from "./series";
 
 const day1 = {
@@ -14,21 +15,64 @@ const day2 = {
   stocks: { bread: 8, wheat: 4 },
 };
 
-const values = (out: ReturnType<typeof toSeries>, label: string) =>
-  out.series.find((s) => s.label === label)?.values;
+type Out = ReturnType<typeof toSeries>;
+const values = (group: Out["living"], label: string) =>
+  group.find((s) => s.label === label)?.values;
 
 describe("summaries to chart series", () => {
-  it("has the ticks on x and one series per living type and per stock", () => {
+  it("has the ticks on x and one series per living type and per stock, in their own groups", () => {
     const out = toSeries([day1, day2], "sum");
     expect(out.ticks).toEqual([1, 2]);
-    expect(values(out, "living household")).toEqual([3, 2]);
-    expect(values(out, "living firm")).toEqual([1, 1]);
-    expect(values(out, "stock bread")).toEqual([5, 8]);
-    expect(values(out, "stock wheat")).toEqual([7, 4]);
+    expect(values(out.living, "living household")).toEqual([3, 2]);
+    expect(values(out.living, "living firm")).toEqual([1, 1]);
+    expect(values(out.stocks, "stock bread")).toEqual([5, 8]);
+    expect(values(out.stocks, "stock wheat")).toEqual([7, 4]);
+    expect(out.living).toHaveLength(2);
+    expect(out.stocks).toHaveLength(2);
   });
 
-  it("charts a property's sum or its mean, as chosen", () => {
-    expect(values(toSeries([day1, day2], "sum"), "household money (sum)")).toEqual([21, 24]);
-    expect(values(toSeries([day1, day2], "mean"), "household money (mean)")).toEqual([10.5, 12]);
+  it("charts a property's sum or its mean, as chosen, in the properties group", () => {
+    expect(values(toSeries([day1, day2], "sum").properties, "household money (sum)")).toEqual([21, 24]);
+    expect(values(toSeries([day1, day2], "mean").properties, "household money (mean)")).toEqual([10.5, 12]);
+    expect(toSeries([day1, day2], "sum").properties).toHaveLength(1);
+  });
+
+  it("groups by kind, not by name: an entity type called stock is only a property series", () => {
+    const day = { tick: 1, living: { stock: 2 }, properties: { stock: { size: { mean: 1, sum: 2 } } }, stocks: {} };
+    const out = toSeries([day], "sum");
+    expect(out.stocks).toEqual([]);
+    expect(out.properties.map((s) => s.label)).toEqual(["stock size (sum)"]);
+    expect(out.living.map((s) => s.label)).toEqual(["living stock"]);
+  });
+
+  it("keeps type a's property 'b c' apart from type 'a b' with property c, even if the labels clash", () => {
+    const day = {
+      tick: 1,
+      living: {},
+      stocks: {},
+      properties: { a: { "b c": { mean: 1, sum: 10 } }, "a b": { c: { mean: 2, sum: 20 } } },
+    };
+    const out = toSeries([day], "sum");
+    expect(out.properties.map((s) => s.values).sort()).toEqual([[10], [20]]);
+  });
+
+  it("converts 18,250 growth-village-sized summaries and downsamples every group in under 100 ms", () => {
+    const types = ["household", "bakery", "bank", "state", "ages", "person"];
+    const props = Array.from({ length: 10 }, (_, i) => `p${i}`);
+    const summaries = Array.from({ length: 18250 }, (_, t) => ({
+      tick: t + 1,
+      living: Object.fromEntries(types.map((ty, i) => [ty, (t + i) % 97])),
+      stocks: { bread: t % 31, labour: t % 17, capital: t % 5 },
+      properties: Object.fromEntries(
+        types.map((ty) => [ty, Object.fromEntries(props.map((p, j) => [p, { mean: (t * (j + 1)) % 89, sum: (t * (j + 2)) % 997 }]))]),
+      ),
+    }));
+    const start = performance.now();
+    const out = toSeries(summaries, "sum");
+    for (const group of [out.living, out.stocks, out.properties]) {
+      downsample(out.ticks, group.map((s) => s.values), 600);
+    }
+    expect(performance.now() - start).toBeLessThan(100);
+    expect(out.properties).toHaveLength(60);
   });
 });
