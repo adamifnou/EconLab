@@ -12,20 +12,31 @@ export type WorkerLike = {
   terminate(): void;
 };
 
-const BATCH = 100; // shortcut: fixed batch size, make it adaptive to keep batches under 200 ms
+const FIRST_BATCH = 10;
+const TARGET_MS = 100; // aim well under the 200 ms update limit
 
-export function createRunController(makeWorker: () => WorkerLike, onChange: (state: RunState) => void) {
+export function createRunController(
+  makeWorker: () => WorkerLike,
+  onChange: (state: RunState) => void,
+  now: () => number = () => performance.now(),
+) {
   let worker: WorkerLike | undefined;
   const summaries: Summary[] = [];
   let remaining = 0;
   let inFlight = false;
   let paused = false;
   let stopped = false;
-  const emit = (status: RunState["status"]) => onChange({ status, summaries: [...summaries] });
+  let size = FIRST_BATCH;
+  let sentAt = 0;
+  let sent = 0;
+  const emit = (status: RunState["status"]) =>
+    onChange({ status, summaries: [...summaries] });
   const next = () => {
-    const batch = Math.min(BATCH, remaining);
+    const batch = Math.min(size, remaining);
+    sent = batch;
     remaining -= batch;
     inFlight = true;
+    sentAt = now();
     worker!.postMessage({ type: "step", days: batch });
   };
   return {
@@ -36,6 +47,23 @@ export function createRunController(makeWorker: () => WorkerLike, onChange: (sta
         if (stopped) return;
         inFlight = false;
         summaries.push(...e.data.summaries);
+        if (e.data.error) {
+          stopped = true;
+          worker!.terminate();
+          onChange({
+            status: "failed",
+            summaries: [...summaries],
+            error: { tick: e.data.tick, message: e.data.error },
+          });
+          return;
+        }
+        size = Math.min(
+          Math.max(
+            Math.round((sent * TARGET_MS) / Math.max(now() - sentAt, 1)),
+            1,
+          ),
+          sent * 2,
+        );
         if (remaining > 0 && !paused) next();
         emit(remaining === 0 ? "done" : paused ? "paused" : "running");
       };

@@ -82,3 +82,4 @@ New in `ui/`: the worker, the run controls, the results view. npm runtime depend
 - A run length in days, or in years from the calendar's "year" period.
 - The run controller asks the worker for one batch at a time until the run is done.
 - A run pauses, resumes and stops between batches; Stop keeps the results so far.
+- A step error fails the run with its tick and message and keeps the results; batches size themselves to about 100 ms.
