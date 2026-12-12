@@ -2,13 +2,26 @@
   "name": "econlab",
   "private": true,
   "type": "module",
-  "engines": { "node": "26" },
+  "engines": {
+    "node": "26"
+  },
   "scripts": {
     "check:kernel-deps": "node scripts/check-kernel-deps.js",
-    "test:browser": "wasm-pack build crates/wasm --release --target web && playwright test",
-    "check": "cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && npm run check:kernel-deps && npm run test:browser"
+    "wasm": "wasm-pack build crates/wasm --release --target web",
+    "dev": "npm run wasm && vite",
+    "build": "npm run wasm && vite build",
+    "test:ui": "vitest run",
+    "check:ui": "svelte-check --tsconfig ./ui/tsconfig.json --fail-on-warnings",
+    "test:browser": "npm run build && playwright test",
+    "check": "cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && npm run check:kernel-deps && npm run check:ui && npm run test:ui && npm run test:browser"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2"
+    "@playwright/test": "1.65.2",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "svelte": "5.60.2",
+    "svelte-check": "4.8.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
   }
 }

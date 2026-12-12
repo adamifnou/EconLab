@@ -8,3 +8,4 @@ target/
 crates/wasm/pkg/
 test-results/
 playwright-report/
+ui/dist/
