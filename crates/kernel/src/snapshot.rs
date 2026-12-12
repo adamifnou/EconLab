@@ -112,7 +112,9 @@ impl Simulation {
         }
         for (index, record) in world.entities.iter().enumerate() {
             if !record.status.is_closed() {
-                world.types[record.type_index].living.insert(EntityId(index as u64));
+                world.types[record.type_index]
+                    .living
+                    .insert(EntityId(index as u64));
             }
         }
         world.resources = resources;

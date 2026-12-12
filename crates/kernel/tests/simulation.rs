@@ -841,7 +841,12 @@ fn bursty_sim() -> Simulation {
         }
         Ok(())
     });
-    let plan = schedule("day", &[], &["alpha"], vec![custom("spawn", "alpha", "day", 0, spawn)]);
+    let plan = schedule(
+        "day",
+        &[],
+        &["alpha"],
+        vec![custom("spawn", "alpha", "day", 0, spawn)],
+    );
     Simulation::start(world, plan, 0).unwrap()
 }
 
@@ -853,7 +858,10 @@ fn retaining_n_ticks_keeps_exactly_the_last_n_completed_ticks_plus_the_current_o
         full.step().unwrap();
     }
     let history = full.take_events();
-    assert_eq!(history.len(), 1 + (1..=12u64).map(|t| (t % 3 + 1) as usize).sum::<usize>());
+    assert_eq!(
+        history.len(),
+        1 + (1..=12u64).map(|t| (t % 3 + 1) as usize).sum::<usize>()
+    );
 
     // Default: nothing dropped, nothing lost, after every step.
     let mut keep_all = bursty_sim();
@@ -944,22 +952,36 @@ fn taking_events_mid_run_resets_only_what_was_taken() {
     }
     let dropped = sim.dropped_events();
     let taken = sim.take_events();
-    assert_eq!(taken.len() as u64, before(&history, 5) - before(&history, 3));
+    assert_eq!(
+        taken.len() as u64,
+        before(&history, 5) - before(&history, 3)
+    );
     assert_eq!(sim.dropped_events(), dropped);
     assert!(sim.take_events().is_empty());
 
     // Tick 5 keeps tick 4 in principle, but it was taken: only tick 5's events remain.
     sim.step().unwrap();
     assert_eq!(sim.dropped_events(), dropped);
-    let tick5: Vec<_> = history.iter().filter(|e| e.info.tick == 5).cloned().collect();
+    let tick5: Vec<_> = history
+        .iter()
+        .filter(|e| e.info.tick == 5)
+        .cloned()
+        .collect();
     assert_eq!(sim.take_events(), tick5);
 
     // Retention still bites afterwards: ticks 6, 7 and 8 leave only 7 and 8.
     for _ in 6..=8 {
         sim.step().unwrap();
     }
-    let last_two: Vec<_> = history.iter().filter(|e| e.info.tick >= 7).cloned().collect();
-    assert_eq!(sim.dropped_events(), dropped + history.iter().filter(|e| e.info.tick == 6).count() as u64);
+    let last_two: Vec<_> = history
+        .iter()
+        .filter(|e| e.info.tick >= 7)
+        .cloned()
+        .collect();
+    assert_eq!(
+        sim.dropped_events(),
+        dropped + history.iter().filter(|e| e.info.tick == 6).count() as u64
+    );
     assert_eq!(sim.take_events(), last_two);
 }
 
@@ -979,7 +1001,10 @@ fn over_ten_thousand_ticks_with_retention_ten_untaken_events_stay_within_eleven_
         // Peeking would reset; so count through the dropped counter and the total made so far.
         let made: usize = 1 + (1..=t).map(per_tick).sum::<usize>();
         let untaken = made as u64 - sim.dropped_events();
-        assert!(untaken as usize <= most_in_11, "tick {t}: {untaken} untaken");
+        assert!(
+            untaken as usize <= most_in_11,
+            "tick {t}: {untaken} untaken"
+        );
     }
     assert!(sim.take_events().len() <= most_in_11);
 }
@@ -1041,7 +1066,12 @@ fn world_with_dead(ended: usize) -> Simulation {
         }
         Ok(())
     });
-    let plan = schedule("day", &[], &["alpha"], vec![custom("work", "alpha", "day", 0, work)]);
+    let plan = schedule(
+        "day",
+        &[],
+        &["alpha"],
+        vec![custom("work", "alpha", "day", 0, work)],
+    );
     Simulation::start(world, plan, 0).unwrap()
 }
 

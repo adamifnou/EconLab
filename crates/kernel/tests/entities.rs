@@ -1970,7 +1970,9 @@ fn entity_types_come_back_in_registration_order_without_refused_ones() {
 fn living_lists_the_unended_unarchived_entities_of_one_type_in_identifier_order() {
     let mut world = World::new();
     world.register_type(entity_type("Cell", 1, vec![])).unwrap();
-    world.register_type(entity_type("Thing", 1, vec![])).unwrap();
+    world
+        .register_type(entity_type("Thing", 1, vec![]))
+        .unwrap();
     let make = |world: &mut World, name: &str| create(world, name, 0, &[]).unwrap();
     let c1 = make(&mut world, "Cell");
     let t1 = make(&mut world, "Thing");

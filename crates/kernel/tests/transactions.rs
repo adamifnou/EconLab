@@ -865,7 +865,10 @@ fn the_same_transactions_on_two_fresh_worlds_give_identical_results_state_and_ev
 }
 
 fn living_both(world: &World) -> (Vec<EntityId>, Vec<EntityId>) {
-    (world.living("Zorp").collect(), world.living("Other").collect())
+    (
+        world.living("Zorp").collect(),
+        world.living("Other").collect(),
+    )
 }
 
 #[test]
