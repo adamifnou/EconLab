@@ -4,7 +4,7 @@ use econlab_kernel::{EntityId, Tick};
 use econlab_model::Setup;
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, daily, integer, set_whole,
+    Failure, OVERFLOW, active, check, commit, daily, integer, optional_text, set_whole,
     share::{split, sum},
     text,
 };
@@ -25,7 +25,7 @@ pub(crate) struct Market {
     pub(crate) money: String,
     pub(crate) price: Price,
     /// A property capping what each buyer demands, besides what it can afford.
-    pub(crate) wanted: Option<&'static str>,
+    pub(crate) wanted: Option<String>,
     /// The kind of event the market records.
     pub(crate) kind: &'static str,
 }
@@ -177,7 +177,9 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     let good = text(setup, "good")?;
     let money = text(setup, "money")?;
     let (wage, price) = (hire.own(), sell.own());
-    for set_by_module in wage.into_iter().chain(price).chain(["wanted"]) {
+    let hiring = optional_text(setup, "hiring");
+    let others = wage.into_iter().chain(price).chain(["wanted"]);
+    for set_by_module in others.chain(hiring.as_deref()) {
         if money == set_by_module {
             return Err(format!("parameter money names the property {money}").into());
         }
@@ -193,7 +195,12 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         &[&["wanted"][..], &households].concat(),
         &households,
     )?;
-    check::entity_type(world, &producer, &producers, &producers)?;
+    let used = [
+        &producers[..],
+        &hiring.iter().map(String::as_str).collect::<Vec<_>>(),
+    ]
+    .concat();
+    check::entity_type(world, &producer, &used, &producers)?;
     for (name, own) in [(&household, wage), (&producer, price)] {
         if let Some(property) = own {
             check::minimum(world, name, property, 1)?;
@@ -209,7 +216,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         resource: labour,
         money: money.clone(),
         price: hire,
-        wanted: None,
+        wanted: hiring,
         kind: "hire",
     };
     let sell = Market {
@@ -218,7 +225,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         resource: good,
         money,
         price: sell,
-        wanted: Some("wanted"),
+        wanted: Some("wanted".to_string()),
         kind: "sell",
     };
     setup.add_process(daily("labour", "planning", move |tick| market(tick, &hire)));

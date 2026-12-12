@@ -2,6 +2,7 @@
 
 mod adjusting_prices;
 mod administrative_allocation;
+mod business;
 mod check;
 mod fixed_money;
 mod issued_money;
@@ -37,6 +38,7 @@ pub fn catalogue() -> Vec<Module> {
         adjusting_prices::module(),
         issued_money::module(),
         population::module(),
+        business::module(),
     ]
 }
 
@@ -53,6 +55,14 @@ fn text_parameter(name: &str) -> Parameter {
         value_type: ValueType::String,
         default: None,
         unit: None,
+    }
+}
+
+/// A text parameter that may be left null.
+fn optional_text_parameter(name: &str) -> Parameter {
+    Parameter {
+        default: Some(Value::Null),
+        ..text_parameter(name)
     }
 }
 
@@ -73,6 +83,14 @@ fn text(setup: &Setup<'_>, name: &str) -> Result<String, Failure> {
     match setup.parameter(name) {
         Some(Value::String(value)) => Ok(value.clone()),
         _ => Err(format!("parameter {name} must be text").into()),
+    }
+}
+
+/// The text of an optional parameter, `None` if null.
+fn optional_text(setup: &Setup<'_>, name: &str) -> Option<String> {
+    match setup.parameter(name) {
+        Some(Value::String(value)) => Some(value.clone()),
+        _ => None,
     }
 }
 

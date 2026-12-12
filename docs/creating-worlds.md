@@ -2,7 +2,7 @@
 
 A **world** is an economy you describe and then run. You say who lives in it, what they own and which rules they follow. EconLab runs it one day at a time.
 
-For now, worlds are written in Rust. You don't need to know Rust well: you can copy the examples here and change the values. All five examples are run by `cargo test`.
+For now, worlds are written in Rust. You don't need to know Rust well: you can copy the examples here and change the values. All six examples are run by `cargo test`.
 
 You need Rust installed and a copy of this repository.
 
@@ -305,6 +305,7 @@ Producers pay for labour, and households pay for the good. Use it instead of `ad
 | `labour`, `good` | the two resources, both transferable |
 | `money` | the name of the money property, which both types need |
 | `wage`, `price` | money for each unit of labour and of the good, from 1 |
+| `hiring` | optional: the name of a producer property, a whole number from 0. When set, a producer demands at most that many hours of labour, besides what it can afford. Unset by default, so nothing changes. |
 
 The money property must be a mutable whole number from 0, with no maximum. Give producers some to start with, or they can't hire anyone.
 
@@ -326,6 +327,7 @@ After each market, each seller moves its own price for the next day:
 | `labour`, `good` | the two resources, both transferable |
 | `money` | the name of the money property, which both types need |
 | `wage_change`, `price_change` | from 0 to 100: the percentage of one step. A step is rounded down, but is at least 1. 0 means prices never change. |
+| `hiring` | optional: the name of a producer property, a whole number from 0. When set, a producer demands at most that many hours of labour, besides what it can afford. Unset by default, so nothing changes. |
 
 The household type needs a `wage` property, and the producer type needs a `price` property. Each must be a required, mutable whole number with a minimum of 1 and no maximum. You set their starting values in `initial`. The money property can't be called `wage` or `price`.
 
@@ -720,6 +722,276 @@ Save it as `crates/mechanisms/examples/population.rs` and run `cargo run -p econ
 
 ```text
 after five years: 43 people
+```
+
+### `business` (version 1, category Ownership)
+
+Producers become businesses. Households found them with their own money. A business that sells well invests in capital and hires more. One that sells badly lets its capital wear out. One that runs out of money closes, and its owner gets what is left. It works beside `recipe` and either price module, and changes their behaviour only through the `hiring` setting.
+
+It requires `money`, `production` and `allocation`, so list it after `recipe`, after `fixed_money` or `issued_money`, and after the market.
+
+| Setting | Meaning |
+|---|---|
+| `producer`, `owner` | the types: the businesses, and the households that own them |
+| `recipient` | a type with exactly one active entity, such as the state. It receives what an owner cannot. |
+| `labour`, `good`, `capital` | the resources. `capital` must be storable, transformable and transferable. |
+| `money` | the name of the money property |
+| `hours_per_capital` | hours of labour one unit of capital employs each day, from 1 |
+| `labour_per_capital` | hours of labour that make one unit of capital, from 1 |
+| `invest` | from 0 to 100: the percentage of capacity a sold-out business hires above it |
+| `wear` | from 0 to 100,000: the chance per 100,000 that a unit of capital wears out at a run |
+| `keep_per_hour` | money kept per hour the business will hire tomorrow |
+| `close_below` | a business with less money than this at a run closes; from 0 |
+| `stake` | money a household pays to found a business, from 1 |
+| `founding` | from 0 to 100,000: the chance per 100,000 that a household able to pay founds one at a run |
+| `every` | the unit or period after which the run happens |
+
+The types need these properties:
+
+| Type | Properties |
+|---|---|
+| `producer` | `owner`: an optional, mutable reference. `hiring`: a required, mutable whole number from 0, with no maximum. `money`: as in `fixed_money`, and with a default of 0. |
+| `owner` | `money`, as in `fixed_money` |
+| `recipient` | `money`, as in `fixed_money` |
+
+Each day, two things happen. The `hiring` cap is set in the policy phase, and hours above capacity become capital after the labour market:
+
+1. **Plan.** Capacity is the capital held times `hours_per_capital`. A business with no unsold goods has sold out, so it hires `invest`% of its capacity, rounded down but at least `labour_per_capital`, to build capital. Any other business hires only up to its capacity.
+2. **Build.** Labour held above capacity becomes capital, in whole units of `labour_per_capital`, in one transformation. The rest is left for `recipe`.
+
+Capital is made only from labour, so it is never created from nothing. A business with no capital and no labour does nothing. A plan or build with nothing to change makes no event.
+
+Each run, on the last tick of each `every`, in the settlement phase:
+
+1. **Wear.** Each unit of capital is drawn once, in order: it wears out if its draw, from 0 to 99,999, is below `wear`. No draws happen when `wear` is 0 or 100,000.
+2. **Close.** A business with less money than `close_below` closes. Its money, its good and its labour go to the owner. Its capital goes to the recipient, so a household holding capital can still be closed by `population`. Then the business ends and holds nothing.
+3. **Pay.** Money above `keep_per_hour` times tomorrow's hiring goes to the owner.
+4. **Found.** Each household with at least `stake` money founds a business by chance, `founding` in 100,000. The business starts with its type's default values and `owner` set to the household, and `stake` moves from the household to it.
+
+The owner is the business's `owner` if that is an active household. Otherwise everything goes to the recipient. Each wear, close, payment and founding is one transaction, with the business or the founding household as its source. Their event kinds are `wear`, `close`, `pay` and `found`.
+
+Installing the module refuses the world, with the reason, if:
+
+- a type, property, resource or period is missing or has the wrong form, or two of the types or resources named are the same;
+- a producer's `money` default is not 0, since a founding would otherwise create money;
+- `capital` is not storable, transformable and transferable;
+- there is not exactly one active entity of the `recipient` type.
+
+Some advice for a world author:
+
+- `hours_per_capital` should be a multiple of `recipe`'s `labour_per_batch`, and what one unit of capital should allow.
+- Growth needs labour to spare. Start with capacity below the hours on offer, or no business can grow.
+- `stake` should be near what a household typically holds, or nobody founds.
+- `keep_per_hour` should be about the wage, and at least 1.
+- A business with money at or above `close_below` but less than a day's wages never hires and never closes. Set `close_below` to about the wage times `recipe`'s `labour_per_batch`.
+- A new business starts with its type's default values. With `adjusting_prices`, give `price` a sensible default.
+
+Capacity caps hiring, not production. Hours above capacity that do not make a whole unit of capital (fewer than `labour_per_capital`) still go to `recipe`. So a sold-out business can produce somewhat above its capacity, and a new business with no capital can produce with fewer than `labour_per_capital` hours.
+
+`business` sets `hiring`, which only `posted_prices` and `adjusting_prices` read, through their `hiring` setting. With `administrative_allocation` the cap has no effect, so a business does not grow or shrink by its sales.
+
+Known limits:
+
+- A business can spend more on wages than it earns. It then runs out of money and closes. That is an outcome, not an error.
+- A business decides once a day, from its unsold goods only.
+- Wear is the only cause of shrinking capital.
+- Most new businesses close soon, since a new one spends its stake on building capital.
+- Profits go to the owner, so one household can end up holding much of the money.
+- Money paid to the recipient leaves circulation, since nothing spends it yet.
+- `population` does not pass businesses to heirs. A business whose owner's household has closed pays the recipient.
+- The cost of a run grows with the capital held.
+
+Here is `money_village()` with `adjusting_prices`, as above, where each household eats 4 loaves a day and the bakery starts with 6000 money. Without `business` the bakery stalls and produces on no day in the last 30 days of five years. With `business`, the bakery starts with 10 capital, its first household as owner, and a state to receive what is left. It is producing again:
+
+```rust
+use econlab_kernel::{EntityId, EntityType, Property, Resource, ResourceNature, Value, ValueType};
+use econlab_mechanisms::{catalogue, money_village};
+use econlab_model::{Category, EntityGroup, Manifest, Model, ModuleUse};
+
+/// Runs five years and counts the days producing in the last 30.
+fn days_producing_in_last_30(manifest: Manifest) -> Result<usize, Box<dyn std::error::Error>> {
+    let mut model = Model::start(manifest, &catalogue())?;
+    let mut made = 0;
+    for day in 1..=5 * 365 {
+        model.step()?;
+        let produced = model
+            .take_events()
+            .iter()
+            .filter(|event| event.info.kind == "produce")
+            .count();
+        if day > 5 * 365 - 30 {
+            made += produced;
+        }
+    }
+    Ok(made)
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 1. Take money_village() and use adjusting_prices in place of posted_prices. Each household
+    // eats 4 loaves a day and starts at a wage of 75. A new bakery's price defaults to 150.
+    let mut manifest = money_village();
+    let text = |value: &str| Value::String(value.to_string());
+    let whole = |value: i64| Value::Integer(value);
+    let set = |values: &mut Vec<(String, Value)>, name: &str, value: Value| {
+        values.retain(|(known, _)| known != name);
+        values.push((name.to_string(), value));
+    };
+    let market = manifest
+        .modules
+        .iter()
+        .position(|module| module.id == "posted_prices")
+        .expect("the village has a market");
+    manifest.modules[market] = ModuleUse {
+        id: "adjusting_prices".to_string(),
+        version: 1,
+        parameters: vec![
+            ("household".to_string(), text("household")),
+            ("producer".to_string(), text("bakery")),
+            ("labour".to_string(), text("labour")),
+            ("good".to_string(), text("bread")),
+            ("money".to_string(), text("money")),
+            ("wage_change".to_string(), whole(5)),
+            ("price_change".to_string(), whole(5)),
+        ],
+    };
+    let seller = |name: &str, default: i64| Property {
+        name: name.to_string(),
+        value_type: ValueType::Integer { min: Some(1), max: None },
+        optional: false,
+        default: Value::Integer(default),
+        unit: None,
+        mutable: true,
+    };
+    for entity_type in &mut manifest.entity_types {
+        match entity_type.name.as_str() {
+            "household" => entity_type.properties.push(seller("wage", 1)),
+            "bakery" => entity_type.properties.push(seller("price", 150)),
+            _ => {}
+        }
+    }
+    for group in &mut manifest.initial {
+        match group.entity_type.as_str() {
+            "household" => {
+                set(&mut group.values, "need", whole(4));
+                set(&mut group.values, "wage", whole(75));
+            }
+            "bakery" => {
+                set(&mut group.values, "money", whole(6000));
+                set(&mut group.values, "price", whole(150));
+            }
+            _ => {}
+        }
+    }
+    manifest.seed = 1;
+    let alone = manifest.clone();
+
+    // 2. Add business: the bakery's owner, its hiring cap, capital, and a state to receive
+    // what an owner cannot.
+    let owner: EntityId = serde_json::from_value(serde_json::json!(0))?;
+    let money = manifest
+        .entity_types
+        .iter()
+        .find(|entity_type| entity_type.name == "household")
+        .expect("the village has households")
+        .properties
+        .iter()
+        .find(|property| property.name == "money")
+        .expect("households have money")
+        .clone();
+    let market = manifest
+        .modules
+        .iter_mut()
+        .find(|module| module.id == "adjusting_prices")
+        .expect("the village has a market");
+    market.parameters.push(("hiring".to_string(), text("hiring")));
+    for entity_type in &mut manifest.entity_types {
+        if entity_type.name == "bakery" {
+            entity_type.properties.push(Property {
+                name: "owner".to_string(),
+                value_type: ValueType::Reference,
+                optional: true,
+                default: Value::Null,
+                unit: None,
+                mutable: true,
+            });
+            entity_type.properties.push(Property {
+                name: "hiring".to_string(),
+                value_type: ValueType::Integer { min: Some(0), max: None },
+                optional: false,
+                default: Value::Integer(0),
+                unit: None,
+                mutable: true,
+            });
+        }
+    }
+    manifest.entity_types.push(EntityType {
+        name: "state".to_string(),
+        version: 1,
+        properties: vec![money],
+    });
+    for group in &mut manifest.initial {
+        match group.entity_type.as_str() {
+            "bakery" => {
+                set(&mut group.values, "owner", Value::Reference(owner));
+                group.stocks.push(("capital".to_string(), 10));
+            }
+            _ => {}
+        }
+    }
+    manifest.initial.push(EntityGroup {
+        entity_type: "state".to_string(),
+        count: 1,
+        values: vec![("money".to_string(), whole(0))],
+        stocks: vec![],
+    });
+    manifest.resources.push(Resource {
+        name: "capital".to_string(),
+        unit: "unit".to_string(),
+        nature: ResourceNature::Consumable,
+        storable: true,
+        transformable: true,
+        transferable: true,
+        location_dependent: false,
+    });
+    manifest.absent.retain(|category| *category != Category::Ownership);
+    let param = |name: &str, value: Value| (name.to_string(), value);
+    manifest.modules.push(ModuleUse {
+        id: "business".to_string(),
+        version: 1,
+        parameters: vec![
+            param("producer", text("bakery")),
+            param("owner", text("household")),
+            param("recipient", text("state")),
+            param("labour", text("labour")),
+            param("good", text("bread")),
+            param("capital", text("capital")),
+            param("money", text("money")),
+            param("hours_per_capital", whole(8)),
+            param("labour_per_capital", whole(40)),
+            param("invest", whole(25)),
+            param("wear", whole(100)),
+            param("keep_per_hour", whole(75)),
+            param("close_below", whole(1)),
+            param("stake", whole(750)),
+            param("founding", whole(2_000)),
+            param("every", text("day")),
+        ],
+    });
+
+    // 3. Run both for five years.
+    let without = days_producing_in_last_30(alone)?;
+    let with = days_producing_in_last_30(manifest)?;
+    println!("days producing in the last 30: {without} without business, {with} with it");
+    assert_eq!(without, 0);
+    assert!(with > 0);
+    Ok(())
+}
+```
+
+Save it as `crates/mechanisms/examples/business.rs` and run `cargo run -p econlab-mechanisms --example business`. It prints one line:
+
+```text
+days producing in the last 30: 0 without business, 30 with it
 ```
 
 ## When a world is refused
