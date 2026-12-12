@@ -18,7 +18,6 @@ const TARGET_MS = 100; // aim well under the 200 ms update limit
 export function createRunController(
   makeWorker: () => WorkerLike,
   onChange: (state: RunState) => void,
-  _now?: () => number, // unused: batches are sized from the reply's `ms`; the tests still pass a clock
 ) {
   let worker: WorkerLike | undefined;
   const summaries: Summary[] = [];
@@ -71,6 +70,7 @@ export function createRunController(
       paused = true;
     },
     resume() {
+      if (stopped || (remaining === 0 && !inFlight)) return; // stopped, failed or done
       paused = false;
       if (!inFlight && remaining > 0) next(); // an in-flight reply will ask for the next batch itself
       emit("running");
