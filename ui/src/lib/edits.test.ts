@@ -103,7 +103,24 @@ describe("renaming by position", () => {
     expect(m.entity_types.map((t: any) => t.name)).toEqual(["household", "household"]);
     renameEntityType(m, 1, "households");
     expect(m.entity_types.map((t: any) => t.name)).toEqual(["household", "households"]);
-    expect(m.initial.map((g: any) => g.entity_type)).toEqual(["household", "households"]);
+    // Both types now share "household", so the groups cannot be told apart and stay as they were.
+    expect(m.initial.map((g: any) => g.entity_type)).toEqual(["household", "household"]);
+  });
+
+  it("leaves every starting group alone when the old name is shared by another type", () => {
+    const m: any = {
+      entity_types: [
+        { name: "bakery", version: 1n, properties: [] },
+        { name: "bakery", version: 1n, properties: [] },
+      ],
+      initial: [
+        { entity_type: "bakery", count: 1n, values: [], stocks: [] },
+        { entity_type: "bakery", count: 2n, values: [], stocks: [] },
+      ],
+    };
+    renameEntityType(m, 1, "bakeryx");
+    expect(m.entity_types.map((t: any) => t.name)).toEqual(["bakery", "bakeryx"]);
+    expect(m.initial.map((g: any) => g.entity_type)).toEqual(["bakery", "bakery"]);
   });
 });
 

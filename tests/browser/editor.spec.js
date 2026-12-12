@@ -476,3 +476,20 @@ test("a parameter the catalogue does not list is shown, refused, and removable",
   await button(recipe, "Remove parameter bogus").click();
   await ready(page);
 });
+
+test("typing a new entity type's name one key at a time never moves the groups of an existing type", async ({
+  page,
+}) => {
+  await openExample(page, "growth-village.json");
+  const before = (await savedJson(page)).initial.map((g) => g.entity_type);
+  expect(before).toContain("bakery");
+
+  await button(page, "Add entity type").click();
+  const name = page.getByLabel("Entity type name", { exact: true }).last();
+  await name.fill("");
+  await name.pressSequentially("bakeryx");
+
+  const m = await savedJson(page);
+  expect(m.entity_types.at(-1).name).toBe("bakeryx");
+  expect(m.initial.map((g) => g.entity_type)).toEqual(before);
+});
