@@ -8,6 +8,7 @@ export default defineConfig({
   root: "ui",
   base: "./",
   plugins: [svelte()],
+  worker: { format: "es" },
   build: {
     outDir: "dist",
     emptyOutDir: true,

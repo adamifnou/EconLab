@@ -1,6 +1,6 @@
 # 22: Run a scenario in the browser and chart its results
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** 21
 **SRS:** 18, 19.1, 22 (Phase 2, item 7, and the exit criterion), FR-27, FR-32, AC-15, AC-20
@@ -63,13 +63,13 @@ New in `ui/`: the worker, the run controls, the results view. npm runtime depend
 
 ## Acceptance criteria
 
-- [ ] In Chromium: open `first-village.json`, run 30 days, and the charts and table show day 30. The last summary equals the native summary for the same manifest.
-- [ ] Open `growth-village.json`, change a parameter, and run 1 year. Charts show living households, money (a property sum) and prices (a property mean) changing over time.
-- [ ] While a run is going, the page answers clicks (Playwright clicks Pause during a run and the run pauses).
-- [ ] Stop ends the run and keeps its results. A step error shows its tick and message.
-- [ ] Run is disabled while `check` refuses the manifest, and the refusal is shown.
-- [ ] Vitest covers summary-to-series and downsampling, including a 50-year series (18,250 points) drawn under 100 ms.
-- [ ] ADR 0009 exists. `npm run check` passes.
+- [x] In Chromium: open `first-village.json`, run 30 days, and the charts and table show day 30. The last summary equals the native summary for the same manifest.
+- [x] Open `growth-village.json`, change a parameter, and run 1 year. Charts show living households, money (a property sum) and prices (a property mean) changing over time.
+- [x] While a run is going, the page answers clicks (Playwright clicks Pause during a run and the run pauses).
+- [x] Stop ends the run and keeps its results. A step error shows its tick and message.
+- [x] Run is disabled while `check` refuses the manifest, and the refusal is shown.
+- [x] Vitest covers summary-to-series and downsampling, including a 50-year series (18,250 points) drawn under 100 ms.
+- [x] ADR 0009 exists. `npm run check` passes.
 
 ## Decisions
 
@@ -77,3 +77,14 @@ New in `ui/`: the worker, the run controls, the results view. npm runtime depend
 2. Runs go in a Web Worker.
 
 ## Progress
+- Summaries become chart series: living per type, stock per resource, each property's sum or mean.
+- Long series downsample to min/max per pixel column; 18,250 points in under 100 ms.
+- A run length in days, or in years from the calendar's "year" period.
+- The run controller asks the worker for one batch at a time until the run is done.
+- A run pauses, resumes and stops between batches; Stop keeps the results so far.
+- A step error fails the run with its tick and message and keeps the results; batches size themselves to about 100 ms.
+- In the browser a run steps in a Web Worker; first-village for 30 days shows the native day-30 summary in the Latest summary table.
+- Run is disabled while check refuses the model; years are offered only when the calendar has a year.
+- Results chart living, stocks and property sums or means with uPlot, downsampled for drawing.
+- Pause, Resume, Stop and a step error work in the browser (tests passed at once; kept as protection).
+- Review fixes: every series keeps its spikes, batches size from worker step time, series grouped by kind, long runs not proxied, Resume after an end does nothing, Run for must be a whole number >= 1.
