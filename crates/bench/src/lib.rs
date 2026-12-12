@@ -87,3 +87,7 @@ pub fn reset_peak() {
 
 mod scenario;
 pub use scenario::growth_village;
+
+mod clock;
+mod report;
+pub use report::{Plan, quick_report, render};

@@ -25,7 +25,7 @@ pub const WAGE: i64 = 75;
 pub const PRICE: i64 = 150;
 pub const ISSUED_PER_DAY: i64 = 10;
 /// Ticks in a year, and the unit of the age table.
-const YEAR: i64 = 360;
+pub const YEAR: i64 = 360;
 /// Born this long before day 0, so everyone starts as a 25-year-old adult.
 const BORN: i64 = -25 * YEAR;
 /// `(from age, births, deaths, need, hours)`: children, adults, the old. Chances are per
