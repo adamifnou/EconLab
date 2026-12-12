@@ -117,3 +117,4 @@ New package `econlab-bench` (workspace member): `growth_village`, `median`, `per
 - [x] `median` and `percentile`: nearest-rank, whole microseconds.
 - [x] A counting global allocator: live heap and peak since reset.
 - [x] `growth_village(n)`: every Phase 2 mechanism, fixed seed; starts and runs 30 days at 100 and 1,000 people, deterministic.
+- [x] Five years at 100 people keep people, open bakeries and money circulating, population within ±50% (passed at once: the scenario already held it).

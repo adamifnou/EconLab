@@ -21,14 +21,29 @@ fn counts_live_and_peak_bytes() {
 
     let buffer = black_box(vec![1u8; SIZE as usize]);
     let held = live_bytes();
-    assert!(held >= start + SIZE, "live {held} should be at least {start} + {SIZE}");
-    assert!(held <= start + SIZE + SLACK, "live {held} should be near {start} + {SIZE}");
+    assert!(
+        held >= start + SIZE,
+        "live {held} should be at least {start} + {SIZE}"
+    );
+    assert!(
+        held <= start + SIZE + SLACK,
+        "live {held} should be near {start} + {SIZE}"
+    );
 
     drop(buffer);
     let after = live_bytes();
-    assert!(after <= start + SLACK, "live {after} should return near {start}");
-    assert!(peak_bytes() >= start + SIZE, "peak must remember the buffer");
+    assert!(
+        after <= start + SLACK,
+        "live {after} should return near {start}"
+    );
+    assert!(
+        peak_bytes() >= start + SIZE,
+        "peak must remember the buffer"
+    );
 
     reset_peak();
-    assert!(peak_bytes() < start + SIZE, "reset_peak must lower peak below the old high");
+    assert!(
+        peak_bytes() < start + SIZE,
+        "reset_peak must lower peak below the old high"
+    );
 }
