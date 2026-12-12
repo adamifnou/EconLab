@@ -1,0 +1,45 @@
+// Edits change the manifest in place; blanks return new objects. Loose types, like Manifest.
+type Any = any;
+
+export const addModule = (m: Any, described: Any) =>
+  m.modules.push({
+    id: described.id,
+    version: described.version,
+    parameters: described.parameters.map((p: Any) => [p.name, structuredClone(p.default)]),
+  });
+
+export const moveModule = (m: Any, index: number, by: -1 | 1) => {
+  const to = index + by;
+  if (to < 0 || to >= m.modules.length) return;
+  [m.modules[index], m.modules[to]] = [m.modules[to], m.modules[index]];
+};
+
+export const removeModule = (m: Any, index: number) => m.modules.splice(index, 1);
+
+export const renameEntityType = (m: Any, from: string, to: string) => {
+  for (const t of m.entity_types) if (t.name === from) t.name = to;
+  for (const g of m.initial) if (g.entity_type === from) g.entity_type = to;
+};
+
+export const blankEntityType = (name: string) => ({ name, version: 1n, properties: [] });
+
+export const blankProperty = (name: string) => ({
+  name,
+  value_type: { Integer: { min: null, max: null } },
+  optional: false,
+  default: { Integer: 0n },
+  unit: null,
+  mutable: false,
+});
+
+export const blankResource = (name: string) => ({
+  name,
+  unit: "unit",
+  nature: "Consumable",
+  storable: true,
+  transformable: false,
+  transferable: true,
+  location_dependent: false,
+});
+
+export const blankGroup = (entity_type: string) => ({ entity_type, count: 1n, values: [], stocks: [] });
