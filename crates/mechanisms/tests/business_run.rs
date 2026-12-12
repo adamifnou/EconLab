@@ -144,7 +144,8 @@ fn closing(owner: Owner, money: i64) -> common::Day {
 }
 
 #[test]
-fn a_business_below_close_below_gives_everything_to_its_owner_or_else_the_recipient_and_ends() {
+fn a_business_below_close_below_gives_its_capital_to_the_recipient_and_the_rest_to_its_owner_or_else_the_recipient_and_ends()
+ {
     for (owner, receiver) in [(Owner::Active, 0), (Owner::Nobody, 2), (Owner::Inactive, 2)] {
         let day = closing(owner, 5);
         let world = day.model.world();
@@ -157,7 +158,11 @@ fn a_business_below_close_below_gives_everything_to_its_owner_or_else_the_recipi
         }
         assert_eq!(day.money(1), 0);
         assert_eq!(day.stock(receiver, "bread"), 3);
-        assert_eq!(day.stock(receiver, "capital"), 10);
+        // Capital always goes to the recipient (2), the rest to the owner if there is one.
+        assert_eq!(day.stock(2, "capital"), 10);
+        if receiver != 2 {
+            assert_eq!(day.stock(receiver, "capital"), 0);
+        }
         assert_eq!(day.money(receiver), 5);
     }
 }

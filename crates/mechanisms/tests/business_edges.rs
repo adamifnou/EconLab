@@ -10,7 +10,7 @@ use econlab_model::{Manifest, Model};
 mod common;
 use common::business::{Bakery, Plan, adjusting_with_business, business_manifest, wearing};
 use common::population::id;
-use common::{deactivating, everyones_money, market_modules, run, set_parameter};
+use common::{deactivating, everyones_money, market_modules, of_type, run, set_parameter};
 
 const PLAN: Plan = Plan {
     hours_per_capital: 2,
@@ -188,11 +188,21 @@ fn money_never_changes_and_capital_and_bread_only_appear_by_building_and_produci
                         .changes
                         .iter()
                         .filter_map(|c| match c {
-                            Change::Transferred { from, to, .. } if *from == closed => Some(*to),
+                            Change::Transferred {
+                                from, to, resource, ..
+                            } if *from == closed && resource != "capital" => Some(*to),
                             _ => None,
                         })
                         .chain(gains.iter().map(|c| c.0))
                         .collect();
+                    let state = of_type(world, "state")[0];
+                    assert!(
+                        event.changes.iter().all(
+                            |c| !matches!(c, Change::Transferred { from, to, resource, .. }
+                            if *from == closed && resource == "capital" && *to != state)
+                        ),
+                        "{label}: capital went elsewhere than the recipient"
+                    );
                     assert!(
                         receivers.windows(2).all(|pair| pair[0] == pair[1]),
                         "{label}: {receivers:?}"
@@ -302,10 +312,11 @@ fn a_business_holding_nearly_the_limit_pays_and_closes_correctly() {
     // Pays: no capital, so tomorrow it hires 2 hours and keeps 2; the owner gets the rest.
     let day = run(limit_world(MAX, 0, 0, 0));
     assert_eq!([day.money(0), day.money(1)], [MAX - 2, 2]);
-    // Closes: it holds less than `close_below`, so the owner gets all of it.
+    // Closes: it holds less than `close_below`; the owner gets the money, the recipient the capital.
     let day = run(limit_world(MAX - 1, 0, 3, MAX));
     assert_eq!([day.money(0), day.money(1)], [MAX - 1, 0]);
-    assert_eq!(day.stock(0, "capital"), 3);
+    assert_eq!(day.stock(0, "capital"), 0);
+    assert_eq!(day.stock(2, "capital"), 3);
 }
 
 #[test]
