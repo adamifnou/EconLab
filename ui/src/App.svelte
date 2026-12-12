@@ -12,6 +12,7 @@
   import ValueInput from "./ValueInput.svelte";
   import Phases from "./Phases.svelte";
   import Resources from "./Resources.svelte";
+  import Run from "./Run.svelte";
   import StartingGroups from "./StartingGroups.svelte";
 
   let manifest: any = $state(newManifest(engine_version()));
@@ -116,3 +117,5 @@
     {verdict.stage}: {verdict.message}
   {/if}
 </section>
+
+<Run {manifest} />

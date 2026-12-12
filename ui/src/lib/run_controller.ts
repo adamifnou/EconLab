@@ -7,7 +7,7 @@ export type RunState = {
 };
 
 export type WorkerLike = {
-  onmessage: ((e: { data: any }) => void) | null;
+  onmessage: ((e: any) => void) | null; // any: a real Worker passes a MessageEvent, tests pass {data}
   postMessage(message: unknown): void;
   terminate(): void;
 };
