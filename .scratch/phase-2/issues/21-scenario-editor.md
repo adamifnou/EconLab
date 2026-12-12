@@ -103,3 +103,4 @@ New: `ui/` (Svelte app), ADR 0008, npm scripts `dev`, `build`, `test:ui` and `ch
 - [x] 6. Page: loads the engine, shows its version, starts on a new model, model form, debounced check panel.
 - [x] 7. Open an example or a file, save through `tidy` byte for byte (incl. i64::MAX and u64::MAX), New resets.
 - [x] 8. Refusals on the page: file-stage message with line and column opens nothing; removing a needed module shows the economy message and highlights the named module.
+- [x] 9. Modules: add from the catalogue (parameters without a default left unset), reorder, typed parameter inputs with unit and default, refused parameters highlighted.

@@ -5,7 +5,7 @@ export const addModule = (m: Any, described: Any) =>
   m.modules.push({
     id: described.id,
     version: described.version,
-    parameters: described.parameters.map((p: Any) => [p.name, structuredClone(p.default)]),
+    parameters: described.parameters.filter((p: Any) => p.default !== null).map((p: Any) => [p.name, structuredClone(p.default)]),
   });
 
 export const moveModule = (m: Any, index: number, by: -1 | 1) => {
