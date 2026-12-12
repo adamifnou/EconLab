@@ -79,3 +79,4 @@ New in `ui/`: the worker, the run controls, the results view. npm runtime depend
 ## Progress
 - Summaries become chart series: living per type, stock per resource, each property's sum or mean.
 - Long series downsample to min/max per pixel column; 18,250 points in under 100 ms.
+- A run length in days, or in years from the calendar's "year" period.
