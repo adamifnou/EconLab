@@ -74,6 +74,12 @@ test("New after opening something goes back to the new model", async ({ page }) 
 });
 
 const checkResult = (page) => page.getByRole("region", { name: "Check result", exact: true });
+// A verdict only counts once the pending check has finished, so a stale one cannot pass.
+const settled = (page) => expect(checkResult(page)).not.toHaveAttribute("aria-busy", "true");
+const ready = async (page) => {
+  await settled(page);
+  await expect(checkResult(page)).toContainText("ready to run");
+};
 
 test("a file that is not JSON is refused at the file stage with its line and column, and opens nothing", async ({
   page,
@@ -99,7 +105,7 @@ test("removing a module another one needs shows the economy refusal within a sec
 }) => {
   await page.goto("http://localhost:4173/");
   await page.getByLabel("Open example", { exact: true }).selectOption("first-village.json");
-  await expect(checkResult(page)).toContainText("ready to run");
+  await ready(page);
 
   await page.getByRole("button", { name: "Remove module subsistence", exact: true }).click();
 
@@ -341,7 +347,7 @@ test("an edited example saves, reopens with its changes, and is ready to run", a
   page,
 }) => {
   await openExample(page, "first-village.json");
-  await expect(checkResult(page)).toContainText("ready to run");
+  await ready(page);
 
   await moduleGroup(page, "recipe").getByLabel("good_per_batch", { exact: true }).fill("2");
   await button(page, "Add starting group").click();
@@ -351,7 +357,7 @@ test("an edited example saves, reopens with its changes, and is ready to run", a
   for (const [name, value] of [["need", "3"], ["hours", "8"], ["wanted", "0"], ["urgent", "0"], ["unmet", "0"]]) {
     await added.getByLabel(name, { exact: true }).fill(value);
   }
-  await expect(checkResult(page)).toContainText("ready to run");
+  await ready(page);
 
   const { bytes } = await saved(page);
   await button(page, "New").click();
@@ -363,6 +369,110 @@ test("an edited example saves, reopens with its changes, and is ready to run", a
 
   await expect(moduleGroup(page, "recipe").getByLabel("good_per_batch", { exact: true })).toHaveValue("2");
   await expect(group(page, "Starting group 3").getByLabel("Count", { exact: true })).toHaveValue("2");
-  await expect(checkResult(page)).toContainText("ready to run");
+  await ready(page);
   expect((await saved(page)).bytes).toBe(bytes);
+});
+
+
+test("right after a change the Check result is busy and shows no old verdict, then settles", async ({
+  page,
+}) => {
+  await openExample(page, "first-village.json");
+  await ready(page);
+
+  await button(page, "Remove module subsistence").click();
+
+  await expect(checkResult(page)).toHaveAttribute("aria-busy", "true");
+  await expect(checkResult(page)).not.toContainText("ready to run");
+  await settled(page);
+  await expect(checkResult(page)).toContainText("economy");
+});
+
+test("a refused module looks different from one that is not", async ({ page }) => {
+  await openExample(page, "first-village.json");
+  await button(page, "Remove module subsistence").click();
+  await expect(checkResult(page)).toContainText("economy");
+  await settled(page);
+
+  const look = (id) =>
+    moduleGroup(page, id).evaluate((el) => {
+      const c = getComputedStyle(el);
+      return { outline: c.outlineStyle, border: c.borderTopColor, width: c.borderTopWidth };
+    });
+  const refused = await look("administrative_allocation");
+  const fine = await look("recipe");
+  expect(
+    refused.outline !== "none" || refused.border !== fine.border || refused.width !== fine.width,
+  ).toBe(true);
+});
+
+test("a refusal naming the model marks the Model section", async ({ page }) => {
+  await openExample(page, "first-village.json");
+  await page.getByLabel("Name", { exact: true }).fill("");
+  await expect(checkResult(page)).toContainText("the model needs a name");
+  await expect(page.getByRole("region", { name: "Model", exact: true })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+});
+
+test("a refusal naming a category marks that category's checkbox", async ({ page }) => {
+  await openNew(page);
+  await page.getByLabel("Finance absent", { exact: true }).uncheck();
+  await expect(checkResult(page)).toContainText(
+    "category Finance is neither used by a listed module nor declared absent",
+  );
+  await expect(page.getByLabel("Finance absent", { exact: true })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(page.getByLabel("Information absent", { exact: true })).not.toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+});
+
+test("a seed that is not a whole number shows an alert and is not saved", async ({ page }) => {
+  await openNew(page);
+  await page.getByLabel("Seed", { exact: true }).fill("1.5");
+
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect((await savedJson(page)).seed).toBe(1);
+});
+
+test("starting-group values the entity type no longer has stay visible and can be removed", async ({
+  page,
+}) => {
+  await openExample(page, "first-village.json");
+  const first = group(page, "Starting group 1");
+  await first.getByLabel("Entity type", { exact: true }).selectOption("bakery");
+
+  for (const name of ["need", "hours", "wanted", "unmet"]) {
+    await expect(button(first, `Remove value ${name}`)).toBeVisible();
+  }
+  for (const name of ["need", "hours", "wanted", "unmet"]) {
+    await button(first, `Remove value ${name}`).click();
+  }
+  expect((await savedJson(page)).initial[0].values).toEqual([]);
+});
+
+test("a parameter the catalogue does not list is shown, refused, and removable", async ({
+  page,
+}) => {
+  const manifest = JSON.parse(await example("first-village.json"));
+  manifest.modules[1].parameters.push(["bogus", { Integer: 1 }]);
+  await page.goto("http://localhost:4173/");
+  await page.getByLabel("Open file", { exact: true }).setInputFiles({
+    name: "bogus.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(manifest, null, 2)),
+  });
+
+  const recipe = moduleGroup(page, "recipe");
+  await expect(button(recipe, "Remove parameter bogus")).toBeVisible();
+  await settled(page);
+  await expect(checkResult(page)).not.toContainText("ready to run");
+
+  await button(recipe, "Remove parameter bogus").click();
+  await ready(page);
 });
