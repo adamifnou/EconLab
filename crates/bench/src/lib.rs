@@ -90,4 +90,4 @@ pub use scenario::growth_village;
 
 mod clock;
 mod report;
-pub use report::{Plan, quick_report, render};
+pub use report::{HeapSample, Plan, heap_explained, quick_report, render};

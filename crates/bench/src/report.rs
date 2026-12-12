@@ -80,6 +80,45 @@ struct Year {
     events: u64,
 }
 
+/// Live heap and entity counts at one moment.
+pub struct HeapSample {
+    pub heap: u64,
+    pub living: u64,
+    pub ended: u64,
+}
+
+impl HeapSample {
+    fn entities(&self) -> u64 {
+        self.living.saturating_add(self.ended)
+    }
+
+    fn per_entity(&self) -> u64 {
+        self.heap.checked_div(self.entities()).unwrap_or(0)
+    }
+}
+
+/// AC-20 memory: heap growth is explained when it stays within the cost of the entities added
+/// (at the first sample's bytes per entity) and the living population stays within 50%.
+pub fn heap_explained(first: &HeapSample, last: &HeapSample) -> bool {
+    let added = last.entities().saturating_sub(first.entities());
+    let bound = added
+        .checked_mul(first.per_entity())
+        .and_then(|cost| first.heap.checked_add(cost));
+    first.entities() > 0
+        && (first.living / 2..=first.living + first.living / 2).contains(&last.living)
+        && bound.is_some_and(|bound| last.heap <= bound)
+}
+
+impl Year {
+    fn sample(&self) -> HeapSample {
+        HeapSample {
+            heap: self.heap,
+            living: self.living as u64,
+            ended: self.ended as u64,
+        }
+    }
+}
+
 struct Decades {
     total_micros: u64,
     years: Vec<Year>,
@@ -291,30 +330,34 @@ fn verdict(out: &mut String, decades: Option<&Decades>) {
         "- Time: {DECADES_YEARS} years at {DECADES_PEOPLE} people took {seconds} s against the \
          one-hour target (3,600 s): {time}."
     );
+    let (first, last) = (first.sample(), last.sample());
+    let per_entity = first.per_entity();
+    let added = last.entities().saturating_sub(first.entities());
     let heap_growth = last.heap.saturating_sub(first.heap);
-    let ended_growth = last.ended.saturating_sub(first.ended) as u64;
-    let living_change = last.living.abs_diff(first.living);
-    let per_ended = heap_growth.checked_div(ended_growth);
+    let memory = if heap_explained(&first, &last) {
+        "PASS"
+    } else {
+        "FAIL"
+    };
     let _ = writeln!(
         out,
-        "- Memory: live heap went from {} bytes (year 1) to {} bytes (year {DECADES_YEARS}), \
-         a growth of {heap_growth} bytes. Over the same years ended entities went from {} to \
-         {} (+{ended_growth}) and living entities from {} to {} (change {living_change}).",
-        first.heap, last.heap, first.ended, last.ended, first.living, last.living
+        "- Memory: year 1 heap {} bytes over {} living + {} ended entities is {per_entity} bytes \
+         per entity. By year {DECADES_YEARS}, {added} entities were added and heap grew \
+         {heap_growth} bytes (bound {} bytes); living went from {} to {} (must stay within \
+         50%): {memory}.",
+        first.heap,
+        first.living,
+        first.ended,
+        added.saturating_mul(per_entity),
+        first.living,
+        last.living
     );
-    let _ = match per_ended {
-        Some(bytes) => writeln!(
-            out,
-            "- Heap growth per newly ended entity: {bytes} bytes. If the living count is \
-             level, ended entities' records (ticket 17's known limit) explain the growth; \
-             heap growth beyond that cost would show as a per-entity figure far above the \
-             size of one entity record."
-        ),
-        None => writeln!(
-            out,
-            "- No entity ended, so ended records cannot explain any growth."
-        ),
+    let overall = if time == "PASS" && memory == "PASS" {
+        "PASS"
+    } else {
+        "FAIL"
     };
+    let _ = writeln!(out, "- AC-20 overall (time and memory): {overall}.");
     out.push('\n');
 }
 

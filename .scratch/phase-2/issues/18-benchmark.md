@@ -120,3 +120,4 @@ New package `econlab-bench` (workspace member): `growth_village`, `median`, `per
 - [x] Five years at 100 people keep people, open bakeries and money circulating, population within ±50% (passed at once: the scenario already held it).
 - [x] Runner, report and binary: `quick_report()`, `--quick` writes `target/benchmarks/quick.md`, the full run writes `docs/benchmarks/phase-2.md`; the clock lives only in `clock.rs`.
 - [x] Review fix: the bakery's capital and money scale with `people`, so 1,000 people keep a bakery open (it closed on day 6 before); founding lowered to 100.
+- [x] Review fix: `heap_explained` gives the AC-20 memory verdict a PASS or FAIL.
