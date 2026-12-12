@@ -81,3 +81,4 @@ New in `ui/`: the worker, the run controls, the results view. npm runtime depend
 - Long series downsample to min/max per pixel column; 18,250 points in under 100 ms.
 - A run length in days, or in years from the calendar's "year" period.
 - The run controller asks the worker for one batch at a time until the run is done.
+- A run pauses, resumes and stops between batches; Stop keeps the results so far.
