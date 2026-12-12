@@ -84,3 +84,6 @@ pub fn peak_bytes() -> u64 {
 pub fn reset_peak() {
     PEAK.store(live_bytes(), Relaxed);
 }
+
+mod scenario;
+pub use scenario::growth_village;

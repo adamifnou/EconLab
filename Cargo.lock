@@ -21,6 +21,7 @@ dependencies = [
  "econlab-kernel",
  "econlab-mechanisms",
  "econlab-model",
+ "serde_json",
 ]
 
 [[package]]

@@ -8,3 +8,4 @@ publish = false
 econlab-kernel = { path = "../kernel" }
 econlab-mechanisms = { path = "../mechanisms" }
 econlab-model = { path = "../model" }
+serde_json = "1"
