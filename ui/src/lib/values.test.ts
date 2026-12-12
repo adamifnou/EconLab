@@ -59,4 +59,8 @@ describe("typed text to manifest value and back", () => {
     expect(valueToText({ Integer: 8n })).toBe("8");
     expect(valueToText({ Float: 0.1 })).toBe("0.1");
   });
+
+  it("shows the bare Null value as empty text", () => {
+    expect(valueToText("Null" as any)).toBe("");
+  });
 });

@@ -81,9 +81,29 @@ describe("renaming an entity type", () => {
         { entity_type: "household", count: 2n, values: [], stocks: [] },
       ],
     };
-    renameEntityType(m, "household", "family");
+    renameEntityType(m, 0, "family");
     expect(m.entity_types.map((t: any) => t.name)).toEqual(["family", "bakery"]);
     expect(m.initial.map((g: any) => g.entity_type)).toEqual(["family", "bakery", "family"]);
+  });
+});
+
+describe("renaming by position", () => {
+  it("does not merge types when a name passes through another type's name", () => {
+    const m: any = {
+      entity_types: [
+        { name: "household", version: 1n, properties: [] },
+        { name: "bakery", version: 1n, properties: [] },
+      ],
+      initial: [
+        { entity_type: "household", count: 10n, values: [], stocks: [] },
+        { entity_type: "bakery", count: 1n, values: [], stocks: [] },
+      ],
+    };
+    renameEntityType(m, 1, "household");
+    expect(m.entity_types.map((t: any) => t.name)).toEqual(["household", "household"]);
+    renameEntityType(m, 1, "households");
+    expect(m.entity_types.map((t: any) => t.name)).toEqual(["household", "households"]);
+    expect(m.initial.map((g: any) => g.entity_type)).toEqual(["household", "households"]);
   });
 });
 
