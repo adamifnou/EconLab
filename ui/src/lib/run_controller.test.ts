@@ -143,7 +143,7 @@ describe("run controller, step error and batch sizing", () => {
       const days = worker.posted[index].days as number;
       clock += ms;
       const summaries = Array.from({ length: days }, () => ({ tick: ++tick }));
-      worker.onmessage!({ data: { summaries, tick, error: null } });
+      worker.onmessage!({ data: { summaries, tick, error: null, ms } });
     };
 
     const first = worker.posted[1].days;
@@ -165,5 +165,35 @@ describe("run controller, step error and batch sizing", () => {
       reply(index, 400);
       expect(worker.posted[index + 1].days).toBeGreaterThanOrEqual(1);
     }
+  });
+
+  it("sizes batches from the worker's own step time, not the round trip", () => {
+    const worker = fakeWorker();
+    let clock = 0;
+    const controller = createRunController(
+      () => worker,
+      () => {},
+      () => clock,
+    );
+    controller.start("m", 1_000_000);
+    let tick = 0;
+    const reply = (index: number, ms: number) => {
+      const days = worker.posted[index].days as number;
+      clock += 400; // the page is slow to render: every round trip takes 400 ms
+      const summaries = Array.from({ length: days }, () => ({ tick: ++tick }));
+      worker.onmessage!({ data: { summaries, tick, error: null, ms } });
+    };
+
+    const first = worker.posted[1].days;
+    let index = 1;
+    for (; index <= 6; index++) reply(index, 1);
+    const grown = worker.posted[index].days;
+    expect(grown).toBeGreaterThan(first);
+
+    reply(index, 400);
+    index++;
+    const shrunk = worker.posted[index].days;
+    expect(shrunk).toBeLessThan(grown);
+    expect(shrunk).toBeGreaterThanOrEqual(1);
   });
 });
