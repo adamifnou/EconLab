@@ -996,10 +996,11 @@ fn over_ten_thousand_ticks_with_retention_ten_untaken_events_stay_within_eleven_
         .max()
         .unwrap();
     assert_eq!(most_in_11, 23);
+    // Peeking would reset; so count through the dropped counter and the total made so far.
+    let mut made = 1usize;
     for t in 1..=10_000u64 {
         sim.step().unwrap();
-        // Peeking would reset; so count through the dropped counter and the total made so far.
-        let made: usize = 1 + (1..=t).map(per_tick).sum::<usize>();
+        made += per_tick(t);
         let untaken = made as u64 - sim.dropped_events();
         assert!(
             untaken as usize <= most_in_11,

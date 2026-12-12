@@ -892,20 +892,25 @@ fn a_failed_or_dropped_transaction_leaves_the_living_as_it_was() {
 
     // Dropped uncommitted: one created, one ended, one ended entity archived.
     let mut tx = world.begin(info("dropped", 2)).unwrap();
-    tx.create_entity("Zorp", &[]).unwrap();
-    tx.create_entity("Other", &[]).unwrap();
+    let zc = tx.create_entity("Zorp", &[]).unwrap();
+    let oc = tx.create_entity("Other", &[]).unwrap();
     tx.set_status(z1, Status::Ended).unwrap();
     tx.set_status(z2, Status::Archived).unwrap();
     tx.set_status(o1, Status::Ended).unwrap();
+    // Inside the transaction the changes show at once.
+    assert_eq!(tx.living("Zorp").collect::<Vec<_>>(), vec![zc]);
+    assert_eq!(tx.living("Other").collect::<Vec<_>>(), vec![oc]);
     drop(tx);
     assert_eq!(living_both(&world), before);
 
     // Failed: the same, then a refused step poisons the commit.
     let mut tx = world.begin(info("failed", 2)).unwrap();
-    tx.create_entity("Zorp", &[]).unwrap();
+    let zc = tx.create_entity("Zorp", &[]).unwrap();
     tx.set_status(z1, Status::Ended).unwrap();
     tx.set_status(z2, Status::Archived).unwrap();
     assert!(tx.set_status(z2, Status::Active).is_err());
+    assert_eq!(tx.living("Zorp").collect::<Vec<_>>(), vec![zc]);
+    assert_eq!(tx.living("Other").collect::<Vec<_>>(), vec![o1]);
     assert!(tx.commit().is_err());
     assert_eq!(living_both(&world), before);
 
