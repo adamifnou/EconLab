@@ -4,7 +4,7 @@
 //! Required substrings (case-sensitive):
 //! - Headings: `## Machine`, `## Scenario`, `## Development`, `## UI responsiveness`,
 //!   `## AC-20 verdict`.
-//! - Under `## Machine`, the labels: `Chip`, `Memory`, `OS`, `Rust`, `Commit`, `Date`.
+//! - Under `## Machine`, the table cells: `| Chip |`, `| Memory |`, `| OS |`, `| Rust |`, `| Commit |`, `| Date |`.
 //! - Under `## Development`, the SRS 19.1 field names as table labels: `Agent count`,
 //!   `Tick duration`, `Median`, `p95`, `Memory consumption`, `Checkpoint duration`,
 //!   `Sustained execution behaviour`.
@@ -18,12 +18,12 @@ fn quick_report_has_every_srs_19_1_section_and_field() {
     let report = quick_report();
     let missing: Vec<&str> = [
         "## Machine",
-        "Chip",
-        "Memory",
-        "OS",
-        "Rust",
-        "Commit",
-        "Date",
+        "| Chip |",
+        "| Memory |",
+        "| OS |",
+        "| Rust |",
+        "| Commit |",
+        "| Date |",
         "## Scenario",
         "## Development",
         "Agent count",
