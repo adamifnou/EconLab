@@ -47,7 +47,7 @@ It names no mechanism. Money (ADR 0006) shows up as a property's sum and prices 
 |---|---|
 | `catalogue() -> String` | `describe_catalogue(&econlab_mechanisms::catalogue())` |
 | `check(text) -> String` | `{"ok": true}`, or `{"ok": false, "stage": "file" \| "economy", "message": ...}`. `file` is a `ManifestFileError` and `economy` is a `ManifestError` from `Model::start`. |
-| `tidy(text) -> String` | `to_text(from_text(text))`, or the same refusal as `check`. Lets the editor save a file in its canonical shape. |
+| `tidy(text) -> String` | `to_text(from_text(text))`, or the same `stage: file` refusal as `check`. It does not check the economy, so the editor can save a draft whose economy is not yet valid. |
 | `Run::new(text)` | starts a model, or throws the `check` refusal as an error |
 | `Run::step(days) -> String` | runs up to `days` ticks and returns a JSON list of one summary per tick. A step error stops the run, returns the summaries so far and sets `Run::error()`. |
 | `Run::tick()`, `Run::error()` | the current tick, and the step error if there was one |
@@ -89,6 +89,8 @@ New in `econlab-model`: `describe_catalogue`, `Model::summary`. New in `econlab-
 
 1. Item 7 is split into tickets 20 (engine API), 21 (editor) and 22 (run and results) (agreed with the user, 2026-12-12).
 2. The summary is generic: living counts, stock totals, and property sums and means. No mechanism-specific figures.
+3. `Run::tick()` returns a JS number, not JSON text: a `u64` would arrive as a BigInt, the tick is exact up to 2^53, and every summary also carries `tick` as JSON (review, 2026-12-12).
+4. The step loop lives in `econlab-model` as `Model::step_days`, which drops each tick's events so a long browser run does not grow memory; `Run::step` only forwards to it (review, 2026-12-12).
 
 ## Progress
 
