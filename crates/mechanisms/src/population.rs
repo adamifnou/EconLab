@@ -608,11 +608,7 @@ fn rows(world: &World, ages: &str) -> Result<Vec<Row>, Failure> {
 
 /// The people who are not ended, in identifier order.
 fn unended(world: &World, person: &str) -> Vec<EntityId> {
-    world
-        .entity_ids()
-        .filter(|id| world.type_name(*id).is_ok_and(|name| name == person))
-        .filter(|id| !matches!(world.status(*id), Ok(Status::Ended | Status::Archived)))
-        .collect()
+    world.living(person).collect()
 }
 
 /// Whole ticks lived by the end of tick `t - 1`, at least 0.
