@@ -21,7 +21,10 @@
     if (!hasYears) unit = "days";
   });
 
+  const validN = $derived(Number.isInteger(n) && n >= 1);
+
   const run = () => {
+    if (!validN) return;
     const days = runLength(manifest.calendar, n, unit);
     if (days === undefined) return;
     controller?.stop();
@@ -63,7 +66,7 @@
     <option value="days">days</option>
     <option value="years" disabled={!hasYears}>years</option>
   </select>
-  <button onclick={run} disabled={!verdict?.ok}>Run</button>
+  <button onclick={run} disabled={!verdict?.ok || !validN}>Run</button>
   <button onclick={() => controller?.pause()}>Pause</button>
   <button onclick={() => controller?.resume()}>Resume</button>
   <button onclick={() => controller?.stop()}>Stop</button>

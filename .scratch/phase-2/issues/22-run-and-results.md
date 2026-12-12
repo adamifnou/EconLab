@@ -87,3 +87,4 @@ New in `ui/`: the worker, the run controls, the results view. npm runtime depend
 - Run is disabled while check refuses the model; years are offered only when the calendar has a year.
 - Results chart living, stocks and property sums or means with uPlot, downsampled for drawing.
 - Pause, Resume, Stop and a step error work in the browser (tests passed at once; kept as protection).
+- Review fixes: every series keeps its spikes, batches size from worker step time, series grouped by kind, long runs not proxied, Resume after an end does nothing, Run for must be a whole number >= 1.
