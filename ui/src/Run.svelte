@@ -12,7 +12,8 @@
   let unit: "days" | "years" = $state("days");
   let stat: "sum" | "mean" = $state("sum");
   let total = $state(0);
-  let progress: RunState | undefined = $state();
+  // raw: the summaries array is large and grows in place, so it must not be proxied
+  let progress: RunState | undefined = $state.raw();
   let controller: ReturnType<typeof createRunController> | undefined;
 
   const hasYears = $derived(runLength(manifest.calendar, 1, "years") !== undefined);
@@ -27,27 +28,24 @@
     total = days;
     controller = createRunController(
       () => new Worker(new URL("./run_worker.ts", import.meta.url), { type: "module" }),
-      (s) => (progress = s),
+      (s) => (progress = { ...s }), // a new object each time, so the in-place array still triggers updates
     );
     controller.start(writeManifest(manifest), days);
   };
 
   const last = $derived(progress?.summaries.at(-1));
   // One row per figure, labelled like the chart series.
-  const rows = $derived(
-    last
-      ? [
-          ...toSeries([last], "sum").series.map((s) => [s.label, s.values[0]] as const),
-          ...toSeries([last], "mean").series.filter((s) => s.label.endsWith("(mean)")).map((s) => [s.label, s.values[0]] as const),
-        ]
-      : [],
-  );
+  const rows = $derived.by(() => {
+    if (!last) return [];
+    const sum = toSeries([last], "sum");
+    const mean = toSeries([last], "mean");
+    return [...sum.living, ...sum.stocks, ...sum.properties, ...mean.properties].map((s) => [s.label, s.values[0]] as const);
+  });
   const charted = $derived(toSeries(progress?.summaries ?? [], stat));
-  // shortcut: told apart by label prefix, so an entity type named "living" or "stock" is misfiled.
   const groups = $derived([
-    ["Living", charted.series.filter((s) => s.label.startsWith("living "))],
-    ["Stocks", charted.series.filter((s) => s.label.startsWith("stock "))],
-    ["Properties", charted.series.filter((s) => s.label.endsWith(`(${stat})`))],
+    ["Living", charted.living],
+    ["Stocks", charted.stocks],
+    ["Properties", charted.properties],
   ] as const);
   const status = $derived.by(() => {
     if (!progress) return "";

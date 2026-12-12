@@ -28,8 +28,7 @@ export function createRunController(
   let stopped = false;
   let size = FIRST_BATCH;
   let sent = 0;
-  const emit = (status: RunState["status"]) =>
-    onChange({ status, summaries: [...summaries] });
+  const emit = (status: RunState["status"]) => onChange({ status, summaries }); // the same array, grown in place; receivers must not rely on its identity changing
   const next = () => {
     const batch = Math.min(size, remaining);
     sent = batch;
@@ -50,7 +49,7 @@ export function createRunController(
           worker!.terminate();
           onChange({
             status: "failed",
-            summaries: [...summaries],
+            summaries,
             error: { tick: e.data.tick, message: e.data.error },
           });
           return;

@@ -7,20 +7,45 @@ export type Summary = {
 
 export type Series = { label: string; values: (number | null)[] };
 
-/** One series per living type, stock and type property; a tick without the key gets null. */
+/** Chart series in three groups; a tick that lacks a series' key gets null. */
 export function toSeries(summaries: Summary[], stat: "sum" | "mean") {
-  const byLabel = new Map<string, (number | null)[]>();
-  summaries.forEach((s, i) => {
-    const put = (label: string, v: number) => {
-      let values = byLabel.get(label);
-      if (!values) byLabel.set(label, (values = new Array(summaries.length).fill(null)));
-      values[i] = v;
-    };
-    for (const [t, n] of Object.entries(s.living)) put(`living ${t}`, n);
-    for (const [r, n] of Object.entries(s.stocks)) put(`stock ${r}`, n);
-    for (const [t, props] of Object.entries(s.properties))
-      for (const [p, v] of Object.entries(props)) put(`${t} ${p} (${stat})`, v[stat]);
+  const make = (label: string): Series => ({
+    label,
+    values: new Array(summaries.length).fill(null),
   });
-  const series: Series[] = [...byLabel].map(([label, values]) => ({ label, values }));
-  return { ticks: summaries.map((s) => s.tick), series };
+  // Keyed by kind and (type, property), never by the label, so labels cannot clash.
+  const living = new Map<string, Series>();
+  const stocks = new Map<string, Series>();
+  const properties = new Map<string, Map<string, Series>>();
+  const at = (group: Map<string, Series>, key: string, label: string) => {
+    let s = group.get(key);
+    if (!s) group.set(key, (s = make(label)));
+    return s;
+  };
+
+  // for...in, not Object.entries: this runs over every summary on each update and must not allocate per tick.
+  summaries.forEach((day, i) => {
+    for (const type in day.living)
+      at(living, type, `living ${type}`).values[i] = day.living[type];
+    for (const resource in day.stocks)
+      at(stocks, resource, `stock ${resource}`).values[i] =
+        day.stocks[resource];
+    for (const type in day.properties) {
+      let byProp = properties.get(type);
+      if (!byProp) properties.set(type, (byProp = new Map()));
+      const props = day.properties[type];
+      for (const prop in props)
+        at(byProp, prop, `${type} ${prop} (${stat})`).values[i] =
+          props[prop][stat];
+    }
+  });
+
+  return {
+    ticks: summaries.map((s) => s.tick),
+    living: [...living.values()],
+    stocks: [...stocks.values()],
+    properties: [...properties.values()].flatMap((byProp) => [
+      ...byProp.values(),
+    ]),
+  };
 }
