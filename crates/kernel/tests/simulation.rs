@@ -874,7 +874,7 @@ fn retaining_n_ticks_keeps_exactly_the_last_n_completed_ticks_plus_the_current_o
             let oldest = t.saturating_sub(n);
             let expected: Vec<_> = history
                 .iter()
-                .filter(|e| e.info.tick >= oldest)
+                .filter(|e| e.info.tick >= oldest && e.info.tick <= t)
                 .cloned()
                 .collect();
             let dropped = history.iter().filter(|e| e.info.tick < oldest).count() as u64;
