@@ -178,3 +178,17 @@ test("a step error is shown with the engine's message and the last good summary 
     page.getByRole("region", { name: "Results", exact: true }).getByRole("table", { name: "Latest summary" }).locator("caption"),
   ).toHaveText("Day 1");
 });
+
+test("Run needs a whole number of at least 1 in Run for", async ({ page }) => {
+  await page.goto("http://localhost:4173/");
+  await page.getByLabel("Open example", { exact: true }).selectOption("first-village.json");
+  await expect(page.getByRole("region", { name: "Check result", exact: true })).toContainText("ready to run");
+  const input = runRegion(page).getByLabel("Run for", { exact: true });
+
+  for (const bad of ["0", "-1", "2.5", ""]) {
+    await input.fill(bad);
+    await expect(runButton(page), `Run for "${bad}"`).toBeDisabled();
+  }
+  await input.fill("3");
+  await expect(runButton(page)).toBeEnabled();
+});
