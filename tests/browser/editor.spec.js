@@ -336,3 +336,33 @@ test("the calendar unit and periods are edited, and the phases are shown but not
   ]);
   await expect(page.getByLabel(/phase/i)).toHaveCount(0);
 });
+
+test("an edited example saves, reopens with its changes, and is ready to run", async ({
+  page,
+}) => {
+  await openExample(page, "first-village.json");
+  await expect(checkResult(page)).toContainText("ready to run");
+
+  await moduleGroup(page, "recipe").getByLabel("good_per_batch", { exact: true }).fill("2");
+  await button(page, "Add starting group").click();
+  const added = group(page, "Starting group 3");
+  await added.getByLabel("Entity type", { exact: true }).selectOption("household");
+  await added.getByLabel("Count", { exact: true }).fill("2");
+  for (const [name, value] of [["need", "3"], ["hours", "8"], ["wanted", "0"], ["urgent", "0"], ["unmet", "0"]]) {
+    await added.getByLabel(name, { exact: true }).fill(value);
+  }
+  await expect(checkResult(page)).toContainText("ready to run");
+
+  const { bytes } = await saved(page);
+  await button(page, "New").click();
+  await page.getByLabel("Open file", { exact: true }).setInputFiles({
+    name: "village.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(bytes),
+  });
+
+  await expect(moduleGroup(page, "recipe").getByLabel("good_per_batch", { exact: true })).toHaveValue("2");
+  await expect(group(page, "Starting group 3").getByLabel("Count", { exact: true })).toHaveValue("2");
+  await expect(checkResult(page)).toContainText("ready to run");
+  expect((await saved(page)).bytes).toBe(bytes);
+});
