@@ -4,12 +4,14 @@ use econlab_kernel::{
     Calendar, Invariant, Process, Property, Random, RegistrationError, Value, ValueType, World,
 };
 
+use serde::Serialize;
+
 use crate::error::ManifestError;
 use crate::manifest::{Category, ModuleUse};
 
 /// One piece of economics. Its id must not contain `/`: the kernel sees its processes,
 /// invariants and setup random streams as `<module id>/<name>`.
-#[derive(Clone)]
+#[derive(Clone, Serialize)]
 pub struct Module {
     /// Unique within a catalogue.
     pub id: String,
@@ -23,17 +25,18 @@ pub struct Module {
     /// Names are unique within a module.
     pub parameters: Vec<Parameter>,
     /// Must check that any entity type, resource or property its parameters name exists.
+    #[serde(skip)]
     pub install: fn(&mut Setup<'_>) -> Result<(), Box<dyn std::error::Error>>,
 }
 
 /// A label to match between modules: a name and a whole-number version.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Interface {
     pub name: String,
     pub version: u32,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Parameter {
     pub name: String,
     pub value_type: ValueType,
@@ -51,6 +54,11 @@ pub struct Setup<'a> {
     /// Every declared parameter, in declared order.
     pub(crate) parameters: &'a [(String, Value)],
     pub(crate) processes: &'a mut Vec<Process>,
+}
+
+/// The catalogue as JSON, in the vocabulary manifest files use.
+pub fn describe_catalogue(modules: &[Module]) -> String {
+    serde_json::to_string(modules).expect("plain data with string keys always serializes")
 }
 
 impl Module {

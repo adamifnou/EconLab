@@ -3,9 +3,10 @@
 use std::ops::{Deref, DerefMut};
 
 use econlab_kernel::{
-    Schedule, Simulation, Status, Transaction, TransactionError, TransactionInfo, Value, World,
-    engine_version,
+    Schedule, Simulation, Status, Transaction, TransactionError, TransactionInfo, Value, ValueType,
+    World, engine_version,
 };
+use serde_json::{Map, json};
 
 use crate::error::ManifestError;
 use crate::manifest::{Category, EntityGroup, Manifest};
@@ -99,6 +100,85 @@ impl Model {
     /// The manifest this model started from, with every parameter filled in.
     pub fn manifest(&self) -> &Manifest {
         &self.manifest
+    }
+
+    /// Runs up to `days` ticks, dropping each tick's events and keeping its summary. Stops at
+    /// the first step error and returns it as text; a stopped run returns it again.
+    pub fn step_days(&mut self, days: u32) -> (Vec<String>, Option<String>) {
+        let mut summaries = vec![];
+        for _ in 0..days {
+            if let Err(error) = self.simulation.step() {
+                return (summaries, Some(error.to_string()));
+            }
+            self.simulation.take_events();
+            summaries.push(self.summary());
+        }
+        (summaries, None)
+    }
+
+    /// The world as JSON: the tick, living counts, total stocks, and the sum and mean of every
+    /// number property over living entities. A whole-number sum that overflows becomes `null`.
+    pub fn summary(&self) -> String {
+        let world = self.simulation.world();
+        let mut living = Map::new();
+        let mut properties = Map::new();
+        for entity_type in world.entity_types() {
+            let name = &entity_type.name;
+            living.insert(name.clone(), world.living(name).count().into());
+            let mut numbers = Map::new();
+            for property in &entity_type.properties {
+                let values: Vec<Value> = world
+                    .living(name)
+                    .filter_map(|id| world.property(id, &property.name).ok())
+                    .filter(|value| *value != Value::Null)
+                    .collect();
+                let count = values.len() as f64;
+                let stats = match property.value_type {
+                    ValueType::Integer { .. } => {
+                        // i128 cannot overflow here, so the order of the values never matters.
+                        let total: i128 = values
+                            .iter()
+                            .map(|value| match value {
+                                Value::Integer(n) => i128::from(*n),
+                                _ => 0,
+                            })
+                            .sum();
+                        let sum = i64::try_from(total).ok();
+                        let mean = sum.filter(|_| count > 0.0).map(|s| s as f64 / count);
+                        json!({"sum": sum, "mean": mean})
+                    }
+                    ValueType::Float { .. } => {
+                        let sum: f64 = values
+                            .iter()
+                            .map(|value| if let Value::Float(f) = value { *f } else { 0.0 })
+                            .sum();
+                        json!({"sum": sum, "mean": (count > 0.0).then(|| sum / count)})
+                    }
+                    _ => continue,
+                };
+                numbers.insert(property.name.clone(), stats);
+            }
+            properties.insert(name.clone(), numbers.into());
+        }
+        let stocks: Map<String, serde_json::Value> = self
+            .manifest
+            .resources
+            .iter()
+            .map(|resource| {
+                let held = world
+                    .stock_flow(&resource.name)
+                    .ok()
+                    .and_then(|flow| flow.inflows.checked_sub(flow.outflows));
+                (resource.name.clone(), json!(held))
+            })
+            .collect();
+        json!({
+            "tick": self.simulation.tick(),
+            "living": living,
+            "stocks": stocks,
+            "properties": properties,
+        })
+        .to_string()
     }
 }
 

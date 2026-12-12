@@ -10,3 +10,6 @@ crate-type = ["cdylib"]
 [dependencies]
 econlab-kernel = { path = "../kernel" }
 wasm-bindgen = "0.2"
+econlab-model = { path = "../model" }
+econlab-mechanisms = { path = "../mechanisms" }
+serde_json = "1"

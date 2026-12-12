@@ -54,6 +54,9 @@ name = "econlab-wasm"
 version = "0.0.0"
 dependencies = [
  "econlab-kernel",
+ "econlab-mechanisms",
+ "econlab-model",
+ "serde_json",
  "wasm-bindgen",
 ]
 
