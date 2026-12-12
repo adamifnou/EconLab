@@ -97,3 +97,4 @@ New in `econlab-model`: `describe_catalogue`, `Model::summary`. New in `econlab-
 - [x] 3. An overflowing whole-number sum reads null without panicking (passed on arrival; kept as protection).
 - [x] 4. The real catalogue, the Phase 1 village and growth_village(100) after 30 days, and `examples/first-village.json` at day 30 against `tests/fixtures/first-village-day-30.json` (passed on arrival; protection and shared fixture).
 - [x] 5. wasm `catalogue()` and `check()` (stage `file` or `economy` with the error message), in Chromium (`tests/browser/engine.spec.js`).
+- [x] 6. wasm `tidy()` and `Run` (`new`, `step`, `tick`, `error`); in Chromium 30 days of `first-village.json` end at the native summary. A step error mid-run is not provoked by any test.
