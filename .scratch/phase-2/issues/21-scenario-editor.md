@@ -1,6 +1,6 @@
 # 21: The scenario editor: open, edit with forms, see refusals, save
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** 20
 **SRS:** 15.1, 15.4, 18, 22 (Phase 2, item 7), FR-26, FR-27, AC-11, AC-15
@@ -79,14 +79,14 @@ New: `ui/` (Svelte app), ADR 0008, npm scripts `dev`, `build`, `test:ui` and `ch
 
 ## Acceptance criteria
 
-- [ ] `npm run dev` serves the editor, and `npm run build` produces a static page that loads the wasm engine.
-- [ ] Opening either example and saving it unchanged gives a byte-identical file (Vitest on the text functions, Playwright on the page).
-- [ ] A manifest with `i64::MAX` in a starting value and a `u64::MAX` seed survives open and save exactly.
-- [ ] In Chromium: open `first-village.json`, change a parameter, add a starting group, save, and reopen. The change is there and `check` says ready.
-- [ ] A change that makes the economy invalid (for example, removing a module another requires) shows the economy-stage message within a second, and the page does not crash.
-- [ ] Opening a broken file shows the file-stage message with its line and column.
-- [ ] Every edit in Scope 4 is reachable without typing JSON.
-- [ ] ADR 0008 exists. `npm run check` runs the UI checks and passes.
+- [x] `npm run dev` serves the editor, and `npm run build` produces a static page that loads the wasm engine.
+- [x] Opening either example and saving it unchanged gives a byte-identical file (Vitest on the text functions, Playwright on the page).
+- [x] A manifest with `i64::MAX` in a starting value and a `u64::MAX` seed survives open and save exactly.
+- [x] In Chromium: open `first-village.json`, change a parameter, add a starting group, save, and reopen. The change is there and `check` says ready.
+- [x] A change that makes the economy invalid (for example, removing a module another requires) shows the economy-stage message within a second, and the page does not crash.
+- [x] Opening a broken file shows the file-stage message with its line and column.
+- [x] Every edit in Scope 4 is reachable without typing JSON.
+- [x] ADR 0008 exists. `npm run check` runs the UI checks and passes.
 
 ## Decisions
 
@@ -94,3 +94,18 @@ New: `ui/` (Svelte app), ADR 0008, npm scripts `dev`, `build`, `test:ui` and `ch
 2. Forms per section, no raw JSON view (agreed with the user, 2026-12-12).
 
 ## Progress
+
+- [x] 1. Manifest text: whole numbers read as BigInt and written back exactly; examples round-trip byte for byte.
+- [x] 2. New manifest: minimal, every category absent, standard phases, seed 1.
+- [x] 3. Value inputs: typed text becomes a tagged value and back, exactly; range left to `check`.
+- [x] 4. Edits: add, move and remove modules with catalogue defaults; rename an entity type with its groups; blank entries.
+- [x] 5. Refusals: the forms a `check` message names (model, category, module, parameter) are found for highlighting.
+- [x] 6. Page: loads the engine, shows its version, starts on a new model, model form, debounced check panel.
+- [x] 7. Open an example or a file, save through `tidy` byte for byte (incl. i64::MAX and u64::MAX), New resets.
+- [x] 8. Refusals on the page: file-stage message with line and column opens nothing; removing a needed module shows the economy message and highlights the named module.
+- [x] 9. Modules: add from the catalogue (parameters without a default left unset), reorder, typed parameter inputs with unit and default, refused parameters highlighted.
+- [x] 10. Forms for categories, entity types and properties, resources, starting groups and stocks, calendar and periods; phases shown read-only.
+- [x] 12. Review round A: rename an entity type by position; a parameter is highlighted only with its named module, set or not; Null shows empty.
+- [x] 13. Review round B: pending checks shown busy, visible highlights incl. model and categories, bad seed text refused, stale values and unlisted parameters removable.
+- [x] 14. Review round C: renaming through a name another type shares moves no starting group.
+- [x] 15. Review round D: starting groups follow a renamed type once, when the name edit is finished.

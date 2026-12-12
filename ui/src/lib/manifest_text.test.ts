@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import firstVillage from "../../../examples/first-village.json?raw";
+import growthVillage from "../../../examples/growth-village.json?raw";
+import { readManifest, writeManifest } from "./manifest_text";
+
+const examples: Record<string, string> = {
+  "first-village.json": firstVillage,
+  "growth-village.json": growthVillage,
+};
+
+describe("manifest text", () => {
+  it.each(Object.keys(examples))(
+    "writes %s back byte for byte",
+    (name) => {
+      const text = examples[name];
+      expect(writeManifest(readManifest(text))).toBe(text);
+    },
+  );
+
+  it("keeps i64::MAX and u64::MAX exact, as BigInt", () => {
+    const text = `{
+  "seed": 18446744073709551615,
+  "initial": [
+    {
+      "values": [
+        [
+          "stock",
+          {
+            "Integer": 9223372036854775807
+          }
+        ]
+      ]
+    }
+  ]
+}`;
+    const m = readManifest(text) as any;
+    expect(m.seed).toBe(18446744073709551615n);
+    expect(m.initial[0].values[0][1].Integer).toBe(9223372036854775807n);
+    expect(writeManifest(m)).toBe(text);
+  });
+
+  it("reads a decimal as a number and keeps it", () => {
+    const text = `{
+  "x": {
+    "Decimal": 0.1
+  }
+}`;
+    const m = readManifest(text) as any;
+    expect(m.x.Decimal).toBe(0.1);
+    expect(writeManifest(m)).toBe(text);
+  });
+
+  it("throws on text that is not JSON", () => {
+    expect(() => readManifest("not json {")).toThrow();
+  });
+});
