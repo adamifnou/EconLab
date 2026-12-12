@@ -85,3 +85,4 @@ New in `ui/`: the worker, the run controls, the results view. npm runtime depend
 - A step error fails the run with its tick and message and keeps the results; batches size themselves to about 100 ms.
 - In the browser a run steps in a Web Worker; first-village for 30 days shows the native day-30 summary in the Latest summary table.
 - Run is disabled while check refuses the model; years are offered only when the calendar has a year.
+- Results chart living, stocks and property sums or means with uPlot, downsampled for drawing.

@@ -2,6 +2,7 @@
   import { createRunController, type RunState } from "./lib/run_controller";
   import { runLength } from "./lib/run_length";
   import { toSeries } from "./lib/series";
+  import Chart from "./Chart.svelte";
   import { writeManifest } from "./lib/manifest_text";
   import type { Verdict } from "./lib/refusal";
 
@@ -9,6 +10,7 @@
 
   let n = $state(30);
   let unit: "days" | "years" = $state("days");
+  let stat: "sum" | "mean" = $state("sum");
   let total = $state(0);
   let progress: RunState | undefined = $state();
   let controller: ReturnType<typeof createRunController> | undefined;
@@ -40,6 +42,13 @@
         ]
       : [],
   );
+  const charted = $derived(toSeries(progress?.summaries ?? [], stat));
+  // shortcut: told apart by label prefix, so an entity type named "living" or "stock" is misfiled.
+  const groups = $derived([
+    ["Living", charted.series.filter((s) => s.label.startsWith("living "))],
+    ["Stocks", charted.series.filter((s) => s.label.startsWith("stock "))],
+    ["Properties", charted.series.filter((s) => s.label.endsWith(`(${stat})`))],
+  ] as const);
   const status = $derived.by(() => {
     if (!progress) return "";
     const day = last?.tick ?? 0;
@@ -66,6 +75,14 @@
 
 <section aria-label="Results">
   {#if last}
+    <label for="property-stat">Property statistic</label>
+    <select id="property-stat" bind:value={stat}>
+      <option value="sum">sum</option>
+      <option value="mean">mean</option>
+    </select>
+    {#each groups as [name, series]}
+      <figure aria-label={name}><Chart ticks={charted.ticks} {series} /></figure>
+    {/each}
     <table aria-label="Latest summary">
       <caption>Day {last.tick}</caption>
       <tbody>
