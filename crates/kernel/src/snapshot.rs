@@ -112,6 +112,7 @@ impl Simulation {
         world.next_event = snapshot.next_event;
         world.last_tick = snapshot.tick;
         self.log.clear();
+        self.dropped = 0;
         self.tick = snapshot.tick;
         self.stopped = None;
         Ok(())

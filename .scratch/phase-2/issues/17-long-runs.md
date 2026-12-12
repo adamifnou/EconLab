@@ -103,3 +103,5 @@ No module's results change. Every existing test passes unchanged.
 - [ ] `npm run check` passes.
 
 ## Progress
+
+- Event retention: `retain_events` and `dropped_events` keep the last n completed ticks' untaken events.
