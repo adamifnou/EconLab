@@ -1,11 +1,11 @@
 //! Businesses that plan their hiring from the capital they hold.
 
-use econlab_kernel::{Process, Tick, ValueType};
+use econlab_kernel::{EntityId, Process, Status, Tick, Value, ValueType};
 use econlab_model::{Category, Module, Parameter};
 
 use crate::{
-    Failure, OVERFLOW, active, commit, daily, interface, set_whole, text, text_parameter, whole,
-    whole_parameter,
+    Failure, OVERFLOW, active, commit, daily, integer, interface, set_whole, text, text_parameter,
+    whole, whole_parameter,
 };
 
 /// A whole number from 0 to `max`, with no default.
@@ -55,7 +55,17 @@ pub(crate) fn module() -> Module {
             let labour = text(setup, "labour")?;
             let wear = whole(setup, "wear")?;
             let every = text(setup, "every")?;
-            let (wear_producer, wear_capital) = (producer.clone(), capital.clone());
+            let config = Run {
+                producer: producer.clone(),
+                owner: text(setup, "owner")?,
+                recipient: text(setup, "recipient")?,
+                labour: labour.clone(),
+                good: good.clone(),
+                capital: capital.clone(),
+                money: text(setup, "money")?,
+                wear,
+                close_below: whole(setup, "close_below")?,
+            };
             let build_producer = producer.clone();
             let build_capital = capital.clone();
             let hours_per_capital = whole(setup, "hours_per_capital")?;
@@ -74,7 +84,7 @@ pub(crate) fn module() -> Module {
                 phase: "settlement".to_string(),
                 every,
                 offset: 0,
-                run: Box::new(move |tick| run(tick, &wear_producer, &wear_capital, wear)),
+                run: Box::new(move |tick| run(tick, &config)),
             });
             setup.add_process(daily("plan", "policy", move |tick| {
                 plan(
@@ -135,28 +145,93 @@ fn build(
     commit(tx)
 }
 
+/// What a run needs: the names it works with and its chances and limits.
+struct Run {
+    producer: String,
+    owner: String,
+    recipient: String,
+    labour: String,
+    good: String,
+    capital: String,
+    money: String,
+    wear: i64,
+    close_below: i64,
+}
+
 /// One run. Wear: each unit of capital wears out if its draw from the business's `wear` stream
-/// is below `wear`. shortcut: one draw per unit, so the cost grows with the capital held.
-fn run(tick: &mut Tick<'_>, producer: &str, capital: &str, wear: i64) -> Result<(), Failure> {
-    if wear == 0 {
+/// is below `wear`. Close: a business with less money than `close_below` gives all it has to
+/// its owner, or else the recipient, and ends.
+fn run(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
+    wear(tick, config)?;
+    for id in active(tick, &config.producer) {
+        if integer(tick, id, &config.money)? < config.close_below {
+            close(tick, config, id)?;
+        }
+    }
+    Ok(())
+}
+
+/// shortcut: one draw per unit, so the cost grows with the capital held.
+fn wear(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
+    let chance = config.wear;
+    if chance == 0 {
         return Ok(());
     }
-    for id in active(tick, producer) {
-        let held = tick.stock(id, capital)?;
+    for id in active(tick, &config.producer) {
+        let held = tick.stock(id, &config.capital)?;
         let mut worn = 0;
-        if wear >= 100_000 {
+        if chance >= 100_000 {
             worn = held;
         } else {
             let mut draws = tick.random("wear").for_entity(id);
             for _ in 0..held {
-                worn += i64::from(draws.between(0, 99_999)? < wear);
+                worn += i64::from(draws.between(0, 99_999)? < chance);
             }
         }
         if worn > 0 {
             let mut tx = tick.begin("wear", Some(id), &[], &[])?;
-            tx.remove(id, capital, worn)?;
+            tx.remove(id, &config.capital, worn)?;
             commit(tx)?;
         }
     }
     Ok(())
+}
+
+/// The business's owner if it is an active entity of the owner type, else the one recipient.
+fn heir(tick: &Tick<'_>, config: &Run, business: EntityId) -> Result<EntityId, Failure> {
+    if let Value::Reference(owner) = tick.property(business, "owner")?
+        && active(tick, &config.owner).contains(&owner)
+    {
+        return Ok(owner);
+    }
+    let recipients = active(tick, &config.recipient);
+    let &[recipient] = recipients.as_slice() else {
+        return Err(format!("need one active {}", config.recipient).into());
+    };
+    Ok(recipient)
+}
+
+/// Gives money and all stocks of the business to its heir and ends it.
+fn close(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<(), Failure> {
+    let heir = heir(tick, config, id)?;
+    let mut tx = tick.begin("close", Some(id), &[heir], &[])?;
+    let money = integer(&tx, id, &config.money)?;
+    if money > 0 {
+        let had = integer(&tx, heir, &config.money)?;
+        set_whole(
+            &mut tx,
+            heir,
+            &config.money,
+            had.checked_add(money).ok_or(OVERFLOW)?,
+        )?;
+        set_whole(&mut tx, id, &config.money, 0)?;
+    }
+    for resource in [&config.good, &config.capital, &config.labour] {
+        let held = tx.stock(id, resource)?;
+        if held > 0 {
+            tx.transfer(id, heir, resource, held)?;
+        }
+    }
+    tx.set_status(id, Status::Ended)?;
+    commit(tx)
 }

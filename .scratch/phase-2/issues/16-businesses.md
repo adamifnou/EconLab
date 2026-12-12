@@ -178,4 +178,5 @@ Debts, loans and bankruptcy (Phase 3); several owners or shares; selling a busin
 - [x] 2. `business` in the catalogue; Plan sets `hiring`
 - [x] 3. Build turns hours above capacity into capital
 - [x] 4. Run, step 1: Wear
+- [x] 5. Run, step 2: Close
 - Ruling (not in the ticket, by the user): Wear draws `between(0, 99_999)` once per unit of capital, in order, from the business's `wear` stream; a unit wears if its draw is below `wear`. No draws when `wear` is 0 or 100,000. Cost grows with the capital held: a known limit.
