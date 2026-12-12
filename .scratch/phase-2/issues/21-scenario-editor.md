@@ -99,3 +99,4 @@ New: `ui/` (Svelte app), ADR 0008, npm scripts `dev`, `build`, `test:ui` and `ch
 - [x] 2. New manifest: minimal, every category absent, standard phases, seed 1.
 - [x] 3. Value inputs: typed text becomes a tagged value and back, exactly; range left to `check`.
 - [x] 4. Edits: add, move and remove modules with catalogue defaults; rename an entity type with its groups; blank entries.
+- [x] 5. Refusals: the forms a `check` message names (model, category, module, parameter) are found for highlighting.
