@@ -101,3 +101,4 @@ New: `ui/` (Svelte app), ADR 0008, npm scripts `dev`, `build`, `test:ui` and `ch
 - [x] 4. Edits: add, move and remove modules with catalogue defaults; rename an entity type with its groups; blank entries.
 - [x] 5. Refusals: the forms a `check` message names (model, category, module, parameter) are found for highlighting.
 - [x] 6. Page: loads the engine, shows its version, starts on a new model, model form, debounced check panel.
+- [x] 7. Open an example or a file, save through `tidy` byte for byte (incl. i64::MAX and u64::MAX), New resets.
