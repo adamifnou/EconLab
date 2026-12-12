@@ -1005,3 +1005,68 @@ fn a_restored_simulation_counts_no_drops_and_keeps_everything_by_default() {
     assert_eq!(b.dropped_events(), 0);
     assert_eq!(b.take_events().len(), all);
 }
+
+/// 100 living entities holding gloop, and `ended` ended ones holding nothing. Each tick, every living
+/// entity passes gloop on and makes some wibble (non-storable) that must expire.
+fn world_with_dead(ended: usize) -> Simulation {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    gloop_and_wibble(&mut world);
+    let setup = TransactionInfo {
+        kind: "setup".to_string(),
+        tick: 0,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    };
+    let mut tx = world.begin(setup).unwrap();
+    for _ in 0..ended {
+        let id = tx.create_entity("Zorp", &[]).unwrap();
+        tx.set_status(id, econlab_kernel::Status::Ended).unwrap();
+    }
+    let living: Vec<_> = (0..100)
+        .map(|_| {
+            let id = tx.create_entity("Zorp", &[]).unwrap();
+            tx.add(id, "gloop", 1000).unwrap();
+            id
+        })
+        .collect();
+    tx.commit().unwrap();
+    let work: Run = Box::new(move |tick| {
+        for i in (0..100).chain(0..100) {
+            let mut tx = tick.begin("work", None, &[], &[])?;
+            tx.transfer(living[i], living[(i + 1) % 100], "gloop", 1)?;
+            tx.add(living[i], "wibble", 1)?;
+            tx.commit()?;
+        }
+        Ok(())
+    });
+    let plan = schedule("day", &[], &["alpha"], vec![custom("work", "alpha", "day", 0, work)]);
+    Simulation::start(world, plan, 0).unwrap()
+}
+
+/// The best time over a few repeats of 100 ticks, building the world outside the timing.
+fn best_of_100_ticks(ended: usize) -> std::time::Duration {
+    (0..3)
+        .map(|_| {
+            let mut sim = world_with_dead(ended);
+            let start = std::time::Instant::now();
+            for _ in 0..100 {
+                sim.step().unwrap();
+            }
+            start.elapsed()
+        })
+        .min()
+        .unwrap()
+}
+
+#[test]
+fn a_tick_costs_no_more_with_a_hundred_thousand_ended_entities_than_with_none() {
+    let none = best_of_100_ticks(0);
+    let many = best_of_100_ticks(100_000);
+    assert!(
+        many < none * 3,
+        "100 ticks took {many:?} with 100,000 ended entities and {none:?} with none (ratio {:.1})",
+        many.as_secs_f64() / none.as_secs_f64()
+    );
+}
