@@ -1,6 +1,6 @@
 # 20: The engine in the browser: catalogue, check, run, daily summary
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** 19
 **SRS:** 3.2, 15.1, 18 (browser execution), 22 (Phase 2, item 7), FR-27, AC-11, AC-15
@@ -76,14 +76,14 @@ New in `econlab-model`: `describe_catalogue`, `Model::summary`. New in `econlab-
 
 ## Acceptance criteria
 
-- [ ] `describe_catalogue` lists every module in the mechanisms catalogue with its parameters, value types, defaults and units, in catalogue order.
-- [ ] `Model::summary` for the Phase 1 village and `growth_village(100)` after 30 days gives the expected counts, stock totals and property sums and means. A test with a manifest built for it checks the numbers exactly.
-- [ ] An overflowing sum reads `null` and does not panic.
-- [ ] `check` returns `ok` for both example files, `stage: file` with the `ManifestFileError` message for broken text, and `stage: economy` with the `ManifestError` message for an invalid economy.
-- [ ] `tidy` of an example file returns the file unchanged.
-- [ ] In Chromium, `first-village.json` runs 30 days and its last summary equals the native one.
-- [ ] The kernel depends on no economic mechanism.
-- [ ] `npm run check` passes.
+- [x] `describe_catalogue` lists every module in the mechanisms catalogue with its parameters, value types, defaults and units, in catalogue order.
+- [x] `Model::summary` for the Phase 1 village and `growth_village(100)` after 30 days gives the expected counts, stock totals and property sums and means. A test with a manifest built for it checks the numbers exactly.
+- [x] An overflowing sum reads `null` and does not panic.
+- [x] `check` returns `ok` for both example files, `stage: file` with the `ManifestFileError` message for broken text, and `stage: economy` with the `ManifestError` message for an invalid economy.
+- [x] `tidy` of an example file returns the file unchanged.
+- [x] In Chromium, `first-village.json` runs 30 days and its last summary equals the native one.
+- [x] The kernel depends on no economic mechanism.
+- [x] `npm run check` passes.
 
 ## Decisions
 
