@@ -234,12 +234,14 @@ impl Simulation {
     }
 
     /// Keeps untaken events of only the last `ticks` completed ticks (and the current one),
-    /// from the start of the next tick; `None` keeps all.
+    /// from the start of the next tick; `None` keeps all. The setting survives a restore of the
+    /// same simulation, but checkpoints do not save it.
     pub fn retain_events(&mut self, ticks: Option<u64>) {
         self.retain = ticks;
     }
 
-    /// How many untaken events have been dropped since the simulation started.
+    /// How many untaken events retention has dropped since the simulation started or was last
+    /// restored.
     pub fn dropped_events(&self) -> u64 {
         self.dropped
     }
