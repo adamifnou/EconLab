@@ -883,3 +883,125 @@ fn retaining_n_ticks_keeps_exactly_the_last_n_completed_ticks_plus_the_current_o
         }
     }
 }
+
+fn bursty_history(ticks: u64) -> Vec<econlab_kernel::Event> {
+    let mut sim = bursty_sim();
+    for _ in 1..=ticks {
+        sim.step().unwrap();
+    }
+    sim.take_events()
+}
+
+fn before(history: &[econlab_kernel::Event], tick: u64) -> u64 {
+    history.iter().filter(|e| e.info.tick < tick).count() as u64
+}
+
+#[test]
+fn a_changed_retention_applies_from_the_next_tick_and_none_stops_dropping() {
+    let history = bursty_history(8);
+    let from = |lo: u64, hi: u64| -> Vec<_> {
+        history
+            .iter()
+            .filter(|e| e.info.tick >= lo && e.info.tick <= hi)
+            .cloned()
+            .collect()
+    };
+
+    // Tightening: nothing is dropped until the next tick starts.
+    let mut sim = bursty_sim();
+    sim.retain_events(Some(1));
+    for _ in 1..=4 {
+        sim.step().unwrap();
+    }
+    assert_eq!(sim.dropped_events(), before(&history, 3));
+    sim.retain_events(Some(0));
+    assert_eq!(sim.dropped_events(), before(&history, 3));
+    sim.step().unwrap();
+    assert_eq!(sim.dropped_events(), before(&history, 5));
+    assert_eq!(sim.take_events(), from(5, 5));
+
+    // Back to None: dropping stops, and later events all stay.
+    let mut sim = bursty_sim();
+    sim.retain_events(Some(1));
+    for _ in 1..=4 {
+        sim.step().unwrap();
+    }
+    sim.retain_events(None);
+    for _ in 5..=8 {
+        sim.step().unwrap();
+    }
+    assert_eq!(sim.dropped_events(), before(&history, 3));
+    assert_eq!(sim.take_events(), from(3, 8));
+}
+
+#[test]
+fn taking_events_mid_run_resets_only_what_was_taken() {
+    let history = bursty_history(8);
+    let mut sim = bursty_sim();
+    sim.retain_events(Some(1));
+    for _ in 1..=4 {
+        sim.step().unwrap();
+    }
+    let dropped = sim.dropped_events();
+    let taken = sim.take_events();
+    assert_eq!(taken.len() as u64, before(&history, 5) - before(&history, 3));
+    assert_eq!(sim.dropped_events(), dropped);
+    assert!(sim.take_events().is_empty());
+
+    // Tick 5 keeps tick 4 in principle, but it was taken: only tick 5's events remain.
+    sim.step().unwrap();
+    assert_eq!(sim.dropped_events(), dropped);
+    let tick5: Vec<_> = history.iter().filter(|e| e.info.tick == 5).cloned().collect();
+    assert_eq!(sim.take_events(), tick5);
+
+    // Retention still bites afterwards: ticks 6, 7 and 8 leave only 7 and 8.
+    for _ in 6..=8 {
+        sim.step().unwrap();
+    }
+    let last_two: Vec<_> = history.iter().filter(|e| e.info.tick >= 7).cloned().collect();
+    assert_eq!(sim.dropped_events(), dropped + history.iter().filter(|e| e.info.tick == 6).count() as u64);
+    assert_eq!(sim.take_events(), last_two);
+}
+
+#[test]
+fn over_ten_thousand_ticks_with_retention_ten_untaken_events_stay_within_eleven_ticks_worth() {
+    let mut sim = bursty_sim();
+    sim.retain_events(Some(10));
+    // Per-tick counts repeat 1, 2, 3. Three whole cycles make 18; the best 2 extra ticks add 5 (2 then 3).
+    let per_tick = |t: u64| (t % 3 + 1) as usize;
+    let most_in_11 = (0..3u64)
+        .map(|s| (s..s + 11).map(per_tick).sum::<usize>())
+        .max()
+        .unwrap();
+    assert_eq!(most_in_11, 23);
+    for t in 1..=10_000u64 {
+        sim.step().unwrap();
+        // Peeking would reset; so count through the dropped counter and the total made so far.
+        let made: usize = 1 + (1..=t).map(per_tick).sum::<usize>();
+        let untaken = made as u64 - sim.dropped_events();
+        assert!(untaken as usize <= most_in_11, "tick {t}: {untaken} untaken");
+    }
+    assert!(sim.take_events().len() <= most_in_11);
+}
+
+#[test]
+fn a_restored_simulation_counts_no_drops_and_keeps_everything_by_default() {
+    let mut a = bursty_sim();
+    a.retain_events(Some(0));
+    for _ in 1..=5 {
+        a.step().unwrap();
+    }
+    assert!(a.dropped_events() > 0);
+    let snapshot = a.snapshot().unwrap();
+
+    let mut b = bursty_sim();
+    b.restore(&snapshot).unwrap();
+    assert_eq!(b.dropped_events(), 0);
+    let mut all = 0;
+    for t in 6..=10u64 {
+        b.step().unwrap();
+        all += (t % 3 + 1) as usize;
+    }
+    assert_eq!(b.dropped_events(), 0);
+    assert_eq!(b.take_events().len(), all);
+}
