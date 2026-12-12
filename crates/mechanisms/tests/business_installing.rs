@@ -294,6 +294,42 @@ fn it_refuses_a_type_resource_period_or_property_that_is_missing_or_wrong() {
         }),
         &["state", "money"],
     );
+    refuse(
+        "labour not transformable",
+        Box::new(|m| {
+            m.resources.push(econlab_kernel::Resource {
+                name: "idle".to_string(),
+                unit: "hour".to_string(),
+                nature: econlab_kernel::ResourceNature::Renewable,
+                storable: false,
+                transformable: false,
+                transferable: true,
+                location_dependent: false,
+            });
+            set_parameter(m, "business", "labour", text("idle"));
+        }),
+        &["idle"],
+    );
+    refuse(
+        "owner money with a minimum of 1",
+        investor(vec![Property {
+            default: Value::Integer(1),
+            ..money_as(whole(Some(1)), false, true)
+        }]),
+        &["investor", "money"],
+    );
+    refuse(
+        "recipient money with a minimum of 1",
+        Box::new(|m| {
+            let money = property(m, "state", "money");
+            money.value_type = whole(Some(1));
+            money.default = Value::Integer(1);
+            for group in m.initial.iter_mut().filter(|g| g.entity_type == "state") {
+                group.values = vec![("money".to_string(), Value::Integer(1))];
+            }
+        }),
+        &["state", "money"],
+    );
     // The recipient: exactly one active entity.
     for count in [0, 2] {
         refuse(

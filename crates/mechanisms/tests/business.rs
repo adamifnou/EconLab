@@ -73,3 +73,28 @@ fn build_turns_hours_above_capacity_into_whole_units_of_capital_and_recipe_gets_
         assert_eq!(day.count("build"), builds, "{context}");
     }
 }
+
+#[test]
+fn plan_and_build_events_have_no_source() {
+    let plan = Plan {
+        hours_per_capital: 2,
+        labour_per_capital: 2,
+        invest: 25,
+    };
+    let bakery = Bakery {
+        money: 100,
+        bread: 0,
+        capital: 4,
+    };
+    // 10 hours offered: Plan sets hiring to 10, Build makes 1 capital.
+    let day = run(offering(business_manifest(&plan, &bakery), 10));
+    for kind in ["plan", "build"] {
+        let sources: Vec<_> = day
+            .events
+            .iter()
+            .filter(|e| e.info.kind == kind)
+            .map(|e| e.info.source)
+            .collect();
+        assert_eq!(sources, [None], "{kind}");
+    }
+}
