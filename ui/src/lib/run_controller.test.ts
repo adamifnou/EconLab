@@ -131,17 +131,14 @@ describe("run controller, step error and batch sizing", () => {
 
   it("starts with a small batch, grows it when replies are quick and shrinks it when they are slow", () => {
     const worker = fakeWorker();
-    let clock = 0;
     const controller = createRunController(
       () => worker,
       () => {},
-      () => clock,
     );
     controller.start("m", 1_000_000);
     let tick = 0;
     const reply = (index: number, ms: number) => {
       const days = worker.posted[index].days as number;
-      clock += ms;
       const summaries = Array.from({ length: days }, () => ({ tick: ++tick }));
       worker.onmessage!({ data: { summaries, tick, error: null, ms } });
     };
@@ -169,17 +166,14 @@ describe("run controller, step error and batch sizing", () => {
 
   it("sizes batches from the worker's own step time, not the round trip", () => {
     const worker = fakeWorker();
-    let clock = 0;
     const controller = createRunController(
       () => worker,
       () => {},
-      () => clock,
     );
     controller.start("m", 1_000_000);
     let tick = 0;
     const reply = (index: number, ms: number) => {
       const days = worker.posted[index].days as number;
-      clock += 400; // the page is slow to render: every round trip takes 400 ms
       const summaries = Array.from({ length: days }, () => ({ tick: ++tick }));
       worker.onmessage!({ data: { summaries, tick, error: null, ms } });
     };
@@ -195,5 +189,31 @@ describe("run controller, step error and batch sizing", () => {
     const shrunk = worker.posted[index].days;
     expect(shrunk).toBeLessThan(grown);
     expect(shrunk).toBeGreaterThanOrEqual(1);
+  });
+
+  it("resume after stop, done or failed posts nothing and never shows running again", () => {
+    const ended = (how: "stop" | "done" | "failed") => {
+      const worker = fakeWorker();
+      const states: any[] = [];
+      const controller = createRunController(
+        () => worker,
+        (s) => states.push(s),
+      );
+      controller.start("m", how === "done" ? 1 : 100);
+      if (how === "stop") controller.stop();
+      else {
+        const error = how === "failed" ? "boom" : null;
+        worker.onmessage!({ data: { summaries: [{ tick: 1 }], tick: 1, error, ms: 1 } });
+      }
+      const posted = worker.posted.length;
+      const seen = states.length;
+      controller.resume();
+      expect(worker.posted).toHaveLength(posted);
+      expect(states.slice(seen).filter((s) => s.status === "running")).toEqual([]);
+      expect(states[states.length - 1].status).toBe({ stop: "stopped", done: "done", failed: "failed" }[how]);
+    };
+    ended("stop");
+    ended("done");
+    ended("failed");
   });
 });
