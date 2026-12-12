@@ -106,3 +106,4 @@ No module's results change. Every existing test passes unchanged.
 
 - Event retention: `retain_events` and `dropped_events` keep the last n completed ticks' untaken events.
 - `World::living` lists a type's unended entities from a per-type index.
+- Each resource keeps only its non-zero stocks, so expiry and the stock check touch only holders.

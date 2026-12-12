@@ -191,7 +191,6 @@ impl World {
         }
     }
 
-    /// In identifier order.
     /// The entities of one type that are neither ended nor archived, in identifier order.
     pub fn living(&self, type_name: &str) -> impl Iterator<Item = EntityId> {
         self.type_index
@@ -200,6 +199,7 @@ impl World {
             .flat_map(|&index| self.types[index].living.iter().copied())
     }
 
+    /// In identifier order.
     pub fn entity_ids(&self) -> impl Iterator<Item = EntityId> {
         (0..self.entities.len() as u64).map(EntityId)
     }
