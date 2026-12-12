@@ -1,6 +1,6 @@
 # 17: Long runs: bounded events, and ticks that ignore the dead
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 16
 **SRS:** 3.2, 5.1, 12.3, 15.3, 16.5, 17.2, 19.1 (Long runs), AC-04, AC-05, AC-10, AC-13, AC-20
@@ -90,17 +90,17 @@ No module's results change. Every existing test passes unchanged.
 
 ## Acceptance criteria
 
-- [ ] With `retain_events(None)`, every existing test passes unchanged, and `take_events` behaves as before.
-- [ ] With `retain_events(Some(n))`, after each tick the untaken events are exactly those of the last `n` completed ticks plus the current one, in order, with unchanged identifiers. `dropped_events` equals the number dropped. `n` of 0 keeps only the current tick's.
-- [ ] Changing the setting mid-run takes effect at the next tick. Taking events resets nothing but what was taken.
-- [ ] Over a 10,000-tick run with retention 10, the number of untaken events never exceeds the most produced in any 11 consecutive ticks.
-- [ ] `living` yields the right entities in identifier order through creation, activation, deactivation, ending and archiving, including inside a transaction that fails, and after `restore`.
-- [ ] A tick's cost does not grow with ended entities. 100 ticks of a world with 100 living entities and 100,000 ended ones take less than 3 times as long as the same world with none, both in the kernel alone and in a village with `population` and `business`.
-- [ ] Saving and loading still matches an uninterrupted run on every later day, events included. A checkpoint saved by the code before this ticket loads and runs identically.
-- [ ] Two runs with the same seed are identical, and every module's results are unchanged.
-- [ ] `econlab-kernel` depends on no economic mechanism and builds for WebAssembly.
-- [ ] The guide's section is written.
-- [ ] `npm run check` passes.
+- [x] With `retain_events(None)`, every existing test passes unchanged, and `take_events` behaves as before.
+- [x] With `retain_events(Some(n))`, after each tick the untaken events are exactly those of the last `n` completed ticks plus the current one, in order, with unchanged identifiers. `dropped_events` equals the number dropped. `n` of 0 keeps only the current tick's.
+- [x] Changing the setting mid-run takes effect at the next tick. Taking events resets nothing but what was taken.
+- [x] Over a 10,000-tick run with retention 10, the number of untaken events never exceeds the most produced in any 11 consecutive ticks.
+- [x] `living` yields the right entities in identifier order through creation, activation, deactivation, ending and archiving, including inside a transaction that fails, and after `restore`.
+- [x] A tick's cost does not grow with ended entities. 100 ticks of a world with 100 living entities and 100,000 ended ones take less than 3 times as long as the same world with none, both in the kernel alone and in a village with `population` and `business`.
+- [x] Saving and loading still matches an uninterrupted run on every later day, events included. A checkpoint saved by the code before this ticket loads and runs identically.
+- [x] Two runs with the same seed are identical, and every module's results are unchanged.
+- [x] `econlab-kernel` depends on no economic mechanism and builds for WebAssembly.
+- [x] The guide's section is written.
+- [x] `npm run check` passes.
 
 ## Progress
 
