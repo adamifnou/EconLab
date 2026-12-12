@@ -77,3 +77,4 @@ New in `ui/`: the worker, the run controls, the results view. npm runtime depend
 2. Runs go in a Web Worker.
 
 ## Progress
+- Summaries become chart series: living per type, stock per resource, each property's sum or mean.
