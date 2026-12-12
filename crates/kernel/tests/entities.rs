@@ -1965,3 +1965,43 @@ fn entity_types_come_back_in_registration_order_without_refused_ones() {
     let types: Vec<&EntityType> = world.entity_types().collect();
     assert_eq!(types, [&zorp, &apple, &mango]);
 }
+
+#[test]
+fn living_lists_the_unended_unarchived_entities_of_one_type_in_identifier_order() {
+    let mut world = World::new();
+    world.register_type(entity_type("Cell", 1, vec![])).unwrap();
+    world
+        .register_type(entity_type("Thing", 1, vec![]))
+        .unwrap();
+    let make = |world: &mut World, name: &str| create(world, name, 0, &[]).unwrap();
+    let c1 = make(&mut world, "Cell");
+    let t1 = make(&mut world, "Thing");
+    let c2 = make(&mut world, "Cell");
+    let t2 = make(&mut world, "Thing");
+    let c3 = make(&mut world, "Cell");
+    let living = |world: &World, name: &str| world.living(name).collect::<Vec<EntityId>>();
+
+    // Created entities count as living.
+    assert_eq!(living(&world, "Cell"), vec![c1, c2, c3]);
+    assert_eq!(living(&world, "Thing"), vec![t1, t2]);
+    assert_eq!(living(&world, "Nothing"), vec![]);
+
+    transition(&mut world, c2, Status::Active).unwrap();
+    assert_eq!(living(&world, "Cell"), vec![c1, c2, c3]);
+    transition(&mut world, c2, Status::Inactive).unwrap();
+    assert_eq!(living(&world, "Cell"), vec![c1, c2, c3]);
+    transition(&mut world, c2, Status::Active).unwrap();
+
+    transition(&mut world, c2, Status::Ended).unwrap();
+    assert_eq!(living(&world, "Cell"), vec![c1, c3]);
+    assert_eq!(living(&world, "Thing"), vec![t1, t2]);
+    transition(&mut world, c2, Status::Archived).unwrap();
+    assert_eq!(living(&world, "Cell"), vec![c1, c3]);
+
+    // Ending straight from Created, and a later creation lands after the others.
+    transition(&mut world, c1, Status::Ended).unwrap();
+    let c4 = make(&mut world, "Cell");
+    assert_eq!(living(&world, "Cell"), vec![c3, c4]);
+    transition(&mut world, t1, Status::Ended).unwrap();
+    assert_eq!(living(&world, "Thing"), vec![t2]);
+}

@@ -1,5 +1,7 @@
 //! Resource definitions: what a model can count, and how.
 
+use std::collections::BTreeMap;
+
 use crate::error::{RegistrationError, ResourceError, StockMismatch};
 use crate::schema::EntityId;
 use crate::transaction::Change;
@@ -41,10 +43,9 @@ pub(crate) struct ResourceEntry {
     pub(crate) definition: Resource,
     // Invariant: every stock is >= 0 and the stocks sum to inflows - outflows <= i64::MAX,
     // so arithmetic that keeps to that cannot overflow.
-    /// By entity id; an entity past the end holds zero. Grows only when a stock is set.
-    stocks: Vec<i64>,
-    /// How many stocks are non-zero, so emptiness needs no search.
-    holders: usize,
+    /// The non-zero stocks by entity id; an entity absent holds zero. Checks that run every
+    /// tick touch only the holders this way, not every entity ever created.
+    stocks: BTreeMap<EntityId, i64>,
     pub(crate) flow: StockFlow,
 }
 
@@ -63,8 +64,7 @@ impl World {
             .insert(resource.name.clone(), self.resources.len());
         self.resources.push(ResourceEntry {
             definition: resource,
-            stocks: Vec::new(),
-            holders: 0,
+            stocks: BTreeMap::new(),
             flow: StockFlow {
                 inflows: 0,
                 outflows: 0,
@@ -100,7 +100,7 @@ impl World {
         let left = self
             .resources
             .iter()
-            .find(|e| !e.definition.storable && e.holders != 0);
+            .find(|e| !e.definition.storable && !e.stocks.is_empty());
         left.map(|e| e.definition.name.as_str())
     }
 
@@ -126,7 +126,7 @@ impl World {
     /// Reports the first mismatch in registration order.
     pub fn check_stocks(&self) -> Result<(), StockMismatch> {
         for entry in &self.resources {
-            let actual: i128 = entry.stocks.iter().map(|&n| i128::from(n)).sum();
+            let actual: i128 = entry.stocks.values().map(|&n| i128::from(n)).sum();
             let expected = i128::from(entry.flow.inflows) - i128::from(entry.flow.outflows);
             if actual != expected {
                 return Err(StockMismatch {
@@ -317,31 +317,23 @@ impl World {
 
 impl ResourceEntry {
     pub(crate) fn set(&mut self, entity: EntityId, amount: i64) {
-        let old = self.held(entity);
-        if old == 0 && amount == 0 {
-            return;
+        if amount == 0 {
+            self.stocks.remove(&entity);
+        } else {
+            self.stocks.insert(entity, amount);
         }
-        let index = entity.0 as usize;
-        if index >= self.stocks.len() {
-            self.stocks.resize(index + 1, 0);
-        }
-        self.stocks[index] = amount;
-        self.holders = self.holders + usize::from(old == 0) - usize::from(amount == 0);
     }
 
     /// Non-zero stocks, in entity-id order.
     pub(crate) fn nonzero(&self) -> impl Iterator<Item = (EntityId, i64)> + '_ {
-        let held = self.stocks.iter().enumerate();
-        held.filter(|&(_, &n)| n != 0)
-            .map(|(i, &n)| (EntityId(i as u64), n))
+        self.stocks.iter().map(|(&entity, &n)| (entity, n))
     }
 
     /// The same resource with nothing held and no flows.
     pub(crate) fn emptied(&self) -> Self {
         Self {
             definition: self.definition.clone(),
-            stocks: Vec::new(),
-            holders: 0,
+            stocks: BTreeMap::new(),
             flow: StockFlow {
                 inflows: 0,
                 outflows: 0,
@@ -350,7 +342,7 @@ impl ResourceEntry {
     }
 
     fn held(&self, entity: EntityId) -> i64 {
-        self.stocks.get(entity.0 as usize).copied().unwrap_or(0)
+        self.stocks.get(&entity).copied().unwrap_or(0)
     }
 
     /// What `entity` would hold after giving up `amount`, or `NotEnough`.

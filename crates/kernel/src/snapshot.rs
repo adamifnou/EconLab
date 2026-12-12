@@ -107,11 +107,22 @@ impl Simulation {
             entry.table = table;
         }
         world.entities = records;
+        for entry in &mut world.types {
+            entry.living.clear();
+        }
+        for (index, record) in world.entities.iter().enumerate() {
+            if !record.status.is_closed() {
+                world.types[record.type_index]
+                    .living
+                    .insert(EntityId(index as u64));
+            }
+        }
         world.resources = resources;
         world.events.clear();
         world.next_event = snapshot.next_event;
         world.last_tick = snapshot.tick;
         self.log.clear();
+        self.dropped = 0;
         self.tick = snapshot.tick;
         self.stopped = None;
         Ok(())

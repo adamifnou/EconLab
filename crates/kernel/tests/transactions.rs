@@ -863,3 +863,61 @@ fn the_same_transactions_on_two_fresh_worlds_give_identical_results_state_and_ev
     assert!(first.iter().any(|line| line.starts_with("Ok(")));
     assert!(first.iter().any(|line| line.contains("Refused")));
 }
+
+fn living_both(world: &World) -> (Vec<EntityId>, Vec<EntityId>) {
+    (
+        world.living("Zorp").collect(),
+        world.living("Other").collect(),
+    )
+}
+
+#[test]
+fn a_failed_or_dropped_transaction_leaves_the_living_as_it_was() {
+    let mut world = zorp_world();
+    world
+        .register_type(EntityType {
+            name: "Other".to_string(),
+            version: 1,
+            properties: vec![],
+        })
+        .unwrap();
+    let mut tx = world.begin(info("setup", 1)).unwrap();
+    let z1 = tx.create_entity("Zorp", &[]).unwrap();
+    let z2 = tx.create_entity("Zorp", &[]).unwrap();
+    let o1 = tx.create_entity("Other", &[]).unwrap();
+    tx.set_status(z2, Status::Ended).unwrap();
+    tx.commit().unwrap();
+    let before = living_both(&world);
+    assert_eq!(before, (vec![z1], vec![o1]));
+
+    // Dropped uncommitted: one created, one ended, one ended entity archived.
+    let mut tx = world.begin(info("dropped", 2)).unwrap();
+    let zc = tx.create_entity("Zorp", &[]).unwrap();
+    let oc = tx.create_entity("Other", &[]).unwrap();
+    tx.set_status(z1, Status::Ended).unwrap();
+    tx.set_status(z2, Status::Archived).unwrap();
+    tx.set_status(o1, Status::Ended).unwrap();
+    // Inside the transaction the changes show at once.
+    assert_eq!(tx.living("Zorp").collect::<Vec<_>>(), vec![zc]);
+    assert_eq!(tx.living("Other").collect::<Vec<_>>(), vec![oc]);
+    drop(tx);
+    assert_eq!(living_both(&world), before);
+
+    // Failed: the same, then a refused step poisons the commit.
+    let mut tx = world.begin(info("failed", 2)).unwrap();
+    let zc = tx.create_entity("Zorp", &[]).unwrap();
+    tx.set_status(z1, Status::Ended).unwrap();
+    tx.set_status(z2, Status::Archived).unwrap();
+    assert!(tx.set_status(z2, Status::Active).is_err());
+    assert_eq!(tx.living("Zorp").collect::<Vec<_>>(), vec![zc]);
+    assert_eq!(tx.living("Other").collect::<Vec<_>>(), vec![o1]);
+    assert!(tx.commit().is_err());
+    assert_eq!(living_both(&world), before);
+
+    // The world still works: a later commit is reflected.
+    let mut tx = world.begin(info("later", 2)).unwrap();
+    let z3 = tx.create_entity("Zorp", &[]).unwrap();
+    tx.set_status(z1, Status::Ended).unwrap();
+    tx.commit().unwrap();
+    assert_eq!(living_both(&world), (vec![z3], vec![o1]));
+}

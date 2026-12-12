@@ -1,6 +1,6 @@
 //! The scheduler: advances a world one tick at a time, in a fixed order.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::mem;
 use std::ops::Deref;
 
@@ -50,7 +50,11 @@ pub struct Simulation {
     pub(crate) tick: u64,
     seed: u64,
     /// Events of earlier ticks, moved out of the world as a tick starts.
-    pub(crate) log: Vec<Event>,
+    pub(crate) log: VecDeque<Event>,
+    /// How many completed ticks of untaken events to keep; `None` keeps all.
+    retain: Option<u64>,
+    /// Untaken events dropped by retention since the simulation started (or was restored).
+    pub(crate) dropped: u64,
     /// The failure that stopped the simulation; every later step returns it.
     pub(crate) stopped: Option<StepError>,
 }
@@ -156,7 +160,9 @@ impl Simulation {
             plan: plan.into_iter().map(|(_, planned)| planned).collect(),
             tick: 0,
             seed,
-            log: Vec::new(),
+            log: VecDeque::new(),
+            retain: None,
+            dropped: 0,
             stopped: None,
         })
     }
@@ -175,7 +181,14 @@ impl Simulation {
 
     fn run_tick(&mut self) -> Result<u64, StepError> {
         let number = self.tick + 1;
-        self.log.append(&mut self.world.events);
+        self.log.extend(self.world.events.drain(..));
+        if let Some(keep) = self.retain {
+            let oldest = number.saturating_sub(keep);
+            while self.log.front().is_some_and(|e| e.info.tick < oldest) {
+                self.log.pop_front();
+                self.dropped += 1;
+            }
+        }
         for Planned { length, process } in &self.plan {
             if number % length != process.offset {
                 continue;
@@ -220,10 +233,23 @@ impl Simulation {
         &self.world
     }
 
+    /// Keeps untaken events of only the last `ticks` completed ticks (and the current one),
+    /// from the start of the next tick; `None` keeps all. The setting survives a restore of the
+    /// same simulation, but checkpoints do not save it.
+    pub fn retain_events(&mut self, ticks: Option<u64>) {
+        self.retain = ticks;
+    }
+
+    /// How many untaken events retention has dropped since the simulation started or was last
+    /// restored.
+    pub fn dropped_events(&self) -> u64 {
+        self.dropped
+    }
+
     /// Hands over every event not yet taken, oldest first. `world().events()` holds only the
     /// latest tick's untaken events, since earlier ones move to a private log as a tick starts.
     pub fn take_events(&mut self) -> Vec<Event> {
-        let mut events = mem::take(&mut self.log);
+        let mut events = Vec::from(mem::take(&mut self.log));
         events.append(&mut self.world.events);
         events
     }

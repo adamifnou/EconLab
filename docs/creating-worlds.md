@@ -994,6 +994,17 @@ Save it as `crates/mechanisms/examples/business.rs` and run `cargo run -p econla
 days producing in the last 30: 0 without business, 30 with it
 ```
 
+## Long runs
+
+The kernel keeps every event nobody has taken, so a long run grows in memory. You can prevent that in one of two ways.
+
+- Take the events each tick with `take_events()`, and store what you need.
+- Or call `retain_events(Some(n))` to keep only the untaken events of the last `n` completed ticks. It takes effect at the next tick. `retain_events(None)` keeps everything again, which is the default. The setting isn't saved in checkpoints, so set it again after loading one.
+
+`dropped_events()` says how many events were lost this way.
+
+Ended entities cost nothing per tick, since modules find the living through `World::living`. Each one still keeps its record, so it uses a little memory.
+
 ## When a world is refused
 
 `Model::start` checks the whole manifest and refuses it with a reason. The common ones:

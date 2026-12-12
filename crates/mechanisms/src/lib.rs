@@ -119,8 +119,7 @@ fn daily(
 /// The active entities of a type, in identifier order.
 fn active(world: &World, type_name: &str) -> Vec<EntityId> {
     world
-        .entity_ids()
-        .filter(|id| world.type_name(*id).is_ok_and(|name| name == type_name))
+        .living(type_name)
         .filter(|id| matches!(world.status(*id), Ok(Status::Active)))
         .collect()
 }

@@ -818,3 +818,288 @@ fn an_event_made_through_a_tick_carries_its_exact_source_related_and_causes() {
         }
     );
 }
+
+/// A world whose tick t commits t % 3 + 1 events of kind "spawn", after one "setup" event at tick 0.
+fn bursty_sim() -> Simulation {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    let info = TransactionInfo {
+        kind: "setup".to_string(),
+        tick: 0,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    };
+    let mut tx = world.begin(info).unwrap();
+    tx.create_entity("Zorp", &[]).unwrap();
+    tx.commit().unwrap();
+    let spawn: Run = Box::new(|tick| {
+        for _ in 0..tick.number() % 3 + 1 {
+            let mut tx = tick.begin("spawn", None, &[], &[])?;
+            tx.create_entity("Zorp", &[])?;
+            tx.commit()?;
+        }
+        Ok(())
+    });
+    let plan = schedule(
+        "day",
+        &[],
+        &["alpha"],
+        vec![custom("spawn", "alpha", "day", 0, spawn)],
+    );
+    Simulation::start(world, plan, 0).unwrap()
+}
+
+#[test]
+fn retaining_n_ticks_keeps_exactly_the_last_n_completed_ticks_plus_the_current_one() {
+    // The whole history, by running with the default and taking everything at the end.
+    let mut full = bursty_sim();
+    for _ in 1..=12 {
+        full.step().unwrap();
+    }
+    let history = full.take_events();
+    assert_eq!(
+        history.len(),
+        1 + (1..=12u64).map(|t| (t % 3 + 1) as usize).sum::<usize>()
+    );
+
+    // Default: nothing dropped, nothing lost, after every step.
+    let mut keep_all = bursty_sim();
+    for t in 1..=12u64 {
+        keep_all.step().unwrap();
+        assert_eq!(keep_all.dropped_events(), 0, "default, tick {t}");
+    }
+    assert_eq!(keep_all.take_events(), history);
+
+    for n in [0u64, 1, 3] {
+        for t in 1..=12u64 {
+            // A fresh run to tick t, so that taking the events does not alter later ticks.
+            let mut sim = bursty_sim();
+            sim.retain_events(Some(n));
+            for _ in 1..=t {
+                sim.step().unwrap();
+            }
+            let oldest = t.saturating_sub(n);
+            let expected: Vec<_> = history
+                .iter()
+                .filter(|e| e.info.tick >= oldest && e.info.tick <= t)
+                .cloned()
+                .collect();
+            let dropped = history.iter().filter(|e| e.info.tick < oldest).count() as u64;
+            assert_eq!(sim.dropped_events(), dropped, "n={n}, tick {t}");
+            assert_eq!(sim.take_events(), expected, "n={n}, tick {t}");
+        }
+    }
+}
+
+fn bursty_history(ticks: u64) -> Vec<econlab_kernel::Event> {
+    let mut sim = bursty_sim();
+    for _ in 1..=ticks {
+        sim.step().unwrap();
+    }
+    sim.take_events()
+}
+
+fn before(history: &[econlab_kernel::Event], tick: u64) -> u64 {
+    history.iter().filter(|e| e.info.tick < tick).count() as u64
+}
+
+#[test]
+fn a_changed_retention_applies_from_the_next_tick_and_none_stops_dropping() {
+    let history = bursty_history(8);
+    let from = |lo: u64, hi: u64| -> Vec<_> {
+        history
+            .iter()
+            .filter(|e| e.info.tick >= lo && e.info.tick <= hi)
+            .cloned()
+            .collect()
+    };
+
+    // Tightening: nothing is dropped until the next tick starts.
+    let mut sim = bursty_sim();
+    sim.retain_events(Some(1));
+    for _ in 1..=4 {
+        sim.step().unwrap();
+    }
+    assert_eq!(sim.dropped_events(), before(&history, 3));
+    sim.retain_events(Some(0));
+    assert_eq!(sim.dropped_events(), before(&history, 3));
+    sim.step().unwrap();
+    assert_eq!(sim.dropped_events(), before(&history, 5));
+    assert_eq!(sim.take_events(), from(5, 5));
+
+    // Back to None: dropping stops, and later events all stay.
+    let mut sim = bursty_sim();
+    sim.retain_events(Some(1));
+    for _ in 1..=4 {
+        sim.step().unwrap();
+    }
+    sim.retain_events(None);
+    for _ in 5..=8 {
+        sim.step().unwrap();
+    }
+    assert_eq!(sim.dropped_events(), before(&history, 3));
+    assert_eq!(sim.take_events(), from(3, 8));
+}
+
+#[test]
+fn taking_events_mid_run_resets_only_what_was_taken() {
+    let history = bursty_history(8);
+    let mut sim = bursty_sim();
+    sim.retain_events(Some(1));
+    for _ in 1..=4 {
+        sim.step().unwrap();
+    }
+    let dropped = sim.dropped_events();
+    let taken = sim.take_events();
+    assert_eq!(
+        taken.len() as u64,
+        before(&history, 5) - before(&history, 3)
+    );
+    assert_eq!(sim.dropped_events(), dropped);
+    assert!(sim.take_events().is_empty());
+
+    // Tick 5 keeps tick 4 in principle, but it was taken: only tick 5's events remain.
+    sim.step().unwrap();
+    assert_eq!(sim.dropped_events(), dropped);
+    let tick5: Vec<_> = history
+        .iter()
+        .filter(|e| e.info.tick == 5)
+        .cloned()
+        .collect();
+    assert_eq!(sim.take_events(), tick5);
+
+    // Retention still bites afterwards: ticks 6, 7 and 8 leave only 7 and 8.
+    for _ in 6..=8 {
+        sim.step().unwrap();
+    }
+    let last_two: Vec<_> = history
+        .iter()
+        .filter(|e| e.info.tick >= 7)
+        .cloned()
+        .collect();
+    assert_eq!(
+        sim.dropped_events(),
+        dropped + history.iter().filter(|e| e.info.tick == 6).count() as u64
+    );
+    assert_eq!(sim.take_events(), last_two);
+}
+
+#[test]
+fn over_ten_thousand_ticks_with_retention_ten_untaken_events_stay_within_eleven_ticks_worth() {
+    let mut sim = bursty_sim();
+    sim.retain_events(Some(10));
+    // Per-tick counts repeat 1, 2, 3. Three whole cycles make 18; the best 2 extra ticks add 5 (2 then 3).
+    let per_tick = |t: u64| (t % 3 + 1) as usize;
+    let most_in_11 = (0..3u64)
+        .map(|s| (s..s + 11).map(per_tick).sum::<usize>())
+        .max()
+        .unwrap();
+    assert_eq!(most_in_11, 23);
+    // Peeking would reset; so count through the dropped counter and the total made so far.
+    let mut made = 1usize;
+    for t in 1..=10_000u64 {
+        sim.step().unwrap();
+        made += per_tick(t);
+        let untaken = made as u64 - sim.dropped_events();
+        assert!(
+            untaken as usize <= most_in_11,
+            "tick {t}: {untaken} untaken"
+        );
+    }
+    assert!(sim.take_events().len() <= most_in_11);
+}
+
+#[test]
+fn a_restored_simulation_counts_no_drops_and_keeps_everything_by_default() {
+    let mut a = bursty_sim();
+    a.retain_events(Some(0));
+    for _ in 1..=5 {
+        a.step().unwrap();
+    }
+    assert!(a.dropped_events() > 0);
+    let snapshot = a.snapshot().unwrap();
+
+    let mut b = bursty_sim();
+    b.restore(&snapshot).unwrap();
+    assert_eq!(b.dropped_events(), 0);
+    let mut all = 0;
+    for t in 6..=10u64 {
+        b.step().unwrap();
+        all += (t % 3 + 1) as usize;
+    }
+    assert_eq!(b.dropped_events(), 0);
+    assert_eq!(b.take_events().len(), all);
+}
+
+/// 100 living entities holding gloop, and `ended` ended ones holding nothing. Each tick, every living
+/// entity passes gloop on and makes some wibble (non-storable) that must expire.
+fn world_with_dead(ended: usize) -> Simulation {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    gloop_and_wibble(&mut world);
+    let setup = TransactionInfo {
+        kind: "setup".to_string(),
+        tick: 0,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    };
+    let mut tx = world.begin(setup).unwrap();
+    for _ in 0..ended {
+        let id = tx.create_entity("Zorp", &[]).unwrap();
+        tx.set_status(id, econlab_kernel::Status::Ended).unwrap();
+    }
+    let living: Vec<_> = (0..100)
+        .map(|_| {
+            let id = tx.create_entity("Zorp", &[]).unwrap();
+            tx.add(id, "gloop", 1000).unwrap();
+            id
+        })
+        .collect();
+    tx.commit().unwrap();
+    let work: Run = Box::new(move |tick| {
+        for i in (0..100).chain(0..100) {
+            let mut tx = tick.begin("work", None, &[], &[])?;
+            tx.transfer(living[i], living[(i + 1) % 100], "gloop", 1)?;
+            tx.add(living[i], "wibble", 1)?;
+            tx.commit()?;
+        }
+        Ok(())
+    });
+    let plan = schedule(
+        "day",
+        &[],
+        &["alpha"],
+        vec![custom("work", "alpha", "day", 0, work)],
+    );
+    Simulation::start(world, plan, 0).unwrap()
+}
+
+/// The best time over a few repeats of 100 ticks, building the world outside the timing.
+// Timing is what is measured here, not simulated, so the wall clock is allowed (ADR 0002).
+#[allow(clippy::disallowed_types)]
+fn best_of_100_ticks(ended: usize) -> std::time::Duration {
+    (0..3)
+        .map(|_| {
+            let mut sim = world_with_dead(ended);
+            let start = std::time::Instant::now();
+            for _ in 0..100 {
+                sim.step().unwrap();
+            }
+            start.elapsed()
+        })
+        .min()
+        .unwrap()
+}
+
+#[test]
+fn a_tick_costs_no_more_with_a_hundred_thousand_ended_entities_than_with_none() {
+    let none = best_of_100_ticks(0);
+    let many = best_of_100_ticks(100_000);
+    assert!(
+        many < none * 3,
+        "100 ticks took {many:?} with 100,000 ended entities and {none:?} with none (ratio {:.1})",
+        many.as_secs_f64() / none.as_secs_f64()
+    );
+}
