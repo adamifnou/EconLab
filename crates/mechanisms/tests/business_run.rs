@@ -384,3 +384,43 @@ fn a_household_founds_when_its_draw_from_the_found_stream_is_below_founding() {
         "no seed had exactly one founder: the test proves too little"
     );
 }
+
+#[test]
+fn a_business_that_closes_holding_labour_gives_it_to_its_owner_and_ends_holding_none() {
+    // The household offers 3 hours and the bakery hires them all; `recipe` uses 2 for a loaf and
+    // 1 hour is left at settlement, where the business, holding under 1,000, closes.
+    let plan = Plan {
+        hours_per_capital: 2,
+        labour_per_capital: 2,
+        invest: 25,
+    };
+    let bakery = Bakery {
+        money: 100,
+        bread: 0,
+        capital: 10,
+    };
+    let mut manifest = common::business::offering(business_manifest(&plan, &bakery), 3);
+    set_parameter(
+        &mut manifest,
+        "business",
+        "close_below",
+        Value::Integer(1_000),
+    );
+    manifest.initial[1].values.push((
+        "owner".to_string(),
+        Value::Reference(common::population::id(0)),
+    ));
+    let day = run(manifest);
+    assert_eq!(day.stock(1, "bread"), 0);
+    assert_eq!(day.count("close"), 1);
+    assert_eq!(
+        common::transfers(&day.events, 1, "close")
+            .iter()
+            .filter(|t| t.2 == "labour")
+            .map(|t| (t.0, t.1, t.3))
+            .collect::<Vec<_>>(),
+        [(day.ids[1], day.ids[0], 1)]
+    );
+    assert_eq!(day.stock(1, "labour"), 0);
+    assert_eq!(day.model.world().status(day.ids[1]), Ok(Status::Ended));
+}
