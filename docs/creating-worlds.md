@@ -779,11 +779,16 @@ Installing the module refuses the world, with the reason, if:
 
 Some advice for a world author:
 
-- `hours_per_capital` should match `recipe`'s `labour_per_batch`, and what one unit of capital should allow.
+- `hours_per_capital` should be a multiple of `recipe`'s `labour_per_batch`, and what one unit of capital should allow.
 - Growth needs labour to spare. Start with capacity below the hours on offer, or no business can grow.
 - `stake` should be near what a household typically holds, or nobody founds.
 - `keep_per_hour` should be about the wage, and at least 1.
+- A business with money at or above `close_below` but less than a day's wages never hires and never closes. Set `close_below` to about the wage times `recipe`'s `labour_per_batch`.
 - A new business starts with its type's default values. With `adjusting_prices`, give `price` a sensible default.
+
+Capacity caps hiring, not production. Hours above capacity that do not make a whole unit of capital (fewer than `labour_per_capital`) still go to `recipe`. So a sold-out business can produce somewhat above its capacity, and a new business with no capital can produce with fewer than `labour_per_capital` hours.
+
+`business` sets `hiring`, which only `posted_prices` and `adjusting_prices` read, through their `hiring` setting. With `administrative_allocation` the cap has no effect, so a business does not grow or shrink by its sales.
 
 Known limits:
 
@@ -796,15 +801,15 @@ Known limits:
 - `population` does not pass businesses to heirs. A business whose owner's household has closed pays the recipient.
 - The cost of a run grows with the capital held.
 
-Here is `money_village()` with `adjusting_prices`, as above, where each household eats 4 loaves a day and the bakery starts with 6000 money. Without `business` the bakery stalls and makes no bread in the last 30 days of five years. With `business`, the bakery starts with 10 capital, its first household as owner, and a state to receive what is left. It is producing again:
+Here is `money_village()` with `adjusting_prices`, as above, where each household eats 4 loaves a day and the bakery starts with 6000 money. Without `business` the bakery stalls and produces on no day in the last 30 days of five years. With `business`, the bakery starts with 10 capital, its first household as owner, and a state to receive what is left. It is producing again:
 
 ```rust
 use econlab_kernel::{EntityId, EntityType, Property, Resource, ResourceNature, Value, ValueType};
 use econlab_mechanisms::{catalogue, money_village};
 use econlab_model::{Category, EntityGroup, Manifest, Model, ModuleUse};
 
-/// Runs five years and counts the bread made in the last 30 days.
-fn bread_in_last_30_days(manifest: Manifest) -> Result<usize, Box<dyn std::error::Error>> {
+/// Runs five years and counts the days producing in the last 30.
+fn days_producing_in_last_30(manifest: Manifest) -> Result<usize, Box<dyn std::error::Error>> {
     let mut model = Model::start(manifest, &catalogue())?;
     let mut made = 0;
     for day in 1..=5 * 365 {
@@ -974,9 +979,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     // 3. Run both for five years.
-    let without = bread_in_last_30_days(alone)?;
-    let with = bread_in_last_30_days(manifest)?;
-    println!("bread in the last 30 days: {without} without business, {with} with it");
+    let without = days_producing_in_last_30(alone)?;
+    let with = days_producing_in_last_30(manifest)?;
+    println!("days producing in the last 30: {without} without business, {with} with it");
     assert_eq!(without, 0);
     assert!(with > 0);
     Ok(())
@@ -986,7 +991,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Save it as `crates/mechanisms/examples/business.rs` and run `cargo run -p econlab-mechanisms --example business`. It prints one line:
 
 ```text
-bread in the last 30 days: 0 without business, 30 with it
+days producing in the last 30: 0 without business, 30 with it
 ```
 
 ## When a world is refused

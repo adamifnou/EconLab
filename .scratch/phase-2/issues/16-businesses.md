@@ -188,3 +188,4 @@ Debts, loans and bankruptcy (Phase 3); several owners or shares; selling a busin
 - Ruling (not in the ticket, by the user): Wear draws `between(0, 99_999)` once per unit of capital, in order, from the business's `wear` stream; a unit wears if its draw is below `wear`. No draws when `wear` is 0 or 100,000. Cost grows with the capital held: a known limit.
 - Ruling (not in the ticket): installing also refuses a producer whose `money` default is not 0, since a founding would otherwise create money.
 - Ruling (by the user): Close sends capital to the recipient, not the owner. Otherwise a household holding capital cannot be closed by `population`, which passes on only money and its good.
+- Ruling (by the user): capacity caps hiring, not production: hours above capacity short of a whole unit of capital are left for `recipe`. Documented in the guide.
