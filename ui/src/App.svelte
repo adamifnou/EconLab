@@ -4,31 +4,41 @@
   import growthVillage from "../../examples/growth-village.json?raw";
   import { readManifest, writeManifest } from "./lib/manifest_text";
   import { newManifest } from "./lib/new_manifest";
-  import { textToValue } from "./lib/values";
   import { refusalTargets, type Verdict } from "./lib/refusal";
   import Calendar from "./Calendar.svelte";
   import Categories from "./Categories.svelte";
   import EntityTypes from "./EntityTypes.svelte";
   import Modules from "./Modules.svelte";
+  import ValueInput from "./ValueInput.svelte";
   import Phases from "./Phases.svelte";
   import Resources from "./Resources.svelte";
   import StartingGroups from "./StartingGroups.svelte";
 
   let manifest: any = $state(newManifest(engine_version()));
   let verdict: Verdict | undefined = $state();
+  let busy = $state(true);
+  let timer: ReturnType<typeof setTimeout>;
+  // Highlights come from the verdict alone: it is dropped on every change, so it always matches the manifest.
   const targets = $derived(verdict ? refusalTargets(verdict, manifest, modules) : []);
+  const whole = { Integer: { min: null, max: null } };
 
-  // Debounced: the engine checks the text once typing pauses.
+  // Debounced: on each change the old verdict goes and the engine checks once typing pauses.
   $effect(() => {
     const text = writeManifest(manifest);
-    const timer = setTimeout(() => (verdict = JSON.parse(check(text))), 150);
+    busy = true;
+    verdict = undefined;
+    timer = setTimeout(() => {
+      verdict = JSON.parse(check(text));
+      busy = false;
+    }, 150);
     return () => clearTimeout(timer);
   });
 
-  // A whole number that does not parse leaves the model as it was.
-  const setWhole = (field: "version" | "seed", text: string) => {
-    const parsed = textToValue({ Integer: {} }, text);
-    if ("value" in parsed) manifest[field] = parsed.value.Integer;
+  // A refusal from Open or Save is shown at once and cancels any pending check.
+  const show = (refusal: Verdict) => {
+    clearTimeout(timer);
+    busy = false;
+    verdict = refusal;
   };
 
   const examples: Record<string, string> = {
@@ -44,19 +54,20 @@
 
   const open = (text: string) => {
     const refusal = fileRefusal(text);
-    if (refusal) verdict = refusal;
+    if (refusal) show(refusal);
     else manifest = readManifest(text);
   };
 
   const save = () => {
     const text = writeManifest(manifest);
     const refusal = fileRefusal(text);
-    if (refusal) return (verdict = refusal);
+    if (refusal) return show(refusal);
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([tidy(text)], { type: "application/json" }));
+    const url = URL.createObjectURL(new Blob([tidy(text)], { type: "application/json" }));
+    link.href = url;
     link.download = `${manifest.name}.json`;
     link.click();
-    URL.revokeObjectURL(link.href);
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   };
 </script>
 
@@ -80,22 +91,23 @@
   <button onclick={save}>Save</button>
 </section>
 
-<section aria-label="Model">
+<!-- svelte-ignore a11y_role_supports_aria_props_implicit -- the browser test reads aria-invalid on the section -->
+<section aria-label="Model" aria-invalid={targets.includes("model") ? "true" : undefined}>
   <p>Engine version {engine_version()}</p>
   <label>Name <input type="text" bind:value={manifest.name} /></label>
-  <label>Version <input type="text" value={String(manifest.version)} oninput={(e) => setWhole("version", e.currentTarget.value)} /></label>
-  <label>Seed <input type="text" value={String(manifest.seed)} oninput={(e) => setWhole("seed", e.currentTarget.value)} /></label>
+  <ValueInput label="Version" type={whole} value={{ Integer: manifest.version }} onchange={(v) => (manifest.version = v.Integer)} />
+  <ValueInput label="Seed" type={whole} value={{ Integer: manifest.seed }} onchange={(v) => (manifest.seed = v.Integer)} />
 </section>
 
 <Modules bind:manifest {targets} />
-<Categories bind:manifest />
+<Categories bind:manifest {targets} />
 <EntityTypes bind:manifest />
 <Resources bind:manifest />
 <StartingGroups bind:manifest />
 <Calendar bind:manifest />
 <Phases {manifest} />
 
-<section aria-label="Check result">
+<section aria-label="Check result" aria-busy={busy ? "true" : undefined}>
   {#if !verdict}
     checking
   {:else if verdict.ok}

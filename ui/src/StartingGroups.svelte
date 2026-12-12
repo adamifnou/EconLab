@@ -1,5 +1,6 @@
 <script lang="ts">
   import { blankGroup } from "./lib/edits";
+  import { valueToText } from "./lib/values";
   import ValueInput from "./ValueInput.svelte";
 
   let { manifest = $bindable() }: { manifest: any } = $props();
@@ -35,6 +36,15 @@
             value={group.values.find((p: any) => p[0] === property.name)?.[1]}
             onchange={(v) => setValue(group, property.name, v)}
           />
+        {/if}
+      {/each}
+      <!-- Values the type no longer has stay visible so they can be removed. -->
+      {#each group.values as pair, k}
+        {#if !propertiesOf(group).some((p) => p.name === pair[0])}
+          <div>
+            <span>{pair[0]}: {valueToText(pair[1])}</span>
+            <button onclick={() => group.values.splice(k, 1)}>Remove value {pair[0]}</button>
+          </div>
         {/if}
       {/each}
       <button onclick={() => group.stocks.push([manifest.resources[0]?.name ?? "", 0n])}>Add stock</button>

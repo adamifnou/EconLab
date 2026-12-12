@@ -1,6 +1,7 @@
 <script lang="ts">
   import { modules as catalogue } from "./engine";
   import { addModule, moveModule, removeModule } from "./lib/edits";
+  import { valueToText } from "./lib/values";
   import ValueInput from "./ValueInput.svelte";
 
   let { manifest = $bindable(), targets }: { manifest: any; targets: string[] } = $props();
@@ -33,6 +34,15 @@
       <button onclick={() => moveModule(manifest, i, -1)}>Move module {module.id} up</button>
       <button onclick={() => moveModule(manifest, i, 1)}>Move module {module.id} down</button>
       <button onclick={() => removeModule(manifest, i)}>Remove module {module.id}</button>
+      <!-- Parameters the catalogue does not list stay visible so they can be removed. -->
+      {#each module.parameters as pair, k}
+        {#if !(catalogue.find((c) => c.id === module.id)?.parameters ?? []).some((p: any) => p.name === pair[0])}
+          <div>
+            <span>{pair[0]}: {valueToText(pair[1])}</span>
+            <button onclick={() => module.parameters.splice(k, 1)}>Remove parameter {pair[0]}</button>
+          </div>
+        {/if}
+      {/each}
       {#each catalogue.find((c) => c.id === module.id)?.parameters ?? [] as p}
         <!-- shortcut: Reference parameters have no input yet, upgrade when a catalogue module has one -->
         {#if p.value_type !== "Reference"}
