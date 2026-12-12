@@ -4,6 +4,7 @@
 //! - opened: a bakery alive on some day that was not alive at the start;
 //! - closed: a bakery alive on some day that is no longer alive on a later day;
 //! - some bakery is open on every day.
+//!
 //! Each of these must hold at least once.
 
 use econlab_bench::growth_village;
