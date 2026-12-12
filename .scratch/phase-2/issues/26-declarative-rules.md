@@ -1,0 +1,66 @@
+# 26: Basic declarative rules
+
+**Status:** ready-for-agent
+**Level:** Critical
+**Blocked by:** none
+**SRS:** 11.1 to 11.4, 11.6, 3.2, 5.1, 22 (Phase 2, "basic declarative rules"), AC-09
+**ADRs:** 0005, 0006, 0007, new 0010
+**Test seams:** `Manifest::from_text`, `Model::start` and `step_days` in `crates/model/tests/`; that the kernel depends on no mechanism, through `npm run check:kernel-deps`.
+**Test command:** `cargo test`
+
+## Goal
+
+A manifest can hold rules that change entity properties without a new module: "each day, in the planning phase, for every household whose `hours` is below 4, set `hours` to 4". This meets AC-09.
+
+## Why now
+
+SRS 22 lists basic declarative rules for Phase 2, and AC-09 asks that a rule reads state, proposes a change, passes validation and commits without changing state while it is evaluated.
+
+## The idea
+
+A new top-level manifest section, `rules`, a list (ADR 0010 records why it is not a module: modules appear once per manifest, and rules are many and structured). Each rule follows SRS 11.2, kept basic:
+
+| Field | Meaning |
+|---|---|
+| id | unique, persistent |
+| name, description | text |
+| active | yes or no |
+| phase | one of the model's phases |
+| priority | whole number |
+| entity_type | the entities it looks at |
+| when | one condition: an integer property compared (`<`, `<=`, `=`, `>=`, `>`, `!=`) with a whole number |
+| then | one action on an integer property of the same entity: `set`, `add`, `at_least` or `at_most` a whole number |
+
+Execution follows SRS 11.3, once per tick in the rule's phase:
+
+1. **Evaluate:** every active rule of the phase reads the same state.
+2. **Propose:** each matching entity yields a proposal (rule, entity, property, new value).
+3. **Resolve:** when proposals hit the same property of the same entity, the higher priority wins; equal priorities go to the earlier rule in the list.
+4. **Commit:** the winners are applied in one transaction, which validates them like any other change.
+
+## Design limits
+
+- Rules may not touch money properties (ADR 0006), immutable properties or resources. `Model::start` refuses them, naming the rule.
+- Whole numbers, checked arithmetic. An overflow fails the step like any other.
+- The kernel stays mechanism-free (SRS 3.2): rules are installed by the model layer as an ordinary process.
+
+## Out of scope
+
+- Several conditions, AND/OR, fuzzy rules (Phase 4), actions on resources or money, other conflict policies than priority.
+- An editor for rules. The editor opens and saves a file with rules unchanged.
+
+## Acceptance criteria
+
+- [ ] A rule raises low `hours` to 4 in its phase, and only for matching entities.
+- [ ] Two rules on the same property: the higher priority wins; a tie goes to the earlier one.
+- [ ] During evaluation no state changes: a second rule sees the values from before the first rule's proposal.
+- [ ] An inactive rule does nothing.
+- [ ] Refusals at start: unknown type, property or phase, a money, immutable or non-integer property, a duplicate id.
+- [ ] Rules round-trip through manifest files and through the browser's open and save.
+- [ ] ADR 0010 exists. The economist reviewer passes it. `npm run check` passes.
+
+## Decisions
+
+1. Rules live in a new `rules` section of the manifest (user, 2026-12-13).
+
+## Progress
