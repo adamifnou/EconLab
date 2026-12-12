@@ -13,8 +13,18 @@ fn to_text_is_indented_json_with_format_first_then_fields_in_declared_order() {
         "{text}"
     );
     let fields = [
-        "format", "name", "version", "engine", "modules", "absent", "entity_types", "resources",
-        "initial", "calendar", "phases", "seed",
+        "format",
+        "name",
+        "version",
+        "engine",
+        "modules",
+        "absent",
+        "entity_types",
+        "resources",
+        "initial",
+        "calendar",
+        "phases",
+        "seed",
     ];
     let at: Vec<usize> = fields
         .iter()
@@ -107,9 +117,14 @@ fn a_missing_or_non_whole_format_is_refused_as_no_format() {
 
 #[test]
 fn another_format_is_refused_naming_the_one_this_engine_reads() {
-    let text = bare_manifest().to_text().replace("\"format\": 1", "\"format\": 2");
+    let text = bare_manifest()
+        .to_text()
+        .replace("\"format\": 1", "\"format\": 2");
     let error = refused(&text);
-    assert_eq!(error, ManifestFileError::UnsupportedFormat { found: 2, reads: 1 });
+    assert_eq!(
+        error,
+        ManifestFileError::UnsupportedFormat { found: 2, reads: 1 }
+    );
     assert!(error.to_string().contains("format 1"), "{error}");
     assert!(error.to_string().contains('2'), "{error}");
 }
@@ -118,14 +133,39 @@ fn another_format_is_refused_naming_the_one_this_engine_reads() {
 fn a_wrong_shape_is_refused_naming_the_field() {
     let text = bare_manifest().to_text();
     let cases = [
-        ("unknown field", text.replace("\"seed\": 42", "\"seed\": 42,\n  \"colour\": 1"), "colour"),
-        ("missing field", text.replace(",\n  \"seed\": 42", ""), "seed"),
-        ("repeated field", text.replace("\"name\": \"bare\",", "\"name\": \"bare\",\n  \"name\": \"again\","), "name"),
-        ("wrong type", text.replace("\"seed\": 42", "\"seed\": \"42\""), "seed"),
-        ("negative seed", text.replace("\"seed\": 42", "\"seed\": -1"), "seed"),
+        (
+            "unknown field",
+            text.replace("\"seed\": 42", "\"seed\": 42,\n  \"colour\": 1"),
+            "colour",
+        ),
+        (
+            "missing field",
+            text.replace(",\n  \"seed\": 42", ""),
+            "seed",
+        ),
+        (
+            "repeated field",
+            text.replace(
+                "\"name\": \"bare\",",
+                "\"name\": \"bare\",\n  \"name\": \"again\",",
+            ),
+            "name",
+        ),
+        (
+            "wrong type",
+            text.replace("\"seed\": 42", "\"seed\": \"42\""),
+            "seed",
+        ),
+        (
+            "negative seed",
+            text.replace("\"seed\": 42", "\"seed\": -1"),
+            "seed",
+        ),
         (
             "wrong type in a group",
-            with_group().to_text().replace("\"count\": 1", "\"count\": \"1\""),
+            with_group()
+                .to_text()
+                .replace("\"count\": 1", "\"count\": \"1\""),
             "count",
         ),
         (
