@@ -35,7 +35,10 @@ impl fmt::Display for ManifestFileError {
                 line,
                 column,
                 reason,
-            } => write!(f, "this is not JSON: {reason} (line {line}, column {column})"),
+            } => write!(
+                f,
+                "this is not JSON: {reason} (line {line}, column {column})"
+            ),
             Self::NoFormat => write!(f, "the file has no \"format\" field with a whole number"),
             Self::UnsupportedFormat { found, reads } => write!(
                 f,
@@ -119,6 +122,39 @@ fn not_json(error: &serde_json::Error) -> ManifestFileError {
     }
 }
 
+/// Serde's type errors give a position but no field name: name the nearest key before it.
+// shortcut: a `":` inside a string value could fool this; only the message suffers.
+fn classify(text: &str, error: &serde_json::Error) -> ManifestFileError {
+    if !error.is_data() {
+        return not_json(error);
+    }
+    let message = error.to_string();
+    if !message.starts_with("invalid") {
+        return ManifestFileError::WrongShape(message);
+    }
+    let before: String = text
+        .lines()
+        .take(error.line())
+        .enumerate()
+        .map(|(i, l)| {
+            if i + 1 == error.line() {
+                l.chars().take(error.column()).collect()
+            } else {
+                format!("{l}\n")
+            }
+        })
+        .collect();
+    let field = before.rfind("\":").and_then(|end| {
+        before[..end]
+            .rfind('"')
+            .map(|start| &before[start + 1..end])
+    });
+    ManifestFileError::WrongShape(match field {
+        Some(field) => format!("field `{field}`: {message}"),
+        None => message,
+    })
+}
+
 impl Manifest {
     /// Indented JSON: `"format": 1`, then the fields in their declared order. The format number
     /// lives only in the text, so a checkpoint's embedded manifest is unchanged.
@@ -133,13 +169,7 @@ impl Manifest {
     /// Reads the text back. Checks the format and the shape, not the meaning: that is
     /// `Model::start`'s job.
     pub fn from_text(text: &str) -> Result<Manifest, ManifestFileError> {
-        let probe: Probe = serde_json::from_str(text).map_err(|error| {
-            if error.is_data() {
-                ManifestFileError::WrongShape(error.to_string())
-            } else {
-                not_json(&error)
-            }
-        })?;
+        let probe: Probe = serde_json::from_str(text).map_err(|error| classify(text, &error))?;
         let found = probe
             .format
             .and_then(|format| format.as_u64())
@@ -152,12 +182,6 @@ impl Manifest {
         }
         serde_json::from_str::<Body>(text)
             .map(|body| body.0)
-            .map_err(|error| {
-                if error.is_data() {
-                    ManifestFileError::WrongShape(error.to_string())
-                } else {
-                    not_json(&error)
-                }
-            })
+            .map_err(|error| classify(text, &error))
     }
 }

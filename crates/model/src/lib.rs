@@ -8,7 +8,7 @@ mod model;
 mod module;
 
 pub use error::{LoadError, ManifestError};
-pub use manifest_file::ManifestFileError;
 pub use manifest::{Category, EntityGroup, Manifest, ModuleUse};
+pub use manifest_file::ManifestFileError;
 pub use model::{Model, standard_phases};
 pub use module::{Interface, Module, Parameter, Setup};
