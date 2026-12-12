@@ -619,3 +619,44 @@ fn restoring_into_a_simulation_that_has_stepped_leaves_no_events_to_take() {
     assert_eq!(target.tick(), 1);
     assert!(target.take_events().is_empty());
 }
+
+fn living_by_type(sim: &Simulation) -> Vec<Vec<EntityId>> {
+    ["Zorp", "Thing", "Nothing"]
+        .map(|t| sim.world().living(t).collect())
+        .to_vec()
+}
+
+#[test]
+fn restoring_rebuilds_the_living_from_the_snapshot_and_drops_stale_entries() {
+    let mut a = build();
+    for _ in 1..=10 {
+        a.step().unwrap();
+    }
+    // Some entities are ended or archived by now, so living is a strict subset.
+    let all: Vec<EntityId> = a.world().entity_ids().collect();
+    let living = living_by_type(&a);
+    assert!(living.iter().map(Vec::len).sum::<usize>() < all.len());
+    let snapshot = a.snapshot().unwrap();
+
+    // A target that stopped earlier: it has living entities `a` no longer has, and lacks the later ones.
+    let mut early = build();
+    for _ in 1..=3 {
+        early.step().unwrap();
+    }
+    assert_ne!(living_by_type(&early), living);
+    early.restore(&snapshot).unwrap();
+    assert_eq!(living_by_type(&early), living);
+
+    // And one that ran further, with entities `a` never had.
+    let mut late = build();
+    for _ in 1..=14 {
+        late.step().unwrap();
+    }
+    late.restore(&snapshot).unwrap();
+    assert_eq!(living_by_type(&late), living);
+
+    // The rebuilt index keeps following the run.
+    a.step().unwrap();
+    early.step().unwrap();
+    assert_eq!(living_by_type(&early), living_by_type(&a));
+}
