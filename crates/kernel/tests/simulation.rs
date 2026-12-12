@@ -818,3 +818,68 @@ fn an_event_made_through_a_tick_carries_its_exact_source_related_and_causes() {
         }
     );
 }
+
+/// A world whose tick t commits t % 3 + 1 events of kind "spawn", after one "setup" event at tick 0.
+fn bursty_sim() -> Simulation {
+    let mut world = World::new();
+    world.register_type(zorp_type()).unwrap();
+    let info = TransactionInfo {
+        kind: "setup".to_string(),
+        tick: 0,
+        source: None,
+        related: vec![],
+        causes: vec![],
+    };
+    let mut tx = world.begin(info).unwrap();
+    tx.create_entity("Zorp", &[]).unwrap();
+    tx.commit().unwrap();
+    let spawn: Run = Box::new(|tick| {
+        for _ in 0..tick.number() % 3 + 1 {
+            let mut tx = tick.begin("spawn", None, &[], &[])?;
+            tx.create_entity("Zorp", &[])?;
+            tx.commit()?;
+        }
+        Ok(())
+    });
+    let plan = schedule("day", &[], &["alpha"], vec![custom("spawn", "alpha", "day", 0, spawn)]);
+    Simulation::start(world, plan, 0).unwrap()
+}
+
+#[test]
+fn retaining_n_ticks_keeps_exactly_the_last_n_completed_ticks_plus_the_current_one() {
+    // The whole history, by running with the default and taking everything at the end.
+    let mut full = bursty_sim();
+    for _ in 1..=12 {
+        full.step().unwrap();
+    }
+    let history = full.take_events();
+    assert_eq!(history.len(), 1 + (1..=12u64).map(|t| (t % 3 + 1) as usize).sum::<usize>());
+
+    // Default: nothing dropped, nothing lost, after every step.
+    let mut keep_all = bursty_sim();
+    for t in 1..=12u64 {
+        keep_all.step().unwrap();
+        assert_eq!(keep_all.dropped_events(), 0, "default, tick {t}");
+    }
+    assert_eq!(keep_all.take_events(), history);
+
+    for n in [0u64, 1, 3] {
+        for t in 1..=12u64 {
+            // A fresh run to tick t, so that taking the events does not alter later ticks.
+            let mut sim = bursty_sim();
+            sim.retain_events(Some(n));
+            for _ in 1..=t {
+                sim.step().unwrap();
+            }
+            let oldest = t.saturating_sub(n);
+            let expected: Vec<_> = history
+                .iter()
+                .filter(|e| e.info.tick >= oldest)
+                .cloned()
+                .collect();
+            let dropped = history.iter().filter(|e| e.info.tick < oldest).count() as u64;
+            assert_eq!(sim.dropped_events(), dropped, "n={n}, tick {t}");
+            assert_eq!(sim.take_events(), expected, "n={n}, tick {t}");
+        }
+    }
+}
