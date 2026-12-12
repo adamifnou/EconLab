@@ -66,6 +66,8 @@ pub(crate) fn module() -> Module {
                 wear,
                 close_below: whole(setup, "close_below")?,
                 keep_per_hour: whole(setup, "keep_per_hour")?,
+                stake: whole(setup, "stake")?,
+                founding: whole(setup, "founding")?,
                 hours_per_capital: whole(setup, "hours_per_capital")?,
                 labour_per_capital: whole(setup, "labour_per_capital")?,
                 invest: whole(setup, "invest")?,
@@ -156,6 +158,8 @@ struct Run {
     wear: i64,
     close_below: i64,
     keep_per_hour: i64,
+    stake: i64,
+    founding: i64,
     hours_per_capital: i64,
     labour_per_capital: i64,
     invest: i64,
@@ -173,6 +177,30 @@ fn run(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
     }
     for id in active(tick, &config.producer) {
         pay(tick, config, id)?;
+    }
+    found(tick, config)
+}
+
+/// Each household with at least `stake` money founds a business, with chance `founding` in
+/// 100,000, by moving `stake` to a new one it owns.
+fn found(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
+    for id in active(tick, &config.owner) {
+        if integer(tick, id, &config.money)? < config.stake {
+            continue;
+        }
+        let draw = tick.random("found").for_entity(id).between(0, 99_999)?;
+        if draw >= config.founding {
+            continue;
+        }
+        let mut tx = tick.begin("found", Some(id), &[], &[])?;
+        let new = tx.create_entity(&config.producer, &[("owner", Value::Reference(id))])?;
+        tx.set_status(new, Status::Active)?;
+        let had = integer(&tx, new, &config.money)?;
+        let total = had.checked_add(config.stake).ok_or(OVERFLOW)?;
+        set_whole(&mut tx, new, &config.money, total)?;
+        let left = integer(&tx, id, &config.money)? - config.stake;
+        set_whole(&mut tx, id, &config.money, left)?;
+        commit(tx)?;
     }
     Ok(())
 }
