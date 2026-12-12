@@ -222,3 +222,83 @@ fn an_overflowing_whole_number_sum_reads_null_and_the_rest_is_still_right() {
         })
     );
 }
+
+#[test]
+fn nulls_are_left_out_of_sums_and_means_and_a_fitting_total_is_exact_whatever_the_order() {
+    let optional = |name: &str, value_type| Property {
+        optional: true,
+        ..property(name, value_type, Value::Null)
+    };
+    let manifest = Manifest {
+        entity_types: vec![
+            EntityType {
+                name: "Ledger".to_string(),
+                version: 1,
+                properties: vec![
+                    optional(
+                        "bonus",
+                        ValueType::Integer {
+                            min: None,
+                            max: None,
+                        },
+                    ),
+                    optional(
+                        "rate",
+                        ValueType::Float {
+                            min: None,
+                            max: None,
+                        },
+                    ),
+                ],
+            },
+            EntityType {
+                name: "Vault".to_string(),
+                version: 1,
+                properties: vec![property(
+                    "gold",
+                    ValueType::Integer {
+                        min: None,
+                        max: None,
+                    },
+                    Value::Integer(0),
+                )],
+            },
+        ],
+        // Entities are created, and so read, in this order: the running gold total passes
+        // i64::MAX after the second vault, then comes back down.
+        initial: vec![
+            group(
+                "Ledger",
+                vec![("bonus", Value::Integer(10)), ("rate", Value::Float(1.5))],
+                vec![],
+            ),
+            group("Ledger", vec![], vec![]),
+            group("Vault", vec![("gold", Value::Integer(i64::MAX))], vec![]),
+            group("Vault", vec![("gold", Value::Integer(1))], vec![]),
+            group("Vault", vec![("gold", Value::Integer(-5))], vec![]),
+        ],
+        ..bare_manifest()
+    };
+    let model = Model::start(manifest, &[]).unwrap();
+
+    let summary: serde_json::Value = serde_json::from_str(&model.summary()).unwrap();
+
+    // The empty ledger has null in both, so it counts as living but is left out of the figures.
+    assert_eq!(summary["living"], json!({"Ledger": 2, "Vault": 3}));
+    assert_eq!(
+        summary["properties"]["Ledger"],
+        json!({
+            "bonus": {"sum": 10, "mean": 10.0},
+            "rate": {"sum": 1.5, "mean": 1.5}
+        })
+    );
+    // The total fits even though the running one did not; the mean is a third of it.
+    assert_eq!(
+        summary["properties"]["Vault"]["gold"]["sum"],
+        json!(i64::MAX - 4)
+    );
+    let mean = summary["properties"]["Vault"]["gold"]["mean"]
+        .as_f64()
+        .unwrap();
+    assert!((mean / ((i64::MAX - 4) as f64 / 3.0) - 1.0).abs() < 1e-12);
+}
