@@ -1,6 +1,6 @@
 # 21: The scenario editor: open, edit with forms, see refusals, save
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** 20
 **SRS:** 15.1, 15.4, 18, 22 (Phase 2, item 7), FR-26, FR-27, AC-11, AC-15
@@ -79,14 +79,14 @@ New: `ui/` (Svelte app), ADR 0008, npm scripts `dev`, `build`, `test:ui` and `ch
 
 ## Acceptance criteria
 
-- [ ] `npm run dev` serves the editor, and `npm run build` produces a static page that loads the wasm engine.
-- [ ] Opening either example and saving it unchanged gives a byte-identical file (Vitest on the text functions, Playwright on the page).
-- [ ] A manifest with `i64::MAX` in a starting value and a `u64::MAX` seed survives open and save exactly.
-- [ ] In Chromium: open `first-village.json`, change a parameter, add a starting group, save, and reopen. The change is there and `check` says ready.
-- [ ] A change that makes the economy invalid (for example, removing a module another requires) shows the economy-stage message within a second, and the page does not crash.
-- [ ] Opening a broken file shows the file-stage message with its line and column.
-- [ ] Every edit in Scope 4 is reachable without typing JSON.
-- [ ] ADR 0008 exists. `npm run check` runs the UI checks and passes.
+- [x] `npm run dev` serves the editor, and `npm run build` produces a static page that loads the wasm engine.
+- [x] Opening either example and saving it unchanged gives a byte-identical file (Vitest on the text functions, Playwright on the page).
+- [x] A manifest with `i64::MAX` in a starting value and a `u64::MAX` seed survives open and save exactly.
+- [x] In Chromium: open `first-village.json`, change a parameter, add a starting group, save, and reopen. The change is there and `check` says ready.
+- [x] A change that makes the economy invalid (for example, removing a module another requires) shows the economy-stage message within a second, and the page does not crash.
+- [x] Opening a broken file shows the file-stage message with its line and column.
+- [x] Every edit in Scope 4 is reachable without typing JSON.
+- [x] ADR 0008 exists. `npm run check` runs the UI checks and passes.
 
 ## Decisions
 
