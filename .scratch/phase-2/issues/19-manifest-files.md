@@ -1,6 +1,6 @@
 # 19: Manifests saved as files
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** 18
 **SRS:** 15.1, 15.3, 15.4, 22 (Phase 2, item 6), FR-26, AC-14
@@ -97,15 +97,15 @@ New in `econlab-model`: `Manifest::to_text`, `Manifest::from_text`, `ManifestFil
 
 ## Acceptance criteria
 
-- [ ] `to_text` gives indented JSON with `"format": 1` first, and the same manifest always gives the same text.
-- [ ] `from_text(to_text(m)) == m` for the Phase 1 village, the money village and `growth_village(100)`, and for a manifest holding `i64::MIN`, `i64::MAX`, a `u64::MAX` seed and awkward decimals.
-- [ ] A manifest saved and reloaded starts a simulation whose checkpoint after 30 days is identical to the original's (AC-14).
-- [ ] Each refusal in Scope 2 returns its own cause and a message naming what is wrong, and never panics.
-- [ ] A file that reads cleanly but is invalid is refused by `Model::start` before any tick.
-- [ ] `examples/first-village.json` and `examples/growth-village.json` are committed, equal `to_text` of their builders, and each runs 30 days with every check passing.
-- [ ] `ECONLAB_BLESS=1 cargo test -p econlab-bench` rewrites the examples. Without it the test only compares.
-- [ ] The kernel depends on no economic mechanism and does no disk I/O.
-- [ ] `npm run check` passes.
+- [x] `to_text` gives indented JSON with `"format": 1` first, and the same manifest always gives the same text.
+- [x] `from_text(to_text(m)) == m` for the Phase 1 village, the money village and `growth_village(100)`, and for a manifest holding `i64::MIN`, `i64::MAX`, a `u64::MAX` seed and awkward decimals.
+- [x] A manifest saved and reloaded starts a simulation whose checkpoint after 30 days is identical to the original's (AC-14).
+- [x] Each refusal in Scope 2 returns its own cause and a message naming what is wrong, and never panics.
+- [x] A file that reads cleanly but is invalid is refused by `Model::start` before any tick.
+- [x] `examples/first-village.json` and `examples/growth-village.json` are committed, equal `to_text` of their builders, and each runs 30 days with every check passing.
+- [x] `ECONLAB_BLESS=1 cargo test -p econlab-bench` rewrites the examples. Without it the test only compares.
+- [x] The kernel depends on no economic mechanism and does no disk I/O.
+- [x] `npm run check` passes.
 
 ## Decisions
 
