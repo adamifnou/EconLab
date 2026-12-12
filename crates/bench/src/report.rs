@@ -9,7 +9,8 @@ use econlab_model::Model;
 
 use crate::clock::Stopwatch;
 use crate::scenario::{
-    AGE_ROWS, BUSINESS, EACH_EATS, ISSUED_PER_DAY, PRICE, SEED, WAGE, YEAR, growth_village,
+    AGE_ROWS, BUSINESS, CLOSE_BELOW, EACH_EATS, HOURS_PER_CAPITAL, ISSUED_PER_DAY,
+    LABOUR_PER_CAPITAL, PRICE, PRICE_CHANGE, SEED, STAKE, WAGE, WAGE_CHANGE, YEAR, growth_village,
 };
 use crate::{live_bytes, median, peak_bytes, percentile, reset_peak};
 
@@ -68,6 +69,8 @@ struct TierResult {
     load_micros: u64,
     checkpoint_bytes: usize,
     peak_heap: u64,
+    /// Peak heap while saving and loading.
+    checkpoint_peak_heap: u64,
 }
 
 struct Year {
@@ -142,12 +145,16 @@ fn run_tier((name, people, days): Tier) -> TierResult {
     reset_peak();
     let mut model = start(people);
     let micros = (0..days).map(|_| step(&mut model).micros).collect();
+    // Read before the checkpoint, so memory consumption is the running model only.
+    let peak_heap = peak_bytes();
+    reset_peak();
     let watch = Stopwatch::start();
     let saved = model.save().expect("the model saves");
     let save_micros = watch.micros();
     let watch = Stopwatch::start();
-    Model::load(&saved, &catalogue()).expect("the checkpoint loads");
+    let loaded = Model::load(&saved, &catalogue()).expect("the checkpoint loads");
     let load_micros = watch.micros();
+    drop(loaded);
     TierResult {
         name,
         people,
@@ -156,13 +163,13 @@ fn run_tier((name, people, days): Tier) -> TierResult {
         save_micros,
         load_micros,
         checkpoint_bytes: saved.len(),
-        peak_heap: peak_bytes(),
+        peak_heap,
+        checkpoint_peak_heap: peak_bytes(),
     }
 }
 
 fn run_decades(progress: bool) -> Decades {
     let mut model = start(DECADES_PEOPLE);
-    let total = Stopwatch::start();
     let mut years = Vec::new();
     for year in 1..=DECADES_YEARS {
         let year_watch = Stopwatch::start();
@@ -197,7 +204,8 @@ fn run_decades(progress: bool) -> Decades {
         }
     }
     Decades {
-        total_micros: total.micros(),
+        // The sum of the years' tick time; counting entities is not part of it.
+        total_micros: years.iter().map(|year| year.micros).sum(),
         years,
     }
 }
@@ -245,8 +253,12 @@ fn scenario(out: &mut String) {
          | Starting wage, starting price | {WAGE}, {PRICE} |\n\
          | Issued to the bakery per day | {ISSUED_PER_DAY} |\n\
          | Ticks in a year | {YEAR} |\n\
+         | Wage change, price change per adjustment | {WAGE_CHANGE}, {PRICE_CHANGE} |\n\
          | Business: invest, wear, founding, keep per hour | {invest}, {wear}, {founding}, {keep} |\n\
-         | First bakery's capital, money | people x 3/4 (at least 10), capital x 8 x wage |"
+         | Business: stake, close below | {STAKE}, {CLOSE_BELOW} |\n\
+         | Business: hours per capital, labour per capital | {HOURS_PER_CAPITAL}, {LABOUR_PER_CAPITAL} |\n\
+         | First bakery's capital | people x 3/4, at least 10 |\n\
+         | First bakery's money | capital x {HOURS_PER_CAPITAL} x wage ({WAGE}) |"
     );
     for (from, births, deaths, need, hours) in AGE_ROWS {
         let _ = writeln!(
@@ -255,7 +267,13 @@ fn scenario(out: &mut String) {
              {births}, {deaths}; {need}; {hours} |"
         );
     }
-    out.push('\n');
+    out.push_str(
+        "\n### Scenario notes\n\nThe population is level over 50 years only because everyone \
+         starts at 25; each newborn has about 0.58 children, so in the long run it falls. Issued \
+         money grows linearly and piles up in households. Adults offer 8 hours but need 6, so \
+         wages and prices drift down toward their floor. The adjusting-prices mechanism still \
+         runs every tick.\n\n",
+    );
 }
 
 fn tier_table(out: &mut String, tier: &TierResult, sustained: &str) {
@@ -265,7 +283,7 @@ fn tier_table(out: &mut String, tier: &TierResult, sustained: &str) {
         "## {}\n\n| SRS 19.1 field | Result |\n|---|---|\n| Agent count | {} people |\n\
          | Tick duration | {} ticks run; max {max} us |\n| Median | {} us |\n| p95 | {} us |\n\
          | Memory consumption | peak heap {} bytes |\n\
-         | Checkpoint duration | save {} us, load {} us, size {} bytes |\n\
+         | Checkpoint duration | save {} us, load {} us, size {} bytes, peak heap during save and load {} bytes |\n\
          | Sustained execution behaviour | {sustained} |\n\n",
         tier.name,
         tier.people,
@@ -276,6 +294,7 @@ fn tier_table(out: &mut String, tier: &TierResult, sustained: &str) {
         tier.save_micros,
         tier.load_micros,
         tier.checkpoint_bytes,
+        tier.checkpoint_peak_heap,
     );
 }
 
@@ -287,10 +306,11 @@ fn decades_section(out: &mut String, decades: Option<&Decades>) {
     };
     let _ = write!(
         out,
-        "{DECADES_PEOPLE} people, {DECADES_YEARS} years. Total wall time {} us.\n\n\
+        "{DECADES_PEOPLE} people, {DECADES_YEARS} years. Total tick time {} us. A year is {YEAR} ticks, so this is {} daily ticks (SRS 19.1 says 50 years of daily ticks; 50 x 365 = 18,250 is 1.4% more).\n\n\
          | Year | Wall us | Median us | p95 us | Live heap bytes | Living | Ended | Events |\n\
          |---:|---:|---:|---:|---:|---:|---:|---:|\n",
-        decades.total_micros
+        decades.total_micros,
+        DECADES_YEARS * YEAR as u64
     );
     for (number, year) in decades.years.iter().enumerate() {
         let _ = writeln!(
@@ -319,7 +339,7 @@ fn verdict(out: &mut String, decades: Option<&Decades>) {
         );
         return;
     };
-    let seconds = decades.total_micros / 1_000_000;
+    let seconds = decades.total_micros.div_ceil(1_000_000);
     let time = if decades.total_micros <= TARGET_MICROS {
         "PASS"
     } else {
@@ -327,7 +347,7 @@ fn verdict(out: &mut String, decades: Option<&Decades>) {
     };
     let _ = writeln!(
         out,
-        "- Time: {DECADES_YEARS} years at {DECADES_PEOPLE} people took {seconds} s against the \
+        "- Time: {DECADES_YEARS} years at {DECADES_PEOPLE} people took {seconds} s (rounded up) against the \
          one-hour target (3,600 s): {time}."
     );
     let (first, last) = (first.sample(), last.sample());

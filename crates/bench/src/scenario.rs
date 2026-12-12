@@ -40,7 +40,13 @@ pub const AGE_ROWS: [(i64, i64, i64, i64, i64); 3] = [
 /// churn stays cheap in ended entities.
 pub const BUSINESS: (i64, i64, i64, i64) = (25, 100, 100, 75);
 /// Hours of work one unit of capital supports a day (the business module's `hours_per_capital`).
-const HOURS_PER_CAPITAL: i64 = 8;
+pub const HOURS_PER_CAPITAL: i64 = 8;
+pub const LABOUR_PER_CAPITAL: i64 = 40;
+/// How far each adjustment moves a wage or a price.
+pub const WAGE_CHANGE: i64 = 5;
+pub const PRICE_CHANGE: i64 = 5;
+pub const STAKE: i64 = 750;
+pub const CLOSE_BELOW: i64 = 1;
 
 /// The first bakery's capital: 8 hours a unit, 6 hours feed a person's 3 loaves, so 3/4 a person.
 pub fn starting_capital(people: usize) -> i64 {
@@ -111,8 +117,8 @@ fn money(households: u32) -> Manifest {
         .parameters
         .retain(|(name, _)| name != "wage" && name != "price");
     prices.parameters.extend([
-        whole("wage_change", 5),
-        whole("price_change", 5),
+        whole("wage_change", WAGE_CHANGE),
+        whole("price_change", PRICE_CHANGE),
         text("hiring", "hiring"),
     ]);
     for (type_name, group_at, name, start) in [
@@ -179,13 +185,13 @@ fn with_business(manifest: &mut Manifest, people: usize) {
             text("good", "bread"),
             text("capital", "capital"),
             text("money", "money"),
-            whole("hours_per_capital", 8),
-            whole("labour_per_capital", 40),
+            whole("hours_per_capital", HOURS_PER_CAPITAL),
+            whole("labour_per_capital", LABOUR_PER_CAPITAL),
             whole("invest", invest),
             whole("wear", wear),
             whole("keep_per_hour", keep_per_hour),
-            whole("close_below", 1),
-            whole("stake", 750),
+            whole("close_below", CLOSE_BELOW),
+            whole("stake", STAKE),
             whole("founding", founding),
             text("every", "day"),
         ],
