@@ -493,3 +493,19 @@ test("typing a new entity type's name one key at a time never moves the groups o
   expect(m.entity_types.at(-1).name).toBe("bakeryx");
   expect(m.initial.map((g) => g.entity_type)).toEqual(before);
 });
+
+test("renaming bakery to households key by key moves its group only when the edit is finished", async ({
+  page,
+}) => {
+  await openExample(page, "first-village.json");
+  const name = page.getByLabel("Entity type name", { exact: true }).nth(1);
+  await expect(name).toHaveValue("bakery");
+
+  await name.fill("");
+  await name.pressSequentially("households");
+  await name.press("Tab");
+
+  const m = await savedJson(page);
+  expect(m.entity_types.map((t) => t.name)).toEqual(["household", "households"]);
+  expect(m.initial.map((g) => g.entity_type)).toEqual(["household", "households"]);
+});
