@@ -107,3 +107,4 @@ New: `ui/` (Svelte app), ADR 0008, npm scripts `dev`, `build`, `test:ui` and `ch
 - [x] 10. Forms for categories, entity types and properties, resources, starting groups and stocks, calendar and periods; phases shown read-only.
 - [x] 12. Review round A: rename an entity type by position; a parameter is highlighted only with its named module, set or not; Null shows empty.
 - [x] 13. Review round B: pending checks shown busy, visible highlights incl. model and categories, bad seed text refused, stale values and unlisted parameters removable.
+- [x] 14. Review round C: renaming through a name another type shares moves no starting group.
