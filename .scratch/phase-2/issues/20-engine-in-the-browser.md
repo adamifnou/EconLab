@@ -94,3 +94,4 @@ New in `econlab-model`: `describe_catalogue`, `Model::summary`. New in `econlab-
 
 - [x] 1. `describe_catalogue` gives every module in manifest shapes (`crates/model/tests/catalogue.rs`).
 - [x] 2. `Model::summary` gives tick, living counts, stock totals, and sums and means over living entities (`crates/model/tests/summary.rs`).
+- [x] 3. An overflowing whole-number sum reads null without panicking (passed on arrival; kept as protection).

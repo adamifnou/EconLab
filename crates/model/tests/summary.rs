@@ -53,16 +53,18 @@ fn resource(name: &str) -> Resource {
     }
 }
 
-fn group(
-    entity_type: &str,
-    values: Vec<(&str, Value)>,
-    stocks: Vec<(&str, i64)>,
-) -> EntityGroup {
+fn group(entity_type: &str, values: Vec<(&str, Value)>, stocks: Vec<(&str, i64)>) -> EntityGroup {
     EntityGroup {
         entity_type: entity_type.to_string(),
         count: 1,
-        values: values.into_iter().map(|(n, v)| (n.to_string(), v)).collect(),
-        stocks: stocks.into_iter().map(|(n, a)| (n.to_string(), a)).collect(),
+        values: values
+            .into_iter()
+            .map(|(n, v)| (n.to_string(), v))
+            .collect(),
+        stocks: stocks
+            .into_iter()
+            .map(|(n, a)| (n.to_string(), a))
+            .collect(),
     }
 }
 
@@ -158,6 +160,63 @@ fn the_summary_counts_living_entities_only_and_sums_and_averages_their_numbers()
                 },
                 "Pond": {
                     "depth": {"sum": 0, "mean": null}
+                }
+            }
+        })
+    );
+}
+
+#[test]
+fn an_overflowing_whole_number_sum_reads_null_and_the_rest_is_still_right() {
+    let int = || ValueType::Integer {
+        min: None,
+        max: None,
+    };
+    let manifest = Manifest {
+        entity_types: vec![EntityType {
+            name: "Vault".to_string(),
+            version: 1,
+            properties: vec![
+                property("gold", int(), Value::Integer(0)),
+                property("coins", int(), Value::Integer(0)),
+            ],
+        }],
+        resources: vec![resource("grain")],
+        initial: vec![
+            group(
+                "Vault",
+                vec![
+                    ("gold", Value::Integer(i64::MAX)),
+                    ("coins", Value::Integer(1)),
+                ],
+                vec![("grain", 4)],
+            ),
+            group(
+                "Vault",
+                vec![
+                    ("gold", Value::Integer(i64::MAX)),
+                    ("coins", Value::Integer(2)),
+                ],
+                vec![("grain", 5)],
+            ),
+        ],
+        ..bare_manifest()
+    };
+    let model = Model::start(manifest, &[]).unwrap();
+
+    let summary: serde_json::Value = serde_json::from_str(&model.summary()).unwrap();
+
+    // The sum does not fit, so neither it nor the mean can be told: both read null.
+    assert_eq!(
+        summary,
+        json!({
+            "tick": 0,
+            "living": {"Vault": 2},
+            "stocks": {"grain": 9},
+            "properties": {
+                "Vault": {
+                    "gold": {"sum": null, "mean": null},
+                    "coins": {"sum": 3, "mean": 1.5}
                 }
             }
         })
