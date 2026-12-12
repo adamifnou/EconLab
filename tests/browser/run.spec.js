@@ -120,3 +120,61 @@ test("a year of growth-village is charted, and the figures change while it runs"
   await results.getByLabel("Property statistic", { exact: true }).selectOption("mean");
   await expect(chart("Properties").locator(".u-legend")).toContainText("bakery price (mean)");
 });
+
+async function openGrowth(page, amount) {
+  await page.goto("http://localhost:4173/");
+  await page.getByLabel("Open example", { exact: true }).selectOption("growth-village.json");
+  if (amount) {
+    await page
+      .getByRole("group", { name: "Module issued_money", exact: true })
+      .getByLabel("amount", { exact: true })
+      .fill(amount);
+  }
+  await expect(page.getByRole("region", { name: "Check result", exact: true })).toContainText("ready to run");
+}
+
+test("Pause holds the run, Resume carries on, Stop keeps the results", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openGrowth(page);
+  const run = runRegion(page);
+  const status = page.getByRole("region", { name: "Run status", exact: true });
+  const results = page.getByRole("region", { name: "Results", exact: true });
+  const caption = results.getByRole("table", { name: "Latest summary" }).locator("caption");
+  const button = (name) => run.getByRole("button", { name, exact: true });
+
+  await run.getByLabel("Run for", { exact: true }).fill("50");
+  await run.getByLabel("Unit", { exact: true }).selectOption("years");
+  await button("Run").click();
+  await expect(status).toContainText(/^day \d+ of/);
+
+  await button("Pause").click();
+  await expect(status).toHaveText("paused");
+  const held = await caption.textContent();
+  await page.waitForTimeout(500);
+  await expect(caption).toHaveText(held);
+
+  await button("Resume").click();
+  await expect(caption).not.toHaveText(held);
+
+  await button("Stop").click();
+  await expect(status).toHaveText("stopped");
+  await expect(caption).toHaveText(/^Day \d+$/);
+  await expect(results.getByRole("table", { name: "Latest summary" }).getByRole("row").nth(1)).toBeVisible();
+  await expect(results.getByRole("figure", { name: "Living", exact: true }).locator("canvas").first()).toBeAttached();
+});
+
+test("a step error is shown with the engine's message and the last good summary is kept", async ({ page }) => {
+  await openGrowth(page, "4611686018427387904");
+  const run = runRegion(page);
+  await run.getByLabel("Run for", { exact: true }).fill("10");
+  await run.getByLabel("Unit", { exact: true }).selectOption("days");
+  await runButton(page).click();
+
+  const status = page.getByRole("region", { name: "Run status", exact: true });
+  await expect(status).toContainText("failed");
+  await expect(status).toContainText("an amount is too large");
+  await expect(status).toContainText("at tick 2");
+  await expect(
+    page.getByRole("region", { name: "Results", exact: true }).getByRole("table", { name: "Latest summary" }).locator("caption"),
+  ).toHaveText("Day 1");
+});
