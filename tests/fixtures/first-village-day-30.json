@@ -1,0 +1,1 @@
+{"living":{"bakery":1,"household":10},"properties":{"bakery":{},"household":{"hours":{"mean":8.0,"sum":80},"need":{"mean":3.0,"sum":30},"unmet":{"mean":0.0,"sum":0},"urgent":{"mean":3.0,"sum":30},"wanted":{"mean":3.0,"sum":30}}},"stocks":{"bread":300,"labour":0},"tick":30}
