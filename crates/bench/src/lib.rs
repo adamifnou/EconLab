@@ -17,3 +17,70 @@ pub fn percentile(xs: &[u64], p: u64) -> u64 {
 pub fn median(xs: &[u64]) -> u64 {
     percentile(xs, 50)
 }
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+static LIVE: AtomicU64 = AtomicU64::new(0);
+static PEAK: AtomicU64 = AtomicU64::new(0);
+
+fn grow(bytes: usize) {
+    let live = LIVE.fetch_add(bytes as u64, Relaxed) + bytes as u64;
+    PEAK.fetch_max(live, Relaxed);
+}
+
+/// Global allocator that wraps `System` and counts live heap bytes and the peak.
+pub struct Counting;
+
+// SAFETY: every method forwards to `System` with the caller's arguments, so
+// `System`'s guarantees carry over; counting only touches atomics.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        // SAFETY: caller upholds the `GlobalAlloc::alloc` contract.
+        let ptr = unsafe { System.alloc(layout) };
+        if !ptr.is_null() {
+            grow(layout.size());
+        }
+        ptr
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        // SAFETY: caller upholds the `GlobalAlloc::alloc_zeroed` contract.
+        let ptr = unsafe { System.alloc_zeroed(layout) };
+        if !ptr.is_null() {
+            grow(layout.size());
+        }
+        ptr
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: caller guarantees `ptr` came from this allocator with `layout`.
+        unsafe { System.dealloc(ptr, layout) };
+        LIVE.fetch_sub(layout.size() as u64, Relaxed);
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        // SAFETY: caller guarantees `ptr`/`layout` match a live block and `new_size` is valid.
+        let new = unsafe { System.realloc(ptr, layout, new_size) };
+        if !new.is_null() {
+            LIVE.fetch_sub(layout.size() as u64, Relaxed);
+            grow(new_size);
+        }
+        new
+    }
+}
+
+/// Heap bytes currently allocated.
+pub fn live_bytes() -> u64 {
+    LIVE.load(Relaxed)
+}
+
+/// Highest `live_bytes` since the last `reset_peak`.
+pub fn peak_bytes() -> u64 {
+    PEAK.load(Relaxed)
+}
+
+/// Set the peak to the current live bytes.
+pub fn reset_peak() {
+    PEAK.store(live_bytes(), Relaxed);
+}

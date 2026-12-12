@@ -115,3 +115,4 @@ New package `econlab-bench` (workspace member): `growth_village`, `median`, `per
 ## Progress
 
 - [x] `median` and `percentile`: nearest-rank, whole microseconds.
+- [x] A counting global allocator: live heap and peak since reset.
