@@ -1,6 +1,6 @@
 //! Businesses that plan their hiring from the capital they hold.
 
-use econlab_kernel::{EntityId, Process, Status, Tick, Value, ValueType};
+use econlab_kernel::{EntityId, Process, Status, Tick, Value, ValueType, World};
 use econlab_model::{Category, Module, Parameter};
 
 use crate::{
@@ -65,12 +65,16 @@ pub(crate) fn module() -> Module {
                 money: text(setup, "money")?,
                 wear,
                 close_below: whole(setup, "close_below")?,
+                keep_per_hour: whole(setup, "keep_per_hour")?,
+                hours_per_capital: whole(setup, "hours_per_capital")?,
+                labour_per_capital: whole(setup, "labour_per_capital")?,
+                invest: whole(setup, "invest")?,
             };
+            let planning = config.clone();
             let build_producer = producer.clone();
             let build_capital = capital.clone();
-            let hours_per_capital = whole(setup, "hours_per_capital")?;
-            let labour_per_capital = whole(setup, "labour_per_capital")?;
-            let invest = whole(setup, "invest")?;
+            let (hours_per_capital, labour_per_capital) =
+                (config.hours_per_capital, config.labour_per_capital);
             setup.add_process(daily("build", "planning", move |tick| {
                 build(
                     tick,
@@ -86,38 +90,32 @@ pub(crate) fn module() -> Module {
                 offset: 0,
                 run: Box::new(move |tick| run(tick, &config)),
             });
-            setup.add_process(daily("plan", "policy", move |tick| {
-                plan(
-                    tick,
-                    (&producer, &good, &capital),
-                    (hours_per_capital, labour_per_capital, invest),
-                )
-            }));
+            setup.add_process(daily("plan", "policy", move |tick| plan(tick, &planning)));
             Ok(())
         },
     }
 }
 
-/// Each business hires to its capacity, and above it by `invest`% (at least `labour_per_capital`)
-/// when it sold out. Capacity is its capital times `hours_per_capital`.
-fn plan(
-    tick: &mut Tick<'_>,
-    (producer, good, capital): (&str, &str, &str),
-    (hours_per_capital, labour_per_capital, invest): (i64, i64, i64),
-) -> Result<(), Failure> {
+/// What a business hires tomorrow: its capacity (capital times `hours_per_capital`), and above
+/// it `invest`% of that (at least `labour_per_capital`) when it sold out.
+fn hiring(world: &World, config: &Run, id: EntityId) -> Result<i64, Failure> {
+    let capacity = world
+        .stock(id, &config.capital)?
+        .checked_mul(config.hours_per_capital)
+        .ok_or(OVERFLOW)?;
+    if world.stock(id, &config.good)? > 0 {
+        return Ok(capacity);
+    }
+    let more = i64::try_from(i128::from(capacity) * i128::from(config.invest) / 100)?;
+    let more = more.max(config.labour_per_capital);
+    Ok(capacity.checked_add(more).ok_or(OVERFLOW)?)
+}
+
+/// Each business sets its `hiring` for the day.
+fn plan(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
     let mut tx = tick.begin("plan", None, &[], &[])?;
-    for id in active(&tx, producer) {
-        let capacity = tx
-            .stock(id, capital)?
-            .checked_mul(hours_per_capital)
-            .ok_or(OVERFLOW)?;
-        let mut hiring = capacity;
-        if tx.stock(id, good)? == 0 {
-            let more = i64::try_from(i128::from(capacity) * i128::from(invest) / 100)?;
-            hiring = capacity
-                .checked_add(more.max(labour_per_capital))
-                .ok_or(OVERFLOW)?;
-        }
+    for id in active(&tx, &config.producer) {
+        let hiring = hiring(&tx, config, id)?;
         set_whole(&mut tx, id, "hiring", hiring)?;
     }
     commit(tx)
@@ -146,6 +144,7 @@ fn build(
 }
 
 /// What a run needs: the names it works with and its chances and limits.
+#[derive(Clone)]
 struct Run {
     producer: String,
     owner: String,
@@ -156,6 +155,10 @@ struct Run {
     money: String,
     wear: i64,
     close_below: i64,
+    keep_per_hour: i64,
+    hours_per_capital: i64,
+    labour_per_capital: i64,
+    invest: i64,
 }
 
 /// One run. Wear: each unit of capital wears out if its draw from the business's `wear` stream
@@ -167,6 +170,9 @@ fn run(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
         if integer(tick, id, &config.money)? < config.close_below {
             close(tick, config, id)?;
         }
+    }
+    for id in active(tick, &config.producer) {
+        pay(tick, config, id)?;
     }
     Ok(())
 }
@@ -209,6 +215,24 @@ fn heir(tick: &Tick<'_>, config: &Run, business: EntityId) -> Result<EntityId, F
         return Err(format!("need one active {}", config.recipient).into());
     };
     Ok(recipient)
+}
+
+/// Pays the heir the money above `keep_per_hour` times tomorrow's hiring.
+fn pay(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<(), Failure> {
+    let keep = hiring(tick, config, id)?
+        .checked_mul(config.keep_per_hour)
+        .ok_or(OVERFLOW)?;
+    let extra = integer(tick, id, &config.money)? - keep;
+    if extra <= 0 {
+        return Ok(());
+    }
+    let heir = heir(tick, config, id)?;
+    let mut tx = tick.begin("pay", Some(id), &[heir], &[])?;
+    let had = integer(&tx, heir, &config.money)?;
+    let total = had.checked_add(extra).ok_or(OVERFLOW)?;
+    set_whole(&mut tx, heir, &config.money, total)?;
+    set_whole(&mut tx, id, &config.money, keep)?;
+    commit(tx)
 }
 
 /// Gives money and all stocks of the business to its heir and ends it.
