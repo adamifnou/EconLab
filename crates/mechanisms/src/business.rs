@@ -1,11 +1,11 @@
 //! Businesses that plan their hiring from the capital they hold.
 
 use econlab_kernel::{EntityId, Process, Status, Tick, Value, ValueType, World};
-use econlab_model::{Category, Module, Parameter};
+use econlab_model::{Category, Module, Parameter, Setup};
 
 use crate::{
-    Failure, OVERFLOW, active, commit, daily, integer, interface, set_whole, text, text_parameter,
-    whole, whole_parameter,
+    Failure, OVERFLOW, active, check, commit, daily, integer, interface, set_whole, text,
+    text_parameter, whole, whole_parameter,
 };
 
 /// A whole number from 0 to `max`, with no default.
@@ -55,6 +55,17 @@ pub(crate) fn module() -> Module {
             let labour = text(setup, "labour")?;
             let wear = whole(setup, "wear")?;
             let every = text(setup, "every")?;
+            refuse_unusable(
+                setup,
+                &Names {
+                    producer: &producer,
+                    owner: &text(setup, "owner")?,
+                    recipient: &text(setup, "recipient")?,
+                    resources: [&labour, &good, &capital],
+                    money: &text(setup, "money")?,
+                    every: &every,
+                },
+            )?;
             let config = Run {
                 producer: producer.clone(),
                 owner: text(setup, "owner")?,
@@ -96,6 +107,83 @@ pub(crate) fn module() -> Module {
             Ok(())
         },
     }
+}
+
+/// The names the module is told to use, which must all be there and fit.
+struct Names<'a> {
+    producer: &'a str,
+    owner: &'a str,
+    recipient: &'a str,
+    /// The labour, the good and the capital.
+    resources: [&'a str; 3],
+    money: &'a str,
+    every: &'a str,
+}
+
+/// Refuses, saying why, what the module cannot run on.
+fn refuse_unusable(setup: &mut Setup<'_>, names: &Names<'_>) -> Result<(), Failure> {
+    if setup.ticks(names.every).is_none() {
+        return Err(format!("{} is not a unit or period of the calendar", names.every).into());
+    }
+    let world = setup.world();
+    let Names {
+        producer,
+        owner,
+        recipient,
+        resources,
+        money,
+        every: _,
+    } = *names;
+    let types = [
+        ("producer", producer),
+        ("owner", owner),
+        ("recipient", recipient),
+    ];
+    for (at, first) in types.into_iter().enumerate() {
+        for second in types.into_iter().skip(at + 1) {
+            check::different("type", first, second)?;
+        }
+    }
+    let kinds = [
+        ("labour", resources[0]),
+        ("good", resources[1]),
+        ("capital", resources[2]),
+    ];
+    for (at, first) in kinds.into_iter().enumerate() {
+        for second in kinds.into_iter().skip(at + 1) {
+            check::different("resource", first, second)?;
+        }
+    }
+    for (_, resource) in kinds {
+        check::transferable(world, resource)?;
+    }
+    check::transformable(world, resources[0])?;
+    check::transformable(world, resources[2])?;
+    if !check::resource(world, resources[2])?.storable {
+        return Err(format!("resource {} is not storable", resources[2]).into());
+    }
+    check::entity_type(world, producer, &["hiring", money], &["hiring", money])?;
+    check::minimum(world, producer, "hiring", 0)?;
+    check::reference(world, producer, "owner")?;
+    for held in [producer, owner, recipient] {
+        check::entity_type(world, held, &[money], &[money])?;
+        check::minimum(world, held, money, 0)?;
+    }
+    let starts_with = world.entity_type(producer).and_then(|found| {
+        found
+            .properties
+            .iter()
+            .find(|property| property.name == money)
+    });
+    if starts_with.is_some_and(|property| property.default != Value::Integer(0)) {
+        return Err(format!("property {money} of type {producer} must default to 0").into());
+    }
+    let recipients = active(world, recipient);
+    if recipients.len() != 1 {
+        let found = recipients.len();
+        return Err(format!("need one active {recipient}, found {found}").into());
+    }
+    Ok(())
 }
 
 /// What a business hires tomorrow: its capacity (capital times `hours_per_capital`), and above
