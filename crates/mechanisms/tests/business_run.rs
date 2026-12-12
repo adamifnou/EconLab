@@ -234,3 +234,148 @@ fn a_business_holding_no_more_than_it_keeps_pays_nothing() {
         assert_eq!(day.count("pay"), 0, "bread {bread}");
     }
 }
+
+// ---- Found ----
+
+const STAKE: i64 = 5;
+
+/// Entities: households 0, 1 and 2 holding 50, 3 and 7 money, the bakery 3 (holding nothing,
+/// so Close and Pay change nothing), the state 4; with a `stake` of 5. A new business is 5, ...
+fn founding_world(founding: i64, seed: u64) -> econlab_model::Manifest {
+    let plan = Plan {
+        hours_per_capital: 2,
+        labour_per_capital: 2,
+        invest: 25,
+    };
+    let bakery = Bakery {
+        money: 0,
+        bread: 0,
+        capital: 0,
+    };
+    let mut manifest = business_manifest(&plan, &bakery);
+    let household = |money: i64| econlab_model::EntityGroup {
+        entity_type: "household".to_string(),
+        count: 1,
+        values: vec![("money".to_string(), Value::Integer(money))],
+        stocks: vec![],
+    };
+    let rest = manifest.initial.split_off(1);
+    manifest.initial = vec![household(50), household(3), household(7)];
+    manifest.initial.extend(rest);
+    set_parameter(&mut manifest, "business", "stake", Value::Integer(STAKE));
+    set_parameter(
+        &mut manifest,
+        "business",
+        "founding",
+        Value::Integer(founding),
+    );
+    manifest.seed = seed;
+    manifest
+}
+
+/// The businesses a day created, as (owner, money, status), in creation order.
+fn founded(day: &common::Day) -> Vec<(Value, i64, Status)> {
+    let world = day.model.world();
+    world
+        .entity_ids()
+        .skip(5)
+        .map(|id| {
+            (
+                world.property(id, "owner").unwrap(),
+                common::money_of(world, id),
+                world.status(id).unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_household_able_to_pay_the_stake_founds_a_business_with_it_when_founding_is_100_000() {
+    let day = run(founding_world(100_000, 1));
+    let owner = |number| Value::Reference(common::population::id(number));
+    assert_eq!(
+        founded(&day),
+        vec![
+            (owner(0), STAKE, Status::Active),
+            (owner(2), STAKE, Status::Active)
+        ]
+    );
+    assert_eq!([day.money(0), day.money(1), day.money(2)], [45, 3, 2]);
+    assert_eq!(day.count("found"), 2);
+    let sources: Vec<_> = day
+        .events
+        .iter()
+        .filter(|e| e.info.kind == "found")
+        .map(|e| e.info.source)
+        .collect();
+    assert_eq!(sources, [Some(day.ids[0]), Some(day.ids[2])]);
+}
+
+#[test]
+fn nobody_founds_a_business_when_founding_is_0() {
+    let day = run(founding_world(0, 1));
+    assert_eq!(founded(&day), vec![]);
+    assert_eq!([day.money(0), day.money(1), day.money(2)], [50, 3, 7]);
+    assert_eq!(day.count("found"), 0);
+}
+
+thread_local! {
+    static FOUNDERS: std::cell::RefCell<Vec<econlab_kernel::EntityId>> = const { std::cell::RefCell::new(vec![]) };
+}
+
+/// Stands in for `business`, as for wear: draws each household's "found" stream and notes the
+/// households that can pay the stake and whose draw is below 30,000.
+fn install_found_probe(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(daily("run", "settlement", |tick| {
+        let households: Vec<_> = tick.entity_ids().take(3).collect();
+        let mut founders = vec![];
+        for id in households {
+            let money = tick.property(id, "money").unwrap();
+            let draw = tick.random("found").for_entity(id).between(0, 99_999)?;
+            if matches!(money, Value::Integer(m) if m >= STAKE) && draw < 30_000 {
+                founders.push(id);
+            }
+        }
+        FOUNDERS.with(|found| *found.borrow_mut() = founders);
+        Ok(())
+    }));
+    Ok(())
+}
+
+#[test]
+fn a_household_founds_when_its_draw_from_the_found_stream_is_below_founding() {
+    let mut partial = 0;
+    for seed in 1..=12 {
+        let mut manifest = founding_world(30_000, seed);
+        let at = manifest
+            .modules
+            .iter()
+            .position(|m| m.id == "business")
+            .unwrap();
+        manifest.modules[at] = uses("business");
+        let mut modules = catalogue();
+        modules.retain(|m| m.id != "business");
+        modules.push(common::demand_stub(2));
+        modules.push(common::money_stub());
+        modules.push(module(
+            "business",
+            vec![Category::Ownership],
+            vec![],
+            vec![],
+            install_found_probe,
+        ));
+        run_with(manifest, &modules);
+        let expected = FOUNDERS.with(|found| found.borrow().clone());
+        partial += i64::from(expected.len() == 1);
+
+        let day = run(founding_world(30_000, seed));
+        let owners: Vec<_> = founded(&day).into_iter().map(|made| made.0).collect();
+        let wanted: Vec<_> = expected.iter().map(|id| Value::Reference(*id)).collect();
+        assert_eq!(owners, wanted, "seed {seed}");
+        assert_eq!(day.count("found"), expected.len(), "seed {seed}");
+    }
+    assert!(
+        partial > 0,
+        "no seed had exactly one founder: the test proves too little"
+    );
+}
