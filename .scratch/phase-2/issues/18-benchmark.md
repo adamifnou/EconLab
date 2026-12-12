@@ -1,6 +1,6 @@
 # 18: The benchmark: how fast, how big, how long
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** 17
 **SRS:** 3.2, 19.1, 22 (Phase 2, item 5), AC-20
@@ -96,15 +96,15 @@ New package `econlab-bench` (workspace member): `growth_village`, `median`, `per
 
 ## Acceptance criteria
 
-- [ ] `median` and `percentile` give nearest-rank results on known inputs, including empty, one-element and unsorted slices, and p = 0, 50, 95 and 100.
-- [ ] The memory counter shows live heap rising by roughly the size of an allocation, and falling back once it is freed. Peak survives the free and resets on request.
-- [ ] `growth_village(n)` validates and runs 30 days with checks passing, for n = 100 and 1,000. It is deterministic: two runs with the same seed give identical checkpoints.
-- [ ] Over 5 simulated years at 100 people, the scenario keeps people, open businesses and money circulating: none of them reaches zero, and the population stays within ±50% of the start.
-- [ ] `cargo run --release -p econlab-bench -- --quick` finishes and writes a report with every SRS 19.1 field present. A test runs the quick report's generator and checks its headings.
-- [ ] The full benchmark has been run on the user's Mac, and `docs/benchmarks/phase-2.md` is committed with real numbers and a stated AC-20 verdict, whether it passes or fails.
-- [ ] If AC-20 fails, a follow-up ticket exists that names the slow part, using the report's numbers.
-- [ ] The kernel depends on no economic mechanism, reads no clock, and builds for WebAssembly.
-- [ ] `npm run check` passes.
+- [x] `median` and `percentile` give nearest-rank results on known inputs, including empty, one-element and unsorted slices, and p = 0, 50, 95 and 100.
+- [x] The memory counter shows live heap rising by roughly the size of an allocation, and falling back once it is freed. Peak survives the free and resets on request.
+- [x] `growth_village(n)` validates and runs 30 days with checks passing, for n = 100 and 1,000. It is deterministic: two runs with the same seed give identical checkpoints.
+- [x] Over 5 simulated years at 100 people, the scenario keeps people, open businesses and money circulating: none of them reaches zero, and the population stays within ±50% of the start.
+- [x] `cargo run --release -p econlab-bench -- --quick` finishes and writes a report with every SRS 19.1 field present. A test runs the quick report's generator and checks its headings.
+- [x] The full benchmark has been run on the user's Mac, and `docs/benchmarks/phase-2.md` is committed with real numbers and a stated AC-20 verdict, whether it passes or fails.
+- [x] (not needed: AC-20 passed) If AC-20 fails, a follow-up ticket exists that names the slow part, using the report's numbers.
+- [x] The kernel depends on no economic mechanism, reads no clock, and builds for WebAssembly.
+- [x] `npm run check` passes.
 
 ## Decisions
 
@@ -122,3 +122,4 @@ New package `econlab-bench` (workspace member): `growth_village`, `median`, `per
 - [x] Review fix: the bakery's capital and money scale with `people`, so 1,000 people keep a bakery open (it closed on day 6 before); founding lowered to 100.
 - [x] Review fix: `heap_explained` gives the AC-20 memory verdict a PASS or FAIL.
 - [x] Review fix: one bakery per 100 people, so bakeries open and close within a year at 1,000 people.
+- [x] Full benchmark run on an Apple M2 and committed: AC-20 PASS (50 years at 10,000 people in 463 s of tick time; heap growth within what added entities explain).
