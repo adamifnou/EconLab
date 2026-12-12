@@ -273,7 +273,10 @@ fn scenario(out: &mut String) {
          starts at 25; each newborn has about 0.58 children, so in the long run it falls. Issued \
          money grows linearly and piles up in households. Adults offer 8 hours but need 6, so \
          wages and prices drift down toward their floor. The adjusting-prices mechanism still \
-         runs every tick.\n\n",
+         runs every tick. The village starts with one bakery per 100 people. Larger villages go \
+         through a start-up dip: at 10,000 people, unmet need briefly reaches about 80% around \
+         day 60 while wages hit their floor before prices do, recovering by day 120, with later \
+         dips near 40%, so the one-year tiers include it.\n\n",
     );
 }
 
