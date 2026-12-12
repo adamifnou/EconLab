@@ -96,3 +96,4 @@ New in `econlab-model`: `describe_catalogue`, `Model::summary`. New in `econlab-
 - [x] 2. `Model::summary` gives tick, living counts, stock totals, and sums and means over living entities (`crates/model/tests/summary.rs`).
 - [x] 3. An overflowing whole-number sum reads null without panicking (passed on arrival; kept as protection).
 - [x] 4. The real catalogue, the Phase 1 village and growth_village(100) after 30 days, and `examples/first-village.json` at day 30 against `tests/fixtures/first-village-day-30.json` (passed on arrival; protection and shared fixture).
+- [x] 5. wasm `catalogue()` and `check()` (stage `file` or `economy` with the error message), in Chromium (`tests/browser/engine.spec.js`).
