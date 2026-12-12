@@ -105,3 +105,4 @@ No module's results change. Every existing test passes unchanged.
 ## Progress
 
 - Event retention: `retain_events` and `dropped_events` keep the last n completed ticks' untaken events.
+- `World::living` lists a type's unended entities from a per-type index.

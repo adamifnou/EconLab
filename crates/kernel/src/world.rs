@@ -12,6 +12,8 @@ use crate::transaction::{Change, Event};
 pub(crate) struct TypeEntry {
     pub(crate) definition: EntityType,
     pub(crate) table: Table,
+    /// Entities neither ended nor archived, so `living` need not scan every entity.
+    pub(crate) living: BTreeSet<EntityId>,
 }
 
 #[derive(Debug)]
@@ -95,6 +97,7 @@ impl World {
         self.types.push(TypeEntry {
             definition: entity_type,
             table,
+            living: BTreeSet::new(),
         });
         Ok(())
     }
@@ -145,6 +148,7 @@ impl World {
             created_at: tick,
             status: Status::Created,
         });
+        self.types[type_index].living.insert(id);
         Ok(id)
     }
 
@@ -188,6 +192,14 @@ impl World {
     }
 
     /// In identifier order.
+    /// The entities of one type that are neither ended nor archived, in identifier order.
+    pub fn living(&self, type_name: &str) -> impl Iterator<Item = EntityId> {
+        self.type_index
+            .get(type_name)
+            .into_iter()
+            .flat_map(|&index| self.types[index].living.iter().copied())
+    }
+
     pub fn entity_ids(&self) -> impl Iterator<Item = EntityId> {
         (0..self.entities.len() as u64).map(EntityId)
     }
@@ -246,6 +258,10 @@ impl World {
                 resource: resource.to_string(),
             });
         }
+        if status == Status::Ended {
+            let type_index = self.entities[index].type_index;
+            self.types[type_index].living.remove(&id);
+        }
         self.entities[index].status = status;
         Ok(())
     }
@@ -258,6 +274,7 @@ impl World {
                 if let Some(record) = self.entities.pop() {
                     debug_assert_eq!(entity.0 as usize, self.entities.len());
                     self.types[record.type_index].table.pop_row();
+                    self.types[record.type_index].living.remove(entity);
                 }
             }
             Change::Property {
@@ -302,6 +319,12 @@ impl World {
             Change::Status { entity, before, .. } => {
                 if let Ok(index) = self.record_index(*entity) {
                     self.entities[index].status = *before;
+                    let type_index = self.entities[index].type_index;
+                    if before.is_closed() {
+                        self.types[type_index].living.remove(entity);
+                    } else {
+                        self.types[type_index].living.insert(*entity);
+                    }
                 }
             }
         }
