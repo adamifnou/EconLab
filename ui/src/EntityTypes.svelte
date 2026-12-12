@@ -4,6 +4,7 @@
 
   let { manifest = $bindable() }: { manifest: any } = $props();
   const uid = $props.id();
+  const started: string[] = [];
   const kind = (valueType: any): string => (typeof valueType === "string" ? valueType : Object.keys(valueType)[0]);
 </script>
 
@@ -12,7 +13,18 @@
   {#each manifest.entity_types as type, i}
     <fieldset>
       <legend>Entity type {type.name}</legend>
-      <label>Entity type name <input type="text" value={type.name} oninput={(e) => renameEntityType(manifest, i, e.currentTarget.value)} /></label>
+      <label>Entity type name <input
+          type="text"
+          value={type.name}
+          onfocus={() => (started[i] = type.name)}
+          oninput={(e) => (type.name = e.currentTarget.value)}
+          onchange={() => {
+            // Groups move once, when the edit ends, from the name the edit started with.
+            const final = type.name;
+            type.name = started[i] ?? final;
+            renameEntityType(manifest, i, final);
+          }}
+        /></label>
       <button onclick={() => manifest.entity_types.splice(i, 1)}>Remove entity type {type.name}</button>
       <button onclick={() => type.properties.push(blankProperty(uniqueName(type.properties, "property")))}>Add property</button>
       {#each type.properties as property, j}
