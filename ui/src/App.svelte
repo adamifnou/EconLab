@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { check, engine_version, tidy } from "./engine";
+  import { check, engine_version, modules, tidy } from "./engine";
   import firstVillage from "../../examples/first-village.json?raw";
   import growthVillage from "../../examples/growth-village.json?raw";
   import { readManifest, writeManifest } from "./lib/manifest_text";
@@ -16,7 +16,7 @@
 
   let manifest: any = $state(newManifest(engine_version()));
   let verdict: Verdict | undefined = $state();
-  const targets = $derived(verdict ? refusalTargets(verdict, manifest) : []);
+  const targets = $derived(verdict ? refusalTargets(verdict, manifest, modules) : []);
 
   // Debounced: the engine checks the text once typing pauses.
   $effect(() => {

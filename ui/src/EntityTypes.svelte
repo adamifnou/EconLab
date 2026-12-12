@@ -12,7 +12,7 @@
   {#each manifest.entity_types as type, i}
     <fieldset>
       <legend>Entity type {type.name}</legend>
-      <label>Entity type name <input type="text" value={type.name} oninput={(e) => renameEntityType(manifest, type.name, e.currentTarget.value)} /></label>
+      <label>Entity type name <input type="text" value={type.name} oninput={(e) => renameEntityType(manifest, i, e.currentTarget.value)} /></label>
       <button onclick={() => manifest.entity_types.splice(i, 1)}>Remove entity type {type.name}</button>
       <button onclick={() => type.properties.push(blankProperty(uniqueName(type.properties, "property")))}>Add property</button>
       {#each type.properties as property, j}

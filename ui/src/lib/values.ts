@@ -3,7 +3,8 @@ export type ValueType = "Boolean" | "String" | { Integer: object } | { Float: ob
 export type Value = Record<string, unknown>;
 export type Parsed = { value: Value } | { error: string };
 
-export const valueToText = (value: Value): string => String(Object.values(value)[0]);
+// A bare "Null" has no payload, so it shows as empty text.
+export const valueToText = (value: Value | "Null"): string => (value === "Null" ? "" : String(Object.values(value)[0]));
 
 // Range is not judged here: only the engine's check does that.
 export const textToValue = (type: ValueType, text: string): Parsed => {

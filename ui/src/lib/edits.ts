@@ -16,9 +16,18 @@ export const moveModule = (m: Any, index: number, by: -1 | 1) => {
 
 export const removeModule = (m: Any, index: number) => m.modules.splice(index, 1);
 
-export const renameEntityType = (m: Any, from: string, to: string) => {
-  for (const t of m.entity_types) if (t.name === from) t.name = to;
-  for (const g of m.initial) if (g.entity_type === from) g.entity_type = to;
+// Renames the type at `index`. Starting groups follow it; when several types share the old name,
+// the k-th group of that name belongs to the k-th such type (a guess: groups carry only the name).
+export const renameEntityType = (m: Any, index: number, to: string) => {
+  const from = m.entity_types[index].name;
+  const sharing = m.entity_types.filter((t: Any) => t.name === from);
+  const nth = sharing.indexOf(m.entity_types[index]);
+  m.initial
+    .filter((g: Any) => g.entity_type === from)
+    .forEach((g: Any, k: number) => {
+      if (sharing.length === 1 || k === nth) g.entity_type = to;
+    });
+  m.entity_types[index].name = to;
 };
 
 export const blankEntityType = (name: string) => ({ name, version: 1n, properties: [] });
