@@ -36,3 +36,34 @@ test("running first-village for 30 days shows the same figures as the native run
     await expect(row.getByRole("cell").nth(1), label).toHaveText(String(value));
   }
 });
+
+const runRegion = (page) => page.getByRole("region", { name: "Run", exact: true });
+const runButton = (page) => runRegion(page).getByRole("button", { name: "Run", exact: true });
+
+test("Run is disabled while the check refuses the model, and enabled again once it is fine", async ({ page }) => {
+  await page.goto("http://localhost:4173/");
+  await page.getByLabel("Open example", { exact: true }).selectOption("first-village.json");
+  const check = page.getByRole("region", { name: "Check result", exact: true });
+  await expect(check).toContainText("ready to run");
+  await expect(runButton(page)).toBeEnabled();
+
+  await page.getByRole("button", { name: "Remove module subsistence", exact: true }).click();
+  await expect(check).toContainText(
+    "module administrative_allocation requires interface household_demand version 2, which no earlier module provides",
+  );
+  await expect(check).not.toHaveAttribute("aria-busy", "true");
+  await expect(runButton(page)).toBeDisabled();
+
+  await page.getByLabel("Open example", { exact: true }).selectOption("first-village.json");
+  await expect(check).toContainText("ready to run");
+  await expect(runButton(page)).toBeEnabled();
+});
+
+test("years cannot be chosen when the calendar has no year period", async ({ page }) => {
+  await page.goto("http://localhost:4173/");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("untitled");
+
+  const unit = runRegion(page).getByLabel("Unit", { exact: true });
+  await expect(unit.locator("option", { hasText: "days" })).toBeEnabled();
+  await expect(unit.locator("option", { hasText: "years" })).toBeDisabled();
+});
