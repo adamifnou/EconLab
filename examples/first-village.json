@@ -1,0 +1,269 @@
+{
+  "format": 1,
+  "name": "village",
+  "version": 1,
+  "engine": "0.1.0",
+  "modules": [
+    {
+      "id": "subsistence",
+      "version": 2,
+      "parameters": [
+        [
+          "household",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "bread"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "recipe",
+      "version": 1,
+      "parameters": [
+        [
+          "producer",
+          {
+            "String": "bakery"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "bread"
+          }
+        ],
+        [
+          "labour_per_batch",
+          {
+            "Integer": 8
+          }
+        ],
+        [
+          "good_per_batch",
+          {
+            "Integer": 4
+          }
+        ]
+      ]
+    },
+    {
+      "id": "administrative_allocation",
+      "version": 2,
+      "parameters": [
+        [
+          "household",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "producer",
+          {
+            "String": "bakery"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "bread"
+          }
+        ]
+      ]
+    }
+  ],
+  "absent": [
+    "Information",
+    "Demographics",
+    "Finance",
+    "Ownership",
+    "Institutions",
+    "ExternalSector"
+  ],
+  "entity_types": [
+    {
+      "name": "household",
+      "version": 1,
+      "properties": [
+        {
+          "name": "need",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "hours",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "wanted",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "urgent",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "unmet",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    },
+    {
+      "name": "bakery",
+      "version": 1,
+      "properties": []
+    }
+  ],
+  "resources": [
+    {
+      "name": "labour",
+      "unit": "hour",
+      "nature": "Renewable",
+      "storable": false,
+      "transformable": true,
+      "transferable": true,
+      "location_dependent": false
+    },
+    {
+      "name": "bread",
+      "unit": "loaf",
+      "nature": "Consumable",
+      "storable": true,
+      "transformable": true,
+      "transferable": true,
+      "location_dependent": false
+    }
+  ],
+  "initial": [
+    {
+      "entity_type": "household",
+      "count": 10,
+      "values": [
+        [
+          "need",
+          {
+            "Integer": 3
+          }
+        ],
+        [
+          "hours",
+          {
+            "Integer": 8
+          }
+        ],
+        [
+          "wanted",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "unmet",
+          {
+            "Integer": 0
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "bakery",
+      "count": 1,
+      "values": [],
+      "stocks": []
+    }
+  ],
+  "calendar": {
+    "unit": "day",
+    "periods": []
+  },
+  "phases": [
+    "demographics",
+    "policy",
+    "information",
+    "planning",
+    "production",
+    "allocation",
+    "settlement",
+    "insolvency",
+    "consumption"
+  ],
+  "seed": 1
+}
