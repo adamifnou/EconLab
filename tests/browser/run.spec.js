@@ -67,3 +67,56 @@ test("years cannot be chosen when the calendar has no year period", async ({ pag
   await expect(unit.locator("option", { hasText: "days" })).toBeEnabled();
   await expect(unit.locator("option", { hasText: "years" })).toBeDisabled();
 });
+
+test("a year of growth-village is charted, and the figures change while it runs", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("http://localhost:4173/");
+  await page.getByLabel("Open example", { exact: true }).selectOption("growth-village.json");
+  await page
+    .getByRole("group", { name: "Module issued_money", exact: true })
+    .getByLabel("amount", { exact: true })
+    .fill("20");
+  await expect(page.getByRole("region", { name: "Check result", exact: true })).toContainText("ready to run");
+
+  const run = runRegion(page);
+  const results = page.getByRole("region", { name: "Results", exact: true });
+  const table = results.getByRole("table", { name: "Latest summary" });
+  const status = page.getByRole("region", { name: "Run status", exact: true });
+  const labels = ["living household", "household money (sum)", "bakery price (mean)"];
+  const readings = async () =>
+    Object.fromEntries(
+      await Promise.all(
+        labels.map(async (label) => [
+          label,
+          await table
+            .getByRole("row")
+            .filter({ has: page.getByRole("cell", { name: label, exact: true }) })
+            .getByRole("cell")
+            .nth(1)
+            .textContent(),
+        ]),
+      ),
+    );
+  const runFor = async (n, unit, lastDay) => {
+    await run.getByLabel("Run for", { exact: true }).fill(n);
+    await run.getByLabel("Unit", { exact: true }).selectOption(unit);
+    await runButton(page).click();
+    await expect(table.locator("caption")).toHaveText(`Day ${lastDay}`, { timeout: 200_000 });
+    await expect(status).toContainText("done");
+  };
+
+  await runFor("1", "days", 1);
+  const day1 = await readings();
+  await runFor("1", "years", 360);
+  const year1 = await readings();
+  for (const label of labels) expect(year1[label], label).not.toBe(day1[label]);
+
+  const chart = (name) => results.getByRole("figure", { name, exact: true });
+  for (const name of ["Living", "Stocks", "Properties"]) {
+    await expect(chart(name).locator("canvas").first()).toBeAttached();
+  }
+  await expect(chart("Living").locator(".u-legend")).toContainText("living household");
+  await expect(chart("Properties").locator(".u-legend")).toContainText("household money (sum)");
+  await results.getByLabel("Property statistic", { exact: true }).selectOption("mean");
+  await expect(chart("Properties").locator(".u-legend")).toContainText("bakery price (mean)");
+});
