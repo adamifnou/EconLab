@@ -63,16 +63,8 @@ impl Run {
     /// Runs up to `days` ticks; a JSON list with one summary per tick run. A step error stops
     /// the run for good and is kept in `error()`.
     pub fn step(&mut self, days: u32) -> String {
-        let mut summaries = vec![];
-        for _ in 0..days {
-            if self.error.is_some() {
-                break;
-            }
-            match self.model.step() {
-                Ok(_) => summaries.push(self.model.summary()),
-                Err(error) => self.error = Some(error.to_string()),
-            }
-        }
+        let (summaries, error) = self.model.step_days(days);
+        self.error = error;
         format!("[{}]", summaries.join(","))
     }
 

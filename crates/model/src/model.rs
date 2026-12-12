@@ -102,6 +102,20 @@ impl Model {
         &self.manifest
     }
 
+    /// Runs up to `days` ticks, dropping each tick's events and keeping its summary. Stops at
+    /// the first step error and returns it as text; a stopped run returns it again.
+    pub fn step_days(&mut self, days: u32) -> (Vec<String>, Option<String>) {
+        let mut summaries = vec![];
+        for _ in 0..days {
+            if let Err(error) = self.simulation.step() {
+                return (summaries, Some(error.to_string()));
+            }
+            self.simulation.take_events();
+            summaries.push(self.summary());
+        }
+        (summaries, None)
+    }
+
     /// The world as JSON: the tick, living counts, total stocks, and the sum and mean of every
     /// number property over living entities. A whole-number sum that overflows becomes `null`.
     pub fn summary(&self) -> String {
