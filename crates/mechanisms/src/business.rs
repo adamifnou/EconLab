@@ -50,31 +50,16 @@ pub(crate) fn module() -> Module {
             text_parameter("every"),
         ],
         install: |setup| {
-            let producer = text(setup, "producer")?;
-            let (good, capital) = (text(setup, "good")?, text(setup, "capital")?);
-            let labour = text(setup, "labour")?;
-            let wear = whole(setup, "wear")?;
             let every = text(setup, "every")?;
-            refuse_unusable(
-                setup,
-                &Names {
-                    producer: &producer,
-                    owner: &text(setup, "owner")?,
-                    recipient: &text(setup, "recipient")?,
-                    resources: [&labour, &good, &capital],
-                    money: &text(setup, "money")?,
-                    every: &every,
-                },
-            )?;
             let config = Run {
-                producer: producer.clone(),
+                producer: text(setup, "producer")?,
                 owner: text(setup, "owner")?,
                 recipient: text(setup, "recipient")?,
-                labour: labour.clone(),
-                good: good.clone(),
-                capital: capital.clone(),
+                labour: text(setup, "labour")?,
+                good: text(setup, "good")?,
+                capital: text(setup, "capital")?,
                 money: text(setup, "money")?,
-                wear,
+                wear: whole(setup, "wear")?,
                 close_below: whole(setup, "close_below")?,
                 keep_per_hour: whole(setup, "keep_per_hour")?,
                 stake: whole(setup, "stake")?,
@@ -83,17 +68,10 @@ pub(crate) fn module() -> Module {
                 labour_per_capital: whole(setup, "labour_per_capital")?,
                 invest: whole(setup, "invest")?,
             };
-            let planning = config.clone();
-            let build_producer = producer.clone();
-            let build_capital = capital.clone();
-            let (hours_per_capital, labour_per_capital) =
-                (config.hours_per_capital, config.labour_per_capital);
+            refuse_unusable(setup, &config, &every)?;
+            let (building, planning) = (config.clone(), config.clone());
             setup.add_process(daily("build", "planning", move |tick| {
-                build(
-                    tick,
-                    (&build_producer, &labour, &build_capital),
-                    (hours_per_capital, labour_per_capital),
-                )
+                build(tick, &building)
             }));
             // The last tick of each period is the one whose number is a multiple of its length.
             setup.add_process(Process {
@@ -109,31 +87,22 @@ pub(crate) fn module() -> Module {
     }
 }
 
-/// The names the module is told to use, which must all be there and fit.
-struct Names<'a> {
-    producer: &'a str,
-    owner: &'a str,
-    recipient: &'a str,
-    /// The labour, the good and the capital.
-    resources: [&'a str; 3],
-    money: &'a str,
-    every: &'a str,
-}
-
 /// Refuses, saying why, what the module cannot run on.
-fn refuse_unusable(setup: &mut Setup<'_>, names: &Names<'_>) -> Result<(), Failure> {
-    if setup.ticks(names.every).is_none() {
-        return Err(format!("{} is not a unit or period of the calendar", names.every).into());
+fn refuse_unusable(setup: &mut Setup<'_>, config: &Run, every: &str) -> Result<(), Failure> {
+    if setup.ticks(every).is_none() {
+        return Err(format!("{every} is not a unit or period of the calendar").into());
     }
     let world = setup.world();
-    let Names {
+    let Run {
         producer,
         owner,
         recipient,
-        resources,
+        labour,
+        good,
+        capital,
         money,
-        every: _,
-    } = *names;
+        ..
+    } = config;
     let types = [
         ("producer", producer),
         ("owner", owner),
@@ -141,26 +110,22 @@ fn refuse_unusable(setup: &mut Setup<'_>, names: &Names<'_>) -> Result<(), Failu
     ];
     for (at, first) in types.into_iter().enumerate() {
         for second in types.into_iter().skip(at + 1) {
-            check::different("type", first, second)?;
+            check::different("type", (first.0, first.1), (second.0, second.1))?;
         }
     }
-    let kinds = [
-        ("labour", resources[0]),
-        ("good", resources[1]),
-        ("capital", resources[2]),
-    ];
+    let kinds = [("labour", labour), ("good", good), ("capital", capital)];
     for (at, first) in kinds.into_iter().enumerate() {
         for second in kinds.into_iter().skip(at + 1) {
-            check::different("resource", first, second)?;
+            check::different("resource", (first.0, first.1), (second.0, second.1))?;
         }
     }
     for (_, resource) in kinds {
         check::transferable(world, resource)?;
     }
-    check::transformable(world, resources[0])?;
-    check::transformable(world, resources[2])?;
-    if !check::resource(world, resources[2])?.storable {
-        return Err(format!("resource {} is not storable", resources[2]).into());
+    check::transformable(world, labour)?;
+    check::transformable(world, capital)?;
+    if !check::resource(world, capital)?.storable {
+        return Err(format!("resource {capital} is not storable").into());
     }
     check::entity_type(world, producer, &["hiring", money], &["hiring", money])?;
     check::minimum(world, producer, "hiring", 0)?;
@@ -173,7 +138,7 @@ fn refuse_unusable(setup: &mut Setup<'_>, names: &Names<'_>) -> Result<(), Failu
         found
             .properties
             .iter()
-            .find(|property| property.name == money)
+            .find(|property| property.name == *money)
     });
     if starts_with.is_some_and(|property| property.default != Value::Integer(0)) {
         return Err(format!("property {money} of type {producer} must default to 0").into());
@@ -186,13 +151,16 @@ fn refuse_unusable(setup: &mut Setup<'_>, names: &Names<'_>) -> Result<(), Failu
     Ok(())
 }
 
+/// The hours of labour the capital of a business employs each day.
+fn capacity(world: &World, config: &Run, id: EntityId) -> Result<i64, Failure> {
+    let held = world.stock(id, &config.capital)?;
+    Ok(held.checked_mul(config.hours_per_capital).ok_or(OVERFLOW)?)
+}
+
 /// What a business hires tomorrow: its capacity (capital times `hours_per_capital`), and above
 /// it `invest`% of that (at least `labour_per_capital`) when it sold out.
 fn hiring(world: &World, config: &Run, id: EntityId) -> Result<i64, Failure> {
-    let capacity = world
-        .stock(id, &config.capital)?
-        .checked_mul(config.hours_per_capital)
-        .ok_or(OVERFLOW)?;
+    let capacity = capacity(world, config, id)?;
     if world.stock(id, &config.good)? > 0 {
         return Ok(capacity);
     }
@@ -213,20 +181,16 @@ fn plan(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
 
 /// Of the labour each business holds, what is above its capacity becomes capital, in whole
 /// units of `labour_per_capital`.
-fn build(
-    tick: &mut Tick<'_>,
-    (producer, labour, capital): (&str, &str, &str),
-    (hours_per_capital, labour_per_capital): (i64, i64),
-) -> Result<(), Failure> {
+fn build(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
+    let (labour, capital) = (&config.labour, &config.capital);
     let mut tx = tick.begin("build", None, &[], &[])?;
-    for id in active(&tx, producer) {
-        let capacity = tx
-            .stock(id, capital)?
-            .checked_mul(hours_per_capital)
-            .ok_or(OVERFLOW)?;
-        let units = (tx.stock(id, labour)? - capacity).max(0) / labour_per_capital;
+    for id in active(&tx, &config.producer) {
+        let above = tx.stock(id, labour)? - capacity(&tx, config, id)?;
+        let units = above.max(0) / config.labour_per_capital;
         if units > 0 {
-            let used = units.checked_mul(labour_per_capital).ok_or(OVERFLOW)?;
+            let used = units
+                .checked_mul(config.labour_per_capital)
+                .ok_or(OVERFLOW)?;
             tx.transform(id, &[(labour, used)], &[(capital, units)])?;
         }
     }
@@ -253,18 +217,25 @@ struct Run {
     invest: i64,
 }
 
-/// One run. Wear: each unit of capital wears out if its draw from the business's `wear` stream
-/// is below `wear`. Close: a business with less money than `close_below` gives all it has to
-/// its owner, or else the recipient, and ends.
+/// One run: Wear, then Close, Pay and Found. Wear: each unit of capital wears out if its draw
+/// from the business's `wear` stream is below `wear`. Close: a business with less money than
+/// `close_below` gives all it has to its owner, or else the recipient, and ends. Pay: a business
+/// pays what it holds above what tomorrow's hiring needs. Found: households found businesses.
 fn run(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
+    // Looked up once; it is only an error if a business needs it and there is not exactly one.
+    let recipients = active(tick, &config.recipient);
+    let recipient = match recipients.as_slice() {
+        &[only] => Ok(only),
+        _ => Err(format!("need one active {}", config.recipient)),
+    };
     wear(tick, config)?;
     for id in active(tick, &config.producer) {
         if integer(tick, id, &config.money)? < config.close_below {
-            close(tick, config, id)?;
+            close(tick, config, &recipient, id)?;
         }
     }
     for id in active(tick, &config.producer) {
-        pay(tick, config, id)?;
+        pay(tick, config, &recipient, id)?;
     }
     found(tick, config)
 }
@@ -293,7 +264,8 @@ fn found(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
     Ok(())
 }
 
-/// shortcut: one draw per unit, so the cost grows with the capital held.
+/// shortcut: one draw per unit of capital, so a run costs the capital held, upgrade if a world
+/// holds capital in the millions.
 fn wear(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
     let chance = config.wear;
     if chance == 0 {
@@ -319,27 +291,29 @@ fn wear(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
     Ok(())
 }
 
-/// The business's owner if it is an active entity of the owner type, else the one recipient.
-fn heir(tick: &Tick<'_>, config: &Run, business: EntityId) -> Result<EntityId, Failure> {
+/// The business's owner if it is an active entity of the owner type, else the recipient.
+fn heir(
+    tick: &Tick<'_>,
+    config: &Run,
+    recipient: &Result<EntityId, String>,
+    business: EntityId,
+) -> Result<EntityId, Failure> {
     if let Value::Reference(owner) = tick.property(business, "owner")?
-        && active(tick, &config.owner).contains(&owner)
+        && tick.type_name(owner).is_ok_and(|name| name == config.owner)
+        && matches!(tick.status(owner), Ok(Status::Active))
     {
         return Ok(owner);
     }
-    recipient(tick, config)
-}
-
-/// The one active entity of the recipient type.
-fn recipient(tick: &Tick<'_>, config: &Run) -> Result<EntityId, Failure> {
-    let recipients = active(tick, &config.recipient);
-    let &[recipient] = recipients.as_slice() else {
-        return Err(format!("need one active {}", config.recipient).into());
-    };
-    Ok(recipient)
+    Ok(recipient.clone()?)
 }
 
 /// Pays the heir the money above `keep_per_hour` times tomorrow's hiring.
-fn pay(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<(), Failure> {
+fn pay(
+    tick: &mut Tick<'_>,
+    config: &Run,
+    recipient: &Result<EntityId, String>,
+    id: EntityId,
+) -> Result<(), Failure> {
     let keep = hiring(tick, config, id)?
         .checked_mul(config.keep_per_hour)
         .ok_or(OVERFLOW)?;
@@ -347,7 +321,7 @@ fn pay(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<(), Failure> {
     if extra <= 0 {
         return Ok(());
     }
-    let heir = heir(tick, config, id)?;
+    let heir = heir(tick, config, recipient, id)?;
     let mut tx = tick.begin("pay", Some(id), &[heir], &[])?;
     let had = integer(&tx, heir, &config.money)?;
     let total = had.checked_add(extra).ok_or(OVERFLOW)?;
@@ -357,9 +331,14 @@ fn pay(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<(), Failure> {
 }
 
 /// Gives money, good and labour to the heir and the capital to the recipient, and ends it.
-fn close(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<(), Failure> {
-    let heir = heir(tick, config, id)?;
-    let recipient = recipient(tick, config)?;
+fn close(
+    tick: &mut Tick<'_>,
+    config: &Run,
+    recipient: &Result<EntityId, String>,
+    id: EntityId,
+) -> Result<(), Failure> {
+    let heir = heir(tick, config, recipient, id)?;
+    let recipient = recipient.clone()?;
     let mut tx = tick.begin("close", Some(id), &[heir, recipient], &[])?;
     let money = integer(&tx, id, &config.money)?;
     if money > 0 {
