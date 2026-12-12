@@ -183,3 +183,156 @@ test("a refusal naming a parameter marks that parameter's input", async ({ page 
     "true",
   );
 });
+
+// Behaviour 10: every section of the form is reachable without typing JSON. Added items start
+// with whatever default name the page picks, so tests rename the newly added one (the last of its
+// kind) before looking for its group.
+const openNew = async (page) => {
+  await page.goto("http://localhost:4173/");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("untitled");
+};
+const openExample = async (page, file) => {
+  await page.goto("http://localhost:4173/");
+  await page.getByLabel("Open example", { exact: true }).selectOption(file);
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("village");
+};
+const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+const group = (page, name) => page.getByRole("group", { name, exact: true });
+
+test("categories are ticked as absent and unticking removes one from the saved file", async ({
+  page,
+}) => {
+  await openNew(page);
+  await expect(page.getByLabel("Finance absent", { exact: true })).toBeChecked();
+
+  await page.getByLabel("Finance absent", { exact: true }).uncheck();
+
+  const { absent } = await savedJson(page);
+  expect(absent).not.toContain("Finance");
+  expect(absent).toHaveLength(8);
+});
+
+test("entity types and their properties can be added, renamed, retyped and removed", async ({
+  page,
+}) => {
+  await openNew(page);
+  await button(page, "Add entity type").click();
+  await page.getByLabel("Entity type name", { exact: true }).last().fill("farm");
+  const farm = group(page, "Entity type farm");
+  await button(farm, "Add property").click();
+  await farm.getByLabel("Property name", { exact: true }).last().fill("yield");
+  await farm.getByLabel("Value type", { exact: true }).last().selectOption("Boolean");
+
+  let saved1 = await savedJson(page);
+  expect(saved1.entity_types.map((t) => t.name)).toEqual(["farm"]);
+  expect(saved1.entity_types[0].properties.map((p) => [p.name, p.value_type])).toEqual([
+    ["yield", "Boolean"],
+  ]);
+
+  await button(farm, "Remove property yield").click();
+  saved1 = await savedJson(page);
+  expect(saved1.entity_types[0].properties).toEqual([]);
+});
+
+test("renaming an entity type renames the starting groups that use it; removing one drops it", async ({
+  page,
+}) => {
+  await openExample(page, "first-village.json");
+  await group(page, "Entity type household")
+    .getByLabel("Entity type name", { exact: true })
+    .fill("family");
+
+  let m = await savedJson(page);
+  expect(m.entity_types.map((t) => t.name)).toEqual(["family", "bakery"]);
+  expect(m.initial.map((g) => g.entity_type)).toEqual(["family", "bakery"]);
+
+  await button(page, "Remove entity type bakery").click();
+  m = await savedJson(page);
+  expect(m.entity_types.map((t) => t.name)).toEqual(["family"]);
+});
+
+test("a resource can be added with its unit, nature and flags, then removed", async ({ page }) => {
+  await openNew(page);
+  await button(page, "Add resource").click();
+  await page.getByLabel("Resource name", { exact: true }).last().fill("wheat");
+  const wheat = group(page, "Resource wheat");
+  await wheat.getByLabel("Unit", { exact: true }).fill("kg");
+  await wheat.getByLabel("Nature", { exact: true }).selectOption("Durable");
+  await wheat.getByLabel("Storable", { exact: true }).setChecked(true);
+  await wheat.getByLabel("Transformable", { exact: true }).setChecked(false);
+  await wheat.getByLabel("Transferable", { exact: true }).setChecked(true);
+  await wheat.getByLabel("Location dependent", { exact: true }).setChecked(true);
+
+  let m = await savedJson(page);
+  expect(m.resources).toEqual([
+    {
+      name: "wheat",
+      unit: "kg",
+      nature: "Durable",
+      storable: true,
+      transformable: false,
+      transferable: true,
+      location_dependent: true,
+    },
+  ]);
+
+  await button(wheat, "Remove resource wheat").click();
+  m = await savedJson(page);
+  expect(m.resources).toEqual([]);
+});
+
+test("a starting group is added with entity type, count, property value and stock, then removed", async ({
+  page,
+}) => {
+  await openExample(page, "first-village.json");
+  await button(page, "Add starting group").click();
+  const added = group(page, "Starting group 3");
+  await added.getByLabel("Entity type", { exact: true }).selectOption("household");
+  await added.getByLabel("Count", { exact: true }).fill("4");
+  await added.getByLabel("need", { exact: true }).fill("5");
+  await button(added, "Add stock").click();
+  await added.getByLabel("Stock resource", { exact: true }).selectOption("bread");
+  await added.getByLabel("bread", { exact: true }).fill("7");
+
+  let m = await savedJson(page);
+  expect(m.initial).toHaveLength(3);
+  expect(m.initial[2].entity_type).toBe("household");
+  expect(m.initial[2].count).toBe(4);
+  expect(m.initial[2].values).toContainEqual(["need", { Integer: 5 }]);
+  expect(m.initial[2].stocks).toEqual([["bread", 7]]);
+
+  await button(page, "Remove starting group 3").click();
+  m = await savedJson(page);
+  expect(m.initial).toHaveLength(2);
+});
+
+test("the calendar unit and periods are edited, and the phases are shown but not editable", async ({
+  page,
+}) => {
+  await openNew(page);
+  await page.getByLabel("Calendar unit", { exact: true }).fill("week");
+  await button(page, "Add period").click();
+  await page.getByLabel("Period name", { exact: true }).last().fill("month");
+  await page.getByLabel("Length", { exact: true }).last().fill("4");
+
+  let m = await savedJson(page);
+  expect(m.calendar).toEqual({ unit: "week", periods: [{ name: "month", ticks: 4 }] });
+
+  await button(page, "Remove period month").click();
+  m = await savedJson(page);
+  expect(m.calendar.periods).toEqual([]);
+
+  await expect(
+    page.getByRole("list", { name: "Phases", exact: true }).getByRole("listitem"),
+  ).toHaveText([
+    "demographics",
+    "policy",
+    "information",
+    "planning",
+    "production",
+    "allocation",
+    "settlement",
+    "insolvency",
+  ]);
+  await expect(page.getByLabel(/phase/i)).toHaveCount(0);
+});
