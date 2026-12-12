@@ -170,3 +170,67 @@ fn a_business_with_at_least_close_below_stays_open() {
     assert_eq!(day.stock(1, "capital"), 10);
     assert_eq!(day.stock(1, "bread"), 3);
 }
+
+// ---- Pay ----
+
+/// A business of 4 capital (capacity 8) with this much money and bread unsold, keeping `keep`
+/// a hour, run for a day. Tomorrow's hiring is 10 when sold out (8 and 25% of 8, which is 2),
+/// and 8 when some bread is unsold. Entities: 0 the household, 1 the bakery, 2 the state.
+fn paying(owned: bool, bread: i64, money: i64, keep: i64) -> common::Day {
+    let plan = Plan {
+        hours_per_capital: 2,
+        labour_per_capital: 2,
+        invest: 25,
+    };
+    let bakery = Bakery {
+        money,
+        bread,
+        capital: 4,
+    };
+    let mut manifest = business_manifest(&plan, &bakery);
+    set_parameter(
+        &mut manifest,
+        "business",
+        "keep_per_hour",
+        Value::Integer(keep),
+    );
+    if owned {
+        let household = Value::Reference(common::population::id(0));
+        manifest.initial[1]
+            .values
+            .push(("owner".to_string(), household));
+    }
+    run(manifest)
+}
+
+#[test]
+fn a_business_pays_what_is_above_keep_per_hour_times_tomorrows_hiring_to_its_owner() {
+    // (bread unsold, keep a hour, paid out of 100): keeps 10 when sold out, 8 when not.
+    for (bread, keep, paid) in [(0, 1, 90), (3, 1, 92), (0, 3, 70), (3, 0, 100)] {
+        let day = paying(true, bread, 100, keep);
+        let context = format!("bread {bread}, keep {keep}");
+        assert_eq!(day.money(0), paid, "{context}");
+        assert_eq!(day.money(1), 100 - paid, "{context}");
+        assert_eq!(day.money(2), 0, "{context}");
+        assert_eq!(day.count("pay"), 1, "{context}");
+        let pay = day.events.iter().find(|e| e.info.kind == "pay").unwrap();
+        assert_eq!(pay.info.source, Some(day.ids[1]), "{context}");
+    }
+}
+
+#[test]
+fn a_business_without_an_owner_pays_the_recipient() {
+    let day = paying(false, 0, 100, 1);
+    assert_eq!([day.money(0), day.money(1), day.money(2)], [0, 10, 90]);
+    assert_eq!(day.count("pay"), 1);
+}
+
+#[test]
+fn a_business_holding_no_more_than_it_keeps_pays_nothing() {
+    // Sold out keeps 10 at 1 an hour; with bread unsold, 8.
+    for (bread, money) in [(0, 10), (0, 4), (3, 8)] {
+        let day = paying(true, bread, money, 1);
+        assert_eq!([day.money(0), day.money(1)], [0, money], "bread {bread}");
+        assert_eq!(day.count("pay"), 0, "bread {bread}");
+    }
+}
