@@ -1,6 +1,6 @@
 # 22: Run a scenario in the browser and chart its results
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** 21
 **SRS:** 18, 19.1, 22 (Phase 2, item 7, and the exit criterion), FR-27, FR-32, AC-15, AC-20
@@ -63,13 +63,13 @@ New in `ui/`: the worker, the run controls, the results view. npm runtime depend
 
 ## Acceptance criteria
 
-- [ ] In Chromium: open `first-village.json`, run 30 days, and the charts and table show day 30. The last summary equals the native summary for the same manifest.
-- [ ] Open `growth-village.json`, change a parameter, and run 1 year. Charts show living households, money (a property sum) and prices (a property mean) changing over time.
-- [ ] While a run is going, the page answers clicks (Playwright clicks Pause during a run and the run pauses).
-- [ ] Stop ends the run and keeps its results. A step error shows its tick and message.
-- [ ] Run is disabled while `check` refuses the manifest, and the refusal is shown.
-- [ ] Vitest covers summary-to-series and downsampling, including a 50-year series (18,250 points) drawn under 100 ms.
-- [ ] ADR 0009 exists. `npm run check` passes.
+- [x] In Chromium: open `first-village.json`, run 30 days, and the charts and table show day 30. The last summary equals the native summary for the same manifest.
+- [x] Open `growth-village.json`, change a parameter, and run 1 year. Charts show living households, money (a property sum) and prices (a property mean) changing over time.
+- [x] While a run is going, the page answers clicks (Playwright clicks Pause during a run and the run pauses).
+- [x] Stop ends the run and keeps its results. A step error shows its tick and message.
+- [x] Run is disabled while `check` refuses the manifest, and the refusal is shown.
+- [x] Vitest covers summary-to-series and downsampling, including a 50-year series (18,250 points) drawn under 100 ms.
+- [x] ADR 0009 exists. `npm run check` passes.
 
 ## Decisions
 
