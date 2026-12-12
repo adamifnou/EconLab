@@ -115,3 +115,5 @@ New in `econlab-model`: `Manifest::to_text`, `Manifest::from_text`, `ManifestFil
 
 - [x] 1. `to_text` writes indented JSON with `"format": 1` first; `from_text` reads it back exactly, extreme integers and float bits included.
 - [x] 2. Malformed text is refused with its own cause: not JSON (line and column), no format, another format, wrong shape naming the field.
+- [x] 3. Builder manifests read back equal; a reloaded manifest gives an identical 30-day checkpoint (AC-14); a clean but invalid file is refused by `Model::start`.
+- [x] 4. `examples/first-village.json` and `examples/growth-village.json` committed, equal to their builders, run 30 days; `ECONLAB_BLESS=1` rewrites them.
