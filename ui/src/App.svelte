@@ -5,10 +5,12 @@
   import { readManifest, writeManifest } from "./lib/manifest_text";
   import { newManifest } from "./lib/new_manifest";
   import { textToValue } from "./lib/values";
-  import type { Verdict } from "./lib/refusal";
+  import { refusalTargets, type Verdict } from "./lib/refusal";
+  import Modules from "./Modules.svelte";
 
   let manifest: any = $state(newManifest(engine_version()));
   let verdict: Verdict | undefined = $state();
+  const targets = $derived(verdict ? refusalTargets(verdict, manifest) : []);
 
   // Debounced: the engine checks the text once typing pauses.
   $effect(() => {
@@ -78,6 +80,8 @@
   <label>Version <input type="text" value={String(manifest.version)} oninput={(e) => setWhole("version", e.currentTarget.value)} /></label>
   <label>Seed <input type="text" value={String(manifest.seed)} oninput={(e) => setWhole("seed", e.currentTarget.value)} /></label>
 </section>
+
+<Modules bind:manifest {targets} />
 
 <section aria-label="Check result">
   {#if !verdict}
