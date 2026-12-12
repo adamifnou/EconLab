@@ -101,3 +101,4 @@ New in `econlab-model`: `describe_catalogue`, `Model::summary`. New in `econlab-
 - [x] 5. wasm `catalogue()` and `check()` (stage `file` or `economy` with the error message), in Chromium (`tests/browser/engine.spec.js`).
 - [x] 6. wasm `tidy()` and `Run` (`new`, `step`, `tick`, `error`); in Chromium 30 days of `first-village.json` end at the native summary. A step error mid-run is not provoked by any test.
 - [x] 7. `Model::step_days` steps up to n days, drops events, stops at a step error (`crates/model/tests/days.rs`); `Run::step` forwards to it.
+- [x] 8. Sums and means leave out null values; whole-number sums are exact in any order (review findings 5 and 6).

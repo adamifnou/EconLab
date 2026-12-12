@@ -130,14 +130,20 @@ impl Model {
                 let values: Vec<Value> = world
                     .living(name)
                     .filter_map(|id| world.property(id, &property.name).ok())
+                    .filter(|value| *value != Value::Null)
                     .collect();
                 let count = values.len() as f64;
                 let stats = match property.value_type {
                     ValueType::Integer { .. } => {
-                        let sum = values.iter().try_fold(0i64, |sum, value| match value {
-                            Value::Integer(n) => sum.checked_add(*n),
-                            _ => Some(sum),
-                        });
+                        // i128 cannot overflow here, so the order of the values never matters.
+                        let total: i128 = values
+                            .iter()
+                            .map(|value| match value {
+                                Value::Integer(n) => i128::from(*n),
+                                _ => 0,
+                            })
+                            .sum();
+                        let sum = i64::try_from(total).ok();
                         let mean = sum.filter(|_| count > 0.0).map(|s| s as f64 / count);
                         json!({"sum": sum, "mean": mean})
                     }
