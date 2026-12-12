@@ -326,6 +326,11 @@ fn heir(tick: &Tick<'_>, config: &Run, business: EntityId) -> Result<EntityId, F
     {
         return Ok(owner);
     }
+    recipient(tick, config)
+}
+
+/// The one active entity of the recipient type.
+fn recipient(tick: &Tick<'_>, config: &Run) -> Result<EntityId, Failure> {
     let recipients = active(tick, &config.recipient);
     let &[recipient] = recipients.as_slice() else {
         return Err(format!("need one active {}", config.recipient).into());
@@ -351,10 +356,11 @@ fn pay(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<(), Failure> {
     commit(tx)
 }
 
-/// Gives money and all stocks of the business to its heir and ends it.
+/// Gives money, good and labour to the heir and the capital to the recipient, and ends it.
 fn close(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<(), Failure> {
     let heir = heir(tick, config, id)?;
-    let mut tx = tick.begin("close", Some(id), &[heir], &[])?;
+    let recipient = recipient(tick, config)?;
+    let mut tx = tick.begin("close", Some(id), &[heir, recipient], &[])?;
     let money = integer(&tx, id, &config.money)?;
     if money > 0 {
         let had = integer(&tx, heir, &config.money)?;
@@ -366,10 +372,14 @@ fn close(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<(), Failure>
         )?;
         set_whole(&mut tx, id, &config.money, 0)?;
     }
-    for resource in [&config.good, &config.capital, &config.labour] {
+    for (resource, to) in [
+        (&config.good, heir),
+        (&config.capital, recipient),
+        (&config.labour, heir),
+    ] {
         let held = tx.stock(id, resource)?;
         if held > 0 {
-            tx.transfer(id, heir, resource, held)?;
+            tx.transfer(id, to, resource, held)?;
         }
     }
     tx.set_status(id, Status::Ended)?;
