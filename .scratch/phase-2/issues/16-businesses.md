@@ -184,6 +184,7 @@ Debts, loans and bankruptcy (Phase 3); several owners or shares; selling a busin
 - [x] 8. refusals
 - [x] acceptance tests: villages, wear's spread, conservation, edges, limits, population, saves, determinism
 - [x] 9. a closed business's capital goes to the recipient
+- [x] 10. the guide
 - Ruling (not in the ticket, by the user): Wear draws `between(0, 99_999)` once per unit of capital, in order, from the business's `wear` stream; a unit wears if its draw is below `wear`. No draws when `wear` is 0 or 100,000. Cost grows with the capital held: a known limit.
 - Ruling (not in the ticket): installing also refuses a producer whose `money` default is not 0, since a founding would otherwise create money.
 - Ruling (by the user): Close sends capital to the recipient, not the owner. Otherwise a household holding capital cannot be closed by `population`, which passes on only money and its good.
