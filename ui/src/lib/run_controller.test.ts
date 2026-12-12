@@ -108,3 +108,62 @@ describe("run controller, pause, resume and stop", () => {
     expect(states).toHaveLength(statesBefore);
   });
 });
+
+describe("run controller, step error and batch sizing", () => {
+  it("a step error fails the run, keeps its summaries, posts nothing more and terminates the worker", () => {
+    const worker = fakeWorker();
+    const states: any[] = [];
+    const controller = createRunController(
+      () => worker,
+      (s) => states.push(s),
+    );
+    controller.start("m", 100);
+    worker.onmessage!({
+      data: { summaries: [{ tick: 6 }, { tick: 7 }], tick: 7, error: "some message" },
+    });
+    const last = states[states.length - 1];
+    expect(last.status).toBe("failed");
+    expect(last.error).toEqual({ tick: 7, message: "some message" });
+    expect(last.summaries).toEqual([{ tick: 6 }, { tick: 7 }]);
+    expect(worker.posted).toHaveLength(2);
+    expect(worker.terminated).toBe(1);
+  });
+
+  it("starts with a small batch, grows it when replies are quick and shrinks it when they are slow", () => {
+    const worker = fakeWorker();
+    let clock = 0;
+    const controller = createRunController(
+      () => worker,
+      () => {},
+      () => clock,
+    );
+    controller.start("m", 1_000_000);
+    let tick = 0;
+    const reply = (index: number, ms: number) => {
+      const days = worker.posted[index].days as number;
+      clock += ms;
+      const summaries = Array.from({ length: days }, () => ({ tick: ++tick }));
+      worker.onmessage!({ data: { summaries, tick, error: null } });
+    };
+
+    const first = worker.posted[1].days;
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThanOrEqual(10);
+
+    let index = 1;
+    for (; index <= 6; index++) reply(index, 1);
+    const grown = worker.posted[index].days;
+    expect(grown).toBeGreaterThan(first);
+
+    reply(index, 400);
+    index++;
+    const shrunk = worker.posted[index].days;
+    expect(shrunk).toBeLessThan(grown);
+    expect(shrunk).toBeGreaterThanOrEqual(1);
+
+    for (let i = 0; i < 20; i++, index++) {
+      reply(index, 400);
+      expect(worker.posted[index + 1].days).toBeGreaterThanOrEqual(1);
+    }
+  });
+});
