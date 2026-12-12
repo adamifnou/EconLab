@@ -112,3 +112,5 @@ New in `econlab-model`: `Manifest::to_text`, `Manifest::from_text`, `ManifestFil
 3. The level is Standard: no kernel, money or transaction code changes, so no economist review.
 
 ## Progress
+
+- [x] 1. `to_text` writes indented JSON with `"format": 1` first; `from_text` reads it back exactly, extreme integers and float bits included.
