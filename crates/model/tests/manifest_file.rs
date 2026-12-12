@@ -1,5 +1,5 @@
 use econlab_kernel::Value;
-use econlab_model::{EntityGroup, Manifest};
+use econlab_model::{EntityGroup, Manifest, ManifestFileError};
 
 mod common;
 use common::bare_manifest;
@@ -53,5 +53,94 @@ fn from_text_of_to_text_keeps_extreme_integers_seed_and_awkward_decimals_exactly
             panic!("value {i} is not a float");
         };
         assert_eq!(got.to_bits(), f.to_bits(), "float {f:e}");
+    }
+}
+
+fn refused(text: &str) -> ManifestFileError {
+    Manifest::from_text(text).unwrap_err()
+}
+
+fn with_group() -> Manifest {
+    let mut m = bare_manifest();
+    m.initial = vec![EntityGroup {
+        entity_type: "person".to_string(),
+        count: 1,
+        values: vec![],
+        stocks: vec![],
+    }];
+    m
+}
+
+#[test]
+fn text_that_is_not_json_is_refused_with_line_and_column() {
+    // Cut off on line 3, after `"name": `.
+    let error = refused("{\n  \"format\": 1,\n  \"name\": ");
+    let ManifestFileError::NotJson { line, column, .. } = error else {
+        panic!("{error:?}");
+    };
+    assert_eq!((line, column), (3, 10));
+    assert!(error.to_string().contains("line 3"), "{error}");
+    assert!(error.to_string().contains("column 10"), "{error}");
+
+    // A stray comma before the closing brace, at column 14.
+    let error = refused("{\"format\": 1,}");
+    let ManifestFileError::NotJson { line, column, .. } = error else {
+        panic!("{error:?}");
+    };
+    assert_eq!((line, column), (1, 14));
+    assert!(error.to_string().contains("column 14"), "{error}");
+
+    assert!(matches!(refused(""), ManifestFileError::NotJson { .. }));
+}
+
+#[test]
+fn a_missing_or_non_whole_format_is_refused_as_no_format() {
+    let text = bare_manifest().to_text();
+    let without = text.replace("  \"format\": 1,\n", "");
+    assert_eq!(refused(&without), ManifestFileError::NoFormat);
+    for bad in ["\"1\"", "1.5", "null", "true", "-1"] {
+        let edited = text.replace("\"format\": 1", &format!("\"format\": {bad}"));
+        assert_eq!(refused(&edited), ManifestFileError::NoFormat, "{bad}");
+    }
+    assert!(refused(&without).to_string().contains("format"));
+}
+
+#[test]
+fn another_format_is_refused_naming_the_one_this_engine_reads() {
+    let text = bare_manifest().to_text().replace("\"format\": 1", "\"format\": 2");
+    let error = refused(&text);
+    assert_eq!(error, ManifestFileError::UnsupportedFormat { found: 2, reads: 1 });
+    assert!(error.to_string().contains("format 1"), "{error}");
+    assert!(error.to_string().contains('2'), "{error}");
+}
+
+#[test]
+fn a_wrong_shape_is_refused_naming_the_field() {
+    let text = bare_manifest().to_text();
+    let cases = [
+        ("unknown field", text.replace("\"seed\": 42", "\"seed\": 42,\n  \"colour\": 1"), "colour"),
+        ("missing field", text.replace(",\n  \"seed\": 42", ""), "seed"),
+        ("repeated field", text.replace("\"name\": \"bare\",", "\"name\": \"bare\",\n  \"name\": \"again\","), "name"),
+        ("wrong type", text.replace("\"seed\": 42", "\"seed\": \"42\""), "seed"),
+        ("negative seed", text.replace("\"seed\": 42", "\"seed\": -1"), "seed"),
+        (
+            "wrong type in a group",
+            with_group().to_text().replace("\"count\": 1", "\"count\": \"1\""),
+            "count",
+        ),
+        (
+            "missing field in a group",
+            with_group().to_text().replace("\"count\": 1,", ""),
+            "count",
+        ),
+        ("not an object", "[1]".to_string(), ""),
+    ];
+    for (what, edited, field) in cases {
+        let error = refused(&edited);
+        let ManifestFileError::WrongShape(message) = &error else {
+            panic!("{what}: {error:?}");
+        };
+        assert!(message.contains(field), "{what}: {message}");
+        assert!(error.to_string().contains(field), "{what}: {error}");
     }
 }
