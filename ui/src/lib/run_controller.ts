@@ -18,7 +18,7 @@ const TARGET_MS = 100; // aim well under the 200 ms update limit
 export function createRunController(
   makeWorker: () => WorkerLike,
   onChange: (state: RunState) => void,
-  now: () => number = () => performance.now(),
+  _now?: () => number, // unused: batches are sized from the reply's `ms`; the tests still pass a clock
 ) {
   let worker: WorkerLike | undefined;
   const summaries: Summary[] = [];
@@ -27,7 +27,6 @@ export function createRunController(
   let paused = false;
   let stopped = false;
   let size = FIRST_BATCH;
-  let sentAt = 0;
   let sent = 0;
   const emit = (status: RunState["status"]) =>
     onChange({ status, summaries: [...summaries] });
@@ -36,7 +35,6 @@ export function createRunController(
     sent = batch;
     remaining -= batch;
     inFlight = true;
-    sentAt = now();
     worker!.postMessage({ type: "step", days: batch });
   };
   return {
@@ -59,7 +57,7 @@ export function createRunController(
         }
         size = Math.min(
           Math.max(
-            Math.round((sent * TARGET_MS) / Math.max(now() - sentAt, 1)),
+            Math.round((sent * TARGET_MS) / Math.max(e.data.ms ?? 1, 1)),
             1,
           ),
           sent * 2,

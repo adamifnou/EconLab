@@ -18,10 +18,14 @@ self.onmessage = (e: MessageEvent) => {
         });
       }
     } else if (m.type === "step" && run) {
+      const t0 = performance.now();
+      const json = run.step(m.days);
+      const ms = performance.now() - t0;
       self.postMessage({
-        summaries: JSON.parse(run.step(m.days)),
+        summaries: JSON.parse(json),
         tick: run.tick(),
         error: run.error() ?? null,
+        ms,
       });
     }
   }) as typeof ready;
