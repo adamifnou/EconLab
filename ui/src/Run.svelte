@@ -3,14 +3,20 @@
   import { runLength } from "./lib/run_length";
   import { toSeries } from "./lib/series";
   import { writeManifest } from "./lib/manifest_text";
+  import type { Verdict } from "./lib/refusal";
 
-  let { manifest }: { manifest: any } = $props();
+  let { manifest, verdict }: { manifest: any; verdict: Verdict | undefined } = $props();
 
   let n = $state(30);
   let unit: "days" | "years" = $state("days");
   let total = $state(0);
   let progress: RunState | undefined = $state();
   let controller: ReturnType<typeof createRunController> | undefined;
+
+  const hasYears = $derived(runLength(manifest.calendar, 1, "years") !== undefined);
+  $effect(() => {
+    if (!hasYears) unit = "days";
+  });
 
   const run = () => {
     const days = runLength(manifest.calendar, n, unit);
@@ -48,9 +54,9 @@
   <label for="run-unit">Unit</label>
   <select id="run-unit" bind:value={unit}>
     <option value="days">days</option>
-    <option value="years">years</option>
+    <option value="years" disabled={!hasYears}>years</option>
   </select>
-  <button onclick={run}>Run</button>
+  <button onclick={run} disabled={!verdict?.ok}>Run</button>
   <button onclick={() => controller?.pause()}>Pause</button>
   <button onclick={() => controller?.resume()}>Resume</button>
   <button onclick={() => controller?.stop()}>Stop</button>

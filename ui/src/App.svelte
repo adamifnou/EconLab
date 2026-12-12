@@ -118,4 +118,4 @@
   {/if}
 </section>
 
-<Run {manifest} />
+<Run {manifest} {verdict} />
