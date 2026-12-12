@@ -25,7 +25,7 @@ describe("downsampling series for drawing", () => {
     const a = ticks.map((t) => Math.sin(t / 50));
     const b = ticks.map((t) => t % 7);
     const out = downsample(ticks, [a, b], 100);
-    expect(out.ticks.length).toBeLessThanOrEqual(200);
+    expect(out.ticks.length).toBeLessThanOrEqual(2 * 100 * 2);
     expect(out.ticks).toEqual([...out.ticks].sort((p, q) => p - q));
     expect(out.values).toHaveLength(2);
     expect(out.values[0]).toHaveLength(out.ticks.length);
@@ -38,6 +38,19 @@ describe("downsampling series for drawing", () => {
     const start = performance.now();
     const out = downsample(ticks, [ys, ys, ys], 1000);
     expect(performance.now() - start).toBeLessThan(100);
-    expect(out.ticks.length).toBeLessThanOrEqual(2000);
+    expect(out.ticks.length).toBeLessThanOrEqual(2 * 1000 * 3);
+  });
+
+  it("keeps a spike in a later series even while an earlier series rises in every column", () => {
+    const ticks = range(18250);
+    const rising = ticks.map((t) => t);
+    const flat = ticks.map(() => 3);
+    flat[9137] = 500;
+    const out = downsample(ticks, [rising, flat], 600);
+    const at = out.ticks.indexOf(9137);
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(out.values[1][at]).toBe(500);
+    expect(out.ticks.length).toBeLessThanOrEqual(2 * 600 * 2);
+    expect(out.ticks).toEqual([...out.ticks].sort((p, q) => p - q));
   });
 });
