@@ -113,3 +113,5 @@ New package `econlab-bench` (workspace member): `growth_village`, `median`, `per
 3. The level is Standard. The `economist` reviews only the scenario's parameters, in the review step.
 
 ## Progress
+
+- [x] `median` and `percentile`: nearest-rank, whole microseconds.
