@@ -43,3 +43,23 @@ export const blankResource = (name: string) => ({
 });
 
 export const blankGroup = (entity_type: string) => ({ entity_type, count: 1n, values: [], stocks: [] });
+
+// shortcut: new properties are Integer, Float, Boolean or String; Enumeration choices have no editor yet.
+const TYPES: Record<string, () => [Any, Any]> = {
+  Integer: () => [{ Integer: { min: null, max: null } }, { Integer: 0n }],
+  Float: () => [{ Float: { min: null, max: null } }, { Float: 0 }],
+  Boolean: () => ["Boolean", { Boolean: false }],
+  String: () => ["String", { String: "" }],
+};
+export const PROPERTY_TYPES = Object.keys(TYPES);
+
+export const retypeProperty = (property: Any, kind: string) => {
+  [property.value_type, property.default] = TYPES[kind]();
+};
+
+// "base 1", "base 2", ...: the first that no item already uses.
+export const uniqueName = (items: Any[], base: string, key = "name") => {
+  let n = items.length + 1;
+  while (items.some((x) => x[key] === `${base} ${n}`)) n++;
+  return `${base} ${n}`;
+};

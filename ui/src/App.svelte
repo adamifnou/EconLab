@@ -6,7 +6,13 @@
   import { newManifest } from "./lib/new_manifest";
   import { textToValue } from "./lib/values";
   import { refusalTargets, type Verdict } from "./lib/refusal";
+  import Calendar from "./Calendar.svelte";
+  import Categories from "./Categories.svelte";
+  import EntityTypes from "./EntityTypes.svelte";
   import Modules from "./Modules.svelte";
+  import Phases from "./Phases.svelte";
+  import Resources from "./Resources.svelte";
+  import StartingGroups from "./StartingGroups.svelte";
 
   let manifest: any = $state(newManifest(engine_version()));
   let verdict: Verdict | undefined = $state();
@@ -82,6 +88,12 @@
 </section>
 
 <Modules bind:manifest {targets} />
+<Categories bind:manifest />
+<EntityTypes bind:manifest />
+<Resources bind:manifest />
+<StartingGroups bind:manifest />
+<Calendar bind:manifest />
+<Phases {manifest} />
 
 <section aria-label="Check result">
   {#if !verdict}
