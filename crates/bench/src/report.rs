@@ -196,7 +196,7 @@ fn machine(out: &mut String) {
 }
 
 fn scenario(out: &mut String) {
-    let (invest, wear, founding, keep, capital) = BUSINESS;
+    let (invest, wear, founding, keep) = BUSINESS;
     let _ = writeln!(
         out,
         "## Scenario\n\n`growth_village(people)`: one adult per household, all aged 25 at the \
@@ -206,8 +206,8 @@ fn scenario(out: &mut String) {
          | Starting wage, starting price | {WAGE}, {PRICE} |\n\
          | Issued to the bakery per day | {ISSUED_PER_DAY} |\n\
          | Ticks in a year | {YEAR} |\n\
-         | Business: invest, wear, founding, keep per hour, starting capital | \
-         {invest}, {wear}, {founding}, {keep}, {capital} |"
+         | Business: invest, wear, founding, keep per hour | {invest}, {wear}, {founding}, {keep} |\n\
+         | First bakery's capital, money | people x 3/4 (at least 10), capital x 8 x wage |"
     );
     for (from, births, deaths, need, hours) in AGE_ROWS {
         let _ = writeln!(

@@ -11,7 +11,7 @@
 //! | bread eaten per household per day | `EACH_EATS` |
 //! | starting wage, starting price | `WAGE`, `PRICE` |
 //! | bank issues to the bakery | `ISSUED_PER_DAY` a day |
-//! | business | `BUSINESS`, see `business_use` |
+//! | business | `BUSINESS`; first bakery's capital and money from `starting_capital`, `starting_money` |
 
 use econlab_kernel::{
     EntityId, EntityType, Period, Property, Resource, ResourceNature, Value, ValueType,
@@ -29,14 +29,28 @@ pub const YEAR: i64 = 360;
 /// Born this long before day 0, so everyone starts as a 25-year-old adult.
 const BORN: i64 = -25 * YEAR;
 /// `(from age, births, deaths, need, hours)`: children, adults, the old. Chances are per
-/// 100,000 a year. Adults' births match their deaths plus the old's, giving a level population.
+/// 100,000 a year. Births do not match deaths (each newborn has about 0.58 children); the
+/// population only looks level over 50 years because everyone starts at 25.
 pub const AGE_ROWS: [(i64, i64, i64, i64, i64); 3] = [
     (0, 0, 200, 2, 0),
     (20, 1500, 500, 3, 8),
     (65, 0, 6_000, 2, 0),
 ];
-/// `(invest, wear, founding, keep_per_hour, starting capital)` of the business module.
-pub const BUSINESS: (i64, i64, i64, i64, i64) = (25, 100, 2_000, 75, 10);
+/// `(invest, wear, founding, keep_per_hour)` of the business module. Founding is low so that
+/// churn stays cheap in ended entities.
+pub const BUSINESS: (i64, i64, i64, i64) = (25, 100, 100, 75);
+/// Hours of work one unit of capital supports a day (the business module's `hours_per_capital`).
+const HOURS_PER_CAPITAL: i64 = 8;
+
+/// The first bakery's capital: 8 hours a unit, 6 hours feed a person's 3 loaves, so 3/4 a person.
+pub fn starting_capital(people: usize) -> i64 {
+    (people as i64 * 3 / 4).max(10)
+}
+
+/// The first bakery's money: one day's payroll at the starting wage.
+pub fn starting_money(people: usize) -> i64 {
+    starting_capital(people) * HOURS_PER_CAPITAL * WAGE
+}
 
 fn text(name: &str, value: &str) -> (String, Value) {
     (name.to_string(), Value::String(value.to_string()))
@@ -115,7 +129,11 @@ fn money(households: u32) -> Manifest {
         group.values.push(whole(name, value));
     };
     set(&mut manifest.initial[0], "need", EACH_EATS);
-    set(&mut manifest.initial[1], "money", 6_000);
+    set(
+        &mut manifest.initial[1],
+        "money",
+        starting_money(households as usize),
+    );
     manifest.initial[0].count = households;
 
     *module(&mut manifest, "fixed_money") = ModuleUse {
@@ -148,8 +166,8 @@ fn money(households: u32) -> Manifest {
 }
 
 /// Adds `business`: the first household owns the bakery, a state is the recipient.
-fn with_business(manifest: &mut Manifest) {
-    let (invest, wear, founding, keep_per_hour, capital) = BUSINESS;
+fn with_business(manifest: &mut Manifest, people: usize) {
+    let (invest, wear, founding, keep_per_hour) = BUSINESS;
     manifest.modules.push(ModuleUse {
         id: "business".to_string(),
         version: 1,
@@ -202,7 +220,9 @@ fn with_business(manifest: &mut Manifest) {
     bakery
         .values
         .push(("owner".to_string(), Value::Reference(id(0))));
-    bakery.stocks.push(("capital".to_string(), capital));
+    bakery
+        .stocks
+        .push(("capital".to_string(), starting_capital(people)));
 }
 
 /// Adds `population` over the households, the age table, and the recipient of the estates
@@ -301,7 +321,7 @@ fn with_population(manifest: &mut Manifest, people: usize) {
 /// issued money, adjusting prices, population and business. The seed is fixed.
 pub fn growth_village(people: usize) -> Manifest {
     let mut manifest = money(u32::try_from(people).expect("a village of fewer than 2^32 people"));
-    with_business(&mut manifest);
+    with_business(&mut manifest, people);
     // The state: it receives what the business and the population pass on. Created after the bank.
     manifest.entity_types.push(EntityType {
         name: "state".to_string(),
