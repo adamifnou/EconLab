@@ -1,6 +1,6 @@
 # 23: Declare many entities at once when each points to a different one
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** none
 **SRS:** 7.1, 17 (Model Manifest), 22 (Phase 2 exit criterion)
@@ -43,14 +43,21 @@ A new value form, only for reference properties in starting groups: **spread**. 
 
 ## Acceptance criteria
 
-- [ ] A group of 1,000 people spread over 1,000 households starts with person `i` in household `i`; 2,000 people give two per household.
-- [ ] A spread pointing past the last created entity, or at the wrong type, is refused with the group named.
-- [ ] The rewritten `growth-village.json` is far smaller and runs identically to the old one for 1 year (every summary equal).
-- [ ] Opening and saving the rewritten example in the browser gives the same bytes.
-- [ ] `npm run check` passes.
+- [x] A group of 1,000 people spread over 1,000 households starts with person `i` in household `i`; 2,000 people give two per household.
+- [x] A spread pointing past the last created entity, or at the wrong type, is refused with the group named.
+- [x] The rewritten `growth-village.json` is far smaller and runs identically to the old one for 1 year (every summary equal).
+- [x] Opening and saving the rewritten example in the browser gives the same bytes.
+- [x] `npm run check` passes.
 
 ## Decisions
 
 1. Spread in order, cycling, not random (user, 2026-12-13).
+2. A spread is written `{"Spread": {"entity_type": …, "first": <entity id>, "over": …}}` in a group's `values`; the kernel is unchanged (Master, 2026-12-13).
 
 ## Progress
+- [x] A spread value reads and writes back unchanged; plain values keep their shape and are refused when malformed. Existing tests adapted to `GroupValue` (types only).
+- [x] `Model::start` gives member i a reference to entity first + (i mod over): 1,000 over 1,000 and 2,000 over 1,000 tested.
+- [x] A spread with over 0, a range past the entities created before its group, or targets of another type is refused, naming the group; empty groups too.
+- [x] `growth_village` builds one bakery and one person group with spreads; `growth-village.json` 311,361 → 16,987 bytes; 360 days equal to its long form, and its expansion equals the old file exactly.
+- [x] A spread may range across an empty group of another type; a non-zero `first` is tested.
+- [x] A spread on a property its type lacks, or on a non-reference property, is refused naming the group, empty groups too.

@@ -59,7 +59,7 @@ fn group(entity_type: &str, values: Vec<(&str, Value)>, stocks: Vec<(&str, i64)>
         count: 1,
         values: values
             .into_iter()
-            .map(|(n, v)| (n.to_string(), v))
+            .map(|(n, v)| (n.to_string(), v.into()))
             .collect(),
         stocks: stocks
             .into_iter()

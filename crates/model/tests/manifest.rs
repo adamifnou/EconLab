@@ -137,7 +137,7 @@ fn group(
         count,
         values: values
             .iter()
-            .map(|(name, value)| (name.to_string(), value.clone()))
+            .map(|(name, value)| (name.to_string(), value.clone().into()))
             .collect(),
         stocks: stocks
             .iter()
@@ -372,4 +372,254 @@ fn the_standard_phases_are_steps_two_to_nine_and_a_manifest_can_use_them() {
     let mut model = Model::start(manifest.clone(), &[]).unwrap();
     assert_eq!(model.manifest(), &manifest);
     assert_eq!(model.step(), Ok(1));
+}
+
+fn household_and_person_types() -> Vec<EntityType> {
+    let named = |name: &str, properties| EntityType {
+        name: name.to_string(),
+        version: 1,
+        properties,
+    };
+    let home = Property {
+        name: "home".to_string(),
+        value_type: ValueType::Reference,
+        optional: true,
+        default: Value::Null,
+        unit: None,
+        mutable: true,
+    };
+    vec![named("household", vec![]), named("person", vec![home])]
+}
+
+#[test]
+fn a_spread_gives_member_i_the_household_first_plus_i_mod_over() {
+    for people in [1000_usize, 2000] {
+        let spread = econlab_model::Spread {
+            entity_type: "household".to_string(),
+            first: 0,
+            over: 1000,
+        };
+        let group = |entity_type: &str, count, values| EntityGroup {
+            entity_type: entity_type.to_string(),
+            count,
+            values,
+            stocks: vec![],
+        };
+        let manifest = Manifest {
+            entity_types: household_and_person_types(),
+            initial: vec![
+                group("household", 1000, vec![]),
+                group(
+                    "person",
+                    people as u32,
+                    vec![(
+                        "home".to_string(),
+                        econlab_model::GroupValue::Spread(spread),
+                    )],
+                ),
+            ],
+            ..bare_manifest()
+        };
+
+        let model = Model::start(manifest, &[]).unwrap();
+
+        let ids: Vec<EntityId> = model.world().entity_ids().collect();
+        assert_eq!(ids.len(), 1000 + people);
+        for i in 0..people {
+            assert_eq!(
+                model.world().property(ids[1000 + i], "home"),
+                Ok(Value::Reference(ids[i % 1000])),
+                "{people} people, person {i}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_spread_with_an_extra_field_or_an_extra_key_beside_it_is_not_read() {
+    let spread = r#""Spread": {"entity_type": "household", "first": 0, "over": 1000"#;
+    let wrap = |inner: &str| format!("\"values\": [[\"home\", {inner}]]");
+    let plain = wrap(&format!("{{{spread}}}}}"));
+    let inside = wrap(&format!("{{{spread}, \"x\": 1}}}}}}"));
+    let beside = wrap(&format!("{{{spread}}}, \"x\": 1}}"));
+    let text = {
+        let mut m = bare_manifest();
+        m.initial = vec![EntityGroup {
+            entity_type: "person".to_string(),
+            count: 1,
+            values: vec![],
+            stocks: vec![],
+        }];
+        m.to_text().replace("\"values\": []", &plain)
+    };
+
+    assert!(Manifest::from_text(&text).is_ok());
+    assert!(Manifest::from_text(&text.replace(&plain, &inside)).is_err());
+    assert!(Manifest::from_text(&text.replace(&plain, &beside)).is_err());
+}
+
+#[test]
+fn a_bad_spread_is_refused_naming_the_group_even_when_the_group_is_empty() {
+    let group = |entity_type: &str, count, spread: Option<(&str, u64, u64)>| EntityGroup {
+        entity_type: entity_type.to_string(),
+        count,
+        values: spread
+            .map(|(target, first, over)| {
+                let spread = econlab_model::Spread {
+                    entity_type: target.to_string(),
+                    first,
+                    over,
+                };
+                (
+                    "home".to_string(),
+                    econlab_model::GroupValue::Spread(spread),
+                )
+            })
+            .into_iter()
+            .collect(),
+        stocks: vec![],
+    };
+    // (what, people, range) with 1000 households as group 1 and the people as group 2.
+    let cases = [
+        ("past the end", 1, ("household", 0, 1001)),
+        ("starts past the end", 1, ("household", 1000, 1)),
+        ("its own group", 1, ("person", 1000, 1)),
+        ("a person in range", 1, ("household", 999, 2)),
+        ("other type named", 1, ("farm", 0, 1000)),
+        ("no entities", 1, ("household", 0, 0)),
+        ("empty group", 0, ("household", 0, 1001)),
+        ("empty group, no entities", 0, ("household", 0, 0)),
+    ];
+    for (what, count, range) in cases {
+        let manifest = Manifest {
+            entity_types: household_and_person_types(),
+            initial: vec![
+                group("household", 1000, None),
+                group("person", count, Some(range)),
+                group("household", 1, None),
+            ],
+            ..bare_manifest()
+        };
+
+        let error = Model::start(manifest, &[]).err().unwrap_or_else(|| {
+            panic!("{what}: started");
+        });
+
+        assert!(
+            !matches!(error, ManifestError::Initial(_)),
+            "{what}: {error:?}"
+        );
+        let text = error.to_string();
+        assert!(text.contains("starting group 2 (person)"), "{what}: {text}");
+    }
+}
+
+#[test]
+fn a_spread_ranging_across_an_empty_group_of_another_type_is_allowed() {
+    let group = |entity_type: &str, count, values| EntityGroup {
+        entity_type: entity_type.to_string(),
+        count,
+        values,
+        stocks: vec![],
+    };
+    let spread = econlab_model::Spread {
+        entity_type: "household".to_string(),
+        first: 3,
+        over: 5,
+    };
+    let mut entity_types = household_and_person_types();
+    entity_types.push(EntityType {
+        name: "bakery".to_string(),
+        version: 1,
+        properties: vec![],
+    });
+    let manifest = Manifest {
+        entity_types,
+        initial: vec![
+            group("household", 5, vec![]),
+            group("bakery", 0, vec![]),
+            group("household", 5, vec![]),
+            group(
+                "person",
+                10,
+                vec![(
+                    "home".to_string(),
+                    econlab_model::GroupValue::Spread(spread),
+                )],
+            ),
+        ],
+        ..bare_manifest()
+    };
+
+    let model = Model::start(manifest, &[]).unwrap();
+
+    let ids: Vec<EntityId> = model.world().entity_ids().collect();
+    assert_eq!(ids.len(), 20);
+    for i in 0..10 {
+        assert_eq!(
+            model.world().property(ids[10 + i], "home"),
+            Ok(Value::Reference(ids[3 + i % 5])),
+            "person {i}"
+        );
+    }
+}
+
+#[test]
+fn a_spread_on_a_missing_or_non_reference_property_is_refused_naming_the_group() {
+    let mut entity_types = household_and_person_types();
+    entity_types[1].properties.push(Property {
+        name: "age".to_string(),
+        value_type: ValueType::Integer {
+            min: None,
+            max: None,
+        },
+        optional: true,
+        default: Value::Null,
+        unit: None,
+        mutable: true,
+    });
+    for (what, count, property) in [
+        ("misspelt", 1, "hoem"),
+        ("misspelt, empty group", 0, "hoem"),
+        ("not a reference", 1, "age"),
+        ("not a reference, empty group", 0, "age"),
+    ] {
+        let spread = econlab_model::Spread {
+            entity_type: "household".to_string(),
+            first: 0,
+            over: 1,
+        };
+        let group = |entity_type: &str, count, values| EntityGroup {
+            entity_type: entity_type.to_string(),
+            count,
+            values,
+            stocks: vec![],
+        };
+        let manifest = Manifest {
+            entity_types: entity_types.clone(),
+            initial: vec![
+                group("household", 1, vec![]),
+                group(
+                    "person",
+                    count,
+                    vec![(
+                        property.to_string(),
+                        econlab_model::GroupValue::Spread(spread),
+                    )],
+                ),
+            ],
+            ..bare_manifest()
+        };
+
+        let error = Model::start(manifest, &[])
+            .err()
+            .unwrap_or_else(|| panic!("{what}: started"));
+
+        assert!(
+            !matches!(error, ManifestError::Initial(_)),
+            "{what}: {error:?}"
+        );
+        let text = error.to_string();
+        assert!(text.contains("starting group 2 (person)"), "{what}: {text}");
+    }
 }

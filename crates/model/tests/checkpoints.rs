@@ -109,7 +109,7 @@ fn rich_manifest() -> Manifest {
         count,
         values: values
             .into_iter()
-            .map(|(n, v)| (n.to_string(), v))
+            .map(|(n, v)| (n.to_string(), v.into()))
             .collect(),
         stocks: stocks
             .into_iter()
@@ -641,7 +641,10 @@ fn small_manifest() -> Manifest {
     manifest.initial = vec![EntityGroup {
         entity_type: "Thing".to_string(),
         count: 2,
-        values: vec![("label".to_string(), Value::String("q\"\u{e9}".to_string()))],
+        values: vec![(
+            "label".to_string(),
+            Value::String("q\"\u{e9}".to_string()).into(),
+        )],
         stocks: vec![("gloop".to_string(), 3)],
     }];
     manifest.calendar.periods.clear();
@@ -948,7 +951,7 @@ fn values_manifest(seed: u64) -> Manifest {
     let one = |name: &str, value: Value| EntityGroup {
         entity_type: "Thing".to_string(),
         count: 1,
-        values: vec![(name.to_string(), value)],
+        values: vec![(name.to_string(), value.into())],
         stocks: vec![],
     };
     let mut initial: Vec<EntityGroup> = FLOATS.iter().map(|f| one("f", Value::Float(*f))).collect();

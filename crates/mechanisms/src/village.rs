@@ -109,7 +109,7 @@ pub fn village() -> Manifest {
                 entity_type: "household".to_string(),
                 count: 10,
                 values: [("need", 3), ("hours", 8), ("wanted", 0), ("unmet", 0)]
-                    .map(|(name, value)| (name.to_string(), Value::Integer(value)))
+                    .map(|(name, value)| (name.to_string(), Value::Integer(value).into()))
                     .to_vec(),
                 stocks: vec![],
             },
@@ -178,7 +178,9 @@ pub fn money_village() -> Manifest {
             mutable: true,
         });
         let start = if entity_type.name == "bakery" { 60 } else { 0 };
-        group.values.push(whole("money", start));
+        group
+            .values
+            .push(("money".to_string(), Value::Integer(start).into()));
     }
     manifest
 }

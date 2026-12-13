@@ -3,13 +3,13 @@
 use std::ops::{Deref, DerefMut};
 
 use econlab_kernel::{
-    Schedule, Simulation, Status, Transaction, TransactionError, TransactionInfo, Value, ValueType,
-    World, engine_version,
+    EntityId, EntityType, Schedule, Simulation, Status, Transaction, TransactionError,
+    TransactionInfo, Value, ValueType, World, engine_version,
 };
 use serde_json::{Map, json};
 
 use crate::error::ManifestError;
-use crate::manifest::{Category, EntityGroup, Manifest};
+use crate::manifest::{Category, EntityGroup, GroupValue, Manifest};
 use crate::module::{Module, Setup};
 
 /// A running simulation and the manifest it was started from.
@@ -68,6 +68,7 @@ impl Model {
                 .register_resource(resource.clone())
                 .map_err(ManifestError::Registration)?;
         }
+        check_spreads(&manifest.initial, &manifest.entity_types)?;
         create_initial(&mut world, &manifest.initial).map_err(ManifestError::Initial)?;
         let mut processes = vec![];
         for (module, used) in modules.into_iter().zip(&manifest.modules) {
@@ -210,36 +211,107 @@ fn create_initial(world: &mut World, groups: &[EntityGroup]) -> Result<(), Trans
         // Dropped without commit, so the trial entities and their event vanish.
         let mut trial = world.begin(info())?;
         for group in groups.iter().filter(|group| group.count == 0) {
-            create_entities(&mut trial, group, 1)?;
+            create_entities(&mut trial, group, 1, None)?;
         }
     }
     if groups.iter().all(|group| group.count == 0) {
         return Ok(());
     }
     let mut setup = world.begin(info())?;
+    let mut created = vec![];
     for group in groups {
-        create_entities(&mut setup, group, group.count)?;
+        create_entities(&mut setup, group, group.count, Some(&mut created))?;
     }
     setup.commit()?;
     Ok(())
 }
 
-/// Adds `count` active, stocked entities of the group to the transaction.
+/// Refuses a spread on a property that is not a reference, one that is empty, reaches past the entities earlier groups create, or reaches
+/// any entity not of its type. Entities are numbered in creation order, group by group.
+fn check_spreads(groups: &[EntityGroup], types: &[EntityType]) -> Result<(), ManifestError> {
+    let mut before = 0_u64;
+    for (index, group) in groups.iter().enumerate() {
+        for (name, value) in &group.values {
+            let GroupValue::Spread(spread) = value else {
+                continue;
+            };
+            let refuse = |reason| ManifestError::BadSpread {
+                group: index + 1,
+                entity_type: group.entity_type.clone(),
+                reason,
+            };
+            // An unknown entity type is left to the existing checks.
+            if let Some(kind) = types.iter().find(|t| t.name == group.entity_type) {
+                match kind.properties.iter().find(|p| p.name == *name) {
+                    None => return Err(refuse("is on a property its type lacks")),
+                    Some(p) if p.value_type != ValueType::Reference => {
+                        return Err(refuse("is on a property that is not a reference"));
+                    }
+                    Some(_) => {}
+                }
+            }
+            if spread.over == 0 {
+                return Err(refuse("covers no entities"));
+            }
+            let end = spread
+                .first
+                .checked_add(spread.over)
+                .filter(|end| *end <= before);
+            let Some(end) = end else {
+                return Err(refuse("reaches entities no earlier group creates"));
+            };
+            let mut start = 0_u64;
+            for earlier in &groups[..index] {
+                let stop = start + u64::from(earlier.count);
+                if start < stop
+                    && start < end
+                    && stop > spread.first
+                    && earlier.entity_type != spread.entity_type
+                {
+                    return Err(refuse("reaches entities of another type"));
+                }
+                start = stop;
+            }
+        }
+        before += u64::from(group.count);
+    }
+    Ok(())
+}
+
+/// Adds `count` active, stocked entities of the group to the transaction, appending their ids to
+/// `created`. Member `i` of a spread points at `created[first + i % over]`; `check_spreads` has
+/// made sure that exists.
 fn create_entities(
     setup: &mut Transaction<'_>,
     group: &EntityGroup,
     count: u32,
+    mut created: Option<&mut Vec<EntityId>>,
 ) -> Result<(), TransactionError> {
-    let values: Vec<(&str, Value)> = group
-        .values
-        .iter()
-        .map(|(name, value)| (name.as_str(), value.clone()))
-        .collect();
-    for _ in 0..count {
+    let mut values: Vec<(&str, Value)> = vec![];
+    for (name, value) in &group.values {
+        if let GroupValue::Plain(value) = value {
+            values.push((name.as_str(), value.clone()));
+        }
+    }
+    let plain = values.len();
+    for member in 0..u64::from(count) {
+        values.truncate(plain);
+        for (name, value) in &group.values {
+            // The trial of an empty group has no entities to point at, so it leaves spreads unset.
+            let (GroupValue::Spread(spread), Some(created)) = (value, created.as_deref()) else {
+                continue;
+            };
+            // In range: `check_spreads` has refused the rest.
+            let target = created[(spread.first + member % spread.over) as usize];
+            values.push((name.as_str(), Value::Reference(target)));
+        }
         let entity = setup.create_entity(&group.entity_type, &values)?;
         setup.set_status(entity, Status::Active)?;
         for (resource, amount) in &group.stocks {
             setup.add(entity, resource, *amount)?;
+        }
+        if let Some(created) = created.as_deref_mut() {
+            created.push(entity);
         }
     }
     Ok(())

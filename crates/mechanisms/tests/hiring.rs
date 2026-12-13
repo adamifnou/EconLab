@@ -37,7 +37,7 @@ fn capped(mut manifest: Manifest, module: &str, cap: i64) -> Manifest {
         .unwrap();
     group
         .values
-        .push(("hiring".to_string(), Value::Integer(cap)));
+        .push(("hiring".to_string(), Value::Integer(cap).into()));
     manifest
 }
 

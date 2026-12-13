@@ -30,13 +30,13 @@ fn bakery(money: i64, bread: i64, capital: i64) -> Bakery {
 fn household_money(manifest: &mut Manifest, money: i64) {
     let values = &mut manifest.initial[0].values;
     values.retain(|(name, _)| name != "money");
-    values.push(("money".to_string(), Value::Integer(money)));
+    values.push(("money".to_string(), Value::Integer(money).into()));
 }
 
 fn owned(mut manifest: Manifest) -> Manifest {
     manifest.initial[1]
         .values
-        .push(("owner".to_string(), Value::Reference(id(0))));
+        .push(("owner".to_string(), Value::Reference(id(0)).into()));
     manifest
 }
 

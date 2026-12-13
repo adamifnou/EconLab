@@ -284,7 +284,7 @@ fn in_any_shortage_all_the_good_is_handed_out_each_share_rounded_from_its_exact_
 fn over_a_year_the_smallest_claim_eats_on_exactly_the_days_the_draw_is_low() {
     let mut manifest = village_with(&[3, 3, 3, 1], 0);
     // The first household's 3 hours make the 3 loaves of each day.
-    manifest.initial[0].values[1].1 = Value::Integer(3);
+    manifest.initial[0].values[1].1 = Value::Integer(3).into();
     set_parameter(
         &mut manifest,
         "recipe",
@@ -348,8 +348,9 @@ fn inactive_households_and_producers_take_no_part_in_either_round_of_a_shortage(
     for bread in [10, 5] {
         for seed in 0..20 {
             let mut idle = household(4, 0, 0);
-            idle.values[2].1 = Value::Integer(14);
-            idle.values.push(("urgent".to_string(), Value::Integer(4)));
+            idle.values[2].1 = Value::Integer(14).into();
+            idle.values
+                .push(("urgent".to_string(), Value::Integer(4).into()));
             let mut manifest = village_of(vec![
                 household(1, 0, 0),
                 household(5, 0, 0),

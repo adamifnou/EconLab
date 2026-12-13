@@ -1,5 +1,5 @@
 use econlab_kernel::Value;
-use econlab_model::{EntityGroup, Manifest, ManifestFileError};
+use econlab_model::{EntityGroup, GroupValue, Manifest, ManifestFileError};
 
 mod common;
 use common::bare_manifest;
@@ -49,7 +49,7 @@ fn from_text_of_to_text_keeps_extreme_integers_seed_and_awkward_decimals_exactly
             .into_iter()
             .chain(floats.map(Value::Float))
             .enumerate()
-            .map(|(i, v)| (format!("v{i}"), v))
+            .map(|(i, v)| (format!("v{i}"), v.into()))
             .collect(),
         stocks: vec![("min".to_string(), i64::MIN), ("max".to_string(), i64::MAX)],
     }];
@@ -59,7 +59,7 @@ fn from_text_of_to_text_keeps_extreme_integers_seed_and_awkward_decimals_exactly
     assert_eq!(back, m);
     assert_eq!(back.seed, u64::MAX);
     for (i, f) in floats.iter().enumerate() {
-        let Value::Float(got) = back.initial[0].values[i + 2].1 else {
+        let GroupValue::Plain(Value::Float(got)) = back.initial[0].values[i + 2].1 else {
             panic!("value {i} is not a float");
         };
         assert_eq!(got.to_bits(), f.to_bits(), "float {f:e}");
@@ -209,4 +209,28 @@ fn a_repeated_format_field_is_refused_as_a_wrong_shape_naming_it() {
         panic!("{error:?}");
     };
     assert!(message.contains("format"), "{message}");
+}
+
+#[test]
+fn a_spread_in_a_starting_group_reads_and_writes_back_to_the_same_text() {
+    let spread = concat!(
+        "\"values\": [\n",
+        "        [\n",
+        "          \"home\",\n",
+        "          {\n",
+        "            \"Spread\": {\n",
+        "              \"entity_type\": \"household\",\n",
+        "              \"first\": 0,\n",
+        "              \"over\": 1000\n",
+        "            }\n",
+        "          }\n",
+        "        ]\n",
+        "      ]"
+    );
+    let text = with_group().to_text().replace("\"values\": []", spread);
+    assert!(text.contains("\"Spread\""), "{text}");
+
+    let back = Manifest::from_text(&text).unwrap();
+
+    assert_eq!(back.to_text(), text);
 }

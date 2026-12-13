@@ -135,7 +135,7 @@ fn at_0_percent_with_the_village_wage_and_price_every_day_matches_posted_prices(
             .iter_mut()
             .find(|(name, _)| name == "money")
             .unwrap()
-            .1 = Value::Integer(60);
+            .1 = Value::Integer(60).into();
         let mut posted = money_village();
         posted.seed = seed;
         let (mut flat, mut posted) = (start(flat), start(posted));

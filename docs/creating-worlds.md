@@ -181,7 +181,10 @@ fn island() -> Manifest {
             EntityGroup {
                 entity_type: "fisher".to_string(),
                 count: 4,
-                values: vec![whole("need", 2), whole("hours", 6)],
+                values: vec![whole("need", 2), whole("hours", 6)]
+                    .into_iter()
+                    .map(|(name, value)| (name, value.into()))
+                    .collect(),
                 stocks: vec![],
             },
             EntityGroup {
@@ -387,12 +390,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     for group in &mut manifest.initial {
         match group.entity_type.as_str() {
-            "household" => group.values.push(("wage".to_string(), Value::Integer(75))),
+            "household" => group.values.push(("wage".to_string(), Value::Integer(75).into())),
             "bakery" => {
-                group.values.push(("price".to_string(), Value::Integer(150)));
+                group.values.push(("price".to_string(), Value::Integer(150).into()));
                 for (name, value) in &mut group.values {
                     if name == "money" {
-                        *value = Value::Integer(6000);
+                        *value = Value::Integer(6000).into();
                     }
                 }
             }
@@ -668,7 +671,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 whole("deaths", row.2),
                 whole("need", row.3),
                 whole("hours", row.4),
-            ],
+            ]
+            .into_iter()
+            .map(|(name, value)| (name, value.into()))
+            .collect(),
             stocks: vec![],
         });
     }
@@ -678,7 +684,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         manifest.initial.push(EntityGroup {
             entity_type: entity_type.to_string(),
             count,
-            values,
+            values: values.into_iter().map(|(name, value)| (name, value.into())).collect(),
             stocks: vec![],
         });
     }
@@ -832,9 +838,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut manifest = money_village();
     let text = |value: &str| Value::String(value.to_string());
     let whole = |value: i64| Value::Integer(value);
-    let set = |values: &mut Vec<(String, Value)>, name: &str, value: Value| {
+    let set = |values: &mut Vec<(String, econlab_model::GroupValue)>, name: &str, value: Value| {
         values.retain(|(known, _)| known != name);
-        values.push((name.to_string(), value));
+        values.push((name.to_string(), value.into()));
     };
     let market = manifest
         .modules
@@ -941,7 +947,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     manifest.initial.push(EntityGroup {
         entity_type: "state".to_string(),
         count: 1,
-        values: vec![("money".to_string(), whole(0))],
+        values: vec![("money".to_string(), whole(0).into())],
         stocks: vec![],
     });
     manifest.resources.push(Resource {

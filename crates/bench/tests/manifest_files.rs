@@ -4,8 +4,9 @@
 use std::path::PathBuf;
 
 use econlab_bench::growth_village;
+use econlab_kernel::Value;
 use econlab_mechanisms::{catalogue, money_village, village};
-use econlab_model::{Manifest, ManifestError, Model};
+use econlab_model::{EntityGroup, GroupValue, Manifest, ManifestError, Model};
 
 const DAYS: u64 = 30;
 
@@ -91,5 +92,76 @@ fn the_example_files_are_what_their_builders_make_and_run_30_days() {
         let parsed = Manifest::from_text(&text).unwrap();
         assert_eq!(parsed, built, "{file}");
         assert_eq!(run(parsed).tick(), DAYS, "{file}");
+    }
+}
+
+/// The same economy written the long way: every spread group becomes count-1 groups holding
+/// plain references, member `i` of a spread referring to entity `first + i mod over`.
+fn expanded(manifest: &Manifest) -> Manifest {
+    let mut long = manifest.clone();
+    long.initial = vec![];
+    for group in &manifest.initial {
+        for i in 0..u64::from(group.count) {
+            let values = group
+                .values
+                .iter()
+                .map(|(name, value)| match value {
+                    GroupValue::Plain(value) => (name.clone(), value.clone().into()),
+                    GroupValue::Spread(s) => {
+                        let reference = serde_json::json!({"Reference": s.first + i % s.over});
+                        (
+                            name.clone(),
+                            Value::into(serde_json::from_value(reference).unwrap()),
+                        )
+                    }
+                })
+                .collect();
+            let spreads = group
+                .values
+                .iter()
+                .any(|(_, v)| matches!(v, GroupValue::Spread(_)));
+            if !spreads && i > 0 {
+                continue;
+            }
+            long.initial.push(EntityGroup {
+                entity_type: group.entity_type.clone(),
+                count: if spreads { 1 } else { group.count },
+                values,
+                stocks: group.stocks.clone(),
+            });
+        }
+    }
+    long
+}
+
+#[test]
+fn growth_village_uses_spreads_and_runs_360_days_like_its_long_form() {
+    let short = growth_village(1_000);
+    for entity_type in ["person", "bakery"] {
+        let groups: Vec<_> = short
+            .initial
+            .iter()
+            .filter(|g| g.entity_type == entity_type)
+            .collect();
+        assert_eq!(groups.len(), 1, "{entity_type} groups");
+        assert!(
+            groups[0]
+                .values
+                .iter()
+                .any(|(_, v)| matches!(v, GroupValue::Spread(_))),
+            "{entity_type} holds a spread"
+        );
+    }
+
+    let days = |manifest: Manifest| {
+        let mut model = Model::start(manifest, &catalogue()).unwrap();
+        let (summaries, stopped) = model.step_days(360);
+        assert_eq!(stopped, None);
+        summaries
+    };
+    let long = days(expanded(&short));
+    assert_eq!(long.len(), 360);
+    for (day, (a, b)) in days(short).iter().zip(&long).enumerate() {
+        assert_eq!(a, b, "day {}", day + 1);
     }
 }

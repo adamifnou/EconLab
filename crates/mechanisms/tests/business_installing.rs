@@ -325,7 +325,7 @@ fn it_refuses_a_type_resource_period_or_property_that_is_missing_or_wrong() {
             money.value_type = whole(Some(1));
             money.default = Value::Integer(1);
             for group in m.initial.iter_mut().filter(|g| g.entity_type == "state") {
-                group.values = vec![("money".to_string(), Value::Integer(1))];
+                group.values = vec![("money".to_string(), Value::Integer(1).into())];
             }
         }),
         &["state", "money"],

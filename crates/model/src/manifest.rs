@@ -1,7 +1,11 @@
 //! The plain data that describes a whole simulation.
 
 use econlab_kernel::{Calendar, EntityType, Resource, Value};
-use serde::{Deserialize, Serialize};
+use std::fmt;
+
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{self, DeserializeSeed, IntoDeserializer, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Everything needed to start a simulation: which modules run, with which settings, on what
 /// starting world.
@@ -42,9 +46,121 @@ pub struct EntityGroup {
     pub entity_type: String,
     /// 0 creates nothing, but the group must still be valid.
     pub count: u32,
-    pub values: Vec<(String, Value)>,
+    pub values: Vec<(String, GroupValue)>,
     /// Resource and the amount each entity holds. Non-storable stock expires as tick 0 closes.
     pub stocks: Vec<(String, i64)>,
+}
+
+/// What a starting property is set to: one value for every entity, or a spread over them.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(into = "Wire")]
+pub enum GroupValue {
+    Plain(Value),
+    Spread(Spread),
+}
+
+/// Member `i` of the group refers to entity `first + (i mod over)`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Spread {
+    /// The type of the entities referred to.
+    pub entity_type: String,
+    /// The entity number of the first one referred to.
+    pub first: u64,
+    /// How many entities the references cycle over.
+    pub over: u64,
+}
+
+/// The file shape on writing: a plain value writes exactly as a `Value` does.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Wire {
+    Plain(Value),
+    Spread {
+        #[serde(rename = "Spread")]
+        spread: Spread,
+    },
+}
+
+impl From<GroupValue> for Wire {
+    fn from(value: GroupValue) -> Self {
+        match value {
+            GroupValue::Plain(value) => Self::Plain(value),
+            GroupValue::Spread(spread) => Self::Spread { spread },
+        }
+    }
+}
+
+/// Reading looks at the first key: `Spread` is a spread, anything else is left to `Value`, so
+/// its own error messages stay.
+impl<'de> Deserialize<'de> for GroupValue {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Reader;
+
+        impl<'de> Visitor<'de> for Reader {
+            type Value = GroupValue;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a value or a spread")
+            }
+
+            fn visit_str<E: de::Error>(self, name: &str) -> Result<GroupValue, E> {
+                Value::deserialize(name.into_deserializer()).map(GroupValue::Plain)
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<GroupValue, A::Error> {
+                let Some(key) = map.next_key::<String>()? else {
+                    return Value::deserialize(MapAccessDeserializer::new(map))
+                        .map(GroupValue::Plain);
+                };
+                if key != "Spread" {
+                    let replay = Replay {
+                        first: Some(key),
+                        rest: map,
+                    };
+                    return Value::deserialize(MapAccessDeserializer::new(replay))
+                        .map(GroupValue::Plain);
+                }
+                let spread = map.next_value()?;
+                match map.next_key::<String>()? {
+                    None => Ok(GroupValue::Spread(spread)),
+                    Some(extra) => Err(de::Error::custom(format_args!("unknown field `{extra}`"))),
+                }
+            }
+        }
+
+        deserializer.deserialize_any(Reader)
+    }
+}
+
+/// A map whose first key has already been read.
+struct Replay<A> {
+    first: Option<String>,
+    rest: A,
+}
+
+impl<'de, A: MapAccess<'de>> MapAccess<'de> for Replay<A> {
+    type Error = A::Error;
+
+    fn next_key_seed<K: DeserializeSeed<'de>>(
+        &mut self,
+        seed: K,
+    ) -> Result<Option<K::Value>, A::Error> {
+        match self.first.take() {
+            Some(key) => seed.deserialize(key.into_deserializer()).map(Some),
+            None => self.rest.next_key_seed(seed),
+        }
+    }
+
+    fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, A::Error> {
+        self.rest.next_value_seed(seed)
+    }
+}
+
+impl From<Value> for GroupValue {
+    fn from(value: Value) -> Self {
+        Self::Plain(value)
+    }
 }
 
 /// A kind of economic mechanism a model must either use or declare absent (SRS 15.1).
