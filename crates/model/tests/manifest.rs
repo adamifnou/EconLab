@@ -563,3 +563,63 @@ fn a_spread_ranging_across_an_empty_group_of_another_type_is_allowed() {
         );
     }
 }
+
+#[test]
+fn a_spread_on_a_missing_or_non_reference_property_is_refused_naming_the_group() {
+    let mut entity_types = household_and_person_types();
+    entity_types[1].properties.push(Property {
+        name: "age".to_string(),
+        value_type: ValueType::Integer {
+            min: None,
+            max: None,
+        },
+        optional: true,
+        default: Value::Null,
+        unit: None,
+        mutable: true,
+    });
+    for (what, count, property) in [
+        ("misspelt", 1, "hoem"),
+        ("misspelt, empty group", 0, "hoem"),
+        ("not a reference", 1, "age"),
+        ("not a reference, empty group", 0, "age"),
+    ] {
+        let spread = econlab_model::Spread {
+            entity_type: "household".to_string(),
+            first: 0,
+            over: 1,
+        };
+        let group = |entity_type: &str, count, values| EntityGroup {
+            entity_type: entity_type.to_string(),
+            count,
+            values,
+            stocks: vec![],
+        };
+        let manifest = Manifest {
+            entity_types: entity_types.clone(),
+            initial: vec![
+                group("household", 1, vec![]),
+                group(
+                    "person",
+                    count,
+                    vec![(
+                        property.to_string(),
+                        econlab_model::GroupValue::Spread(spread),
+                    )],
+                ),
+            ],
+            ..bare_manifest()
+        };
+
+        let error = Model::start(manifest, &[])
+            .err()
+            .unwrap_or_else(|| panic!("{what}: started"));
+
+        assert!(
+            !matches!(error, ManifestError::Initial(_)),
+            "{what}: {error:?}"
+        );
+        let text = error.to_string();
+        assert!(text.contains("starting group 2 (person)"), "{what}: {text}");
+    }
+}
