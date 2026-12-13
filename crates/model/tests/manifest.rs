@@ -513,3 +513,53 @@ fn a_bad_spread_is_refused_naming_the_group_even_when_the_group_is_empty() {
         assert!(text.contains("starting group 2 (person)"), "{what}: {text}");
     }
 }
+
+#[test]
+fn a_spread_ranging_across_an_empty_group_of_another_type_is_allowed() {
+    let group = |entity_type: &str, count, values| EntityGroup {
+        entity_type: entity_type.to_string(),
+        count,
+        values,
+        stocks: vec![],
+    };
+    let spread = econlab_model::Spread {
+        entity_type: "household".to_string(),
+        first: 3,
+        over: 5,
+    };
+    let mut entity_types = household_and_person_types();
+    entity_types.push(EntityType {
+        name: "bakery".to_string(),
+        version: 1,
+        properties: vec![],
+    });
+    let manifest = Manifest {
+        entity_types,
+        initial: vec![
+            group("household", 5, vec![]),
+            group("bakery", 0, vec![]),
+            group("household", 5, vec![]),
+            group(
+                "person",
+                10,
+                vec![(
+                    "home".to_string(),
+                    econlab_model::GroupValue::Spread(spread),
+                )],
+            ),
+        ],
+        ..bare_manifest()
+    };
+
+    let model = Model::start(manifest, &[]).unwrap();
+
+    let ids: Vec<EntityId> = model.world().entity_ids().collect();
+    assert_eq!(ids.len(), 20);
+    for i in 0..10 {
+        assert_eq!(
+            model.world().property(ids[10 + i], "home"),
+            Ok(Value::Reference(ids[3 + i % 5])),
+            "person {i}"
+        );
+    }
+}
