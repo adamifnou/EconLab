@@ -1,6 +1,6 @@
 # Smarter agents, still reliable
 
-**Status:** needs-info
+**Status:** agreed
 **Raised:** 2026-12-13, from the economist's review of whether EconLab is agent-based.
 
 ## The need
@@ -38,17 +38,56 @@ Every step toward smarter agents keeps these:
 - **Opt-in:** a manifest that doesn't ask for a new behaviour runs exactly as before.
 - **Measured:** performance claims rest on the benchmark (SRS 19.1). Smarter agents must not quietly break the 50-year target.
 
+## Emergence, not imposition
+
+The user's principle (2026-12-13): **don't impose behaviour on agents to make a pattern appear. Build the right world, and let the patterns emerge on their own.**
+
+So:
+
+- **Behaviour comes from how people act, not from the pattern wanted.** Each behaviour is justified by how real people and firms behave (with a source where there is one), never by "this makes the chart look right".
+- **No rule aims at an aggregate.** No agent or rule may target or read a population-wide outcome it is meant to produce. For example, no "keep inequality at X" and no "start a cycle every N years".
+- **Patterns are observations, not tuning targets.** Runs are checked to see whether the patterns appear. If one doesn't, the question is what is missing or unrealistic in the world or the behaviours. The answer is never a rule that forces the pattern.
+- **Parameters are not fitted to the patterns.** Behaviour settings are set from plausible human ranges, not searched until a pattern shows up. Matching real data is Phase 5 calibration, and even then it is kept apart from tests and checked on years the model was not fitted to (SRS 22, Phase 5).
+
+## Human-like behaviours to build
+
+All four, chosen by the user (2026-12-13):
+
+| Behaviour | What it means | Mainly through |
+|---|---|---|
+| Habits and inertia | People stick to the shop, job and spending they know, and change only when the gap is big enough. Firms don't reprice every day. | parts 2, 4 |
+| Learning from the past | Expectations from what happened before (moving averages, trends), with errors that get corrected. | part 3 |
+| Imitation of others | Copying what neighbours or successful firms do: prices, saving, starting a business. | parts 2, 3 |
+| Caution and loss aversion | Saving more after bad times, cutting spending faster than raising it, hiring slowly and firing fast. | parts 3, 4 |
+
+## Patterns to watch for
+
+These are what we observe to judge whether the world is right. They are not targets to tune to:
+
+| Pattern | What would show it |
+|---|---|
+| Prices | The same good sells at different prices at the same time, and prices change in occasional steps. |
+| Booms and busts | Output and jobs rise and fall in cycles, with no outside shock. |
+| Inequality | Wealth ends up much more unequal than income. |
+| Firm sizes and lifetimes | Many small firms and few large ones; young firms close more often. |
+
+Each pattern gets a measurement in the results, so a run can be inspected for it. A pattern that doesn't appear is reported, not hidden.
+
 ## Where each part lands
+
+Phase 3 opens with expectations, before banking and loans (user, 2026-12-13).
 
 | Part | Where | Ticket |
 |---|---|---|
 | 1. Different agents | Phase 2 | 25 (widened) |
-| 2. Limited information and search | Phase 3, with advanced markets | to write |
-| 3. Memory and expectations | Phase 3, with information views (SRS 7.3) | to write |
+| 3. Memory and expectations | Phase 3, first | to write |
+| 2. Limited information and search | Phase 3, right after 3 | to write |
 | 4. Real choices | Phase 3 for saving and hours; several goods with the business-to-business market | to write |
 | 5. Rules that see more | after 3, extending ticket 26 | to write |
+| Pattern measurements | alongside parts 2 to 4, in the results | to write |
+| Banking, loans, interest | Phase 3, after the above | to write |
 
-## Open questions for the user
+## Answered questions
 
-- Should parts 2 and 3 open Phase 3, before banking and loans? Credit decisions are much more meaningful when agents have expectations.
-- What evidence counts as "smarter"? For example, reproducing known patterns (price dispersion, business cycles, a firm-size distribution) as Phase 5 calibration targets.
+- Should expectations come before banking and loans? **Yes, expectations first** (user, 2026-12-13).
+- What counts as "smarter"? **More human-like behaviour that leads to known patterns, with the patterns emerging rather than being imposed** (user, 2026-12-13). See "Emergence, not imposition".
