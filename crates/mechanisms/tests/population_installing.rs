@@ -2,7 +2,7 @@
 
 use econlab_kernel::{Period, Property, Value, ValueType};
 use econlab_mechanisms::{catalogue, village};
-use econlab_model::{EntityGroup, Manifest, ManifestError, Model};
+use econlab_model::{EntityGroup, GroupValue, Manifest, ManifestError, Model};
 
 mod common;
 use common::population::{Spec, home, id, person, row, spec};
@@ -63,8 +63,9 @@ fn at_least(manifest: &mut Manifest, entity_type: &str, name: &str, least: i64) 
     property(manifest, entity_type, name).default = Value::Integer(least);
     for group in groups_of(manifest, entity_type) {
         for (known, value) in &mut group.values {
-            if known == name && matches!(value, Value::Integer(v) if *v < least) {
-                *value = Value::Integer(least);
+            if known == name && matches!(value, GroupValue::Plain(Value::Integer(v)) if *v < least)
+            {
+                *value = Value::Integer(least).into();
             }
         }
     }
@@ -97,7 +98,7 @@ fn retyped(entity_type: &'static str, name: &'static str, form: ValueType) -> Ch
         for group in groups_of(manifest, entity_type) {
             for (known, value) in &mut group.values {
                 if known == name {
-                    *value = starting.clone();
+                    *value = starting.clone().into();
                 }
             }
         }
@@ -220,7 +221,7 @@ fn it_refuses_a_type_resource_period_or_property_that_is_missing_or_wrong() {
             m.initial.remove(second.unwrap());
             for (name, value) in &mut groups_of(m, "person").last().unwrap().values {
                 if name == "home" {
-                    *value = Value::Reference(id(0));
+                    *value = Value::Reference(id(0)).into();
                 }
             }
             set_parameter(m, "population", "recipient", text("household"));

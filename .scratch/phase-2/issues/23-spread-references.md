@@ -54,3 +54,4 @@ A new value form, only for reference properties in starting groups: **spread**. 
 1. Spread in order, cycling, not random (user, 2026-12-13).
 
 ## Progress
+- [x] A spread value reads and writes back unchanged; plain values keep their shape and errors. Existing tests adapted to `GroupValue` (types only).

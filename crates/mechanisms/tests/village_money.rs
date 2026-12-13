@@ -30,7 +30,7 @@ fn village_with_money(guarded: bool, extra: Option<&str>) -> Manifest {
     }
     manifest.initial[0]
         .values
-        .push(("money".to_string(), Value::Integer(100)));
+        .push(("money".to_string(), Value::Integer(100).into()));
     if guarded {
         manifest.modules.push(ModuleUse {
             id: "fixed_money".to_string(),

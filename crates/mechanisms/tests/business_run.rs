@@ -128,14 +128,14 @@ fn closing(owner: Owner, money: i64) -> common::Day {
         .retain(|(name, _)| name != "money");
     manifest.initial[1]
         .values
-        .push(("money".to_string(), Value::Integer(money)));
+        .push(("money".to_string(), Value::Integer(money).into()));
     manifest.initial[1].stocks.push(("bread".to_string(), 3));
     set_parameter(&mut manifest, "business", "close_below", Value::Integer(10));
     if !matches!(owner, Owner::Nobody) {
         let household = Value::Reference(common::population::id(0));
         manifest.initial[1]
             .values
-            .push(("owner".to_string(), household));
+            .push(("owner".to_string(), household.into()));
     }
     if matches!(owner, Owner::Inactive) {
         manifest = deactivating(manifest, &[0], &[]);
@@ -203,7 +203,7 @@ fn paying(owned: bool, bread: i64, money: i64, keep: i64) -> common::Day {
         let household = Value::Reference(common::population::id(0));
         manifest.initial[1]
             .values
-            .push(("owner".to_string(), household));
+            .push(("owner".to_string(), household.into()));
     }
     run(manifest)
 }
@@ -261,7 +261,7 @@ fn founding_world(founding: i64, seed: u64) -> econlab_model::Manifest {
     let household = |money: i64| econlab_model::EntityGroup {
         entity_type: "household".to_string(),
         count: 1,
-        values: vec![("money".to_string(), Value::Integer(money))],
+        values: vec![("money".to_string(), Value::Integer(money).into())],
         stocks: vec![],
     };
     let rest = manifest.initial.split_off(1);
@@ -408,7 +408,7 @@ fn a_business_that_closes_holding_labour_gives_it_to_its_owner_and_ends_holding_
     );
     manifest.initial[1].values.push((
         "owner".to_string(),
-        Value::Reference(common::population::id(0)),
+        Value::Reference(common::population::id(0)).into(),
     ));
     let day = run(manifest);
     assert_eq!(day.stock(1, "bread"), 0);

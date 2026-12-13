@@ -9,7 +9,7 @@ use econlab_kernel::{
 use serde_json::{Map, json};
 
 use crate::error::ManifestError;
-use crate::manifest::{Category, EntityGroup, Manifest};
+use crate::manifest::{Category, EntityGroup, GroupValue, Manifest};
 use crate::module::{Module, Setup};
 
 /// A running simulation and the manifest it was started from.
@@ -67,6 +67,13 @@ impl Model {
             world
                 .register_resource(resource.clone())
                 .map_err(ManifestError::Registration)?;
+        }
+        if let Some(group) = manifest.initial.iter().find(|g| {
+            g.values
+                .iter()
+                .any(|(_, v)| matches!(v, GroupValue::Spread(_)))
+        }) {
+            return Err(ManifestError::SpreadNotSupported(group.entity_type.clone()));
         }
         create_initial(&mut world, &manifest.initial).map_err(ManifestError::Initial)?;
         let mut processes = vec![];
@@ -233,7 +240,10 @@ fn create_entities(
     let values: Vec<(&str, Value)> = group
         .values
         .iter()
-        .map(|(name, value)| (name.as_str(), value.clone()))
+        .filter_map(|(name, value)| match value {
+            GroupValue::Plain(value) => Some((name.as_str(), value.clone())),
+            GroupValue::Spread(_) => None, // `start` refuses spreads first
+        })
         .collect();
     for _ in 0..count {
         let entity = setup.create_entity(&group.entity_type, &values)?;

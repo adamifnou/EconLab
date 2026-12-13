@@ -44,7 +44,7 @@ fn two_runs_of_a_shortage_village_are_identical_and_another_seed_differs() {
 /// the meals, so the leftover 2 loaves are shared by a second-round draw.
 fn reserve_village() -> Manifest {
     let mut manifest = village_with(&[3, 3, 3], 0);
-    manifest.initial[0].values[1].1 = Value::Integer(11);
+    manifest.initial[0].values[1].1 = Value::Integer(11).into();
     set_parameter(
         &mut manifest,
         "recipe",

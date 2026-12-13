@@ -27,7 +27,7 @@ pub fn household(need: i64, hours: i64, bread: i64) -> EntityGroup {
             ("wanted", 0),
             ("unmet", 0),
         ]
-        .map(|(name, value)| (name.to_string(), Value::Integer(value)))
+        .map(|(name, value)| (name.to_string(), Value::Integer(value).into()))
         .to_vec(),
         stocks: if bread > 0 {
             vec![("bread".to_string(), bread)]
@@ -70,7 +70,7 @@ pub fn village_with(needs: &[i64], bread: i64) -> Manifest {
 /// Three households wanting 3 each, and one loaf a day: one household's hour makes it.
 pub fn one_loaf_a_day() -> Manifest {
     let mut manifest = village_with(&[3, 3, 3], 0);
-    manifest.initial[2].values[1].1 = Value::Integer(1);
+    manifest.initial[2].values[1].1 = Value::Integer(1).into();
     set_parameter(
         &mut manifest,
         "recipe",
@@ -526,7 +526,7 @@ pub fn market_manifest(
             vec![]
         }
     };
-    let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
+    let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value).into());
     let mut initial = vec![];
     for (wanted, money, labour) in households {
         initial.push(EntityGroup {
@@ -596,7 +596,7 @@ pub fn adjusting_manifest(
             .properties
             .push(rate(name));
     }
-    let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
+    let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value).into());
     let stock = |amount: i64| {
         if amount > 0 {
             vec![("bread".to_string(), amount)]
@@ -686,8 +686,8 @@ pub fn one_bank() -> EntityGroup {
         entity_type: "bank".to_string(),
         count: 1,
         values: vec![
-            ("issued".to_string(), Value::Integer(0)),
-            ("destroyed".to_string(), Value::Integer(0)),
+            ("issued".to_string(), Value::Integer(0).into()),
+            ("destroyed".to_string(), Value::Integer(0).into()),
         ],
         stocks: vec![],
     }
@@ -698,7 +698,7 @@ pub fn holders(entity_type: &str, count: u32, money: i64) -> EntityGroup {
     EntityGroup {
         entity_type: entity_type.to_string(),
         count,
-        values: vec![("money".to_string(), Value::Integer(money))],
+        values: vec![("money".to_string(), Value::Integer(money).into())],
         stocks: vec![],
     }
 }
@@ -792,11 +792,13 @@ pub fn adjusting_village(each_eats: i64, wage: i64, price: i64) -> Manifest {
             .push(rate(name));
         manifest.initial[group]
             .values
-            .push((name.to_string(), Value::Integer(start)));
+            .push((name.to_string(), Value::Integer(start).into()));
     }
     let set = |group: &mut EntityGroup, name: &str, value: i64| {
         group.values.retain(|(known, _)| known != name);
-        group.values.push((name.to_string(), Value::Integer(value)));
+        group
+            .values
+            .push((name.to_string(), Value::Integer(value).into()));
     };
     set(&mut manifest.initial[0], "need", each_eats);
     set(&mut manifest.initial[1], "money", 6000);

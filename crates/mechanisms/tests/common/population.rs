@@ -5,7 +5,7 @@
 
 use econlab_kernel::{EntityId, EntityType, Property, Value, ValueType};
 use econlab_mechanisms::{catalogue, village};
-use econlab_model::{Category, EntityGroup, Manifest, Model, ModuleUse};
+use econlab_model::{Category, EntityGroup, GroupValue, Manifest, Model, ModuleUse};
 
 /// One row of the age table.
 #[derive(Clone)]
@@ -207,17 +207,18 @@ impl Spec {
             kind("person", vec![born, reference("home"), reference("parent")]),
         ];
 
-        let whole_value = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
-        let group = |entity_type: &str, values: Vec<(String, Value)>, bread: i64| EntityGroup {
-            entity_type: entity_type.to_string(),
-            count: 1,
-            values,
-            stocks: if bread > 0 {
-                vec![("bread".to_string(), bread)]
-            } else {
-                vec![]
-            },
-        };
+        let whole_value = |name: &str, value: i64| (name.to_string(), Value::Integer(value).into());
+        let group =
+            |entity_type: &str, values: Vec<(String, GroupValue)>, bread: i64| EntityGroup {
+                entity_type: entity_type.to_string(),
+                count: 1,
+                values,
+                stocks: if bread > 0 {
+                    vec![("bread".to_string(), bread)]
+                } else {
+                    vec![]
+                },
+            };
         let held = |start: &Home| {
             let mut values = vec![];
             if self.money {
@@ -249,13 +250,13 @@ impl Spec {
             if let Some(number) = who.home {
                 values.push((
                     "home".to_string(),
-                    Value::Reference(self.household_id(number)),
+                    Value::Reference(self.household_id(number)).into(),
                 ));
             }
             if let Some(number) = who.parent {
                 values.push((
                     "parent".to_string(),
-                    Value::Reference(self.person_id(number)),
+                    Value::Reference(self.person_id(number)).into(),
                 ));
             }
             initial.push(group("person", values, 0));

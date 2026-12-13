@@ -17,7 +17,7 @@ use econlab_kernel::{
     EntityId, EntityType, Period, Property, Resource, ResourceNature, Value, ValueType,
 };
 use econlab_mechanisms::money_village;
-use econlab_model::{Category, EntityGroup, Manifest, ModuleUse};
+use econlab_model::{Category, EntityGroup, GroupValue, Manifest, ModuleUse};
 
 pub const SEED: u64 = 18;
 pub const EACH_EATS: i64 = 3;
@@ -75,11 +75,15 @@ fn property(name: &str, min: Option<i64>, mutable: bool) -> Property {
     }
 }
 
+fn plain((name, value): (String, Value)) -> (String, GroupValue) {
+    (name, value.into())
+}
+
 fn group(entity_type: &str, values: Vec<(String, Value)>) -> EntityGroup {
     EntityGroup {
         entity_type: entity_type.to_string(),
         count: 1,
-        values,
+        values: values.into_iter().map(plain).collect(),
         stocks: vec![],
     }
 }
@@ -126,11 +130,13 @@ fn money(households: u32) -> Manifest {
         entity_type(&mut manifest, type_name)
             .properties
             .push(property(name, Some(1), true));
-        manifest.initial[group_at].values.push(whole(name, start));
+        manifest.initial[group_at]
+            .values
+            .push(plain(whole(name, start)));
     }
     let set = |group: &mut EntityGroup, name: &str, value: i64| {
         group.values.retain(|(known, _)| known != name);
-        group.values.push(whole(name, value));
+        group.values.push(plain(whole(name, value)));
     };
     set(&mut manifest.initial[0], "need", EACH_EATS);
     set(&mut manifest.initial[1], "money", BAKERY_MONEY);
@@ -222,8 +228,10 @@ fn with_business(manifest: &mut Manifest, people: usize) {
     bakery.stocks.push(("capital".to_string(), BAKERY_CAPITAL));
     for owner in (0..(people / PEOPLE_PER_BAKERY).max(1)).rev() {
         let mut one = bakery.clone();
-        one.values
-            .push(("owner".to_string(), Value::Reference(id(owner as u64))));
+        one.values.push((
+            "owner".to_string(),
+            Value::Reference(id(owner as u64)).into(),
+        ));
         manifest.initial.insert(at, one);
     }
 }

@@ -25,6 +25,7 @@ pub struct Plan {
 pub fn business_manifest(plan: &Plan, bakery: &Bakery) -> Manifest {
     let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
     let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
+    let held = |name: &str, value: i64| (name.to_string(), Value::Integer(value).into());
     let mut manifest = market_manifest(1, 1, 1, &[], &[]);
     set_parameter(
         &mut manifest,
@@ -123,19 +124,19 @@ pub fn business_manifest(plan: &Plan, bakery: &Bakery) -> Manifest {
         EntityGroup {
             entity_type: "household".to_string(),
             count: 1,
-            values: vec![whole("money", 0)],
+            values: vec![held("money", 0)],
             stocks: vec![],
         },
         EntityGroup {
             entity_type: "bakery".to_string(),
             count: 1,
-            values: vec![whole("money", bakery.money)],
+            values: vec![held("money", bakery.money)],
             stocks,
         },
         EntityGroup {
             entity_type: "state".to_string(),
             count: 1,
-            values: vec![whole("money", 0)],
+            values: vec![held("money", 0)],
             stocks: vec![],
         },
     ];
@@ -147,7 +148,7 @@ pub fn offering(mut manifest: Manifest, hours: i64) -> Manifest {
     manifest.modules.push(uses("labour_supply"));
     manifest.initial[0]
         .values
-        .push(("hours".to_string(), Value::Integer(hours)));
+        .push(("hours".to_string(), Value::Integer(hours).into()));
     manifest
 }
 
@@ -181,6 +182,7 @@ pub const MEASURED: Terms = Terms {
 pub fn with_business(mut manifest: Manifest, terms: &Terms) -> Manifest {
     let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
     let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
+    let held = |name: &str, value: i64| (name.to_string(), Value::Integer(value).into());
     let market = if manifest.modules.iter().any(|m| m.id == "posted_prices") {
         "posted_prices"
     } else {
@@ -257,13 +259,13 @@ pub fn with_business(mut manifest: Manifest, terms: &Terms) -> Manifest {
         .unwrap();
     bakery.values.push((
         "owner".to_string(),
-        Value::Reference(super::population::id(0)),
+        Value::Reference(super::population::id(0)).into(),
     ));
     bakery.stocks.push(("capital".to_string(), terms.capital));
     manifest.initial.push(EntityGroup {
         entity_type: "state".to_string(),
         count: 1,
-        values: vec![whole("money", 0)],
+        values: vec![held("money", 0)],
         stocks: vec![],
     });
     manifest

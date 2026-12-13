@@ -479,7 +479,7 @@ fn the_institution_can_receive_its_own_new_money_and_it_counts_in_the_total() {
         .push(common::holder_type("x").properties.remove(0));
     manifest.initial[0]
         .values
-        .push(("money".to_string(), Value::Integer(3)));
+        .push(("money".to_string(), Value::Integer(3).into()));
     let mut model = Model::start(manifest, &catalogue()).unwrap();
     let ids: Vec<_> = model.world().entity_ids().collect();
     let bank = ids[0];

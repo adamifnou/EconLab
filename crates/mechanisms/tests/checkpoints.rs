@@ -82,7 +82,7 @@ fn a_saved_and_loaded_model_matches_an_uninterrupted_run_every_day() {
             group.count = 1;
             for (name, value) in &mut group.values {
                 if name == "money" {
-                    *value = Value::Integer(5 * i);
+                    *value = Value::Integer(5 * i).into();
                 }
             }
             group
@@ -178,7 +178,7 @@ fn purse_manifest() -> Manifest {
     let purse = |amount: i64| EntityGroup {
         entity_type: "purse".to_string(),
         count: 1,
-        values: vec![("money".to_string(), Value::Integer(amount))],
+        values: vec![("money".to_string(), Value::Integer(amount).into())],
         stocks: vec![],
     };
     let mut modules = vec![common::uses("fixed_money"), common::uses("maker")];

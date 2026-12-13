@@ -241,7 +241,7 @@ fn manifest(row: usize) -> Manifest {
     let purse = |amount: i64| EntityGroup {
         entity_type: "purse".to_string(),
         count: 1,
-        values: vec![("money".to_string(), Value::Integer(amount))],
+        values: vec![("money".to_string(), Value::Integer(amount).into())],
         stocks: vec![],
     };
     let mut modules = vec![common::uses("fixed_money"), common::uses("payer")];
@@ -375,7 +375,7 @@ fn holders(kind: &str, count: u32, amount: i64) -> EntityGroup {
     EntityGroup {
         entity_type: kind.to_string(),
         count,
-        values: vec![(CASH.to_string(), Value::Integer(amount))],
+        values: vec![(CASH.to_string(), Value::Integer(amount).into())],
         stocks: vec![],
     }
 }
@@ -550,7 +550,7 @@ fn purse_group(amount: i64) -> EntityGroup {
     EntityGroup {
         entity_type: "purse".to_string(),
         count: 1,
-        values: vec![("money".to_string(), Value::Integer(amount))],
+        values: vec![("money".to_string(), Value::Integer(amount).into())],
         stocks: vec![],
     }
 }
@@ -721,7 +721,7 @@ fn entities_without_the_money_property_are_unaffected_alone_or_beside_payments()
         let rock = EntityGroup {
             entity_type: "rock".to_string(),
             count: 1,
-            values: vec![("weight".to_string(), Value::Integer(1))],
+            values: vec![("weight".to_string(), Value::Integer(1).into())],
             stocks: vec![],
         };
         vec![purse_group(10), purse_group(5), rock]

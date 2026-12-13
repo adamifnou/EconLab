@@ -65,7 +65,7 @@ type Case = (&'static str, fn(&mut Manifest, &str), Vec<&'static str>);
 fn start_at(manifest: &mut Manifest, name: &str, value: i64) {
     for (known, held) in &mut manifest.initial[0].values {
         if known == name {
-            *held = Value::Integer(value);
+            *held = Value::Integer(value).into();
         }
     }
 }
@@ -312,7 +312,7 @@ fn the_issuer_and_the_holder_may_be_the_same_type() {
     bank.properties.extend(holder_type("x").properties);
     manifest.initial[0]
         .values
-        .push(("money".to_string(), Value::Integer(7)));
+        .push(("money".to_string(), Value::Integer(7).into()));
     let model = start(manifest, vec![]).unwrap();
     let ids: Vec<EntityId> = model.world().entity_ids().collect();
     // The bank's 7 and the households' 10 are all issued.

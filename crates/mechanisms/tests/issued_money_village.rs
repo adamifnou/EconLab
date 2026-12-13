@@ -102,7 +102,7 @@ fn money_held_equals_issued_less_destroyed_when_withdrawing_from_households() {
     let mut manifest = issued_village("household", -10);
     for (name, value) in &mut manifest.initial[0].values {
         if name == "money" {
-            *value = Value::Integer(3);
+            *value = Value::Integer(3).into();
         }
     }
     let mut model = Model::start(manifest, &catalogue()).unwrap();
