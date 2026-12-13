@@ -210,3 +210,27 @@ fn a_repeated_format_field_is_refused_as_a_wrong_shape_naming_it() {
     };
     assert!(message.contains("format"), "{message}");
 }
+
+#[test]
+fn a_spread_in_a_starting_group_reads_and_writes_back_to_the_same_text() {
+    let spread = concat!(
+        "\"values\": [\n",
+        "        [\n",
+        "          \"home\",\n",
+        "          {\n",
+        "            \"Spread\": {\n",
+        "              \"entity_type\": \"household\",\n",
+        "              \"first\": 0,\n",
+        "              \"over\": 1000\n",
+        "            }\n",
+        "          }\n",
+        "        ]\n",
+        "      ]"
+    );
+    let text = with_group().to_text().replace("\"values\": []", spread);
+    assert!(text.contains("\"Spread\""), "{text}");
+
+    let back = Manifest::from_text(&text).unwrap();
+
+    assert_eq!(back.to_text(), text);
+}
