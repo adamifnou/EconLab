@@ -3,8 +3,8 @@
 use std::ops::{Deref, DerefMut};
 
 use econlab_kernel::{
-    EntityId, Schedule, Simulation, Status, Transaction, TransactionError, TransactionInfo, Value,
-    ValueType, World, engine_version,
+    EntityId, EntityType, Schedule, Simulation, Status, Transaction, TransactionError,
+    TransactionInfo, Value, ValueType, World, engine_version,
 };
 use serde_json::{Map, json};
 
@@ -68,7 +68,7 @@ impl Model {
                 .register_resource(resource.clone())
                 .map_err(ManifestError::Registration)?;
         }
-        check_spreads(&manifest.initial)?;
+        check_spreads(&manifest.initial, &manifest.entity_types)?;
         create_initial(&mut world, &manifest.initial).map_err(ManifestError::Initial)?;
         let mut processes = vec![];
         for (module, used) in modules.into_iter().zip(&manifest.modules) {
@@ -226,12 +226,12 @@ fn create_initial(world: &mut World, groups: &[EntityGroup]) -> Result<(), Trans
     Ok(())
 }
 
-/// Refuses a spread that is empty, reaches past the entities earlier groups create, or reaches
+/// Refuses a spread on a property that is not a reference, one that is empty, reaches past the entities earlier groups create, or reaches
 /// any entity not of its type. Entities are numbered in creation order, group by group.
-fn check_spreads(groups: &[EntityGroup]) -> Result<(), ManifestError> {
+fn check_spreads(groups: &[EntityGroup], types: &[EntityType]) -> Result<(), ManifestError> {
     let mut before = 0_u64;
     for (index, group) in groups.iter().enumerate() {
-        for (_, value) in &group.values {
+        for (name, value) in &group.values {
             let GroupValue::Spread(spread) = value else {
                 continue;
             };
@@ -240,6 +240,16 @@ fn check_spreads(groups: &[EntityGroup]) -> Result<(), ManifestError> {
                 entity_type: group.entity_type.clone(),
                 reason,
             };
+            // An unknown entity type is left to the existing checks.
+            if let Some(kind) = types.iter().find(|t| t.name == group.entity_type) {
+                match kind.properties.iter().find(|p| p.name == *name) {
+                    None => return Err(refuse("is on a property its type lacks")),
+                    Some(p) if p.value_type != ValueType::Reference => {
+                        return Err(refuse("is on a property that is not a reference"));
+                    }
+                    Some(_) => {}
+                }
+            }
             if spread.over == 0 {
                 return Err(refuse("covers no entities"));
             }
@@ -287,8 +297,7 @@ fn create_entities(
     for member in 0..u64::from(count) {
         values.truncate(plain);
         for (name, value) in &group.values {
-            // shortcut: the trial of an empty group has no entities to point at, so a spread is left
-            // unset there; upgrade if a required reference needs checking on empty groups.
+            // The trial of an empty group has no entities to point at, so it leaves spreads unset.
             let (GroupValue::Spread(spread), Some(created)) = (value, created.as_deref()) else {
                 continue;
             };
