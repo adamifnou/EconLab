@@ -457,3 +457,59 @@ fn a_spread_with_an_extra_field_or_an_extra_key_beside_it_is_not_read() {
     assert!(Manifest::from_text(&text.replace(&plain, &inside)).is_err());
     assert!(Manifest::from_text(&text.replace(&plain, &beside)).is_err());
 }
+
+#[test]
+fn a_bad_spread_is_refused_naming_the_group_even_when_the_group_is_empty() {
+    let group = |entity_type: &str, count, spread: Option<(&str, u64, u64)>| EntityGroup {
+        entity_type: entity_type.to_string(),
+        count,
+        values: spread
+            .map(|(target, first, over)| {
+                let spread = econlab_model::Spread {
+                    entity_type: target.to_string(),
+                    first,
+                    over,
+                };
+                (
+                    "home".to_string(),
+                    econlab_model::GroupValue::Spread(spread),
+                )
+            })
+            .into_iter()
+            .collect(),
+        stocks: vec![],
+    };
+    // (what, people, range) with 1000 households as group 1 and the people as group 2.
+    let cases = [
+        ("past the end", 1, ("household", 0, 1001)),
+        ("starts past the end", 1, ("household", 1000, 1)),
+        ("its own group", 1, ("person", 1000, 1)),
+        ("a person in range", 1, ("household", 999, 2)),
+        ("other type named", 1, ("farm", 0, 1000)),
+        ("no entities", 1, ("household", 0, 0)),
+        ("empty group", 0, ("household", 0, 1001)),
+        ("empty group, no entities", 0, ("household", 0, 0)),
+    ];
+    for (what, count, range) in cases {
+        let manifest = Manifest {
+            entity_types: household_and_person_types(),
+            initial: vec![
+                group("household", 1000, None),
+                group("person", count, Some(range)),
+                group("household", 1, None),
+            ],
+            ..bare_manifest()
+        };
+
+        let error = Model::start(manifest, &[]).err().unwrap_or_else(|| {
+            panic!("{what}: started");
+        });
+
+        assert!(
+            !matches!(error, ManifestError::Initial(_)),
+            "{what}: {error:?}"
+        );
+        let text = error.to_string();
+        assert!(text.contains("starting group 2 (person)"), "{what}: {text}");
+    }
+}
