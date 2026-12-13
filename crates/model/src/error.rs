@@ -58,6 +58,12 @@ pub enum ManifestError {
     },
     Registration(RegistrationError),
     Initial(TransactionError),
+    /// A spread in a starting group (1-based) cannot be followed.
+    BadSpread {
+        group: usize,
+        entity_type: String,
+        reason: &'static str,
+    },
     Schedule(ScheduleError),
 }
 
@@ -75,6 +81,14 @@ impl fmt::Display for ManifestError {
                     "an entity type or resource cannot be registered: {reason}"
                 )
             }
+            Self::BadSpread {
+                group,
+                entity_type,
+                reason,
+            } => write!(
+                f,
+                "starting group {group} ({entity_type}) has a spread that {reason}"
+            ),
             Self::Initial(reason) => write!(f, "the initial entities cannot be created: {reason}"),
             Self::UnknownModule(id) => write!(f, "module {id} is not in the catalogue"),
             Self::WrongModuleVersion {

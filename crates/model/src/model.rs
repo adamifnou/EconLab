@@ -3,8 +3,8 @@
 use std::ops::{Deref, DerefMut};
 
 use econlab_kernel::{
-    EntityError, EntityId, Schedule, Simulation, Status, Transaction, TransactionError,
-    TransactionInfo, Value, ValueError, ValueType, World, engine_version,
+    EntityId, Schedule, Simulation, Status, Transaction, TransactionError, TransactionInfo, Value,
+    ValueType, World, engine_version,
 };
 use serde_json::{Map, json};
 
@@ -68,6 +68,7 @@ impl Model {
                 .register_resource(resource.clone())
                 .map_err(ManifestError::Registration)?;
         }
+        check_spreads(&manifest.initial)?;
         create_initial(&mut world, &manifest.initial).map_err(ManifestError::Initial)?;
         let mut processes = vec![];
         for (module, used) in modules.into_iter().zip(&manifest.modules) {
@@ -225,10 +226,47 @@ fn create_initial(world: &mut World, groups: &[EntityGroup]) -> Result<(), Trans
     Ok(())
 }
 
+/// Refuses a spread that is empty, reaches past the entities earlier groups create, or reaches
+/// any entity not of its type. Entities are numbered in creation order, group by group.
+fn check_spreads(groups: &[EntityGroup]) -> Result<(), ManifestError> {
+    let mut before = 0_u64;
+    for (index, group) in groups.iter().enumerate() {
+        for (_, value) in &group.values {
+            let GroupValue::Spread(spread) = value else {
+                continue;
+            };
+            let refuse = |reason| ManifestError::BadSpread {
+                group: index + 1,
+                entity_type: group.entity_type.clone(),
+                reason,
+            };
+            if spread.over == 0 {
+                return Err(refuse("covers no entities"));
+            }
+            let end = spread
+                .first
+                .checked_add(spread.over)
+                .filter(|end| *end <= before);
+            let Some(end) = end else {
+                return Err(refuse("reaches entities no earlier group creates"));
+            };
+            let mut start = 0_u64;
+            for earlier in &groups[..index] {
+                let stop = start + u64::from(earlier.count);
+                if start < end && stop > spread.first && earlier.entity_type != spread.entity_type {
+                    return Err(refuse("reaches entities of another type"));
+                }
+                start = stop;
+            }
+        }
+        before += u64::from(group.count);
+    }
+    Ok(())
+}
+
 /// Adds `count` active, stocked entities of the group to the transaction, appending their ids to
-/// `created`. Member `i` of a spread points at `created[first + i % over]`.
-/// shortcut: with no `created` (the trial of an empty group) spreads are skipped, not checked;
-/// the spread's own validation comes with its own test.
+/// `created`. Member `i` of a spread points at `created[first + i % over]`; `check_spreads` has
+/// made sure that exists.
 fn create_entities(
     setup: &mut Transaction<'_>,
     group: &EntityGroup,
@@ -245,20 +283,14 @@ fn create_entities(
     for member in 0..u64::from(count) {
         values.truncate(plain);
         for (name, value) in &group.values {
+            // shortcut: the trial of an empty group has no entities to point at, so a spread is left
+            // unset there; upgrade if a required reference needs checking on empty groups.
             let (GroupValue::Spread(spread), Some(created)) = (value, created.as_deref()) else {
                 continue;
             };
-            let target = member
-                .checked_rem(spread.over)
-                .and_then(|offset| usize::try_from(spread.first.checked_add(offset)?).ok())
-                .and_then(|at| created.get(at));
-            let Some(target) = target else {
-                return Err(TransactionError::Refused(EntityError::InvalidValue {
-                    property: name.clone(),
-                    reason: ValueError::ReferenceNotFound,
-                }));
-            };
-            values.push((name.as_str(), Value::Reference(*target)));
+            // In range: `check_spreads` has refused the rest.
+            let target = created[(spread.first + member % spread.over) as usize];
+            values.push((name.as_str(), Value::Reference(target)));
         }
         let entity = setup.create_entity(&group.entity_type, &values)?;
         setup.set_status(entity, Status::Active)?;
