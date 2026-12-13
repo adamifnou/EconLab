@@ -58,8 +58,6 @@ pub enum ManifestError {
     },
     Registration(RegistrationError),
     Initial(TransactionError),
-    /// A starting group uses a spread, which a model cannot start from yet.
-    SpreadNotSupported(String),
     Schedule(ScheduleError),
 }
 
@@ -77,10 +75,6 @@ impl fmt::Display for ManifestError {
                     "an entity type or resource cannot be registered: {reason}"
                 )
             }
-            Self::SpreadNotSupported(entity_type) => write!(
-                f,
-                "the starting group of {entity_type} uses a spread, which is not supported yet"
-            ),
             Self::Initial(reason) => write!(f, "the initial entities cannot be created: {reason}"),
             Self::UnknownModule(id) => write!(f, "module {id} is not in the catalogue"),
             Self::WrongModuleVersion {

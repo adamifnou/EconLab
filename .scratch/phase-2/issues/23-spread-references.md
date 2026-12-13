@@ -55,3 +55,4 @@ A new value form, only for reference properties in starting groups: **spread**. 
 
 ## Progress
 - [x] A spread value reads and writes back unchanged; plain values keep their shape and errors. Existing tests adapted to `GroupValue` (types only).
+- [x] `Model::start` gives member i a reference to entity first + (i mod over): 1,000 over 1,000 and 2,000 over 1,000 tested.

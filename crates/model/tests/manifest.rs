@@ -412,7 +412,10 @@ fn a_spread_gives_member_i_the_household_first_plus_i_mod_over() {
                 group(
                     "person",
                     people as u32,
-                    vec![("home".to_string(), econlab_model::GroupValue::Spread(spread))],
+                    vec![(
+                        "home".to_string(),
+                        econlab_model::GroupValue::Spread(spread),
+                    )],
                 ),
             ],
             ..bare_manifest()

@@ -3,8 +3,8 @@
 use std::ops::{Deref, DerefMut};
 
 use econlab_kernel::{
-    Schedule, Simulation, Status, Transaction, TransactionError, TransactionInfo, Value, ValueType,
-    World, engine_version,
+    EntityError, EntityId, Schedule, Simulation, Status, Transaction, TransactionError,
+    TransactionInfo, Value, ValueError, ValueType, World, engine_version,
 };
 use serde_json::{Map, json};
 
@@ -67,13 +67,6 @@ impl Model {
             world
                 .register_resource(resource.clone())
                 .map_err(ManifestError::Registration)?;
-        }
-        if let Some(group) = manifest.initial.iter().find(|g| {
-            g.values
-                .iter()
-                .any(|(_, v)| matches!(v, GroupValue::Spread(_)))
-        }) {
-            return Err(ManifestError::SpreadNotSupported(group.entity_type.clone()));
         }
         create_initial(&mut world, &manifest.initial).map_err(ManifestError::Initial)?;
         let mut processes = vec![];
@@ -217,39 +210,63 @@ fn create_initial(world: &mut World, groups: &[EntityGroup]) -> Result<(), Trans
         // Dropped without commit, so the trial entities and their event vanish.
         let mut trial = world.begin(info())?;
         for group in groups.iter().filter(|group| group.count == 0) {
-            create_entities(&mut trial, group, 1)?;
+            create_entities(&mut trial, group, 1, None)?;
         }
     }
     if groups.iter().all(|group| group.count == 0) {
         return Ok(());
     }
     let mut setup = world.begin(info())?;
+    let mut created = vec![];
     for group in groups {
-        create_entities(&mut setup, group, group.count)?;
+        create_entities(&mut setup, group, group.count, Some(&mut created))?;
     }
     setup.commit()?;
     Ok(())
 }
 
-/// Adds `count` active, stocked entities of the group to the transaction.
+/// Adds `count` active, stocked entities of the group to the transaction, appending their ids to
+/// `created`. Member `i` of a spread points at `created[first + i % over]`.
+/// shortcut: with no `created` (the trial of an empty group) spreads are skipped, not checked;
+/// the spread's own validation comes with its own test.
 fn create_entities(
     setup: &mut Transaction<'_>,
     group: &EntityGroup,
     count: u32,
+    mut created: Option<&mut Vec<EntityId>>,
 ) -> Result<(), TransactionError> {
-    let values: Vec<(&str, Value)> = group
-        .values
-        .iter()
-        .filter_map(|(name, value)| match value {
-            GroupValue::Plain(value) => Some((name.as_str(), value.clone())),
-            GroupValue::Spread(_) => None, // `start` refuses spreads first
-        })
-        .collect();
-    for _ in 0..count {
+    let mut values: Vec<(&str, Value)> = vec![];
+    for (name, value) in &group.values {
+        if let GroupValue::Plain(value) = value {
+            values.push((name.as_str(), value.clone()));
+        }
+    }
+    let plain = values.len();
+    for member in 0..u64::from(count) {
+        values.truncate(plain);
+        for (name, value) in &group.values {
+            let (GroupValue::Spread(spread), Some(created)) = (value, created.as_deref()) else {
+                continue;
+            };
+            let target = member
+                .checked_rem(spread.over)
+                .and_then(|offset| usize::try_from(spread.first.checked_add(offset)?).ok())
+                .and_then(|at| created.get(at));
+            let Some(target) = target else {
+                return Err(TransactionError::Refused(EntityError::InvalidValue {
+                    property: name.clone(),
+                    reason: ValueError::ReferenceNotFound,
+                }));
+            };
+            values.push((name.as_str(), Value::Reference(*target)));
+        }
         let entity = setup.create_entity(&group.entity_type, &values)?;
         setup.set_status(entity, Status::Active)?;
         for (resource, amount) in &group.stocks {
             setup.add(entity, resource, *amount)?;
+        }
+        if let Some(created) = created.as_deref_mut() {
+            created.push(entity);
         }
     }
     Ok(())
