@@ -58,3 +58,4 @@ A new value form, only for reference properties in starting groups: **spread**. 
 - [x] `Model::start` gives member i a reference to entity first + (i mod over): 1,000 over 1,000 and 2,000 over 1,000 tested.
 - [x] A spread with over 0, a range past the entities created before its group, or targets of another type is refused, naming the group; empty groups too.
 - [x] `growth_village` builds one bakery and one person group with spreads; `growth-village.json` 311,361 → 16,987 bytes; 360 days equal to its long form, and its expansion equals the old file exactly.
+- [x] A spread may range across an empty group of another type; a non-zero `first` is tested.

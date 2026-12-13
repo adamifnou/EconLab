@@ -253,7 +253,11 @@ fn check_spreads(groups: &[EntityGroup]) -> Result<(), ManifestError> {
             let mut start = 0_u64;
             for earlier in &groups[..index] {
                 let stop = start + u64::from(earlier.count);
-                if start < end && stop > spread.first && earlier.entity_type != spread.entity_type {
+                if start < stop
+                    && start < end
+                    && stop > spread.first
+                    && earlier.entity_type != spread.entity_type
+                {
                     return Err(refuse("reaches entities of another type"));
                 }
                 start = stop;
