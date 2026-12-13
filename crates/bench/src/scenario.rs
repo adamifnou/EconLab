@@ -13,11 +13,9 @@
 //! | bank issues to the bakery | `ISSUED_PER_DAY` a day |
 //! | business | `BUSINESS`; `PEOPLE_PER_BAKERY`, `BAKERY_CAPITAL`, `BAKERY_MONEY` for the starting bakeries |
 
-use econlab_kernel::{
-    EntityId, EntityType, Period, Property, Resource, ResourceNature, Value, ValueType,
-};
+use econlab_kernel::{EntityType, Period, Property, Resource, ResourceNature, Value, ValueType};
 use econlab_mechanisms::money_village;
-use econlab_model::{Category, EntityGroup, GroupValue, Manifest, ModuleUse};
+use econlab_model::{Category, EntityGroup, GroupValue, Manifest, ModuleUse, Spread};
 
 pub const SEED: u64 = 18;
 pub const EACH_EATS: i64 = 3;
@@ -86,11 +84,6 @@ fn group(entity_type: &str, values: Vec<(String, Value)>) -> EntityGroup {
         values: values.into_iter().map(plain).collect(),
         stocks: vec![],
     }
-}
-
-/// The entity with this number, as the world issues them in creation order.
-fn id(number: u64) -> EntityId {
-    serde_json::from_value(serde_json::json!(number)).expect("an entity number is an identifier")
 }
 
 fn entity_type<'a>(manifest: &'a mut Manifest, name: &str) -> &'a mut EntityType {
@@ -224,16 +217,21 @@ fn with_business(manifest: &mut Manifest, people: usize) {
         .iter()
         .position(|g| g.entity_type == "bakery")
         .expect("the village has a bakery");
-    let mut bakery = manifest.initial.remove(at);
+    let bakeries = (people / PEOPLE_PER_BAKERY).max(1);
+    let bakery = &mut manifest.initial[at];
+    bakery.count = bakeries as u32;
     bakery.stocks.push(("capital".to_string(), BAKERY_CAPITAL));
-    for owner in (0..(people / PEOPLE_PER_BAKERY).max(1)).rev() {
-        let mut one = bakery.clone();
-        one.values.push((
-            "owner".to_string(),
-            Value::Reference(id(owner as u64)).into(),
-        ));
-        manifest.initial.insert(at, one);
-    }
+    bakery.values.push(household_spread("owner", bakeries));
+}
+
+/// A property whose references cycle over the first `over` households.
+fn household_spread(name: &str, over: usize) -> (String, GroupValue) {
+    let spread = Spread {
+        entity_type: "household".to_string(),
+        first: 0,
+        over: over as u64,
+    };
+    (name.to_string(), GroupValue::Spread(spread))
 }
 
 /// Adds `population` over the households, the age table, and the recipient of the estates
@@ -302,15 +300,10 @@ fn with_population(manifest: &mut Manifest, people: usize) {
             ],
         ));
     }
-    for number in 0..people {
-        manifest.initial.push(group(
-            "person",
-            vec![
-                whole("born", BORN),
-                ("home".to_string(), Value::Reference(id(number as u64))),
-            ],
-        ));
-    }
+    let mut persons = group("person", vec![whole("born", BORN)]);
+    persons.count = people as u32;
+    persons.values.push(household_spread("home", people));
+    manifest.initial.push(persons);
     manifest.modules.push(ModuleUse {
         id: "population".to_string(),
         version: 1,
