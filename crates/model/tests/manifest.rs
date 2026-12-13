@@ -373,3 +373,84 @@ fn the_standard_phases_are_steps_two_to_nine_and_a_manifest_can_use_them() {
     assert_eq!(model.manifest(), &manifest);
     assert_eq!(model.step(), Ok(1));
 }
+
+fn household_and_person_types() -> Vec<EntityType> {
+    let named = |name: &str, properties| EntityType {
+        name: name.to_string(),
+        version: 1,
+        properties,
+    };
+    let home = Property {
+        name: "home".to_string(),
+        value_type: ValueType::Reference,
+        optional: true,
+        default: Value::Null,
+        unit: None,
+        mutable: true,
+    };
+    vec![named("household", vec![]), named("person", vec![home])]
+}
+
+#[test]
+fn a_spread_gives_member_i_the_household_first_plus_i_mod_over() {
+    for people in [1000_usize, 2000] {
+        let spread = econlab_model::Spread {
+            entity_type: "household".to_string(),
+            first: 0,
+            over: 1000,
+        };
+        let group = |entity_type: &str, count, values| EntityGroup {
+            entity_type: entity_type.to_string(),
+            count,
+            values,
+            stocks: vec![],
+        };
+        let manifest = Manifest {
+            entity_types: household_and_person_types(),
+            initial: vec![
+                group("household", 1000, vec![]),
+                group(
+                    "person",
+                    people as u32,
+                    vec![("home".to_string(), econlab_model::GroupValue::Spread(spread))],
+                ),
+            ],
+            ..bare_manifest()
+        };
+
+        let model = Model::start(manifest, &[]).unwrap();
+
+        let ids: Vec<EntityId> = model.world().entity_ids().collect();
+        assert_eq!(ids.len(), 1000 + people);
+        for i in 0..people {
+            assert_eq!(
+                model.world().property(ids[1000 + i], "home"),
+                Ok(Value::Reference(ids[i % 1000])),
+                "{people} people, person {i}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_spread_with_an_extra_field_or_an_extra_key_beside_it_is_not_read() {
+    let spread = r#""Spread": {"entity_type": "household", "first": 0, "over": 1000"#;
+    let wrap = |inner: &str| format!("\"values\": [[\"home\", {inner}]]");
+    let plain = wrap(&format!("{{{spread}}}}}"));
+    let inside = wrap(&format!("{{{spread}, \"x\": 1}}}}}}"));
+    let beside = wrap(&format!("{{{spread}}}, \"x\": 1}}"));
+    let text = {
+        let mut m = bare_manifest();
+        m.initial = vec![EntityGroup {
+            entity_type: "person".to_string(),
+            count: 1,
+            values: vec![],
+            stocks: vec![],
+        }];
+        m.to_text().replace("\"values\": []", &plain)
+    };
+
+    assert!(Manifest::from_text(&text).is_ok());
+    assert!(Manifest::from_text(&text.replace(&plain, &inside)).is_err());
+    assert!(Manifest::from_text(&text.replace(&plain, &beside)).is_err());
+}
