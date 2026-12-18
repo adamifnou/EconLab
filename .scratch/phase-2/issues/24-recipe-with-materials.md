@@ -57,3 +57,7 @@ and transforms `batches × labour_per_batch` labour and `batches × material_per
 
 ## Progress
 - Material-limited batches; leftover material stays (materials_recipe v1 module).
+- Labour-limited batches; unused material stays, leftover labour expires; the transform records exactly the inputs used.
+- Runs 30 days under `business` and `adjusting_prices` with `recipe` swapped out; wheat used equals the recorded inputs.
+- Refusals: equal resources (all three pairs), non-transformable labour or material, missing producer type.
+- The labour limit and the refusals were committed with the first feat before their tests. Each check, and the min, was later removed one at a time, and every removal failed a test (2026-12-18).

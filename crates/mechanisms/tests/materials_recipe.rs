@@ -8,6 +8,18 @@ mod common;
 use common::business::adjusting_with_business;
 use common::{household, of_type, set_parameter, village_of};
 
+fn wheat_resource() -> Resource {
+    Resource {
+        name: "wheat".to_string(),
+        unit: "kg".to_string(),
+        nature: ResourceNature::Consumable,
+        storable: true,
+        transformable: true,
+        transferable: true,
+        location_dependent: false,
+    }
+}
+
 /// The village where 3 labour + 2 wheat make 3 bread, with a household offering `hours` and a
 /// bakery holding `wheat`. Entities: the household, then the bakery.
 fn bakery_with_wheat(hours: i64, wheat: i64) -> Manifest {
@@ -22,15 +34,7 @@ fn bakery_with_wheat(hours: i64, wheat: i64) -> Manifest {
             stocks: vec![("wheat".to_string(), wheat)],
         },
     ]);
-    manifest.resources.push(Resource {
-        name: "wheat".to_string(),
-        unit: "kg".to_string(),
-        nature: ResourceNature::Consumable,
-        storable: true,
-        transformable: true,
-        transferable: true,
-        location_dependent: false,
-    });
+    manifest.resources.push(wheat_resource());
     let recipe = manifest
         .modules
         .iter_mut()
@@ -71,18 +75,35 @@ fn the_labour_limits_the_batches_and_the_unused_material_stays_and_inputs_match_
     model.step().unwrap();
     assert_eq!(model.world().stock(ids[1], "bread"), Ok(6));
     assert_eq!(model.world().stock(ids[1], "wheat"), Ok(16));
-    let produced: Vec<_> = model
+    let changes: Vec<_> = model
         .take_events()
         .into_iter()
-        .filter(|event| event.info.kind == "produce")
+        .filter(|event| event.info.tick == 1)
         .flat_map(|event| event.changes)
+        .collect();
+    let produced: Vec<_> = changes
+        .iter()
+        .filter(|change| matches!(change, Change::Transformed { .. }))
         .collect();
     assert_eq!(
         produced,
-        [Change::Transformed {
+        [&Change::Transformed {
             entity: ids[1],
             inputs: vec![("labour".to_string(), 6), ("wheat".to_string(), 4)],
             outputs: vec![("bread".to_string(), 6)],
+        }]
+    );
+    // The 1 hour left over expires.
+    let expired: Vec<_> = changes
+        .iter()
+        .filter(|change| matches!(change, Change::Expired { .. }))
+        .collect();
+    assert_eq!(
+        expired,
+        [&Change::Expired {
+            entity: ids[1],
+            resource: "labour".to_string(),
+            amount: 1
         }]
     );
 }
@@ -91,15 +112,7 @@ fn the_labour_limits_the_batches_and_the_unused_material_stays_and_inputs_match_
 fn business_and_an_allocation_module_run_a_month_with_materials_recipe_in_place_of_recipe() {
     const WHEAT: i64 = 1_000;
     let mut manifest = adjusting_with_business(5, 1);
-    manifest.resources.push(Resource {
-        name: "wheat".to_string(),
-        unit: "kg".to_string(),
-        nature: ResourceNature::Consumable,
-        storable: true,
-        transformable: true,
-        transferable: true,
-        location_dependent: false,
-    });
+    manifest.resources.push(wheat_resource());
     let bakery = manifest
         .initial
         .iter_mut()
@@ -120,22 +133,41 @@ fn business_and_an_allocation_module_run_a_month_with_materials_recipe_in_place_
         .parameters
         .push(("material_per_batch".to_string(), Value::Integer(1)));
     let mut model = Model::start(manifest, &catalogue()).unwrap();
-    let mut produced = 0;
+    let (mut used, mut made) = (0, 0);
     for _ in 0..30 {
         model.step().unwrap();
-        produced += model
-            .take_events()
-            .iter()
-            .filter(|event| event.info.kind == "produce")
-            .count();
+        for change in model.take_events().into_iter().flat_map(|e| {
+            (e.info.kind == "produce")
+                .then_some(e.changes)
+                .unwrap_or_default()
+        }) {
+            if let Change::Transformed {
+                inputs, outputs, ..
+            } = change
+            {
+                used += inputs
+                    .iter()
+                    .filter(|i| i.0 == "wheat")
+                    .map(|i| i.1)
+                    .sum::<i64>();
+                made += outputs
+                    .iter()
+                    .filter(|o| o.0 == "bread")
+                    .map(|o| o.1)
+                    .sum::<i64>();
+            }
+        }
     }
     let world = model.world();
-    let wheat: i64 = of_type(world, "bakery")
+    let left: i64 = of_type(world, "bakery")
         .into_iter()
         .map(|id| world.stock(id, "wheat").unwrap())
         .sum();
-    assert!(produced > 0, "nothing was produced");
-    assert!(wheat < WHEAT, "no wheat was used: {wheat}");
+    // The wheat that left the bakeries is the wheat the recipe recorded using, and each wheat
+    // makes 1 bread (the village's good_per_batch is 1).
+    assert!(used > 0, "no wheat was used");
+    assert_eq!(WHEAT - left, used);
+    assert_eq!(made, used);
 }
 
 /// Why `Model::start` refuses the village with `materials_recipe` after `change`.
