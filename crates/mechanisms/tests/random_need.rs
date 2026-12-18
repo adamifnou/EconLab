@@ -150,3 +150,59 @@ fn demand_uses_todays_draw_so_with_nothing_held_urgent_equals_need_today() {
         }
     }
 }
+
+#[test]
+fn variation_read_from_each_households_own_property_gives_each_its_own_spread() {
+    // 50 households with own spread 0 then 50 with own spread 3, all with need 3.
+    let mut groups = vec![];
+    for spread in [0, 3] {
+        for _ in 0..50 {
+            let mut group = household(3, 0, 0);
+            group
+                .values
+                .push(("spread".to_string(), Value::Integer(spread).into()));
+            groups.push(group);
+        }
+    }
+    groups.push(bakery(0));
+    let mut manifest = with_random_need(village_of(groups), 0);
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "household")
+        .unwrap()
+        .properties
+        .push(Property {
+            name: "spread".to_string(),
+            value_type: ValueType::Integer {
+                min: Some(0),
+                max: Some(10),
+            },
+            optional: false,
+            default: Value::Integer(0),
+            unit: None,
+            mutable: true,
+        });
+    set_parameter(
+        &mut manifest,
+        "random_need",
+        "variation",
+        Value::String("spread".to_string()),
+    );
+
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let households: Vec<_> = model.world().entity_ids().take(100).collect();
+    let (mut steady, mut varied) = (BTreeSet::new(), BTreeSet::new());
+    for _ in 0..DAYS {
+        let (_, failure) = model.step_days(1);
+        assert_eq!(failure, None);
+        for (at, id) in households.iter().enumerate() {
+            let Ok(Value::Integer(n)) = model.world().property(*id, "need_today") else {
+                panic!("need_today");
+            };
+            if at < 50 { &mut steady } else { &mut varied }.insert(n);
+        }
+    }
+    assert_eq!(steady, BTreeSet::from([3]));
+    assert_eq!(varied, BTreeSet::from([0, 1, 2, 3, 4, 5, 6]));
+}
