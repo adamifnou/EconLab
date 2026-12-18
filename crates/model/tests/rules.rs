@@ -107,9 +107,6 @@ fn a_rule_acts_in_its_phase_on_matching_living_entities_of_its_type_only() {
         .entity_ids()
         .map(|id| model.world().property(id, "hours").unwrap())
         .collect();
-    assert_eq!(
-        hours,
-        [4, 6, 1, 1].map(Value::Integer)
-    );
+    assert_eq!(hours, [4, 6, 1, 1].map(Value::Integer));
     assert_eq!(SEEN_BEFORE_PLANNING.load(Ordering::SeqCst), 2);
 }
