@@ -32,3 +32,4 @@ Out of scope: moving averages over a window of periods.
 
 - Step response: e follows 200 − 100·0.75^t in hundredths with a carry (`adaptive_expectations` module, Information).
 - Constant input converges exactly; agents follow only their own settings; checkpoint and resume match; install refuses bad settings; opt-in pinned by checkpoint_compat.rs.
+- Review round: update moved to the information phase; unused interface dropped; read errors no longer reported as overflow; timing and starting carry documented.
