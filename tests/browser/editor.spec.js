@@ -38,6 +38,20 @@ async function saved(page) {
   return { name: file.suggestedFilename(), bytes: await readFile(await file.path(), "utf8") };
 }
 
+// varied-village is not in the example select, so it is opened as a file.
+test("opening varied-village.json as a file and saving gives the same bytes", async ({ page }) => {
+  await page.goto("http://localhost:4173/");
+  await page.getByLabel("Open file", { exact: true }).setInputFiles({
+    name: "varied-village.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(await example("varied-village.json")),
+  });
+  await expect(page.getByRole("region", { name: "Check result", exact: true })).toContainText("ready to run");
+
+  const { bytes } = await saved(page);
+  expect(bytes).toBe(await example("varied-village.json"));
+});
+
 for (const { file, name: exampleName } of examples) {
   test(`opening ${file} and saving gives the same bytes`, async ({ page }) => {
     await page.goto("http://localhost:4173/");
