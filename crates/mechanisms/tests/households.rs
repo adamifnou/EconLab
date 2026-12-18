@@ -1,6 +1,6 @@
 //! What households want and eat: unmet need and the reserve.
 
-use econlab_kernel::Value;
+use econlab_kernel::{Property, Value, ValueType};
 use econlab_mechanisms::catalogue;
 use econlab_model::Model;
 
@@ -91,4 +91,52 @@ fn urgent_is_the_part_of_todays_need_not_held_and_wanted_still_includes_the_rese
     };
     assert_eq!(read("urgent"), [3, 2, 0, 0].map(Value::Integer));
     assert_eq!(read("wanted"), [13, 12, 10, 8].map(Value::Integer));
+}
+
+#[test]
+fn a_per_agent_reserve_is_read_from_each_households_own_property() {
+    // Same need 3, nothing held; own buffers 0 and 4.
+    let groups: Vec<_> = [0, 4]
+        .iter()
+        .map(|buffer| {
+            let mut group = household(3, 0, 0);
+            group
+                .values
+                .push(("buffer".to_string(), Value::Integer(*buffer).into()));
+            group
+        })
+        .chain([bakery(100)])
+        .collect();
+    let mut manifest = village_of(groups);
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "household")
+        .unwrap()
+        .properties
+        .push(Property {
+            name: "buffer".to_string(),
+            value_type: ValueType::Integer {
+                min: Some(0),
+                max: Some(10),
+            },
+            optional: false,
+            default: Value::Integer(0),
+            unit: None,
+            mutable: true,
+        });
+    set_parameter(
+        &mut manifest,
+        "subsistence",
+        "reserve",
+        Value::String("buffer".to_string()),
+    );
+
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.step().unwrap();
+
+    let wanted = |id| model.world().property(id, "wanted").unwrap();
+    assert_eq!(wanted(ids[0]), Value::Integer(3));
+    assert_eq!(wanted(ids[1]), Value::Integer(7));
 }
