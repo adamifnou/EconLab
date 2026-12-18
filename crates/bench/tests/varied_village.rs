@@ -104,8 +104,9 @@ fn the_varied_village_runs_a_year_with_agents_that_differ() {
     );
 }
 
-/// 99% two-sided normal quantile.
-const Z: f64 = 2.576;
+/// Normal quantile for a two-sided 0.01 / 8 level. The test makes 8 checks (mean and variance of
+/// 4 settings), so each is held to 0.01 / 8 (Bonferroni) to keep the whole test at about 99%.
+const Z: f64 = 3.23;
 
 /// The `low` and `high` of the starting group's `Between` for each ranged setting of the type.
 fn group_ranges(manifest: &Manifest, entity_type: &str) -> Vec<(String, i64, i64)> {
@@ -159,6 +160,8 @@ fn after_30_years_the_ranged_settings_still_look_like_draws_from_their_declared_
 
     let world = model.world();
     for (entity_type, name, low, high) in settings {
+        // Living agents only: if survival ever depends on these traits (selection) or they are
+        // inherited (ADR 0012), a failure here may be real emergent selection, not a bug.
         let sample: Vec<f64> = world
             .living(entity_type)
             .map(|id| whole(world, id, &name) as f64)
@@ -175,10 +178,13 @@ fn after_30_years_the_ranged_settings_still_look_like_draws_from_their_declared_
         // Its fourth central moment is (m^2 - 1)(3m^2 - 7) / 240.
         let fourth = (m * m - 1.0) * (3.0 * m * m - 7.0) / 240.0;
 
-        // The sample mean has standard error sqrt(variance / n); the 99% interval is +-Z of it.
+        // The sample mean has standard error sqrt(variance / n); the interval is +-Z of it.
         let mean_slack = Z * (variance / n).sqrt();
-        // The sample variance has variance (mu4 - sigma^4) / n; the interval is +-Z standard errors.
-        let variance_slack = Z * ((fourth - variance * variance) / n).sqrt();
+        // The unbiased sample variance has exact variance (mu4 - sigma^4) / n + 2 sigma^4 / (n (n - 1));
+        // the interval is +-Z standard errors.
+        let variance_slack = Z
+            * ((fourth - variance * variance) / n + 2.0 * variance * variance / (n * (n - 1.0)))
+                .sqrt();
 
         let sample_mean = sample.iter().sum::<f64>() / n;
         // The unbiased sample variance divides by n - 1.
