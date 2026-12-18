@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use econlab_kernel::{Change, EntityId, Invariant, Status, Value, ValueType, World};
-use econlab_model::{Category, Module};
+use econlab_model::{Category, Module, Setup};
 
 use crate::{Failure, check, interface, text, text_parameter};
 
@@ -19,6 +19,7 @@ pub(crate) fn module() -> Module {
         install: |setup| {
             let property = text(setup, "property")?;
             starting_money(setup.world(), &property)?;
+            guard(setup, &property);
             setup.add_invariant(Invariant {
                 name: "supply".to_string(),
                 check: Box::new(move |world, changes| supply(world, changes, &property)),
@@ -49,6 +50,19 @@ pub(crate) fn starting_money(world: &World, property: &str) -> Result<i64, Failu
     let total: i128 = world.entity_ids().map(|id| held(world, id, property)).sum();
     i64::try_from(total)
         .map_err(|_| format!("the total of {property} is more than {}", i64::MAX).into())
+}
+
+/// Rules may read money but never change it, on every type that holds it.
+pub(crate) fn guard(setup: &mut Setup<'_>, property: &str) {
+    let types: Vec<String> = setup
+        .world()
+        .entity_types()
+        .filter(|t| t.properties.iter().any(|p| p.name == property))
+        .map(|t| t.name.clone())
+        .collect();
+    for name in types {
+        setup.guard(&name, property);
+    }
 }
 
 /// A value as money: whole numbers count as themselves, anything else (null) as 0.

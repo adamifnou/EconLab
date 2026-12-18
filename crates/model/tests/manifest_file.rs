@@ -234,3 +234,40 @@ fn a_spread_in_a_starting_group_reads_and_writes_back_to_the_same_text() {
 
     assert_eq!(back.to_text(), text);
 }
+
+#[test]
+fn a_manifest_with_rules_reads_and_writes_back_the_same_bytes() {
+    let plain = bare_manifest().to_text();
+    let tail = "  \"seed\": 42\n}";
+    assert!(plain.contains(tail), "{plain}");
+    let rules = concat!(
+        "  \"seed\": 42,\n",
+        "  \"rules\": [\n",
+        "    {\n",
+        "      \"id\": \"minimum-hours\",\n",
+        "      \"name\": \"Minimum hours\",\n",
+        "      \"description\": \"Nobody works fewer than 4 hours.\",\n",
+        "      \"active\": true,\n",
+        "      \"phase\": \"planning\",\n",
+        "      \"priority\": 0,\n",
+        "      \"policy\": \"priority\",\n",
+        "      \"entity_type\": \"household\",\n",
+        "      \"when\": {\n",
+        "        \"property\": \"hours\",\n",
+        "        \"compare\": \"<\",\n",
+        "        \"value\": 4\n",
+        "      },\n",
+        "      \"then\": {\n",
+        "        \"property\": \"hours\",\n",
+        "        \"action\": \"at_least\",\n",
+        "        \"value\": 4\n",
+        "      }\n",
+        "    }\n",
+        "  ]\n}"
+    );
+    let text = plain.replace(tail, rules);
+
+    let manifest = Manifest::from_text(&text).unwrap();
+
+    assert_eq!(manifest.to_text(), text);
+}

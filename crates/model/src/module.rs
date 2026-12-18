@@ -59,6 +59,8 @@ pub struct Setup<'a> {
     /// Every declared parameter's value, in declared order.
     pub(crate) parameters: &'a [(String, Value)],
     pub(crate) processes: &'a mut Vec<Process>,
+    /// (entity type, property) pairs no rule may change.
+    pub(crate) guarded: &'a mut Vec<(String, String)>,
 }
 
 /// The catalogue as JSON, in the vocabulary manifest files use.
@@ -172,6 +174,13 @@ impl Setup<'_> {
     /// A random stream for setup, named `<module id>/<stream>` so modules cannot clash.
     pub fn random(&self, stream: &str) -> Random {
         Random::new(self.seed, &format!("{}/{stream}", self.module))
+    }
+
+    /// Reserves a property: declarative rules may read it but a manifest that has one change it
+    /// is refused at start.
+    pub fn guard(&mut self, entity_type: &str, property: &str) {
+        self.guarded
+            .push((entity_type.to_string(), property.to_string()));
     }
 
     /// Adds a process, which the kernel sees as `<module id>/<process name>`.

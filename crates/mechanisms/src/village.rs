@@ -126,6 +126,7 @@ pub fn village() -> Manifest {
         },
         phases,
         seed: 1,
+        rules: vec![],
     }
 }
 
