@@ -253,6 +253,9 @@ fn alone(module: &str) -> (Manifest, Vec<Module>) {
     } else {
         village()
     };
+    if module == "random_need" {
+        random_need_in_place_of_subsistence(&mut manifest);
+    }
     let mut modules = catalogue();
     let listed: Vec<ModuleUse> = manifest
         .modules
@@ -282,6 +285,36 @@ fn alone(module: &str) -> (Manifest, Vec<Module>) {
         .collect();
     manifest.initial = vec![];
     (manifest, modules)
+}
+
+/// `random_need` (variation 1) where the village has `subsistence`, with the `need_today` it writes.
+fn random_need_in_place_of_subsistence(manifest: &mut Manifest) {
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "subsistence")
+        .unwrap();
+    used.id = "random_need".to_string();
+    used.version = 1;
+    used.parameters
+        .push(("variation".to_string(), Value::Integer(1)));
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "household")
+        .unwrap()
+        .properties
+        .push(Property {
+            name: "need_today".to_string(),
+            value_type: ValueType::Integer {
+                min: Some(0),
+                max: None,
+            },
+            optional: false,
+            default: Value::Integer(0),
+            unit: None,
+            mutable: true,
+        });
 }
 
 pub const ALL_CATEGORIES: [Category; 9] = [

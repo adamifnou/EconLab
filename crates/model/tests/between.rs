@@ -27,7 +27,7 @@ fn household_group_with_reserve_between_0_and_6() -> Manifest {
         values: vec![],
         stocks: vec![],
     }];
-    // The Rust type has no Between yet, so the range is written as file text (ADR 0011).
+    // The range is written as file text, as a manifest file holds it (ADR 0011).
     let between = concat!(
         "\"values\": [\n",
         "        [\n",

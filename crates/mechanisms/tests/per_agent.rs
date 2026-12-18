@@ -52,6 +52,30 @@ fn a_per_agent_setting_is_refused_unless_its_property_exists_is_required_whole_a
     // (module, parameter, entity type of the property, the property's type, optional, cause)
     let cases = [
         (
+            "random_need",
+            "variation",
+            "household",
+            ValueType::String,
+            false,
+            "whole number",
+        ),
+        (
+            "random_need",
+            "variation",
+            "household",
+            whole(Some(-1), Some(2)),
+            false,
+            "minimum",
+        ),
+        (
+            "random_need",
+            "reserve",
+            "household",
+            whole(Some(0), None),
+            true,
+            "optional",
+        ),
+        (
             "subsistence",
             "reserve",
             "household",
@@ -140,6 +164,8 @@ fn a_per_agent_setting_is_refused_unless_its_property_exists_is_required_whole_a
 fn a_per_agent_setting_naming_a_property_the_type_lacks_is_refused() {
     for (module, parameter) in [
         ("subsistence", "reserve"),
+        ("random_need", "reserve"),
+        ("random_need", "variation"),
         ("adjusting_prices", "price_change"),
         ("adjusting_prices", "wage_change"),
     ] {
