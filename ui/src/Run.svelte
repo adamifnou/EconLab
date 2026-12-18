@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createRunController, type RunState } from "./lib/run_controller";
   import { runLength } from "./lib/run_length";
-  import { toSeries } from "./lib/series";
+  import { toSeries, yRange } from "./lib/series";
   import Chart from "./Chart.svelte";
   import { writeManifest } from "./lib/manifest_text";
   import type { Verdict } from "./lib/refusal";
@@ -50,6 +50,12 @@
     ["Stocks", charted.stocks],
     ["Properties", charted.properties],
   ] as const);
+  let hidden = $state(new Set<string>());
+  const toggle = (label: string) => {
+    const next = new Set(hidden);
+    if (!next.delete(label)) next.add(label);
+    hidden = next;
+  };
   const status = $derived.by(() => {
     if (!progress) return "";
     const day = last?.tick ?? 0;
@@ -82,7 +88,14 @@
       <option value="mean">mean</option>
     </select>
     {#each groups as [name, series]}
-      <figure aria-label={name}><Chart ticks={charted.ticks} {series} /></figure>
+      {@const range = yRange(series, hidden)}
+      <figure aria-label={name}>
+        {#each series as s}
+          <label><input type="checkbox" checked={!hidden.has(s.label)} onchange={() => toggle(s.label)} />{s.label}</label>
+        {/each}
+        <Chart ticks={charted.ticks} series={series.filter((s) => !hidden.has(s.label))} />
+        {#if range}<figcaption>y from {range[0]} to {range[1]}</figcaption>{/if}
+      </figure>
     {/each}
     <table aria-label="Latest summary">
       <caption>Day {last.tick}</caption>

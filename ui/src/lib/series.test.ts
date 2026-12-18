@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { downsample } from "./downsample";
-import { toSeries } from "./series";
+import { toSeries, yRange } from "./series";
 
 const day1 = {
   tick: 1,
@@ -79,5 +79,19 @@ describe("summaries to chart series", () => {
     }
     expect(Math.min(...times)).toBeLessThan(100);
     expect(out.properties).toHaveLength(60);
+  });
+});
+
+describe("yRange", () => {
+  const series = [
+    { label: "a", values: [3, null, 7] },
+    { label: "b", values: [null, -2, 5] },
+    { label: "huge", values: [1000, 2000, null] },
+  ];
+
+  it("spans only the shown series, ignoring nulls and hidden ones", () => {
+    expect(yRange(series, new Set(["huge"]))).toEqual([-2, 7]);
+    expect(yRange(series, new Set(["b", "huge"]))).toEqual([3, 7]);
+    expect(yRange(series, new Set(["a", "b", "huge"]))).toBeUndefined();
   });
 });

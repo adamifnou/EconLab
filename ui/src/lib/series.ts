@@ -49,3 +49,21 @@ export function toSeries(summaries: Summary[], stat: "sum" | "mean") {
     ]),
   };
 }
+
+/** Min and max over the shown series' non-null values; undefined when nothing is shown. */
+export function yRange(
+  series: Series[],
+  hidden: ReadonlySet<string>,
+): [number, number] | undefined {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const s of series) {
+    if (hidden.has(s.label)) continue;
+    for (const v of s.values)
+      if (v !== null) {
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+  }
+  return lo <= hi ? [lo, hi] : undefined;
+}

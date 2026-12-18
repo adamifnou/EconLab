@@ -214,3 +214,58 @@ test("a year of wheat-village is changed, checked and run to the end", async ({ 
   const table = page.getByRole("region", { name: "Results", exact: true }).getByRole("table", { name: "Latest summary" });
   await expect(table.locator("caption")).toHaveText("Day 360");
 });
+
+test("hiding Properties series rescales the chart to the shown ones", async ({ page }) => {
+  await page.goto("http://localhost:4173/");
+  // varied-village is not in the example select, so open it as a file.
+  await page.getByLabel("Open file", { exact: true }).setInputFiles({
+    name: "varied-village.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(await read("../../examples/varied-village.json")),
+  });
+  await expect(page.getByRole("region", { name: "Check result", exact: true })).toContainText("ready to run");
+  const run = runRegion(page);
+  await run.getByLabel("Run for", { exact: true }).fill("30");
+  await run.getByLabel("Unit", { exact: true }).selectOption("days");
+  await runButton(page).click();
+  await expect(page.getByRole("region", { name: "Run status", exact: true })).toContainText("done");
+
+  const results = page.getByRole("region", { name: "Results", exact: true });
+  await results.getByLabel("Property statistic", { exact: true }).selectOption("mean");
+  const figure = results.getByRole("figure", { name: "Properties", exact: true });
+  const boxes = figure.getByRole("checkbox");
+  const keep = ["household need (mean)", "household need_today (mean)"];
+
+  const count = await boxes.count();
+  expect(count).toBeGreaterThan(2);
+  for (let i = 0; i < count; i++) await expect(boxes.nth(i)).toBeChecked();
+  for (const label of keep) await expect(figure.getByRole("checkbox", { name: label, exact: true })).toBeChecked();
+
+  const hidden = [];
+  for (let i = 0; i < count; i++) {
+    const label = (await boxes.nth(i).evaluate((el) => el.labels[0].textContent)).trim();
+    if (keep.includes(label)) continue;
+    await boxes.nth(i).uncheck();
+    hidden.push(label);
+  }
+  const legend = figure.locator(".u-legend");
+  for (const label of keep) await expect(legend).toContainText(label);
+  for (const label of hidden) await expect(legend, label).not.toContainText(label);
+
+  const table = results.getByRole("table", { name: "Latest summary" });
+  const latest = async (label) =>
+    Number(
+      await table
+        .getByRole("row")
+        .filter({ has: page.getByRole("cell", { name: label, exact: true }) })
+        .getByRole("cell")
+        .nth(1)
+        .textContent(),
+    );
+  const today = await latest("household need_today (mean)");
+  const caption = (await figure.locator("figcaption").textContent()).trim();
+  const [, min, max] = caption.match(/^y from (\S+) to (\S+)$/);
+  expect(Number(max)).toBeLessThan(10);
+  expect(Number(max)).toBeGreaterThanOrEqual(today);
+  expect(Number(min)).toBeLessThanOrEqual(today);
+});
