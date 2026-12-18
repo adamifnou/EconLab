@@ -5,7 +5,7 @@ use econlab_mechanisms::catalogue;
 use econlab_model::{Category, Model, ModuleUse};
 
 mod common;
-use common::{household, village_of, bakery, set_parameter};
+use common::{bakery, household, set_parameter, village_of};
 
 fn whole(name: &str, max: Option<i64>) -> Property {
     Property {
@@ -22,8 +22,15 @@ fn whole(name: &str, max: Option<i64>) -> Property {
 fn a_step_in_what_is_observed_pulls_the_expectation_up_by_the_speed_share_each_day() {
     // One household observing 200, expecting 100.00 (10000 hundredths), carry 0, speed 25%.
     let mut agent = household(3, 0, 0);
-    for (name, value) in [("observed", 200), ("expected", 10_000), ("carry", 0), ("speed", 25)] {
-        agent.values.push((name.to_string(), Value::Integer(value).into()));
+    for (name, value) in [
+        ("observed", 200),
+        ("expected", 10_000),
+        ("carry", 0),
+        ("speed", 25),
+    ] {
+        agent
+            .values
+            .push((name.to_string(), Value::Integer(value).into()));
     }
     let mut manifest = village_of(vec![agent, bakery(0)]);
     let household_type = manifest
@@ -37,7 +44,9 @@ fn a_step_in_what_is_observed_pulls_the_expectation_up_by_the_speed_share_each_d
         whole("carry", None),
         whole("speed", Some(100)),
     ]);
-    manifest.absent.retain(|category| *category != Category::Information);
+    manifest
+        .absent
+        .retain(|category| *category != Category::Information);
     manifest.modules.push(ModuleUse {
         id: "adaptive_expectations".to_string(),
         version: 1,
@@ -67,7 +76,10 @@ fn a_step_in_what_is_observed_pulls_the_expectation_up_by_the_speed_share_each_d
             panic!("expected");
         };
         let reference = 100.0 * (200.0 - 100.0 * 0.75_f64.powi(day));
-        assert!((expected as f64 - reference).abs() <= 1.0, "day {day}: {expected} vs {reference}");
+        assert!(
+            (expected as f64 - reference).abs() <= 1.0,
+            "day {day}: {expected} vs {reference}"
+        );
         match day {
             1 => assert_eq!(expected, 12_500),
             2 => assert_eq!(expected, 14_375),
