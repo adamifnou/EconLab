@@ -1,6 +1,6 @@
 # 28: The guide's "What isn't possible yet" is out of date
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Light
 **Blocked by:** none
 **SRS:** 16, 19.4, 15.1, AC-14, AC-15
@@ -23,14 +23,15 @@ Raised by the economist's assessment, `docs/research/2026-12-18-econlab-assessme
 
 ## Acceptance criteria
 
-- [ ] "What isn't possible yet" lists only things that are not possible on `develop`.
-- [ ] The guide says how to save, load and edit a world as a file and in the browser editor.
-- [ ] The guide documents `materials_recipe` (version, category, parameters) like the other modules, plus Spread references, `Between` ranges and per-agent settings.
-- [ ] The `random_need` section keeps the warning, with its number: need 1 and variation 3 average 1.43.
-- [ ] The guide's doctests pass.
+- [x] "What isn't possible yet" lists only things that are not possible on `develop`.
+- [x] The guide says how to save, load and edit a world as a file and in the browser editor.
+- [x] The guide documents `materials_recipe` (version, category, parameters) like the other modules, plus Spread references, `Between` ranges and per-agent settings.
+- [x] The `random_need` section keeps the warning, with its number: need 1 and variation 3 average 1.43.
+- [x] The guide's doctests pass.
 
 ## Decisions
 
 1. Triage by the economist on the user's delegation (2026-12-18): widened to cover everything tickets 19–25 added that the guide lacks.
 
 ## Progress
+- Guide updated: intro, save/load as a file, browser editor, Spread, per-agent settings, `materials_recipe`, "What isn't possible yet". Doctests: 8 passed.
