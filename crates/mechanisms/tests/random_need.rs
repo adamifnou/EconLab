@@ -3,20 +3,18 @@
 use std::collections::BTreeSet;
 
 use econlab_kernel::{Property, Value, ValueType};
-use econlab_mechanisms::catalogue;
-use econlab_model::Model;
+use econlab_mechanisms::{catalogue, money_village, village};
+use econlab_model::{Manifest, Model};
 
 mod common;
-use common::{set_parameter, village_with};
+use common::{adjusting_village, bakery, household, set_parameter, village_of, village_with};
 
 const HOUSEHOLDS: usize = 200;
 const DAYS: usize = 30;
 
-/// Every household's `need_today` after each of 30 days, in a village of 200 households with
-/// this base need, running `random_need` with this variation instead of `subsistence`.
-fn need_today_history(need: i64, variation: i64, seed: u64) -> Vec<Vec<i64>> {
-    let mut manifest = village_with(&[need; HOUSEHOLDS], 100_000);
-    manifest.seed = seed;
+/// The manifest with `subsistence` replaced by `random_need` v1 at this variation, and the
+/// households given the `need_today` it writes.
+fn with_random_need(mut manifest: Manifest, variation: i64) -> Manifest {
     let used = manifest
         .modules
         .iter_mut()
@@ -47,7 +45,15 @@ fn need_today_history(need: i64, variation: i64, seed: u64) -> Vec<Vec<i64>> {
             unit: None,
             mutable: true,
         });
+    manifest
+}
 
+/// Every household's `need_today` after each of 30 days, in a village of 200 households with
+/// this base need, running `random_need` with this variation instead of `subsistence`.
+fn need_today_history(need: i64, variation: i64, seed: u64) -> Vec<Vec<i64>> {
+    let mut manifest = village_with(&[need; HOUSEHOLDS], 100_000);
+    manifest.seed = seed;
+    let manifest = with_random_need(manifest, variation);
     let mut model = Model::start(manifest, &catalogue()).unwrap();
     let households: Vec<_> = model.world().entity_ids().take(HOUSEHOLDS).collect();
     let mut history = vec![];
@@ -90,4 +96,57 @@ fn need_today_follows_the_seed() {
     let first = need_today_history(3, 2, 7);
     assert_eq!(first, need_today_history(3, 2, 7));
     assert_ne!(first, need_today_history(3, 2, 8));
+}
+
+/// The day-by-day summaries of 30 days, with `need_today` left out.
+fn summaries(manifest: Manifest) -> Vec<serde_json::Value> {
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    (0..30)
+        .map(|_| {
+            let (_, failure) = model.step_days(1);
+            assert_eq!(failure, None);
+            let mut summary: serde_json::Value = serde_json::from_str(&model.summary()).unwrap();
+            summary["properties"]["household"]
+                .as_object_mut()
+                .unwrap()
+                .remove("need_today");
+            summary
+        })
+        .collect()
+}
+
+#[test]
+fn with_no_variation_random_need_runs_exactly_like_subsistence_under_each_allocation() {
+    for (name, manifest) in [
+        ("administrative_allocation", village()),
+        ("posted_prices", money_village()),
+        ("adjusting_prices", adjusting_village(3, 10, 10)),
+    ] {
+        assert_eq!(
+            summaries(with_random_need(manifest.clone(), 0)),
+            summaries(manifest),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn demand_uses_todays_draw_so_with_nothing_held_urgent_equals_need_today() {
+    let mut groups: Vec<_> = (0..20).map(|_| household(3, 0, 0)).collect();
+    groups.push(bakery(0));
+    let manifest = with_random_need(village_of(groups), 2);
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let households: Vec<_> = model.world().entity_ids().take(20).collect();
+    for day in 1..=10 {
+        let (_, failure) = model.step_days(1);
+        assert_eq!(failure, None);
+        for id in &households {
+            let world = model.world();
+            assert_eq!(
+                world.property(*id, "urgent"),
+                world.property(*id, "need_today"),
+                "day {day}"
+            );
+        }
+    }
 }
