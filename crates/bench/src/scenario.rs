@@ -67,7 +67,7 @@ fn property(name: &str, min: Option<i64>, mutable: bool) -> Property {
         name: name.to_string(),
         value_type: ValueType::Integer { min, max: None },
         optional: false,
-        default: Value::Integer(min.unwrap_or(0)),
+        default: Value::Integer(min.unwrap_or(0)).into(),
         unit: None,
         mutable,
     }
@@ -207,7 +207,7 @@ fn with_business(manifest: &mut Manifest, people: usize) {
     owner.name = "owner".to_string();
     owner.value_type = ValueType::Reference;
     owner.optional = true;
-    owner.default = Value::Null;
+    owner.default = Value::Null.into();
     bakery
         .properties
         .extend([owner, property("hiring", Some(0), true)]);
@@ -267,7 +267,7 @@ fn with_population(manifest: &mut Manifest, people: usize) {
         name: name.to_string(),
         value_type: ValueType::Reference,
         optional: true,
-        default: Value::Null,
+        default: Value::Null.into(),
         unit: None,
         mutable: true,
     };

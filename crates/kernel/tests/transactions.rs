@@ -4,11 +4,11 @@ use econlab_kernel::{
 };
 
 fn zorp_world() -> World {
-    let property = |name: &str, value_type, optional, default| Property {
+    let property = |name: &str, value_type, optional, default: Value| Property {
         name: name.to_string(),
         value_type,
         optional,
-        default,
+        default: default.into(),
         unit: None,
         mutable: true,
     };
@@ -170,11 +170,11 @@ fn snapshot(world: &World) -> Snapshot {
 
 /// A world with a baseline commit at tick 5: two Wide entities and one Narrow.
 fn baseline() -> (World, [EntityId; 3]) {
-    let field = |name: &str, value_type, optional, default| Property {
+    let field = |name: &str, value_type, optional, default: Value| Property {
         name: name.to_string(),
         value_type,
         optional,
-        default,
+        default: default.into(),
         unit: None,
         mutable: true,
     };
@@ -371,7 +371,7 @@ fn purse_world() -> World {
                     max: Some(100),
                 },
                 optional: false,
-                default: Value::Integer(10),
+                default: Value::Integer(10).into(),
                 unit: None,
                 mutable: true,
             }],

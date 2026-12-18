@@ -125,7 +125,7 @@ fn property(name: &str, mutable: bool) -> Property {
         name: name.to_string(),
         value_type: ValueType::Integer { min: Some(0), max: None },
         optional: false,
-        default: Value::Integer(0),
+        default: Value::Integer(0).into(),
         unit: None,
         mutable,
     }
@@ -258,6 +258,8 @@ Starting values can differ from one member of a group to the next. Give a whole-
 ```
 
 Each member draws its own whole number from `low` to `high`, both included. The draws follow the manifest's `seed`, so the same seed gives the same worlds. A range is refused if `low` is above `high`, if the property isn't a whole number, or if it lies outside the property's bounds.
+
+A property's `default` can be a range in the same way. Each household or business founded during a run then draws its own value from that range, unless its creating module sets the property.
 
 A reference property, such as a person's `home`, can't use a range. Instead, a **spread** gives each member of a group a different entity. It names the first entity and how many to cycle over:
 
@@ -463,7 +465,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         name: name.to_string(),
         value_type: ValueType::Integer { min: Some(1), max: None },
         optional: false,
-        default: Value::Integer(1),
+        default: Value::Integer(1).into(),
         unit: None,
         mutable: true,
     };
@@ -581,7 +583,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 name: name.to_string(),
                 value_type: ValueType::Integer { min: Some(0), max: None },
                 optional: false,
-                default: Value::Integer(0),
+                default: Value::Integer(0).into(),
                 unit: None,
                 mutable: true,
             })
@@ -712,7 +714,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         name: name.to_string(),
         value_type: ValueType::Integer { min: Some(0), max },
         optional: false,
-        default: Value::Integer(0),
+        default: Value::Integer(0).into(),
         unit: None,
         mutable: false,
     };
@@ -720,7 +722,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         name: name.to_string(),
         value_type: ValueType::Reference,
         optional: true,
-        default: Value::Null,
+        default: Value::Null.into(),
         unit: None,
         mutable: true,
     };
@@ -950,7 +952,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         name: name.to_string(),
         value_type: ValueType::Integer { min: Some(1), max: None },
         optional: false,
-        default: Value::Integer(default),
+        default: Value::Integer(default).into(),
         unit: None,
         mutable: true,
     };
@@ -1002,7 +1004,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 name: "owner".to_string(),
                 value_type: ValueType::Reference,
                 optional: true,
-                default: Value::Null,
+                default: Value::Null.into(),
                 unit: None,
                 mutable: true,
             });
@@ -1010,7 +1012,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 name: "hiring".to_string(),
                 value_type: ValueType::Integer { min: Some(0), max: None },
                 optional: false,
-                default: Value::Integer(0),
+                default: Value::Integer(0).into(),
                 unit: None,
                 mutable: true,
             });

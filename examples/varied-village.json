@@ -468,7 +468,10 @@
           },
           "optional": false,
           "default": {
-            "Integer": 1
+            "Between": {
+              "low": 0,
+              "high": 2
+            }
           },
           "unit": null,
           "mutable": true
@@ -483,7 +486,10 @@
           },
           "optional": false,
           "default": {
-            "Integer": 3
+            "Between": {
+              "low": 0,
+              "high": 6
+            }
           },
           "unit": null,
           "mutable": true
@@ -498,7 +504,10 @@
           },
           "optional": false,
           "default": {
-            "Integer": 5
+            "Between": {
+              "low": 1,
+              "high": 10
+            }
           },
           "unit": null,
           "mutable": true
@@ -572,7 +581,10 @@
           },
           "optional": false,
           "default": {
-            "Integer": 5
+            "Between": {
+              "low": 1,
+              "high": 10
+            }
           },
           "unit": null,
           "mutable": true

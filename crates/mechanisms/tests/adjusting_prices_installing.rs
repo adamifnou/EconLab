@@ -89,7 +89,7 @@ fn it_refuses_what_posted_prices_refuses_and_a_wage_or_price_that_is_not_a_requi
                         min: Some(1.0),
                         max: None,
                     };
-                    p.default = Value::Float(1.0);
+                    p.default = Value::Float(1.0).into();
                 }),
             ),
             (
@@ -176,7 +176,7 @@ fn it_refuses_what_posted_prices_refuses_and_a_wage_or_price_that_is_not_a_requi
             |manifest| {
                 change_property(manifest, entity, property, |p| {
                     p.value_type = whole(Some(2), None);
-                    p.default = Value::Integer(2);
+                    p.default = Value::Integer(2).into();
                 });
             },
             &[property, entity, "minimum"],

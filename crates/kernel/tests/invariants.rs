@@ -31,7 +31,7 @@ fn baseline() -> (World, EntityId) {
                     max: None,
                 },
                 optional: false,
-                default: Value::Integer(1),
+                default: Value::Integer(1).into(),
                 unit: None,
                 mutable: true,
             }],

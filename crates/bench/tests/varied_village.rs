@@ -4,9 +4,9 @@
 
 use std::collections::BTreeSet;
 
-use econlab_kernel::{EntityId, Value, World};
+use econlab_kernel::{DefaultValue, EntityId, Value, World};
 use econlab_mechanisms::catalogue;
-use econlab_model::{Manifest, Model};
+use econlab_model::{GroupValue, Manifest, Model};
 
 fn whole(world: &World, id: EntityId, property: &str) -> i64 {
     match world.property(id, property) {
@@ -102,4 +102,105 @@ fn the_varied_village_runs_a_year_with_agents_that_differ() {
         distinct(world, "household", "need_today").len() > 1,
         "all needs equal"
     );
+}
+
+/// Normal quantile for a two-sided 0.01 / 8 level. The test makes 8 checks (mean and variance of
+/// 4 settings), so each is held to 0.01 / 8 (Bonferroni) to keep the whole test at about 99%.
+const Z: f64 = 3.23;
+
+/// The `low` and `high` of the starting group's `Between` for each ranged setting of the type.
+fn group_ranges(manifest: &Manifest, entity_type: &str) -> Vec<(String, i64, i64)> {
+    let mut ranges = vec![];
+    for group in manifest
+        .initial
+        .iter()
+        .filter(|g| g.entity_type == entity_type)
+    {
+        for (name, value) in &group.values {
+            if let GroupValue::Between(range) = value {
+                ranges.push((name.clone(), range.low, range.high));
+            }
+        }
+    }
+    ranges
+}
+
+#[test]
+fn after_30_years_the_ranged_settings_still_look_like_draws_from_their_declared_range() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    );
+    let manifest = Manifest::from_text(&std::fs::read_to_string(path).unwrap()).unwrap();
+
+    // Each setting the starting groups draw is also a ranged default on its type, same range.
+    let mut settings = vec![];
+    for entity_type in ["household", "bakery"] {
+        let ranges = group_ranges(&manifest, entity_type);
+        assert!(!ranges.is_empty(), "{entity_type}: no group Between");
+        let kind = manifest
+            .entity_types
+            .iter()
+            .find(|kind| kind.name == entity_type)
+            .unwrap();
+        for (name, low, high) in ranges {
+            let property = kind.properties.iter().find(|p| p.name == name).unwrap();
+            assert_eq!(
+                property.default,
+                DefaultValue::Between { low, high },
+                "{entity_type}.{name}"
+            );
+            settings.push((entity_type, name, low, high));
+        }
+    }
+
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let (_, error) = model.step_days(30 * 360);
+    assert_eq!(error, None);
+
+    let world = model.world();
+    for (entity_type, name, low, high) in settings {
+        // Living agents only: if survival ever depends on these traits (selection) or they are
+        // inherited (ADR 0012), a failure here may be real emergent selection, not a bug.
+        let sample: Vec<f64> = world
+            .living(entity_type)
+            .map(|id| whole(world, id, &name) as f64)
+            .collect();
+        let n = sample.len() as f64;
+        assert!(n > 1.0, "{entity_type}.{name}: {n} living");
+
+        // A discrete uniform on low..=high has m values.
+        let m = (high - low + 1) as f64;
+        // Its mean is the middle of the range.
+        let mean = (low + high) as f64 / 2.0;
+        // Its variance is (m^2 - 1) / 12.
+        let variance = (m * m - 1.0) / 12.0;
+        // Its fourth central moment is (m^2 - 1)(3m^2 - 7) / 240.
+        let fourth = (m * m - 1.0) * (3.0 * m * m - 7.0) / 240.0;
+
+        // The sample mean has standard error sqrt(variance / n); the interval is +-Z of it.
+        let mean_slack = Z * (variance / n).sqrt();
+        // The unbiased sample variance has exact variance (mu4 - sigma^4) / n + 2 sigma^4 / (n (n - 1));
+        // the interval is +-Z standard errors.
+        let variance_slack = Z
+            * ((fourth - variance * variance) / n + 2.0 * variance * variance / (n * (n - 1.0)))
+                .sqrt();
+
+        let sample_mean = sample.iter().sum::<f64>() / n;
+        // The unbiased sample variance divides by n - 1.
+        let sample_variance = sample
+            .iter()
+            .map(|x| (x - sample_mean).powi(2))
+            .sum::<f64>()
+            / (n - 1.0);
+
+        assert!(
+            (sample_mean - mean).abs() <= mean_slack,
+            "{entity_type}.{name}: mean {sample_mean} outside {mean} +- {mean_slack}"
+        );
+        assert!(
+            (sample_variance - variance).abs() <= variance_slack,
+            "{entity_type}.{name}: variance {sample_variance} outside {variance} +- {variance_slack}"
+        );
+    }
 }

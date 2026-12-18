@@ -311,7 +311,7 @@ fn random_need_in_place_of_subsistence(manifest: &mut Manifest) {
                 max: None,
             },
             optional: false,
-            default: Value::Integer(0),
+            default: Value::Integer(0).into(),
             unit: None,
             mutable: true,
         });
@@ -592,7 +592,7 @@ fn rate(name: &str) -> Property {
         name: name.to_string(),
         value_type: whole(Some(1)),
         optional: false,
-        default: Value::Integer(1),
+        default: Value::Integer(1).into(),
         unit: None,
         mutable: true,
     }
@@ -689,7 +689,7 @@ fn counter(name: &str) -> Property {
         name: name.to_string(),
         value_type: whole(Some(0)),
         optional: false,
-        default: Value::Integer(0),
+        default: Value::Integer(0).into(),
         unit: None,
         mutable: true,
     }

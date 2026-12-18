@@ -157,7 +157,7 @@ impl Spec {
             name: name.to_string(),
             value_type: ValueType::Integer { min: Some(0), max },
             optional: false,
-            default: Value::Integer(0),
+            default: Value::Integer(0).into(),
             unit: None,
             mutable,
         };
@@ -165,7 +165,7 @@ impl Spec {
             name: name.to_string(),
             value_type: ValueType::Reference,
             optional: true,
-            default: Value::Null,
+            default: Value::Null.into(),
             unit: None,
             mutable: true,
         };
@@ -187,7 +187,7 @@ impl Spec {
                 max: None,
             },
             optional: false,
-            default: Value::Integer(0),
+            default: Value::Integer(0).into(),
             unit: None,
             mutable: false,
         };

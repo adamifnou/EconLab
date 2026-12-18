@@ -1,10 +1,10 @@
 //! The plain data that describes a whole simulation.
 
-use econlab_kernel::{Calendar, EntityType, Resource, Value};
+pub use econlab_kernel::Between;
+use econlab_kernel::{Calendar, DefaultValue, EntityType, Resource, Value};
 use std::fmt;
 
-use serde::de::value::MapAccessDeserializer;
-use serde::de::{self, DeserializeSeed, IntoDeserializer, MapAccess, Visitor};
+use serde::de::{self, IntoDeserializer, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// Everything needed to start a simulation: which modules run, with which settings, on what
@@ -63,14 +63,6 @@ pub enum GroupValue {
     Between(Between),
 }
 
-/// A whole number from `low` to `high`, both included, drawn separately for each member.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Between {
-    pub low: i64,
-    pub high: i64,
-}
-
 /// Member `i` of the group refers to entity `first + (i mod over)`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -126,55 +118,26 @@ impl<'de> Deserialize<'de> for GroupValue {
             }
 
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<GroupValue, A::Error> {
-                let Some(key) = map.next_key::<String>()? else {
-                    return Value::deserialize(MapAccessDeserializer::new(map))
-                        .map(GroupValue::Plain);
-                };
-                if key != "Spread" && key != "Between" {
-                    let replay = Replay {
-                        first: Some(key),
-                        rest: map,
+                let first = map.next_key::<String>()?;
+                if first.as_deref() == Some("Spread") {
+                    let spread = map.next_value()?;
+                    return match map.next_key::<String>()? {
+                        None => Ok(GroupValue::Spread(spread)),
+                        Some(extra) => {
+                            Err(de::Error::custom(format_args!("unknown field `{extra}`")))
+                        }
                     };
-                    return Value::deserialize(MapAccessDeserializer::new(replay))
-                        .map(GroupValue::Plain);
                 }
-                let value = if key == "Spread" {
-                    GroupValue::Spread(map.next_value()?)
-                } else {
-                    GroupValue::Between(map.next_value()?)
-                };
-                match map.next_key::<String>()? {
-                    None => Ok(value),
-                    Some(extra) => Err(de::Error::custom(format_args!("unknown field `{extra}`"))),
-                }
+                Ok(match DefaultValue::read_map(first, map)? {
+                    DefaultValue::Fixed(value) => GroupValue::Plain(value),
+                    DefaultValue::Between { low, high } => {
+                        GroupValue::Between(Between { low, high })
+                    }
+                })
             }
         }
 
         deserializer.deserialize_any(Reader)
-    }
-}
-
-/// A map whose first key has already been read.
-struct Replay<A> {
-    first: Option<String>,
-    rest: A,
-}
-
-impl<'de, A: MapAccess<'de>> MapAccess<'de> for Replay<A> {
-    type Error = A::Error;
-
-    fn next_key_seed<K: DeserializeSeed<'de>>(
-        &mut self,
-        seed: K,
-    ) -> Result<Option<K::Value>, A::Error> {
-        match self.first.take() {
-            Some(key) => seed.deserialize(key.into_deserializer()).map(Some),
-            None => self.rest.next_key_seed(seed),
-        }
-    }
-
-    fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, A::Error> {
-        self.rest.next_value_seed(seed)
     }
 }
 

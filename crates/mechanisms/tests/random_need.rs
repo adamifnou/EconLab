@@ -41,7 +41,7 @@ fn with_random_need(mut manifest: Manifest, variation: i64) -> Manifest {
                 max: None,
             },
             optional: false,
-            default: Value::Integer(0),
+            default: Value::Integer(0).into(),
             unit: None,
             mutable: true,
         });
@@ -183,7 +183,7 @@ fn variation_read_from_each_households_own_property_gives_each_its_own_spread() 
                 max: Some(10),
             },
             optional: false,
-            default: Value::Integer(0),
+            default: Value::Integer(0).into(),
             unit: None,
             mutable: true,
         });

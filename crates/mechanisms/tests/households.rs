@@ -121,7 +121,7 @@ fn a_per_agent_reserve_is_read_from_each_households_own_property() {
                 max: Some(10),
             },
             optional: false,
-            default: Value::Integer(0),
+            default: Value::Integer(0).into(),
             unit: None,
             mutable: true,
         });

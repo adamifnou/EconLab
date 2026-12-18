@@ -26,7 +26,7 @@ fn capped(mut manifest: Manifest, module: &str, cap: i64) -> Manifest {
             max: None,
         },
         optional: false,
-        default: Value::Integer(0),
+        default: Value::Integer(0).into(),
         unit: None,
         mutable: true,
     });

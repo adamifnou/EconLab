@@ -954,7 +954,7 @@ fn a_per_agent_price_change_is_read_from_each_producers_own_property() {
                 max: Some(100),
             },
             optional: false,
-            default: Value::Integer(0),
+            default: Value::Integer(0).into(),
             unit: None,
             mutable: true,
         });
@@ -1002,7 +1002,7 @@ fn a_per_agent_wage_change_is_read_from_each_households_own_property() {
                 max: Some(100),
             },
             optional: false,
-            default: Value::Integer(0),
+            default: Value::Integer(0).into(),
             unit: None,
             mutable: true,
         });
@@ -1065,7 +1065,7 @@ fn a_per_agent_price_change_is_read_when_used_so_a_changed_property_changes_the_
                 max: Some(100),
             },
             optional: false,
-            default: Value::Integer(0),
+            default: Value::Integer(0).into(),
             unit: None,
             mutable: true,
         });

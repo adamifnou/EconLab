@@ -22,7 +22,7 @@ pub fn village() -> Manifest {
             max: None,
         },
         optional: false,
-        default: Value::Integer(0),
+        default: Value::Integer(0).into(),
         unit: None,
         mutable,
     };
@@ -174,7 +174,7 @@ pub fn money_village() -> Manifest {
                 max: None,
             },
             optional: false,
-            default: Value::Integer(0),
+            default: Value::Integer(0).into(),
             unit: None,
             mutable: true,
         });

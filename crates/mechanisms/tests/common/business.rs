@@ -94,7 +94,7 @@ pub fn business_manifest(plan: &Plan, bakery: &Bakery) -> Manifest {
         name: "owner".to_string(),
         value_type: ValueType::Reference,
         optional: true,
-        default: Value::Null,
+        default: Value::Null.into(),
         unit: None,
         mutable: true,
     });
@@ -105,7 +105,7 @@ pub fn business_manifest(plan: &Plan, bakery: &Bakery) -> Manifest {
             max: None,
         },
         optional: false,
-        default: Value::Integer(0),
+        default: Value::Integer(0).into(),
         unit: None,
         mutable: true,
     });
@@ -243,7 +243,7 @@ pub fn with_business(mut manifest: Manifest, terms: &Terms) -> Manifest {
     reference.name = "owner".to_string();
     reference.value_type = ValueType::Reference;
     reference.optional = true;
-    reference.default = Value::Null;
+    reference.default = Value::Null.into();
     let mut hiring = money.clone();
     hiring.name = "hiring".to_string();
     bakery.properties.extend([reference, hiring]);
@@ -284,7 +284,7 @@ pub fn adjusting_with_business(each_eats: i64, seed: u64) -> Manifest {
         .iter_mut()
         .find(|p| p.name == "price")
         .unwrap()
-        .default = Value::Integer(150);
+        .default = Value::Integer(150).into();
     manifest.seed = seed;
     manifest
 }

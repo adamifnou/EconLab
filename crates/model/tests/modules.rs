@@ -13,7 +13,7 @@ fn optional(name: &str, value_type: ValueType) -> Property {
         name: name.to_string(),
         value_type,
         optional: true,
-        default: Value::Null,
+        default: Value::Null.into(),
         unit: None,
         mutable: true,
     }

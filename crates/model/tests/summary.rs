@@ -35,7 +35,7 @@ fn property(name: &str, value_type: ValueType, default: Value) -> Property {
         name: name.to_string(),
         value_type,
         optional: false,
-        default,
+        default: default.into(),
         unit: None,
         mutable: true,
     }

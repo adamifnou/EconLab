@@ -4,3 +4,13 @@ members = ["crates/bench", "crates/kernel", "crates/mechanisms", "crates/model",
 
 [profile.release]
 overflow-checks = true
+
+# The 30-year varied-village test is far too slow unoptimised; overflow checks stay on in dev.
+[profile.dev.package.econlab-kernel]
+opt-level = 3
+
+[profile.dev.package.econlab-mechanisms]
+opt-level = 3
+
+[profile.dev.package.econlab-model]
+opt-level = 3
