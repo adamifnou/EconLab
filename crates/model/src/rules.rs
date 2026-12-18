@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use econlab_kernel::{Process, Tick, Value};
+use econlab_kernel::{EntityId, Process, Tick, Value, ValueType};
 use serde::{Deserialize, Serialize};
 
 /// When `when` holds for an entity of `entity_type`, `then` applies.
@@ -90,10 +90,20 @@ pub(crate) fn processes(rules: &[Rule], phases: &[String], every: &str) -> Vec<P
 
 type Failure = Box<dyn std::error::Error>;
 
+fn refusal(rule: &Rule, entity: EntityId, what: &str) -> Failure {
+    // The kernel keeps an entity's number private; its serialized form is that number.
+    let number = serde_json::to_string(&entity).unwrap_or_default();
+    format!(
+        "rule {} {what} for property {} of entity {number}",
+        rule.id, rule.then.property
+    )
+    .into()
+}
+
 /// Every rule reads the same world, winners per (entity, property) are chosen, and all are
 /// committed in one transaction.
 fn run(rules: &[Rule], tick: &mut Tick<'_>) -> Result<(), Failure> {
-    // (entity, property) -> (priority, new value). Rules come in manifest order, so a strictly
+    // (entity, property) -> (priority, new value, rule). Rules come in manifest order, so a strictly
     // higher priority replaces a winner and a tie keeps the earlier rule.
     let mut winners = BTreeMap::new();
     for rule in rules {
@@ -107,20 +117,39 @@ fn run(rules: &[Rule], tick: &mut Tick<'_>) -> Result<(), Failure> {
             let Value::Integer(old) = tick.property(entity, &rule.then.property)? else {
                 continue;
             };
-            let new = rule.then.action.apply(old, rule.then.value)?;
+            let new = rule
+                .then
+                .action
+                .apply(old, rule.then.value)
+                .ok_or_else(|| refusal(rule, entity, "overflows"))?;
             let won = winners
                 .entry((entity, rule.then.property.clone()))
-                .or_insert((rule.priority, new));
+                .or_insert((rule.priority, new, rule));
             if rule.priority > won.0 {
-                *won = (rule.priority, new);
+                *won = (rule.priority, new, rule);
             }
         }
     }
     if winners.is_empty() {
         return Ok(());
     }
+    for ((entity, property), (_, new, rule)) in &winners {
+        let bounds = tick
+            .entity_type(&rule.entity_type)
+            .and_then(|kind| kind.properties.iter().find(|p| p.name == *property))
+            .map(|property| &property.value_type);
+        if let Some(ValueType::Integer { min, max }) = bounds
+            && (min.is_some_and(|min| *new < min) || max.is_some_and(|max| *new > max))
+        {
+            return Err(refusal(
+                rule,
+                *entity,
+                &format!("would set {new}, outside its bounds"),
+            ));
+        }
+    }
     let mut tx = tick.begin("rules", None, &[], &[])?;
-    for ((entity, property), (_, new)) in winners {
+    for ((entity, property), (_, new, _)) in winners {
         tx.set_property(entity, &property, Value::Integer(new))?;
     }
     tx.commit()?;
@@ -141,12 +170,13 @@ impl Compare {
 }
 
 impl Change {
-    fn apply(self, old: i64, value: i64) -> Result<i64, Failure> {
-        Ok(match self {
-            Change::Set => value,
-            Change::Add => old.checked_add(value).ok_or("a rule's sum overflows")?,
-            Change::AtLeast => old.max(value),
-            Change::AtMost => old.min(value),
-        })
+    /// `None` when an `add` overflows.
+    fn apply(self, old: i64, value: i64) -> Option<i64> {
+        match self {
+            Change::Set => Some(value),
+            Change::Add => old.checked_add(value),
+            Change::AtLeast => Some(old.max(value)),
+            Change::AtMost => Some(old.min(value)),
+        }
     }
 }
