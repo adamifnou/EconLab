@@ -1,6 +1,6 @@
 # 30: Agents created during a run draw their own settings
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (kernel and randomness)
 **Blocked by:** none
 **SRS:** 4.3, 7.1, 7.5, 8.5, 15.1, 17.2, 3.2, AC-05, AC-06, AC-10
@@ -26,17 +26,18 @@ Triage by the economist on the user's delegation (2026-12-18):
 
 ## Acceptance criteria
 
-- [ ] A property declaration may give its default as `Between {low, high}`; manifest files round-trip it, and the editor opens and saves it unchanged.
-- [ ] Households founded by `population` and bakeries founded by `business` during a run draw each such property from its range; a value the creating module sets explicitly wins (for example `population`'s `need`).
-- [ ] Starting-group members that omit the property draw it; members that set it keep their value.
-- [ ] Same manifest and seed give identical runs; a newcomer's draw depends only on its id and property (an extra draw elsewhere leaves it unchanged).
-- [ ] A manifest with only fixed defaults runs exactly as before (summaries equal for every example).
-- [ ] Refusals at start name the type and property: low above high, a range outside the property's min or max, a range on a non-integer property.
-- [ ] After 30 years of `varied-village` with ranged defaults, the mean and variance of each drawn setting among living agents lie within 99% sampling intervals of the declared uniform, computed in the test from n and the uniform's moments (for example, `reserve` 0..6 has variance 4.0).
-- [ ] Checkpoint and resume across a birth and a founding gives the same final state as an uninterrupted run.
-- [ ] The kernel learns nothing about households or firms (`check:kernel-deps`); the economist reviewer passes the ADR; `npm run check` passes.
+- [x] A property declaration may give its default as `Between {low, high}`; manifest files round-trip it, and the editor opens and saves it unchanged.
+- [x] Households founded by `population` and bakeries founded by `business` during a run draw each such property from its range; a value the creating module sets explicitly wins (for example `population`'s `need`).
+- [x] Starting-group members that omit the property draw it; members that set it keep their value.
+- [x] Same manifest and seed give identical runs; a newcomer's draw depends only on its id and property (an extra draw elsewhere leaves it unchanged).
+- [x] A manifest with only fixed defaults runs exactly as before (summaries equal for every example).
+- [x] Refusals at start name the type and property: low above high, a range outside the property's min or max, a range on a non-integer property.
+- [x] After 30 years of `varied-village` with ranged defaults, the mean and variance of each drawn setting among living agents lie within 99% sampling intervals of the declared uniform, computed in the test from n and the uniform's moments (for example, `reserve` 0..6 has variance 4.0).
+- [x] Checkpoint and resume across a birth and a founding gives the same final state as an uninterrupted run.
+- [x] The kernel learns nothing about households or firms (`check:kernel-deps`); the economist reviewer passes the ADR; `npm run check` passes.
 
 ## Progress
 - Kernel: a property's default may be `Between`; an entity created without it draws from `Random::new(seed, "defaults").for_entity(id).split(position)`. `World::with_seed`; `Simulation::start` and `Model::start` set the seed.
 - Kernel: registration refuses a ranged default with low above high, outside the bounds, or on a non-integer property, naming type and property. An explicit value wins.
 - Newcomers from `population` and `business` draw ranged defaults (deterministic, checkpoint-safe). `varied-village.json` declares its settings as ranged defaults; after 30 years their mean and variance stay within 99% intervals of the declared uniform. Engine crates build at opt-level 3 in dev.
+- Review: reviewer and economist passed (ADR 0012 approved); fixes: one seed per world, shared range reader, Bonferroni and exact variance in the 30-year check, editor round-trip tests. Follow-ups: `InvalidRange` does not say which rule broke; the editor shows a range as "[object Object]" (as for starting groups).
