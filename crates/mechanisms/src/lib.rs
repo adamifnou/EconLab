@@ -123,15 +123,17 @@ impl Setting {
     }
 }
 
-/// Reads a per-agent parameter that runs from `min` to `max`. An `Own` property must be on
-/// `entity_type` and keep every value it can hold in that range.
-fn setting(
-    setup: &mut Setup<'_>,
-    name: &str,
-    entity_type: &str,
-    min: i64,
-    max: Option<i64>,
-) -> Result<Setting, Failure> {
+/// Reads a per-agent parameter. An `Own` property must be on `entity_type` and keep every value it
+/// can hold inside the parameter's declared range.
+fn setting(setup: &mut Setup<'_>, name: &str, entity_type: &str) -> Result<Setting, Failure> {
+    let Some(Parameter {
+        value_type: ValueType::Integer { min, max },
+        ..
+    }) = setup.declared(name)
+    else {
+        return Err(format!("parameter {name} is not a declared whole number").into());
+    };
+    let (min, max) = (*min, *max);
     match setup.parameter(name) {
         Some(Value::String(property)) => {
             let property = property.clone();
@@ -139,6 +141,14 @@ fn setting(
             Ok(Setting::Own(property))
         }
         _ => whole(setup, name).map(Setting::Same),
+    }
+}
+
+/// The parameter, taking a property name as well as a number (ADR 0011).
+fn per_agent(parameter: Parameter) -> Parameter {
+    Parameter {
+        per_agent: true,
+        ..parameter
     }
 }
 

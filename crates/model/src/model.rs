@@ -79,6 +79,7 @@ impl Model {
                 seed: manifest.seed,
                 module: &module.id,
                 calendar: &manifest.calendar,
+                declared: &module.parameters,
                 parameters: &used.parameters,
                 processes: &mut processes,
             };
@@ -304,21 +305,19 @@ fn check_ranges(groups: &[EntityGroup], types: &[EntityType]) -> Result<(), Mani
                 .iter()
                 .find(|t| t.name == group.entity_type)
                 .and_then(|t| t.properties.iter().find(|p| p.name == *name));
+            if range.low > range.high {
+                return Err(refuse("has its low above its high"));
+            }
             match property.map(|p| &p.value_type) {
                 None => {}
                 Some(ValueType::Integer { min, max }) => {
-                    // A backwards range is refused first; its bounds mean nothing.
-                    if range.low <= range.high
-                        && (min.is_some_and(|min| range.low < min)
-                            || max.is_some_and(|max| range.high > max))
+                    if min.is_some_and(|min| range.low < min)
+                        || max.is_some_and(|max| range.high > max)
                     {
                         return Err(refuse("reaches outside the property's bounds"));
                     }
                 }
                 Some(_) => return Err(refuse("is on a property that is not a whole number")),
-            }
-            if range.low > range.high {
-                return Err(refuse("has its low above its high"));
             }
         }
     }

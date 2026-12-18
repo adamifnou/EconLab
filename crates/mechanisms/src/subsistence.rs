@@ -1,11 +1,11 @@
 //! Households work, decide how much they want, and eat.
 
 use econlab_kernel::Tick;
-use econlab_model::{Category, Module, Parameter, Setup};
+use econlab_model::{Category, Module, Setup};
 
 use crate::{
-    Failure, OVERFLOW, Setting, active, check, commit, daily, integer, interface, set_whole,
-    setting, text, text_parameter, whole_parameter,
+    Failure, OVERFLOW, Setting, active, check, commit, daily, integer, interface, per_agent,
+    set_whole, setting, text, text_parameter, whole_parameter,
 };
 
 pub(crate) fn module() -> Module {
@@ -20,10 +20,7 @@ pub(crate) fn module() -> Module {
             text_parameter("household"),
             text_parameter("labour"),
             text_parameter("good"),
-            Parameter {
-                per_agent: true,
-                ..whole_parameter("reserve", 0, Some(0))
-            },
+            per_agent(whole_parameter("reserve", 0, Some(0))),
         ],
         install: |setup| install(setup, "need"),
     }
@@ -35,18 +32,16 @@ pub(crate) fn install(setup: &mut Setup<'_>, today: &'static str) -> Result<(), 
     let household = text(setup, "household")?;
     let labour = text(setup, "labour")?;
     let good = text(setup, "good")?;
-    let reserve = setting(setup, "reserve", &household, 0, None)?;
+    let reserve = setting(setup, "reserve", &household)?;
     let world = setup.world();
+    let mut used = vec!["need", "hours", "wanted", "urgent", "unmet"];
     let mut set = vec!["wanted", "urgent", "unmet"];
     if today != "need" {
+        // Another module sets it, so it is used and written as well.
+        used.push(today);
         set.push(today);
     }
-    check::entity_type(
-        world,
-        &household,
-        &["need", today, "hours", "wanted", "urgent", "unmet"],
-        &set,
-    )?;
+    check::entity_type(world, &household, &used, &set)?;
     check::resource(world, &labour)?;
     check::resource(world, &good)?;
     check::different("resource", ("labour", &labour), ("good", &good))?;

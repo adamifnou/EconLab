@@ -54,7 +54,9 @@ pub struct Setup<'a> {
     pub(crate) seed: u64,
     pub(crate) module: &'a str,
     pub(crate) calendar: &'a Calendar,
-    /// Every declared parameter, in declared order.
+    /// The module's declared parameters.
+    pub(crate) declared: &'a [Parameter],
+    /// Every declared parameter's value, in declared order.
     pub(crate) parameters: &'a [(String, Value)],
     pub(crate) processes: &'a mut Vec<Process>,
 }
@@ -139,6 +141,11 @@ impl Module {
 }
 
 impl Setup<'_> {
+    /// The declaration of a parameter; `None` if undeclared.
+    pub fn declared(&self, name: &str) -> Option<&Parameter> {
+        self.declared.iter().find(|p| p.name == name)
+    }
+
     /// The value of a declared parameter, defaults filled in; `None` if undeclared.
     pub fn parameter(&self, name: &str) -> Option<&Value> {
         self.parameters

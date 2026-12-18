@@ -76,14 +76,16 @@ pub(crate) fn own_setting(
     world: &World,
     name: &str,
     property: &str,
-    min: i64,
+    min: Option<i64>,
     max: Option<i64>,
 ) -> Result<(), Failure> {
     let found = found(world, name, property)?;
     let cause = match found.value_type {
         _ if found.optional => Some("is optional".to_string()),
-        ValueType::Integer { min: have, .. } if have.is_none_or(|have| have < min) => {
-            Some(format!("has no minimum or one below {min}"))
+        ValueType::Integer { min: have, .. }
+            if min.is_some_and(|min| have.is_none_or(|have| have < min)) =>
+        {
+            Some("has no minimum or one below the setting's".to_string())
         }
         ValueType::Integer { max: have, .. }
             if max.is_some_and(|max| have.is_none_or(|have| have > max)) =>

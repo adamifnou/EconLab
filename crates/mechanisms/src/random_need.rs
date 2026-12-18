@@ -1,17 +1,18 @@
 //! Households whose need moves by a random amount each day, then work and eat as in `subsistence`.
+//!
+//! Each household's `need_today` is its `need` plus a whole number drawn from `-variation` to
+//! `variation`, clipped at 0. Clipping means that when the variation exceeds the need, the mean
+//! need today is above `need`. The shock is per household, not per person. The reserve is added to
+//! `need_today`, so the day's shock goes into demand.
 
-use econlab_model::{Category, Module, Parameter};
+use econlab_model::{Category, Module};
 
 use crate::{
-    OVERFLOW, active, commit, daily, integer, interface, set_whole, setting, subsistence, text,
-    text_parameter, whole_parameter,
+    OVERFLOW, active, commit, daily, integer, interface, per_agent, set_whole, setting,
+    subsistence, text, text_parameter, whole_parameter,
 };
 
 pub(crate) fn module() -> Module {
-    let per_agent = |parameter| Parameter {
-        per_agent: true,
-        ..parameter
-    };
     Module {
         id: "random_need".to_string(),
         version: 1,
@@ -28,7 +29,7 @@ pub(crate) fn module() -> Module {
         ],
         install: |setup| {
             let household = text(setup, "household")?;
-            let variation = setting(setup, "variation", &household, 0, None)?;
+            let variation = setting(setup, "variation", &household)?;
             setup.add_process(daily("draw", "planning", move |tick| {
                 // Each draw is keyed by the household, so it does not depend on visiting order.
                 let draws = tick.random("need");
