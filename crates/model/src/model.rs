@@ -287,7 +287,7 @@ fn check_spreads(groups: &[EntityGroup], types: &[EntityType]) -> Result<(), Man
     Ok(())
 }
 
-/// Refuses a `Between` with its low above its high, or on a property that is not a whole number.
+/// Refuses a `Between` with its low above its high, or on a property that is not a whole number, or past its bounds.
 fn check_ranges(groups: &[EntityGroup], types: &[EntityType]) -> Result<(), ManifestError> {
     for (index, group) in groups.iter().enumerate() {
         for (name, value) in &group.values {
@@ -304,8 +304,18 @@ fn check_ranges(groups: &[EntityGroup], types: &[EntityType]) -> Result<(), Mani
                 .iter()
                 .find(|t| t.name == group.entity_type)
                 .and_then(|t| t.properties.iter().find(|p| p.name == *name));
-            if property.is_some_and(|p| !matches!(p.value_type, ValueType::Integer { .. })) {
-                return Err(refuse("is on a property that is not a whole number"));
+            match property.map(|p| &p.value_type) {
+                None => {}
+                Some(ValueType::Integer { min, max }) => {
+                    // A backwards range is refused first; its bounds mean nothing.
+                    if range.low <= range.high
+                        && (min.is_some_and(|min| range.low < min)
+                            || max.is_some_and(|max| range.high > max))
+                    {
+                        return Err(refuse("reaches outside the property's bounds"));
+                    }
+                }
+                Some(_) => return Err(refuse("is on a property that is not a whole number")),
             }
             if range.low > range.high {
                 return Err(refuse("has its low above its high"));
