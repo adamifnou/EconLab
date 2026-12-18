@@ -2,7 +2,7 @@
 
 use econlab_kernel::{Property, Value, ValueType};
 use econlab_mechanisms::catalogue;
-use econlab_model::{Model, ModuleUse};
+use econlab_model::{Category, Model, ModuleUse};
 
 mod common;
 use common::{household, village_of, bakery, set_parameter};
@@ -34,9 +34,10 @@ fn a_step_in_what_is_observed_pulls_the_expectation_up_by_the_speed_share_each_d
     household_type.properties.extend([
         whole("observed", None),
         whole("expected", None),
-        whole("carry", Some(99)),
+        whole("carry", None),
         whole("speed", Some(100)),
     ]);
+    manifest.absent.retain(|category| *category != Category::Information);
     manifest.modules.push(ModuleUse {
         id: "adaptive_expectations".to_string(),
         version: 1,
