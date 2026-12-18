@@ -225,3 +225,164 @@ fn the_higher_priority_wins_a_tie_goes_to_the_earlier_rule_and_entity_order_is_i
     assert_eq!(after_one_day(&[10, 1], tied()), [10, 100]);
     assert_eq!(after_one_day(&[1, 10], tied()), [100, 10]);
 }
+
+fn integer_property(name: &str, min: Option<i64>, max: Option<i64>) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type: ValueType::Integer { min, max },
+        optional: false,
+        default: Value::Integer(0),
+        unit: None,
+        mutable: true,
+    }
+}
+
+/// A "thing" with properties x, y (0 to 10) and z, and a rule of the "planning" phase.
+fn thing_rule(id: &str, when: (&str, &str, i64), then: (&str, &str, i64)) -> Rule {
+    serde_json::from_value(serde_json::json!({
+        "id": id,
+        "name": id,
+        "description": "",
+        "active": true,
+        "phase": "planning",
+        "priority": 0,
+        "policy": "priority",
+        "entity_type": "thing",
+        "when": {"property": when.0, "compare": when.1, "value": when.2},
+        "then": {"property": then.0, "action": then.1, "value": then.2}
+    }))
+    .unwrap()
+}
+
+fn thing_group(x: i64, y: i64) -> EntityGroup {
+    EntityGroup {
+        entity_type: "thing".to_string(),
+        count: 1,
+        values: vec![
+            ("x".to_string(), Value::Integer(x).into()),
+            ("y".to_string(), Value::Integer(y).into()),
+        ],
+        stocks: vec![],
+    }
+}
+
+fn things(groups: Vec<EntityGroup>, rules: Vec<Rule>, catalogue: &[Module]) -> Model {
+    let manifest = Manifest {
+        modules: catalogue.iter().map(|m| uses(&m.id)).collect(),
+        absent: ALL_CATEGORIES
+            .into_iter()
+            .filter(|category| *category != Category::Institutions || catalogue.is_empty())
+            .collect(),
+        entity_types: vec![EntityType {
+            name: "thing".to_string(),
+            version: 1,
+            properties: vec![
+                integer_property("x", None, None),
+                integer_property("y", Some(0), Some(10)),
+                integer_property("z", None, None),
+            ],
+        }],
+        initial: groups,
+        phases: standard_phases(),
+        rules,
+        ..bare_manifest()
+    };
+    Model::start(manifest, catalogue).unwrap()
+}
+
+fn property_of(model: &Model, entity: usize, name: &str) -> i64 {
+    let id = model.world().entity_ids().nth(entity).unwrap();
+    match model.world().property(id, name).unwrap() {
+        Value::Integer(n) => n,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn rules_of_one_phase_read_the_world_from_before_the_phase_and_do_not_cascade() {
+    // A sets x to 10; B, listed after A, sets y to 1 when x is 10.
+    let rules = vec![
+        thing_rule("a", ("x", ">=", 0), ("x", "set", 10)),
+        thing_rule("b", ("x", "=", 10), ("y", "set", 1)),
+    ];
+    let mut model = things(vec![thing_group(0, 0)], rules, &[]);
+
+    model.step_days(1);
+    assert_eq!(property_of(&model, 0, "x"), 10);
+    assert_eq!(property_of(&model, 0, "y"), 0);
+
+    model.step_days(1);
+    assert_eq!(property_of(&model, 0, "y"), 1);
+}
+
+/// The y the "later" process saw in `production`, after the rule's phase `planning`.
+static SEEN_AFTER_RULE: AtomicI64 = AtomicI64::new(-1);
+
+// In `planning`, with the rule, sets y to 1; in `production`, notes y.
+fn install_same_phase(setup: &mut econlab_model::Setup<'_>) -> Installed {
+    setup.add_process(process("set", "planning", "day", 0, |tick| {
+        let id = tick.entity_ids().next().unwrap();
+        let mut tx = tick.begin("set", None, &[], &[])?;
+        tx.set_property(id, "y", Value::Integer(1))?;
+        tx.commit()?;
+        Ok(())
+    }));
+    setup.add_process(process("note", "production", "day", 0, |tick| {
+        let id = tick.entity_ids().next().unwrap();
+        if let Value::Integer(y) = tick.property(id, "y")? {
+            SEEN_AFTER_RULE.store(y, Ordering::SeqCst);
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+#[test]
+fn a_rule_runs_after_its_phases_module_processes_and_before_later_phases() {
+    let catalogue = [Module {
+        categories: vec![Category::Institutions],
+        ..module("same_phase", install_same_phase)
+    }];
+    // The module sets y to 1 in `planning`; the rule raises y to at least 4 there too.
+    let rules = vec![thing_rule("raise", ("y", ">=", 0), ("y", "at_least", 4))];
+    let mut model = things(vec![thing_group(0, 9)], rules, &catalogue);
+
+    model.step_days(1);
+
+    assert_eq!(property_of(&model, 0, "y"), 4);
+    assert_eq!(SEEN_AFTER_RULE.load(Ordering::SeqCst), 4);
+}
+
+#[test]
+fn a_rule_that_overflows_or_breaks_a_bound_fails_the_step_naming_it_and_commits_none_of_the_phase()
+{
+    // Entity 0 is fine; entity 1 trips the rule. `bump` would change z of both.
+    let bump = || thing_rule("bump", ("y", ">=", 0), ("z", "add", 1));
+    let cases = [
+        (
+            thing_group(i64::MAX, 5),
+            thing_rule("sum-too-big", ("y", ">=", 0), ("x", "add", 1)),
+        ),
+        (
+            thing_group(0, 9),
+            thing_rule("too-high", ("y", "=", 9), ("y", "add", 5)),
+        ),
+    ];
+    for (second, trip) in cases {
+        let id = trip.id.clone();
+        let mut model = things(vec![thing_group(0, 5), second], vec![bump(), trip], &[]);
+
+        let (_, error) = model.step_days(1);
+
+        let error = error.unwrap_or_else(|| panic!("{id}: the step did not fail"));
+        for wanted in [id.as_str(), "entity 1"] {
+            assert!(error.contains(wanted), "{id}: {wanted} not in {error}");
+        }
+        assert!(error.contains(if id == "sum-too-big" { "x" } else { "y" }));
+        for entity in 0..2 {
+            assert_eq!(property_of(&model, entity, "z"), 0, "{id}: z of {entity}");
+        }
+        assert_eq!(property_of(&model, 0, "y"), 5, "{id}");
+        assert_eq!(property_of(&model, 0, "x"), 0, "{id}");
+    }
+}
