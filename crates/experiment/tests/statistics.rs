@@ -1,4 +1,4 @@
-use econlab_experiment::gini;
+use econlab_experiment::{gini, Distribution};
 
 #[test]
 fn gini_of_one_holder_among_four_is_three_quarters_and_invalid_input_is_none() {
@@ -7,4 +7,25 @@ fn gini_of_one_holder_among_four_is_three_quarters_and_invalid_input_is_none() {
     assert_eq!(gini(&[1, -1, 10]), None);
     assert_eq!(gini(&[]), None);
     assert_eq!(gini(&[0, 0, 0]), None);
+}
+
+#[test]
+fn distribution_of_one_to_ten_uses_nearest_rank_and_handles_empty_and_negative() {
+    let values: Vec<i64> = (1..=10).collect();
+    let d = Distribution::of(&values).expect("non-empty");
+    assert_eq!(
+        (d.min, d.p10, d.p25, d.median, d.p75, d.p90, d.max),
+        (1, 1, 3, 5, 8, 9, 10)
+    );
+    assert!((d.mean - 5.5).abs() < 1e-12, "mean {}", d.mean);
+    assert!((d.sd - 8.25_f64.sqrt()).abs() < 1e-12, "sd {}", d.sd);
+    let g = d.gini.expect("gini defined");
+    assert!((g - 0.3).abs() < 1e-12, "gini {g}");
+    assert_eq!(d.gini, gini(&values));
+
+    assert!(Distribution::of(&[]).is_none());
+
+    let n = Distribution::of(&[-5, 1, 2]).expect("non-empty");
+    assert_eq!((n.min, n.median, n.max), (-5, 1, 2));
+    assert_eq!(n.gini, None);
 }
