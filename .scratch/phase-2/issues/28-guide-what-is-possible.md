@@ -1,11 +1,11 @@
 # 28: The guide's "What isn't possible yet" is out of date
 
-**Status:** needs-triage
-**Level:** Light (proposed)
+**Status:** ready-for-agent
+**Level:** Light
 **Blocked by:** none
-**SRS:** 16 (observability, documentation of models), 19.4
+**SRS:** 16, 19.4, 15.1, AC-14, AC-15
 **Test seams:** none
-**Test command:** `cargo test --doc -p econlab-mechanisms`
+**Test command:** `cargo test --doc -p econlab-mechanisms` (the guide is a doctest, `crates/mechanisms/src/lib.rs`)
 
 ## Goal
 
@@ -19,10 +19,18 @@ Raised by the economist's assessment, `docs/research/2026-12-18-econlab-assessme
 - Read the rest of that section and the guide's intro for other claims tickets 19–25 made false, and fix them too.
 - If a new item belongs on the list (for example, new mechanisms still need Rust until ticket 26's rules land), say so plainly.
 
+- The guide has no `materials_recipe` section (ticket 24), and never mentions Spread references (ticket 23) or per-agent settings outside the module tables (ticket 25). Add them.
+
 ## Acceptance criteria
 
 - [ ] "What isn't possible yet" lists only things that are not possible on `develop`.
-- [ ] The guide says how to save, load and edit a world as a file.
-- [ ] The guide's doctests still pass.
+- [ ] The guide says how to save, load and edit a world as a file and in the browser editor.
+- [ ] The guide documents `materials_recipe` (version, category, parameters) like the other modules, plus Spread references, `Between` ranges and per-agent settings.
+- [ ] The `random_need` section keeps the warning, with its number: need 1 and variation 3 average 1.43.
+- [ ] The guide's doctests pass.
+
+## Decisions
+
+1. Triage by the economist on the user's delegation (2026-12-18): widened to cover everything tickets 19–25 added that the guide lacks.
 
 ## Progress

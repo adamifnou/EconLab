@@ -1,9 +1,10 @@
 # 31: Need that varies by a percentage, keeping the average exact
 
 **Status:** needs-triage
-**Level:** Critical (proposed: randomness)
+**Level:** Critical
+**Deferred:** to Phase 5, or the first experiment ticket that needs a pure-risk sweep (economist on the user's delegation, 2026-12-18)
 **Blocked by:** none
-**SRS:** 2.2, 7.2 (randomized behaviour), 7.4, 17.2 (randomness)
+**SRS:** 2.2, 7.2, 7.4, 17.2, AC-05, AC-06
 **ADRs:** 0003, 0004, 0011
 **Test seams:** the modules through `step_days` in `crates/mechanisms/tests/`, as in `random_need.rs`; reproducibility by running the same manifest twice and with another seed.
 **Test command:** `cargo test`
@@ -22,18 +23,21 @@ A whole-number percentage `p` from 0 to 100:
 2. Draw R uniformly from 0 to 99.
 3. Today's need is `⌊(X + R) / 100⌋`.
 
-All whole numbers. The average is exactly `need`, because random rounding is unbiased. It can never go below 0 because `p ≤ 100`, so no floor is needed. Examples: need 1, p 100 → 0..2, mean 1, variance 0.5; need 3, p 33 → 2..4, mean 3, variance 0.5.
+All whole numbers. The average is exactly `need`, because random rounding is unbiased. It can never go below 0 because `p ≤ 100`, so no floor is needed. Examples (exact): need 1, p 100 → 0..2, mean 1, variance 0.5025; need 3, p 33 → 2..4, mean 3, variance 0.4975. Need 0 never varies.
 
-## Open questions (to settle in triage)
+## Decisions (for when it is picked up)
 
-1. **Shape:** a new parameter on `random_need` (for example `relative_variation`, used instead of `variation`, the two refused together), or a new module version, or a new module?
-2. **Per agent:** should `p` be a per-agent setting like `variation` (ADR 0011)? Probably yes.
-3. **The assumption it adds:** volatility proportional to need, so a household of 6 swings 6 times as much as a single (independent shocks per person would give about √6). Is that acceptable, documented, for now? The alternative (draw per person and sum per household) needs `population`'s data and is a larger change.
+Triage by the economist on the user's delegation (2026-12-18):
 
-## Acceptance criteria (draft)
+1. An optional parameter `relative_variation`, default 0, on `random_need`, keeping version 1: every existing manifest runs identically, and an older engine refuses the unknown parameter rather than silently differing. Setting both `variation` and `relative_variation` is refused.
+2. It is per agent (ADR 0011).
+3. Volatility proportional to need is acceptable if documented. Drawing per person and summing per household is a later change.
+
+## Acceptance criteria
 
 - [ ] With the relative setting, each day's need lies within `need·(100±p)/100` (rounded as above) and is never negative.
-- [ ] Over many draws, the average equals `need` within sampling error, and a test shows it does so where the current `variation` would not (need 1, spread as large as need 3).
+- [ ] Over 100,000 draws at need 1 and p 100, the mean is within 1 ± 0.007 (3 standard errors); with `variation` 3 at need 1 it is about 1.43.
+- [ ] Setting both `variation` and `relative_variation` is refused, naming both.
 - [ ] With p 0 it matches `subsistence` exactly.
 - [ ] Same manifest and seed: identical runs; no draw depends on visiting order.
 - [ ] Manifests using `variation` run exactly as before.

@@ -1,11 +1,11 @@
 # 29: See average daily need next to average need in a run
 
-**Status:** needs-triage
-**Level:** Standard (proposed)
+**Status:** ready-for-agent
+**Level:** Standard
 **Blocked by:** none
 **SRS:** 2.2 (explicit assumptions), 16 (observability)
-**Test seams:** to agree. Likely `ui/src/lib/series.ts` with vitest, and a Playwright check in `tests/browser/` running `examples/varied-village.json`.
-**Test command:** `npm run test:ui`, `npm run test:browser`
+**Test seams:** `ui/src/lib/series.ts` (visible series and y-range) in Vitest; `tests/browser/run.spec.js` running `examples/varied-village.json` in Playwright.
+**Test command:** `npm run test:ui`, then `npm run test:browser`
 
 ## Goal
 
@@ -15,15 +15,19 @@
 
 The Run view (`ui/src/Run.svelte`) has a sum/mean switch and charts every property's mean in one "Properties" chart. With "mean" chosen, household `need` and `need_today` already appear, but in the same chart as prices, wages and money, whose scales are hundreds of times larger, so the two lines are hard to read.
 
-## Open questions (to settle in triage)
+## Decisions
 
-1. Is a general fix enough: one chart per entity type, or a way to pick which series to show? That helps every model, not only `random_need`.
-2. Or a specific one: pair a property with a related property in the same chart? That needs the UI to know which properties belong together, which leans towards the economics. A general fix is more in keeping with an economy-agnostic tool.
-3. Is this worth doing before Phase 3, or should it wait for the pattern-measurement work (assessment §6, item 3)?
+Triage by the economist on the user's delegation (2026-12-18):
 
-## Acceptance criteria (draft)
+1. A general series picker whose y-axis refits to the shown series. One chart per entity type is not enough: a household's own `money` and `wage` would still swamp `need`.
+2. No pairing of related properties: knowing which properties belong together is economics, and the UI must stay neutral.
+3. Not a prerequisite for anything; low priority, deliver whenever convenient. The guide already carries the warning; this adds the visible half.
 
-- [ ] Running `varied-village.json`, a user can see mean `need` and mean `need_today` on one readable chart without other series swamping them.
-- [ ] Nothing in the UI names `need` or `need_today` specifically.
+## Acceptance criteria
+
+- [ ] In the Run view a user can show or hide each series, and the y-axis fits only the shown series.
+- [ ] Running `varied-village.json` with "mean" chosen and only household `need` and `need_today` shown, both lines are readable on their own scale.
+- [ ] By default every series shows, as today.
+- [ ] Nothing in the UI names `need`, `need_today` or any other model property.
 
 ## Progress

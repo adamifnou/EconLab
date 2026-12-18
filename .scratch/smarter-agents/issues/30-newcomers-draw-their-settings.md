@@ -1,12 +1,13 @@
 # 30: Agents created during a run draw their own settings
 
-**Status:** needs-triage
-**Level:** Critical (proposed: randomness, a new manifest form, and an ADR)
+**Status:** ready-for-agent
+**Level:** Critical (kernel and randomness)
 **Blocked by:** none
-**SRS:** 7.1, 7.2, 7.5 (demographics), 15 (manifest), 17.2 (randomness), AC-06
-**ADRs:** 0004, 0011, probably a new one
-**Test seams:** to agree. Likely `Manifest::from_text` and `Model::start` in `crates/model/tests/`, and `population` and `business` through `step_days` in `crates/mechanisms/tests/`.
-**Test command:** `cargo test`
+**SRS:** 4.3, 7.1, 7.5, 8.5, 15.1, 17.2, 3.2, AC-05, AC-06, AC-10
+**ADRs:** 0004, 0011, and a new ADR extending 0011
+**Schedule:** after 36, before 42
+**Test seams:** entity creation with a drawn default in `crates/kernel/tests/`; `Manifest::from_text` and `Model::start` in `crates/model/tests/`; `population` and `business` through `step_days` in `crates/mechanisms/tests/`; the editor round-trip in Vitest and Playwright; `check:kernel-deps`.
+**Test command:** `cargo test`, then `npm run test:ui`, then `npm run test:browser`
 
 ## Goal
 
@@ -14,21 +15,25 @@ Ticket 25 lets a starting group draw each member's values from a `Between` range
 
 The economist's review of ticket 25 found the cost: over decades, as people and firms turn over, the drawn variety fades and agents drift back towards being copies (weakness W1 in `.scratch/smarter-agents/spec.md` returns). In `varied-village.json` the defaults sit at or near the range means, so the average holds but the spread shrinks.
 
-## Open questions (to settle in triage, then in the ADR)
+## Decisions
 
-1. **Where do a newcomer's ranges come from?** Options: reuse the `Between` ranges of the starting group of that type; a new per-type section in the manifest ("newcomers of type X draw property P between L and H"); or ranges on the entity type's property declaration itself.
-2. **Who draws?** The kernel when an entity is created (it must stay mechanism-free; a range on a property declaration is not economic), the model crate, or each creating module.
-3. **Which stream?** The draw must not depend on visiting order, and must not shift other draws (ADR 0004). Keyed by the new entity's id is the natural choice.
-4. **Inheritance?** Should a newcomer instead copy or perturb a parent's or founder's settings (imitation, from the spec's list of human-like behaviours)? That is a behaviour, not a draw, so probably a later ticket, but the form chosen here should leave room for it.
+Triage by the economist on the user's delegation (2026-12-18):
 
-## Acceptance criteria (draft)
+1. **Ranges go on the entity type's property declaration:** `default` may be `Between`. A newcomer's spread belongs to the type, not to one starting group, and several groups of one type may declare different ranges.
+2. **The kernel draws when it creates the entity.** A drawn default is a typed-property feature (SRS 4.3), not a mechanism. Drawing in every module would duplicate code and let modules disagree; drawing in a later process would leave newcomers on defaults for part of a tick.
+3. **Stream:** `Random::new(seed, "defaults")`, then `for_entity(id)`, then `split(property position)`. Ids still depend on creation order, as ADR 0004 says.
+4. **Inheritance comes later,** as an imitation behaviour: the creating module sets the value explicitly, and an explicit value always wins. The ADR must say that fresh uniform draws keep the trait distribution stationary by construction; selection (for example cautious households surviving) can only emerge once inheritance exists.
 
-- [ ] A household founded during a run, and a bakery founded during a run, draw their settings from the declared ranges.
-- [ ] Same manifest and seed: identical runs. A newcomer's draw does not depend on visiting order or on other draws.
-- [ ] A manifest that declares no ranges for newcomers runs exactly as before.
-- [ ] After a long run of a varied village (several decades), the spread of each drawn setting has not collapsed towards the default.
-- [ ] Refusals name the cause for a bad range.
-- [ ] The kernel learns nothing about households or firms (SRS 3.2).
-- [ ] The economist reviewer passes the ADR.
+## Acceptance criteria
+
+- [ ] A property declaration may give its default as `Between {low, high}`; manifest files round-trip it, and the editor opens and saves it unchanged.
+- [ ] Households founded by `population` and bakeries founded by `business` during a run draw each such property from its range; a value the creating module sets explicitly wins (for example `population`'s `need`).
+- [ ] Starting-group members that omit the property draw it; members that set it keep their value.
+- [ ] Same manifest and seed give identical runs; a newcomer's draw depends only on its id and property (an extra draw elsewhere leaves it unchanged).
+- [ ] A manifest with only fixed defaults runs exactly as before (summaries equal for every example).
+- [ ] Refusals at start name the type and property: low above high, a range outside the property's min or max, a range on a non-integer property.
+- [ ] After 30 years of `varied-village` with ranged defaults, the mean and variance of each drawn setting among living agents lie within 99% sampling intervals of the declared uniform, computed in the test from n and the uniform's moments (for example, `reserve` 0..6 has variance 4.0).
+- [ ] Checkpoint and resume across a birth and a founding gives the same final state as an uninterrupted run.
+- [ ] The kernel learns nothing about households or firms (`check:kernel-deps`); the economist reviewer passes the ADR; `npm run check` passes.
 
 ## Progress
