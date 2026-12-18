@@ -1,6 +1,6 @@
 # 24: A production recipe that uses materials
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** none
 **SRS:** 8.1, 8.3, 22 (Phase 2, "additional production functions"), AC-07
@@ -45,11 +45,11 @@ and transforms `batches × labour_per_batch` labour and `batches × material_per
 
 ## Acceptance criteria
 
-- [ ] With enough labour but little material, output is limited by the material, and the reverse. Leftovers stay.
-- [ ] A manifest with `materials_recipe` in place of `recipe` runs through `business` and an allocation module with no other change.
-- [ ] The physical check passes every day: inputs used equal what the transformation records.
-- [ ] Refusals: equal resources, a non-transformable input, a missing producer type.
-- [ ] The economist reviewer passes it. `npm run check` passes.
+- [x] With enough labour but little material, output is limited by the material, and the reverse. Leftovers stay.
+- [x] A manifest with `materials_recipe` in place of `recipe` runs through `business` and an allocation module with no other change.
+- [x] The physical check passes every day: inputs used equal what the transformation records.
+- [x] Refusals: equal resources, a non-transformable input, a missing producer type.
+- [x] The economist reviewer passes it. `npm run check` passes.
 
 ## Decisions
 
