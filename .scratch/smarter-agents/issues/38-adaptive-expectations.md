@@ -1,6 +1,6 @@
 # 38: Memory and expectations: `adaptive_expectations`
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** none (check the design against ticket 37's mapping once it exists)
 **SRS:** 7.2, 7.3, 23.9, 17.2, 3.2
@@ -15,11 +15,11 @@ Out of scope: moving averages over a window of periods.
 
 ## Acceptance criteria
 
-- [ ] With constant input, e reaches x exactly from above and from below.
-- [ ] After a step from 100 to 200 at λ = 25%, e equals 200 − 100·0.75^t within resolution for every t ≤ 20 (t = 1 gives 125, t = 2 gives 143.75).
-- [ ] It reads only the agent's own properties.
-- [ ] It is opt-in: existing manifests run identically.
-- [ ] Checkpoint and resume match an uninterrupted run.
+- [x] With constant input, e reaches x exactly from above and from below.
+- [x] After a step from 100 to 200 at λ = 25%, e equals 200 − 100·0.75^t within resolution for every t ≤ 20 (t = 1 gives 125, t = 2 gives 143.75).
+- [x] It reads only the agent's own properties.
+- [x] It is opt-in: existing manifests run identically.
+- [x] Checkpoint and resume match an uninterrupted run.
 
 ## Decisions
 
