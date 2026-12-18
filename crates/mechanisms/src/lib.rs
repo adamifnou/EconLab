@@ -105,6 +105,30 @@ fn whole(setup: &Setup<'_>, name: &str) -> Result<i64, Failure> {
     }
 }
 
+/// A per-agent whole-number setting: one number for everyone, or the property each agent reads it
+/// from (ADR 0011).
+enum Setting {
+    Same(i64),
+    Own(String),
+}
+
+impl Setting {
+    fn of(&self, world: &World, id: EntityId) -> Result<i64, Failure> {
+        match self {
+            Self::Same(value) => Ok(*value),
+            Self::Own(property) => integer(world, id, property),
+        }
+    }
+}
+
+/// Reads a per-agent parameter. shortcut: an `Own` property is not checked until it is read.
+fn setting(setup: &Setup<'_>, name: &str) -> Result<Setting, Failure> {
+    match setup.parameter(name) {
+        Some(Value::String(property)) => Ok(Setting::Own(property.clone())),
+        _ => whole(setup, name).map(Setting::Same),
+    }
+}
+
 /// A process that runs every day.
 fn daily(
     name: &str,

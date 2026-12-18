@@ -91,3 +91,4 @@ Behaviours, in order:
 - [x] 3. Between draws follow the seed and ignore earlier groups' sizes.
 - [x] 4. Refusals for low above high and non-integer properties.
 - [x] 5. Parameter::per_agent accepts a property name.
+- [x] 6. subsistence reserve per household.
