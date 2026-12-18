@@ -75,5 +75,6 @@ fn a_rule_on_the_issuers_running_totals_is_refused_under_issued_money() {
 
         assert!(error.contains("fake-records"), "{total}: {error}");
         assert!(error.contains(total), "{total}: {error}");
+        assert!(error.contains("guards"), "{total}: {error}");
     }
 }
