@@ -2,7 +2,7 @@
 
 A **world** is an economy you describe and then run. You say who lives in it, what they own and which rules they follow. EconLab runs it one day at a time.
 
-For now, worlds are written in Rust. You don't need to know Rust well: you can copy the examples here and change the values. All six examples are run by `cargo test`.
+For now, worlds are written in Rust. You don't need to know Rust well: you can copy the examples here and change the values. Every Rust example here is run by `cargo test`.
 
 You need Rust installed and a copy of this repository.
 
@@ -1028,6 +1028,82 @@ Save it as `crates/mechanisms/examples/business.rs` and run `cargo run -p econla
 days producing in the last 30: 0 without business, 30 with it
 ```
 
+## Rules
+
+A rule changes a property without writing a module. Rules are a `rules` list in the manifest, beside `modules`. This one makes every household work 4 hours:
+
+```json
+{
+  "id": "short-days",
+  "name": "Short days",
+  "description": "Nobody works more than 4 hours.",
+  "active": true,
+  "phase": "policy",
+  "priority": 0,
+  "policy": "priority",
+  "entity_type": "household",
+  "when": {"property": "hours", "compare": ">", "value": 4},
+  "then": {"property": "hours", "action": "set", "value": 4}
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | must be unique |
+| `name`, `description` | for people |
+| `active` | an inactive rule is checked at start but never runs |
+| `phase` | the phase it runs in |
+| `priority` | when rules change the same property of the same entity, the higher wins; a tie goes to the rule listed first |
+| `policy` | only `"priority"` for now |
+| `entity_type` | the type it acts on, living entities only; a rule sees only its own entity |
+| `when` | `property`, `compare` (`<`, `<=`, `=`, `>=`, `>`, `!=`) and a whole `value` |
+| `then` | `property`, `action` (`set`, `add`, `at_least`, `at_most`) and a whole `value` |
+
+Each tick, a rule runs in its phase after every module process of that phase. Every rule reads the world as it was when the phase's rules began, the winners are chosen, and all of them are committed together. A change is first seen by other rules the next tick. If a module also writes the property, the rule's value is what later phases see that tick, and the module overwrites it when it next runs.
+
+```rust
+use econlab_kernel::Value;
+use econlab_mechanisms::{catalogue, village};
+use econlab_model::{Model, Rule};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut manifest = village();
+    // Households start at 8 hours, a property the village keeps fixed. Allow rules to change it.
+    for entity_type in &mut manifest.entity_types {
+        for property in &mut entity_type.properties {
+            if entity_type.name == "household" && property.name == "hours" {
+                property.mutable = true;
+            }
+        }
+    }
+    manifest.rules = vec![serde_json::from_str::<Rule>(r#"{
+        "id": "short-days",
+        "name": "Short days",
+        "description": "Nobody works more than 4 hours.",
+        "active": true,
+        "phase": "policy",
+        "priority": 0,
+        "policy": "priority",
+        "entity_type": "household",
+        "when": {"property": "hours", "compare": ">", "value": 4},
+        "then": {"property": "hours", "action": "set", "value": 4}
+    }"#)?];
+
+    let mut model = Model::start(manifest, &catalogue())?;
+    model.step()?;
+    let world = model.world();
+    for id in world.living("household") {
+        println!("{:?} works {:?} hours", id, world.property(id, "hours")?);
+#       assert_eq!(world.property(id, "hours")?, Value::Integer(4));
+    }
+    Ok(())
+}
+```
+
+Rules cannot change money: `fixed_money` and `issued_money` refuse a rule whose `then` changes the money property, though a rule may read it. A step fails, naming the rule, the entity and the property, if an `add` overflows or a result goes outside the property's bounds; nothing from that tick's rules is kept, and nothing is clamped.
+
+`Model::start` refuses a rule, active or not, that names an unknown type, property or phase, uses a property that isn't a whole number, changes one that isn't mutable or is guarded, repeats an id, or has another policy. The message starts `rule <id>`.
+
 ## Long runs
 
 The kernel keeps every event nobody has taken, so a long run grows in memory. You can prevent that in one of two ways.
@@ -1056,5 +1132,5 @@ If a day fails, `step()` returns an error and the simulation stops at the last d
 
 ## What isn't possible yet
 
-- Saving a world to a file, or making one without writing Rust.
+- Rules with more than one condition or action, or rules about money, resources or other entities.
 - Changing a world by hand while it runs.
