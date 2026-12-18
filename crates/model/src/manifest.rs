@@ -57,6 +57,15 @@ pub struct EntityGroup {
 pub enum GroupValue {
     Plain(Value),
     Spread(Spread),
+    Between(Between),
+}
+
+/// A whole number from `low` to `high`, both included, drawn separately for each member.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Between {
+    pub low: i64,
+    pub high: i64,
 }
 
 /// Member `i` of the group refers to entity `first + (i mod over)`.
@@ -80,6 +89,10 @@ enum Wire {
         #[serde(rename = "Spread")]
         spread: Spread,
     },
+    Between {
+        #[serde(rename = "Between")]
+        between: Between,
+    },
 }
 
 impl From<GroupValue> for Wire {
@@ -87,11 +100,12 @@ impl From<GroupValue> for Wire {
         match value {
             GroupValue::Plain(value) => Self::Plain(value),
             GroupValue::Spread(spread) => Self::Spread { spread },
+            GroupValue::Between(between) => Self::Between { between },
         }
     }
 }
 
-/// Reading looks at the first key: `Spread` is a spread, anything else is left to `Value`, so
+/// Reading looks at the first key: `Spread` and `Between` are theirs, anything else is left to `Value`, so
 /// its own error messages stay.
 impl<'de> Deserialize<'de> for GroupValue {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -101,7 +115,7 @@ impl<'de> Deserialize<'de> for GroupValue {
             type Value = GroupValue;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("a value or a spread")
+                f.write_str("a value, a spread or a range")
             }
 
             fn visit_str<E: de::Error>(self, name: &str) -> Result<GroupValue, E> {
@@ -113,7 +127,7 @@ impl<'de> Deserialize<'de> for GroupValue {
                     return Value::deserialize(MapAccessDeserializer::new(map))
                         .map(GroupValue::Plain);
                 };
-                if key != "Spread" {
+                if key != "Spread" && key != "Between" {
                     let replay = Replay {
                         first: Some(key),
                         rest: map,
@@ -121,9 +135,13 @@ impl<'de> Deserialize<'de> for GroupValue {
                     return Value::deserialize(MapAccessDeserializer::new(replay))
                         .map(GroupValue::Plain);
                 }
-                let spread = map.next_value()?;
+                let value = if key == "Spread" {
+                    GroupValue::Spread(map.next_value()?)
+                } else {
+                    GroupValue::Between(map.next_value()?)
+                };
                 match map.next_key::<String>()? {
-                    None => Ok(GroupValue::Spread(spread)),
+                    None => Ok(value),
                     Some(extra) => Err(de::Error::custom(format_args!("unknown field `{extra}`"))),
                 }
             }

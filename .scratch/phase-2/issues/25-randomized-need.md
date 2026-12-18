@@ -1,6 +1,6 @@
 # 25: Households and firms that differ, and needs that vary
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 23 (both change starting-group values; build on it, not beside it)
 **SRS:** 7.1, 7.2 (type 6, randomized behaviour), 7.4, 13 (randomness), 22 (Phase 2, "additional agent behaviors"), AC-04, AC-06
@@ -55,13 +55,13 @@ A new module, `random_need`, version 1. It provides `household_demand` version 2
 
 ## Acceptance criteria
 
-- [ ] A group of 1,000 households with `reserve` between 0 and 6 gets values across the whole range. The same seed gives the same values, another seed different ones.
-- [ ] With per-agent `reserve`, `price_change` and `wage_change`, two agents in the same situation act differently according to their own settings.
-- [ ] A manifest where every setting is a plain number runs exactly as before (every summary equal for `first-village.json` and `growth-village.json`).
-- [ ] `random_need`: each day's need lies within `need ± variation` and is never negative. It runs in place of `subsistence` with each allocation module. With variation 0 it matches `subsistence` exactly.
-- [ ] Refusals name the cause: a range with low above high, a per-agent setting naming a missing or non-integer property.
-- [ ] A 1-year run of a varied `growth-village` passes the physical and financial checks every day.
-- [ ] ADR 0011 exists. The economist reviewer passes it. `npm run check` passes.
+- [x] A group of 1,000 households with `reserve` between 0 and 6 gets values across the whole range. The same seed gives the same values, another seed different ones.
+- [x] With per-agent `reserve`, `price_change` and `wage_change`, two agents in the same situation act differently according to their own settings.
+- [x] A manifest where every setting is a plain number runs exactly as before (every summary equal for `first-village.json` and `growth-village.json`).
+- [x] `random_need`: each day's need lies within `need ± variation` and is never negative. It runs in place of `subsistence` with each allocation module. With variation 0 it matches `subsistence` exactly.
+- [x] Refusals name the cause: a range with low above high, a per-agent setting naming a missing or non-integer property.
+- [x] A 1-year run of a varied `growth-village` passes the physical and financial checks every day.
+- [x] ADR 0011 exists. The economist reviewer passes it. `npm run check` passes.
 
 ## Decisions
 
@@ -69,3 +69,34 @@ A new module, `random_need`, version 1. It provides `household_demand` version 2
 2. Widened to per-agent starting values and behaviour settings, to address the economist's finding that agents are identical (user, 2026-12-13).
 
 ## Progress
+
+Design: ADR 0011. `random_need` writes the day's need to a household property `need_today` (owned by it), which its eat step uses.
+
+Behaviours, in order:
+
+1. Pin growth-village's summary as it is now (protection for "runs exactly as before").
+2. `Between` in a starting group: 1,000 members get values across the whole range; reads and writes through manifest text.
+3. Same seed same draws, another seed different; a later group's draws don't change when an earlier group grows.
+4. Refusals: `Between` with low above high, or on a property that isn't a whole number.
+5. `Parameter::per_agent`: such a parameter accepts a property name; others still refuse text.
+6. `subsistence` `reserve` per household.
+7. `adjusting_prices` `price_change` per producer.
+8. `adjusting_prices` `wage_change` per household.
+9. Refusals: per-agent setting naming a missing, non-integer or out-of-range property.
+10. `random_need`: each day's need within `need ± variation`, never negative; reproducible.
+11. `random_need` with variation 0 equals `subsistence` with each allocation module.
+12. `random_need` `variation` per household.
+13. `examples/varied-village.json`: a varied growth-village passing the daily checks for a year.
+- [x] 2. Between ranges in starting groups (a later refactor replaces the id shortcut with Random::split).
+- [x] 3. Between draws follow the seed and ignore earlier groups' sizes.
+- [x] 4. Refusals for low above high and non-integer properties.
+- [x] 5. Parameter::per_agent accepts a property name.
+- [x] 6. subsistence reserve per household.
+- [x] 7. adjusting_prices price_change per producer.
+- [x] 8. adjusting_prices wage_change per household.
+- [x] 9. Per-agent settings with a missing, non-integer or too-wide property are refused at install.
+- [x] 10. random_need draws need_today within need ± variation, keyed per household.
+- [x] 11. random_need with variation 0 equals subsistence under each allocation; demand uses today's draw.
+- [x] 12. random_need variation per household.
+- [x] 13. examples/varied-village.json runs a year with daily checks and agents that differ.
+- Review: reviewer and economist passed (ADR 0011 PASS); fixes in a refactor; fresh qa verified, two protection tests added.

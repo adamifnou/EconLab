@@ -31,6 +31,7 @@ fn the_catalogue_is_described_in_manifest_shapes() {
             },
             default: Some(Value::Integer(5)),
             unit: Some("percent".to_string()),
+            per_agent: false,
         },
         Parameter {
             name: "mode".to_string(),
@@ -39,6 +40,7 @@ fn the_catalogue_is_described_in_manifest_shapes() {
             },
             default: Some(Value::Enumeration("open".to_string())),
             unit: None,
+            per_agent: false,
         },
         Parameter {
             name: "ratio".to_string(),
@@ -48,6 +50,7 @@ fn the_catalogue_is_described_in_manifest_shapes() {
             },
             default: Some(Value::Float(1.5)),
             unit: None,
+            per_agent: false,
         },
     ];
 
@@ -58,18 +61,21 @@ fn the_catalogue_is_described_in_manifest_shapes() {
             value_type: ValueType::String,
             default: None,
             unit: None,
+            per_agent: false,
         },
         Parameter {
             name: "owner".to_string(),
             value_type: ValueType::Reference,
             default: Some(Value::Null),
             unit: Some("household".to_string()),
+            per_agent: false,
         },
         Parameter {
             name: "open".to_string(),
             value_type: ValueType::Boolean,
             default: Some(Value::Boolean(true)),
             unit: None,
+            per_agent: false,
         },
     ];
 

@@ -4,7 +4,7 @@ use econlab_kernel::{EntityId, Tick};
 use econlab_model::Setup;
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, daily, integer, optional_text, set_whole,
+    Failure, OVERFLOW, Setting, active, check, commit, daily, integer, optional_text, set_whole,
     share::{split, sum},
     text,
 };
@@ -13,8 +13,8 @@ use crate::{
 pub(crate) enum Price {
     /// One price for every seller.
     Posted(i64),
-    /// The named property of each seller, which moves after the market by this percentage.
-    Own(&'static str, i64),
+    /// The named property of each seller, which moves after the market by this percentage, which may be the seller's own.
+    Own(&'static str, Setting),
 }
 
 /// What one of the two daily markets trades, and at what price.
@@ -142,9 +142,10 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
         // Sellers that sold out rise by one step, the others fall by one; the rest keep theirs.
         let mut tx = tick.begin("reprice", None, &[], &[])?;
         for ((price, id, offer), sold) in sellers.iter().zip(&sold) {
+            let percent = percent.of(&tx, *id)?;
             // At least 1, unless the percentage is 0.
-            let step = i64::try_from(i128::from(*price) * i128::from(*percent) / 100)?
-                .max(i64::from(*percent > 0));
+            let step = i64::try_from(i128::from(*price) * i128::from(percent) / 100)?
+                .max(i64::from(percent > 0));
             let next = if sold == offer {
                 price.checked_add(step).ok_or(OVERFLOW)?
             } else {

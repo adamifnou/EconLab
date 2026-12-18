@@ -249,6 +249,14 @@ It prints `40 fish caught, 40 eaten or lost`: 24 hours of work catch 8 fish a da
 
 You choose the names of types and resources, and tell the modules about them in their settings. The names of properties such as `need` and `unmet` are fixed by the modules.
 
+Starting values can differ from one member of a group to the next. Give a whole-number property a range instead of a number:
+
+```json
+{"Between": {"low": 1, "high": 3}}
+```
+
+Each member draws its own whole number from `low` to `high`, both included. The draws follow the manifest's `seed`, so the same seed gives the same worlds. A range is refused if `low` is above `high`, if the property isn't a whole number, or if it lies outside the property's bounds.
+
 ## Modules
 
 Each module is one piece of an economy. This is all of them. A setting without a default must be given.
@@ -261,7 +269,7 @@ People work, decide how much they want, and eat.
 |---|---|
 | `household` | the type that works and eats |
 | `labour`, `good` | the resources they supply and eat |
-| `reserve` | how much they try to keep in store beyond a day's need; 0 by default |
+| `reserve` | how much they try to keep in store beyond a day's need; 0 by default. May be `{"String": "<property>"}` to read each household's own value from that property. |
 
 The household type needs these properties, all whole numbers from 0:
 
@@ -272,6 +280,23 @@ The household type needs these properties, all whole numbers from 0:
 | `wanted`, `urgent`, `unmet` | set by the module each day, so they must be mutable and have no maximum |
 
 `unmet` is the one to watch: it is how much food each one went without today.
+
+The phases must include `consumption`, as in the island example.
+
+### `random_need` (version 1, category Behavior)
+
+Like `subsistence`, but each household's need changes at random. Each day, each household's `need_today` is its `need` plus or minus a uniform whole-number draw of up to `variation`, and never below 0. It then works and eats as `subsistence` does, using `need_today`. With `variation` 0 it matches `subsistence` exactly.
+
+| Setting | Meaning |
+|---|---|
+| `household` | the type that works and eats |
+| `labour`, `good` | the resources they supply and eat |
+| `reserve` | as in `subsistence`; 0 by default. May be `{"String": "<property>"}`, reading each household's own value. The property must be a required whole number of 0 or more. |
+| `variation` | how far a day's need can move either way. May be `{"String": "<property>"}`, reading each household's own value. The property must be a required whole number of 0 or more. |
+
+The household type needs the properties `subsistence` needs, plus `need_today`, a mutable whole number from 0 with no maximum, which the module sets each day.
+
+It conflicts with `subsistence`: list one or the other, not both.
 
 The phases must include `consumption`, as in the island example.
 
@@ -329,7 +354,7 @@ After each market, each seller moves its own price for the next day:
 | `household`, `producer` | the two types |
 | `labour`, `good` | the two resources, both transferable |
 | `money` | the name of the money property, which both types need |
-| `wage_change`, `price_change` | from 0 to 100: the percentage of one step. A step is rounded down, but is at least 1. 0 means prices never change. |
+| `wage_change`, `price_change` | from 0 to 100: the percentage of one step. A step is rounded down, but is at least 1. 0 means prices never change. Each may be `{"String": "<property>"}` to read each agent's own value: `wage_change` from the household, `price_change` from the producer. The property must be a required whole number with bounds within 0 to 100. |
 | `hiring` | optional: the name of a producer property, a whole number from 0. When set, a producer demands at most that many hours of labour, besides what it can afford. Unset by default, so nothing changes. |
 
 The household type needs a `wage` property, and the producer type needs a `price` property. Each must be a required, mutable whole number with a minimum of 1 and no maximum. You set their starting values in `initial`. The money property can't be called `wage` or `price`.

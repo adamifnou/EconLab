@@ -69,10 +69,15 @@ impl Random {
     /// `for_entity(a).for_entity(b)` differs from `for_entity(b).for_entity(a)`.
     /// Asking twice for the same entity's stream starts the same numbers again.
     pub fn for_entity(&self, id: EntityId) -> Random {
-        let key = [0u64, 1].map(|n| {
+        self.split(id.0)
+    }
+
+    /// The stream for a number, as `for_entity` gives for the entity with that number.
+    pub fn split(&self, n: u64) -> Random {
+        let key = [0u64, 1].map(|half| {
             let mut message = [0u8; 16];
-            message[..8].copy_from_slice(&id.0.to_le_bytes());
-            message[8..].copy_from_slice(&n.to_le_bytes());
+            message[..8].copy_from_slice(&n.to_le_bytes());
+            message[8..].copy_from_slice(&half.to_le_bytes());
             sip(self.key[0], self.key[1], &message)
         });
         Random { key, drawn: 0 }

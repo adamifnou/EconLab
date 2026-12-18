@@ -12,6 +12,7 @@ fn param(name: &str, value_type: ValueType, default: Option<Value>) -> Parameter
         value_type,
         default,
         unit: None,
+        per_agent: false,
     }
 }
 
@@ -339,4 +340,53 @@ fn bad_parameters_are_refused_with_messages_naming_module_and_parameter() {
             assert_ne!(a, b);
         }
     }
+}
+
+static SEEN_RESERVE: std::sync::Mutex<Vec<Option<Value>>> = std::sync::Mutex::new(Vec::new());
+
+fn remember_reserve(setup: &mut Setup<'_>) -> Installed {
+    SEEN_RESERVE
+        .lock()
+        .unwrap()
+        .push(setup.parameter("reserve").cloned());
+    Ok(())
+}
+
+fn with_reserve(per_agent: bool) -> Module {
+    let mut reserve = param("reserve", between(0, 10), None);
+    reserve.per_agent = per_agent;
+    Module {
+        parameters: vec![reserve],
+        ..module("saver", remember_reserve)
+    }
+}
+
+#[test]
+fn a_per_agent_whole_parameter_takes_a_number_or_a_property_name_and_others_refuse_a_name() {
+    let start = |per_agent: bool, value: Value| {
+        Model::start(
+            manifest_using("saver", &[("reserve", value)]),
+            &[with_reserve(per_agent)],
+        )
+        .err()
+    };
+
+    assert!(start(true, Value::Integer(3)).is_none());
+    assert!(start(true, Value::String("reserve".to_string())).is_none());
+    assert_eq!(
+        *SEEN_RESERVE.lock().unwrap(),
+        [
+            Some(Value::Integer(3)),
+            Some(Value::String("reserve".to_string()))
+        ]
+    );
+
+    assert_eq!(
+        start(false, Value::String("reserve".to_string())),
+        Some(ManifestError::InvalidParameter {
+            module: "saver".to_string(),
+            parameter: "reserve".to_string(),
+            reason: ValueError::WrongType,
+        })
+    );
 }

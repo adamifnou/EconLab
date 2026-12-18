@@ -121,3 +121,28 @@ fn first_village_json_gives_the_committed_day_30_summary() {
         serde_json::from_str::<serde_json::Value>(&expected).unwrap()
     );
 }
+
+/// Protects plain-number manifests: later changes must keep this run's summary identical.
+#[test]
+fn growth_village_json_gives_the_committed_day_20_summary() {
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/growth-village.json"
+    ))
+    .unwrap();
+    let mut model = Model::start(Manifest::from_text(&text).unwrap(), &catalogue()).unwrap();
+    for _ in 0..20 {
+        model.step().unwrap();
+        model.take_events();
+    }
+    let expected = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/growth-village-day-20.json"
+    ))
+    .unwrap();
+    let summary: serde_json::Value = serde_json::from_str(&model.summary()).unwrap();
+    assert_eq!(
+        summary,
+        serde_json::from_str::<serde_json::Value>(&expected).unwrap()
+    );
+}

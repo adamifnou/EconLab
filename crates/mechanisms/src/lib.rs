@@ -10,6 +10,7 @@ mod market;
 mod materials_recipe;
 mod population;
 mod posted_prices;
+mod random_need;
 mod recipe;
 mod share;
 mod subsistence;
@@ -41,6 +42,7 @@ pub fn catalogue() -> Vec<Module> {
         issued_money::module(),
         population::module(),
         business::module(),
+        random_need::module(),
     ]
 }
 
@@ -57,6 +59,7 @@ fn text_parameter(name: &str) -> Parameter {
         value_type: ValueType::String,
         default: None,
         unit: None,
+        per_agent: false,
     }
 }
 
@@ -78,6 +81,7 @@ fn whole_parameter(name: &str, min: i64, default: Option<i64>) -> Parameter {
         },
         default: default.map(Value::Integer),
         unit: None,
+        per_agent: false,
     }
 }
 
@@ -100,6 +104,51 @@ fn whole(setup: &Setup<'_>, name: &str) -> Result<i64, Failure> {
     match setup.parameter(name) {
         Some(Value::Integer(value)) => Ok(*value),
         _ => Err(format!("parameter {name} must be a whole number").into()),
+    }
+}
+
+/// A per-agent whole-number setting: one number for everyone, or the property each agent reads it
+/// from (ADR 0011).
+enum Setting {
+    Same(i64),
+    Own(String),
+}
+
+impl Setting {
+    fn of(&self, world: &World, id: EntityId) -> Result<i64, Failure> {
+        match self {
+            Self::Same(value) => Ok(*value),
+            Self::Own(property) => integer(world, id, property),
+        }
+    }
+}
+
+/// Reads a per-agent parameter. An `Own` property must be on `entity_type` and keep every value it
+/// can hold inside the parameter's declared range.
+fn setting(setup: &mut Setup<'_>, name: &str, entity_type: &str) -> Result<Setting, Failure> {
+    let Some(Parameter {
+        value_type: ValueType::Integer { min, max },
+        ..
+    }) = setup.declared(name)
+    else {
+        return Err(format!("parameter {name} is not a declared whole number").into());
+    };
+    let (min, max) = (*min, *max);
+    match setup.parameter(name) {
+        Some(Value::String(property)) => {
+            let property = property.clone();
+            check::own_setting(setup.world(), entity_type, &property, min, max)?;
+            Ok(Setting::Own(property))
+        }
+        _ => whole(setup, name).map(Setting::Same),
+    }
+}
+
+/// The parameter, taking a property name as well as a number (ADR 0011).
+fn per_agent(parameter: Parameter) -> Parameter {
+    Parameter {
+        per_agent: true,
+        ..parameter
     }
 }
 

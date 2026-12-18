@@ -936,3 +936,166 @@ fn a_price_rise_past_the_i64_limit_stops_the_simulation_with_an_error_and_the_pr
         );
     }
 }
+
+#[test]
+fn a_per_agent_price_change_is_read_from_each_producers_own_property() {
+    // Two producers keep unsold bread at price 150, so both lower it; their own steps are 10% and 50%.
+    let mut manifest = adjusting_manifest((0, 0), 1, &[(0, 0, 0, 1)], &[(0, 2, 150), (0, 2, 150)]);
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "bakery")
+        .unwrap()
+        .properties
+        .push(econlab_kernel::Property {
+            name: "step".to_string(),
+            value_type: econlab_kernel::ValueType::Integer {
+                min: Some(0),
+                max: Some(100),
+            },
+            optional: false,
+            default: Value::Integer(0),
+            unit: None,
+            mutable: true,
+        });
+    for (group, step) in manifest.initial[1..].iter_mut().zip([10, 50]) {
+        group
+            .values
+            .push(("step".to_string(), Value::Integer(step).into()));
+    }
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "adjusting_prices")
+        .unwrap();
+    for (name, value) in &mut used.parameters {
+        if name == "price_change" {
+            *value = Value::String("step".to_string());
+        }
+    }
+
+    let mut model = Model::start(manifest, &market_modules()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.step().unwrap();
+
+    let price = |id| model.world().property(id, "price").unwrap();
+    assert_eq!(price(ids[1]), Value::Integer(135));
+    assert_eq!(price(ids[2]), Value::Integer(75));
+}
+
+#[test]
+fn a_per_agent_wage_change_is_read_from_each_households_own_property() {
+    // Two households offer an hour at wage 150 to a producer with no money, so neither is
+    // hired and both lower it; their own steps are 10% and 50%.
+    let mut manifest =
+        adjusting_manifest((0, 0), 1, &[(0, 0, 1, 150), (0, 0, 1, 150)], &[(0, 0, 1)]);
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "household")
+        .unwrap()
+        .properties
+        .push(econlab_kernel::Property {
+            name: "step".to_string(),
+            value_type: econlab_kernel::ValueType::Integer {
+                min: Some(0),
+                max: Some(100),
+            },
+            optional: false,
+            default: Value::Integer(0),
+            unit: None,
+            mutable: true,
+        });
+    for (group, step) in manifest.initial[..2].iter_mut().zip([10, 50]) {
+        group
+            .values
+            .push(("step".to_string(), Value::Integer(step).into()));
+    }
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "adjusting_prices")
+        .unwrap();
+    for (name, value) in &mut used.parameters {
+        if name == "wage_change" {
+            *value = Value::String("step".to_string());
+        }
+    }
+
+    let mut model = Model::start(manifest, &market_modules()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.step().unwrap();
+
+    let wage = |id| model.world().property(id, "wage").unwrap();
+    assert_eq!(wage(ids[0]), Value::Integer(135));
+    assert_eq!(wage(ids[1]), Value::Integer(75));
+}
+
+fn install_retune(setup: &mut Setup<'_>) -> Installed {
+    setup.add_process(daily("retune", "demographics", |tick| {
+        if tick.number() == 2 {
+            let shop = tick
+                .entity_ids()
+                .find(|id| tick.property(*id, "step").is_ok())
+                .unwrap();
+            let mut tx = tick.begin("retune", None, &[], &[])?;
+            tx.set_property(shop, "step", Value::Integer(50))?;
+            finish(tx)?;
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+#[test]
+fn a_per_agent_price_change_is_read_when_used_so_a_changed_property_changes_the_next_reprice() {
+    // One producer keeps unsold bread at 200: day 1 at its own 10% (to 180), then day 2 begins
+    // by setting it to 50%, so day 2 lowers 180 by 90.
+    let mut manifest = adjusting_manifest((0, 0), 1, &[(0, 0, 0, 1)], &[(0, 2, 200)]);
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "bakery")
+        .unwrap()
+        .properties
+        .push(econlab_kernel::Property {
+            name: "step".to_string(),
+            value_type: econlab_kernel::ValueType::Integer {
+                min: Some(0),
+                max: Some(100),
+            },
+            optional: false,
+            default: Value::Integer(0),
+            unit: None,
+            mutable: true,
+        });
+    manifest.initial[1]
+        .values
+        .push(("step".to_string(), Value::Integer(10).into()));
+    manifest.modules.push(uses("retune"));
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "adjusting_prices")
+        .unwrap();
+    for (name, value) in &mut used.parameters {
+        if name == "price_change" {
+            *value = Value::String("step".to_string());
+        }
+    }
+    let mut modules = market_modules();
+    modules.push(module("retune", vec![], vec![], vec![], install_retune));
+
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let shop = model.world().entity_ids().nth(1).unwrap();
+    model.step().unwrap();
+    assert_eq!(
+        model.world().property(shop, "price"),
+        Ok(Value::Integer(180))
+    );
+    model.step().unwrap();
+    assert_eq!(
+        model.world().property(shop, "price"),
+        Ok(Value::Integer(90))
+    );
+}

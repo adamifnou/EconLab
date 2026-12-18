@@ -44,6 +44,7 @@ fn graveyard() -> Module {
         },
         default: None,
         unit: None,
+        per_agent: false,
     }];
     graveyard
 }

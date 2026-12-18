@@ -1,0 +1,106 @@
+{
+  "living": {
+    "ages": 3,
+    "bakery": 10,
+    "bank": 1,
+    "household": 1000,
+    "person": 1000,
+    "state": 1
+  },
+  "properties": {
+    "ages": {
+      "births": {
+        "mean": 500.0,
+        "sum": 1500
+      },
+      "deaths": {
+        "mean": 2233.3333333333335,
+        "sum": 6700
+      },
+      "from": {
+        "mean": 28.333333333333332,
+        "sum": 85
+      },
+      "hours": {
+        "mean": 2.6666666666666665,
+        "sum": 8
+      },
+      "need": {
+        "mean": 2.3333333333333335,
+        "sum": 7
+      }
+    },
+    "bakery": {
+      "hiring": {
+        "mean": 590.4,
+        "sum": 5904
+      },
+      "money": {
+        "mean": 40614.0,
+        "sum": 406140
+      },
+      "price": {
+        "mean": 66.0,
+        "sum": 660
+      }
+    },
+    "bank": {
+      "destroyed": {
+        "mean": 0.0,
+        "sum": 0
+      },
+      "issued": {
+        "mean": 450200.0,
+        "sum": 450200
+      }
+    },
+    "household": {
+      "hours": {
+        "mean": 8.0,
+        "sum": 8000
+      },
+      "money": {
+        "mean": 44.06,
+        "sum": 44060
+      },
+      "need": {
+        "mean": 3.0,
+        "sum": 3000
+      },
+      "unmet": {
+        "mean": 0.016,
+        "sum": 16
+      },
+      "urgent": {
+        "mean": 3.0,
+        "sum": 3000
+      },
+      "wage": {
+        "mean": 34.0,
+        "sum": 34000
+      },
+      "wanted": {
+        "mean": 3.0,
+        "sum": 3000
+      }
+    },
+    "person": {
+      "born": {
+        "mean": -9000.0,
+        "sum": -9000000
+      }
+    },
+    "state": {
+      "money": {
+        "mean": 0.0,
+        "sum": 0
+      }
+    }
+  },
+  "stocks": {
+    "bread": 3016,
+    "capital": 738,
+    "labour": 0
+  },
+  "tick": 20
+}

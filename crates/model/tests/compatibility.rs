@@ -177,6 +177,7 @@ fn a_module_is_checked_version_then_interface_then_parameters_and_in_manifest_or
         },
         default: None,
         unit: None,
+        per_agent: false,
     };
     let faulty = Module {
         parameters: vec![needs_cap],
@@ -358,6 +359,7 @@ fn conflicts_come_after_module_checks_and_before_category_and_registration_check
             value_type: ValueType::Boolean,
             default: None,
             unit: None,
+            per_agent: false,
         }],
         ..made("capped", 1, &[], &[])
     };

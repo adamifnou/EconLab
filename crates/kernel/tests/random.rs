@@ -568,3 +568,20 @@ fn between_with_slightly_different_limits_gives_slightly_different_numbers() {
         assert!(low.abs_diff(high) <= 1, "{id:?}: {low} versus {high}");
     }
 }
+
+#[test]
+fn split_gives_the_stream_for_a_number_like_for_entity_ignoring_the_parents_draws() {
+    // The first two entities of a world are numbers 0 and 1.
+    let (_world, a, b) = two_entities();
+    let parent = Random::new(5, "herd");
+
+    assert_eq!(two(&mut parent.split(0)), two(&mut parent.for_entity(a)));
+    assert_eq!(two(&mut parent.split(1)), two(&mut parent.for_entity(b)));
+    assert_ne!(two(&mut parent.split(0)), two(&mut parent.split(1)));
+
+    let mut used = Random::new(5, "herd");
+    for _ in 0..10 {
+        used.next_u64();
+    }
+    assert_eq!(two(&mut used.split(7)), two(&mut parent.split(7)));
+}

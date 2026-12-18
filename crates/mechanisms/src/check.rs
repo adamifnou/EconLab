@@ -70,6 +70,37 @@ pub(crate) fn maximum(
     }
 }
 
+/// An agent's own setting is a required whole number that stays within `min` and `max`, so every
+/// value it can hold is a valid setting. A missing bound on the property counts as outside.
+pub(crate) fn own_setting(
+    world: &World,
+    name: &str,
+    property: &str,
+    min: Option<i64>,
+    max: Option<i64>,
+) -> Result<(), Failure> {
+    let found = found(world, name, property)?;
+    let cause = match found.value_type {
+        _ if found.optional => Some("is optional".to_string()),
+        ValueType::Integer { min: have, .. }
+            if min.is_some_and(|min| have.is_none_or(|have| have < min)) =>
+        {
+            Some("has no minimum or one below the setting's".to_string())
+        }
+        ValueType::Integer { max: have, .. }
+            if max.is_some_and(|max| have.is_none_or(|have| have > max)) =>
+        {
+            Some("has no maximum or one above the setting's".to_string())
+        }
+        ValueType::Integer { .. } => None,
+        _ => Some("is not a whole number".to_string()),
+    };
+    match cause {
+        Some(cause) => Err(format!("property {property} of type {name} {cause}").into()),
+        None => Ok(()),
+    }
+}
+
 /// The type and its property exist.
 fn found<'a>(world: &'a World, name: &str, property: &str) -> Result<&'a Property, Failure> {
     let Some(entity_type) = world.entity_type(name) else {

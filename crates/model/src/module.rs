@@ -43,6 +43,9 @@ pub struct Parameter {
     /// `None`: the manifest must set it. `Some(Value::Null)`: it may be null.
     pub default: Option<Value>,
     pub unit: Option<String>,
+    /// A whole-number parameter that may also be a property name each agent reads its setting from.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub per_agent: bool,
 }
 
 /// What a module sees while installing.
@@ -51,7 +54,9 @@ pub struct Setup<'a> {
     pub(crate) seed: u64,
     pub(crate) module: &'a str,
     pub(crate) calendar: &'a Calendar,
-    /// Every declared parameter, in declared order.
+    /// The module's declared parameters.
+    pub(crate) declared: &'a [Parameter],
+    /// Every declared parameter's value, in declared order.
     pub(crate) parameters: &'a [(String, Value)],
     pub(crate) processes: &'a mut Vec<Process>,
 }
@@ -119,13 +124,16 @@ impl Module {
                 unit: declared.unit.clone(),
                 mutable: true,
             };
-            property
-                .check_value(&value)
-                .map_err(|reason| ManifestError::InvalidParameter {
-                    module: module(),
-                    parameter: declared.name.clone(),
-                    reason,
-                })?;
+            // The property name is checked when the module installs.
+            if !(declared.per_agent && matches!(value, Value::String(_))) {
+                property
+                    .check_value(&value)
+                    .map_err(|reason| ManifestError::InvalidParameter {
+                        module: module(),
+                        parameter: declared.name.clone(),
+                        reason,
+                    })?;
+            }
             resolved.push((declared.name.clone(), value));
         }
         Ok(resolved)
@@ -133,6 +141,11 @@ impl Module {
 }
 
 impl Setup<'_> {
+    /// The declaration of a parameter; `None` if undeclared.
+    pub fn declared(&self, name: &str) -> Option<&Parameter> {
+        self.declared.iter().find(|p| p.name == name)
+    }
+
     /// The value of a declared parameter, defaults filled in; `None` if undeclared.
     pub fn parameter(&self, name: &str) -> Option<&Value> {
         self.parameters
