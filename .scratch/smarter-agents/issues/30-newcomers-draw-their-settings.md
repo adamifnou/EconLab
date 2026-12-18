@@ -37,3 +37,4 @@ Triage by the economist on the user's delegation (2026-12-18):
 - [ ] The kernel learns nothing about households or firms (`check:kernel-deps`); the economist reviewer passes the ADR; `npm run check` passes.
 
 ## Progress
+- Kernel: a property's default may be `Between`; an entity created without it draws from `Random::new(seed, "defaults").for_entity(id).split(position)`. `World::with_seed`; `Simulation::start` and `Model::start` set the seed.

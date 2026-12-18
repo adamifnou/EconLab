@@ -57,7 +57,7 @@ impl Model {
         }
         check_conflicts(&modules)?;
         check_categories(&modules, &manifest.absent)?;
-        let mut world = World::new();
+        let mut world = World::with_seed(manifest.seed);
         for entity_type in &manifest.entity_types {
             world
                 .register_type(entity_type.clone())

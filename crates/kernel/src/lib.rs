@@ -16,7 +16,7 @@ pub use error::{
 };
 pub use random::Random;
 pub use resource::{Resource, ResourceNature, StockFlow};
-pub use schema::{EntityId, EntityType, Property, Status, Value, ValueType};
+pub use schema::{DefaultValue, EntityId, EntityType, Property, Status, Value, ValueType};
 pub use simulation::{Calendar, Period, Process, Schedule, Simulation, Tick};
 pub use snapshot::Snapshot;
 pub use transaction::{Change, Event, EventId, Transaction, TransactionInfo};

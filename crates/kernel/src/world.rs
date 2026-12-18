@@ -3,8 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::{EntityError, RegistrationError, ValueError};
+use crate::random::Random;
 use crate::resource::ResourceEntry;
-use crate::schema::{EntityId, EntityType, Property, Status, Value, ValueType};
+use crate::schema::{DefaultValue, EntityId, EntityType, Property, Status, Value, ValueType};
 use crate::store::Table;
 use crate::transaction::{Change, Event};
 
@@ -59,11 +60,20 @@ pub struct World {
     pub(crate) last_tick: u64,
     /// In registration order.
     pub(crate) invariants: Vec<Invariant>,
+    /// Seeds the draws of ranged defaults.
+    pub(crate) seed: u64,
 }
 
 impl World {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_seed(seed: u64) -> Self {
+        Self {
+            seed,
+            ..Self::default()
+        }
     }
 
     pub fn register_type(&mut self, entity_type: EntityType) -> Result<(), RegistrationError> {
@@ -84,12 +94,15 @@ impl World {
                 ));
             }
             check_constraints(&property.name, &property.value_type)?;
-            property.check_value(&property.default).map_err(|reason| {
-                RegistrationError::InvalidDefault {
-                    property: property.name.clone(),
-                    reason,
-                }
-            })?;
+            // shortcut: a ranged default is not checked yet, the next behaviour refuses bad ranges.
+            if let DefaultValue::Fixed(default) = &property.default {
+                property.check_value(default).map_err(|reason| {
+                    RegistrationError::InvalidDefault {
+                        property: property.name.clone(),
+                        reason,
+                    }
+                })?;
+            }
         }
         let table = Table::new(entity_type.properties.iter().map(|p| &p.value_type));
         self.type_index
@@ -134,14 +147,29 @@ impl World {
             .get(type_name)
             .ok_or_else(|| EntityError::UnknownType(type_name.to_string()))?;
         let given = self.validate_given(type_index, values)?;
-        let entry = &mut self.types[type_index];
-        let row =
-            entry
-                .table
-                .push_row(entry.definition.properties.iter().zip(given).map(
-                    |(property, given)| given.map_or(&property.default, |index| &values[index].1),
-                ));
         let id = EntityId(self.entities.len() as u64);
+        let entry = &mut self.types[type_index];
+        let stream = Random::new(self.seed, "defaults").for_entity(id);
+        let drawn: Vec<Value> = entry
+            .definition
+            .properties
+            .iter()
+            .zip(&given)
+            .enumerate()
+            .map(
+                |(position, (property, given))| match (&property.default, given) {
+                    (_, Some(index)) => values[*index].1.clone(),
+                    (DefaultValue::Fixed(value), None) => value.clone(),
+                    (DefaultValue::Between { low, high }, None) => Value::Integer(
+                        stream
+                            .split(position as u64)
+                            .between(*low, *high)
+                            .expect("a range's low is not above its high"), // shortcut: refused at registration in the next behaviour
+                    ),
+                },
+            )
+            .collect();
+        let row = entry.table.push_row(drawn.iter());
         self.entities.push(Record {
             type_index,
             row,

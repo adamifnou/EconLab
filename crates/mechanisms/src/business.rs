@@ -140,7 +140,7 @@ fn refuse_unusable(setup: &mut Setup<'_>, config: &Run, every: &str) -> Result<(
             .iter()
             .find(|property| property.name == *money)
     });
-    if starts_with.is_some_and(|property| property.default != Value::Integer(0)) {
+    if starts_with.is_some_and(|property| property.default != Value::Integer(0).into()) {
         return Err(format!("property {money} of type {producer} must default to 0").into());
     }
     let recipients = active(world, recipient);

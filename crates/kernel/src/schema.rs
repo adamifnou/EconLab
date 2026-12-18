@@ -1,6 +1,10 @@
 //! Entity type definitions: what a model declares before creating entities.
 
-use serde::{Deserialize, Serialize};
+use std::fmt;
+
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{self, DeserializeSeed, IntoDeserializer, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Opaque identifier issued by a `World`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -21,7 +25,7 @@ pub struct Property {
     pub name: String,
     pub value_type: ValueType,
     pub optional: bool,
-    pub default: Value,
+    pub default: DefaultValue,
     #[serde(deserialize_with = "Option::deserialize")]
     pub unit: Option<String>,
     pub mutable: bool,
@@ -87,5 +91,115 @@ impl Status {
                 | (Inactive, Active | Ended)
                 | (Ended, Archived)
         )
+    }
+}
+
+/// What a property holds when a new entity is not given it: one value, or a whole number drawn
+/// per entity from `low` to `high`, both included.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(into = "Wire")]
+pub enum DefaultValue {
+    Fixed(Value),
+    Between { low: i64, high: i64 },
+}
+
+impl From<Value> for DefaultValue {
+    fn from(value: Value) -> Self {
+        Self::Fixed(value)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Range {
+    low: i64,
+    high: i64,
+}
+
+/// The file shape on writing: a fixed default writes exactly as a `Value` does.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Wire {
+    Fixed(Value),
+    Between {
+        #[serde(rename = "Between")]
+        between: Range,
+    },
+}
+
+impl From<DefaultValue> for Wire {
+    fn from(value: DefaultValue) -> Self {
+        match value {
+            DefaultValue::Fixed(value) => Self::Fixed(value),
+            DefaultValue::Between { low, high } => Self::Between {
+                between: Range { low, high },
+            },
+        }
+    }
+}
+
+/// Reading looks at the first key: `Between` is ours, anything else is left to `Value`, so its own
+/// error messages stay.
+impl<'de> Deserialize<'de> for DefaultValue {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Reader;
+
+        impl<'de> Visitor<'de> for Reader {
+            type Value = DefaultValue;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a value or a range")
+            }
+
+            fn visit_str<E: de::Error>(self, name: &str) -> Result<DefaultValue, E> {
+                Value::deserialize(name.into_deserializer()).map(DefaultValue::Fixed)
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<DefaultValue, A::Error> {
+                let Some(key) = map.next_key::<String>()? else {
+                    return Value::deserialize(MapAccessDeserializer::new(map))
+                        .map(DefaultValue::Fixed);
+                };
+                if key != "Between" {
+                    let replay = Replay {
+                        first: Some(key),
+                        rest: map,
+                    };
+                    return Value::deserialize(MapAccessDeserializer::new(replay))
+                        .map(DefaultValue::Fixed);
+                }
+                let Range { low, high } = map.next_value()?;
+                match map.next_key::<String>()? {
+                    None => Ok(DefaultValue::Between { low, high }),
+                    Some(extra) => Err(de::Error::custom(format_args!("unknown field `{extra}`"))),
+                }
+            }
+        }
+
+        deserializer.deserialize_any(Reader)
+    }
+}
+
+/// A map whose first key has already been read.
+struct Replay<A> {
+    first: Option<String>,
+    rest: A,
+}
+
+impl<'de, A: MapAccess<'de>> MapAccess<'de> for Replay<A> {
+    type Error = A::Error;
+
+    fn next_key_seed<K: DeserializeSeed<'de>>(
+        &mut self,
+        seed: K,
+    ) -> Result<Option<K::Value>, A::Error> {
+        match self.first.take() {
+            Some(key) => seed.deserialize(key.into_deserializer()).map(Some),
+            None => self.rest.next_key_seed(seed),
+        }
+    }
+
+    fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, A::Error> {
+        self.rest.next_value_seed(seed)
     }
 }

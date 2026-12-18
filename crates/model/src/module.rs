@@ -122,7 +122,7 @@ impl Module {
                 name: declared.name.clone(),
                 value_type: declared.value_type.clone(),
                 optional: declared.default == Some(Value::Null),
-                default: Value::Null,
+                default: Value::Null.into(),
                 unit: declared.unit.clone(),
                 mutable: true,
             };

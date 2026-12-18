@@ -125,7 +125,7 @@ fn property(name: &str, mutable: bool) -> Property {
         name: name.to_string(),
         value_type: ValueType::Integer { min: Some(0), max: None },
         optional: false,
-        default: Value::Integer(0),
+        default: Value::Integer(0).into(),
         unit: None,
         mutable,
     }
@@ -463,7 +463,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         name: name.to_string(),
         value_type: ValueType::Integer { min: Some(1), max: None },
         optional: false,
-        default: Value::Integer(1),
+        default: Value::Integer(1).into(),
         unit: None,
         mutable: true,
     };
@@ -581,7 +581,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 name: name.to_string(),
                 value_type: ValueType::Integer { min: Some(0), max: None },
                 optional: false,
-                default: Value::Integer(0),
+                default: Value::Integer(0).into(),
                 unit: None,
                 mutable: true,
             })
@@ -712,7 +712,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         name: name.to_string(),
         value_type: ValueType::Integer { min: Some(0), max },
         optional: false,
-        default: Value::Integer(0),
+        default: Value::Integer(0).into(),
         unit: None,
         mutable: false,
     };
@@ -720,7 +720,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         name: name.to_string(),
         value_type: ValueType::Reference,
         optional: true,
-        default: Value::Null,
+        default: Value::Null.into(),
         unit: None,
         mutable: true,
     };
@@ -950,7 +950,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         name: name.to_string(),
         value_type: ValueType::Integer { min: Some(1), max: None },
         optional: false,
-        default: Value::Integer(default),
+        default: Value::Integer(default).into(),
         unit: None,
         mutable: true,
     };
@@ -1002,7 +1002,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 name: "owner".to_string(),
                 value_type: ValueType::Reference,
                 optional: true,
-                default: Value::Null,
+                default: Value::Null.into(),
                 unit: None,
                 mutable: true,
             });
@@ -1010,7 +1010,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 name: "hiring".to_string(),
                 value_type: ValueType::Integer { min: Some(0), max: None },
                 optional: false,
-                default: Value::Integer(0),
+                default: Value::Integer(0).into(),
                 unit: None,
                 mutable: true,
             });
