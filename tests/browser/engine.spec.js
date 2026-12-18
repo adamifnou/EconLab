@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 import { callEngine, openEngine } from "./engine_page.js";
 
-const examples = ["first-village.json", "growth-village.json"];
+const examples = ["first-village.json", "growth-village.json", "varied-village.json"];
 
 const example = (file) => readFile(new URL(`../../examples/${file}`, import.meta.url), "utf8");
 
@@ -20,7 +20,10 @@ test("catalogue() describes every module the examples use", async ({ page }) => 
       ["categories", "conflicts", "id", "parameters", "provides", "requires", "version"].sort(),
     );
     for (const parameter of module.parameters) {
-      expect(Object.keys(parameter).sort()).toEqual(["default", "name", "unit", "value_type"]);
+      const { per_agent, ...rest } = parameter;
+      expect(Object.keys(rest).sort()).toEqual(["default", "name", "unit", "value_type"]);
+      // Written only when true.
+      expect([undefined, true]).toContain(per_agent);
     }
   }
   for (const file of examples) {
