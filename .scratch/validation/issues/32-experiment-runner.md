@@ -4,7 +4,7 @@
 **Level:** Critical
 **Blocked by:** 27
 **SRS:** 17.1 to 17.3, 2.4, 22 (Phase 5 items brought forward), AC-05
-**Test seams:** the experiment library and command-line tool in `crates/experiment/tests/` (Master's proposal: confirm at delivery)
+**Test seams:** the experiment library and command-line tool in `crates/experiment/tests/` (confirmed by the user 2026-12-19): (a) pure statistics functions; (b) `Experiment::from_text`, which parses and validates against the manifest and catalogue; (c) `run_in_order(experiment, order)`; (d) the command-line binary end to end
 **Test command:** `cargo test`
 
 ## Goal
@@ -28,5 +28,7 @@ Needed by the docking tickets (36, 43), by the direction tests the smarter-agent
 ## Decisions
 
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
+
+2. Confirmed by the user at delivery (2026-12-19): one JSON output file holding metadata, the causality note, tidy rows and per-scenario summaries; scenarios override or sweep module parameters only.
 
 ## Progress
