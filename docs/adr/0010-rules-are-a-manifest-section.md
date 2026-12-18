@@ -14,7 +14,7 @@ A rule is a short statement in the manifest: for entities of one type, when a pr
 
 - The constraints are the property's declared bounds. An `add` that overflows, in any matching rule whether it wins or not, or a winning value outside the bounds, fails the step naming the rule, entity and property. Nothing from that phase's rules is committed; commits of earlier phases stay, and the run is stopped: later steps return the same error, and it cannot be saved. Nothing is clamped.
 - Start refuses a rule that cannot work: unknown type, property or phase, a property that is optional or not a whole number, or (for `then`) not mutable, a duplicate id, or another policy.
-- A module reserves a property with `Setup::guard`. Start refuses a rule whose `then` changes it. `fixed_money` and `issued_money` guard their money property, so rules may read money but never change it. The model layer never names money, and the kernel learns no concept of a rule.
+- A module reserves a property with `Setup::guard`. Start refuses a rule whose `then` changes it. `fixed_money` and `issued_money` guard their money property, and `issued_money` also guards its issuer's `issued` and `destroyed` totals, so rules may read money and its records but never change them. The model layer never names money, and the kernel learns no concept of a rule.
 
 ## Consequences
 
