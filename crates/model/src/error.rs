@@ -64,6 +64,12 @@ pub enum ManifestError {
         entity_type: String,
         reason: &'static str,
     },
+    /// A `Between` in a starting group (1-based) cannot be drawn from.
+    BadRange {
+        group: usize,
+        entity_type: String,
+        reason: &'static str,
+    },
     Schedule(ScheduleError),
 }
 
@@ -88,6 +94,14 @@ impl fmt::Display for ManifestError {
             } => write!(
                 f,
                 "starting group {group} ({entity_type}) has a spread that {reason}"
+            ),
+            Self::BadRange {
+                group,
+                entity_type,
+                reason,
+            } => write!(
+                f,
+                "starting group {group} ({entity_type}) has a range that {reason}"
             ),
             Self::Initial(reason) => write!(f, "the initial entities cannot be created: {reason}"),
             Self::UnknownModule(id) => write!(f, "module {id} is not in the catalogue"),

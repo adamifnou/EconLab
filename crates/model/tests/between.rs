@@ -108,7 +108,12 @@ fn crowd_then_households(crowd: u32, seed: u64, ranged: &str, low: i64, high: i6
     // Only the household group (the second) is ranged; the crowd's `values` stay empty.
     let text = m.to_text();
     let at = text.rfind("\"values\": []").unwrap();
-    let text = format!("{}{}{}", &text[..at], between, &text[at + "\"values\": []".len()..]);
+    let text = format!(
+        "{}{}{}",
+        &text[..at],
+        between,
+        &text[at + "\"values\": []".len()..]
+    );
     Manifest::from_text(&text).unwrap()
 }
 
@@ -123,9 +128,8 @@ fn household_reserves(manifest: Manifest) -> Vec<Value> {
 
 #[test]
 fn between_draws_follow_the_seed_and_a_later_group_ignores_the_size_of_an_earlier_one() {
-    let draws = |crowd, seed| {
-        household_reserves(crowd_then_households(crowd, seed, "reserve", 0, 1000))
-    };
+    let draws =
+        |crowd, seed| household_reserves(crowd_then_households(crowd, seed, "reserve", 0, 1000));
 
     assert_eq!(draws(1, 7), draws(1, 7));
     assert_ne!(draws(1, 7), draws(1, 8));
@@ -137,10 +141,19 @@ fn a_between_with_low_above_high_or_on_a_property_that_is_not_whole_is_refused()
     let start = |manifest| Model::start(manifest, &[]).err().map(|e| e.to_string());
 
     let backwards = start(crowd_then_households(1, 7, "reserve", 5, 4)).expect("refused");
-    assert!(backwards.contains("group 2") && backwards.contains("household"), "{backwards}");
-    assert!(backwards.contains("low") && backwards.contains("high"), "{backwards}");
+    assert!(
+        backwards.contains("group 2") && backwards.contains("household"),
+        "{backwards}"
+    );
+    assert!(
+        backwards.contains("low") && backwards.contains("high"),
+        "{backwards}"
+    );
 
     let text = start(crowd_then_households(1, 7, "label", 0, 4)).expect("refused");
-    assert!(text.contains("group 2") && text.contains("household"), "{text}");
+    assert!(
+        text.contains("group 2") && text.contains("household"),
+        "{text}"
+    );
     assert!(text.contains("whole"), "{text}");
 }

@@ -69,6 +69,7 @@ impl Model {
                 .map_err(ManifestError::Registration)?;
         }
         check_spreads(&manifest.initial, &manifest.entity_types)?;
+        check_ranges(&manifest.initial, &manifest.entity_types)?;
         create_initial(&mut world, &manifest.initial, manifest.seed)
             .map_err(ManifestError::Initial)?;
         let mut processes = vec![];
@@ -286,6 +287,34 @@ fn check_spreads(groups: &[EntityGroup], types: &[EntityType]) -> Result<(), Man
     Ok(())
 }
 
+/// Refuses a `Between` with its low above its high, or on a property that is not a whole number.
+fn check_ranges(groups: &[EntityGroup], types: &[EntityType]) -> Result<(), ManifestError> {
+    for (index, group) in groups.iter().enumerate() {
+        for (name, value) in &group.values {
+            let GroupValue::Between(range) = value else {
+                continue;
+            };
+            let refuse = |reason| ManifestError::BadRange {
+                group: index + 1,
+                entity_type: group.entity_type.clone(),
+                reason,
+            };
+            // An unknown type or property is left to the existing checks.
+            let property = types
+                .iter()
+                .find(|t| t.name == group.entity_type)
+                .and_then(|t| t.properties.iter().find(|p| p.name == *name));
+            if property.is_some_and(|p| !matches!(p.value_type, ValueType::Integer { .. })) {
+                return Err(refuse("is on a property that is not a whole number"));
+            }
+            if range.low > range.high {
+                return Err(refuse("has its low above its high"));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Adds `count` active, stocked entities of the group to the transaction, appending their ids to
 /// `created`. Member `m` draws its ranges from `stream.split(m)`. Member `i` of a spread points at `created[first + i % over]`; `check_spreads` has
 /// made sure that exists.
@@ -308,7 +337,7 @@ fn create_entities(
         let mut draws = stream.split(member);
         for (name, value) in &group.values {
             if let GroupValue::Between(Between { low, high }) = value {
-                // shortcut: a low above high panics here, until the manifest check refuses it.
+                // In range: `check_ranges` has refused a low above its high.
                 let n = draws.between(*low, *high).expect("low is not above high");
                 values.push((name.as_str(), Value::Integer(n)));
                 continue;
