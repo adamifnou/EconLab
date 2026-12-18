@@ -64,3 +64,83 @@ fn a_between_range_gives_each_member_its_own_value_and_round_trips() {
     assert!(text.contains("\"Between\""), "{text}");
     assert_eq!(Manifest::from_text(&text).unwrap().to_text(), text);
 }
+
+fn property(name: &str, value_type: ValueType, default: Value) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type,
+        optional: false,
+        default,
+        unit: None,
+        mutable: true,
+    }
+}
+
+/// A "crowd" group of `crowd` members, then 3 households with reserve Between 0 and 1000,
+/// built from file text; `low`/`high` and the ranged property can be changed.
+fn crowd_then_households(crowd: u32, seed: u64, ranged: &str, low: i64, high: i64) -> Manifest {
+    let whole = ValueType::Integer {
+        min: None,
+        max: None,
+    };
+    let mut m = bare_manifest();
+    m.seed = seed;
+    m.entity_types = ["crowd", "household"]
+        .map(|name| EntityType {
+            name: name.to_string(),
+            version: 1,
+            properties: vec![
+                property("reserve", whole.clone(), Value::Integer(0)),
+                property("label", ValueType::String, Value::String(String::new())),
+            ],
+        })
+        .to_vec();
+    let group = |entity_type: &str, count| EntityGroup {
+        entity_type: entity_type.to_string(),
+        count,
+        values: vec![],
+        stocks: vec![],
+    };
+    m.initial = vec![group("crowd", crowd), group("household", 3)];
+    let between = format!(
+        "\"values\": [[\"{ranged}\", {{\"Between\": {{\"low\": {low}, \"high\": {high}}}}}]]"
+    );
+    // Only the household group (the second) is ranged; the crowd's `values` stay empty.
+    let text = m.to_text();
+    let at = text.rfind("\"values\": []").unwrap();
+    let text = format!("{}{}{}", &text[..at], between, &text[at + "\"values\": []".len()..]);
+    Manifest::from_text(&text).unwrap()
+}
+
+fn household_reserves(manifest: Manifest) -> Vec<Value> {
+    let model = Model::start(manifest, &[]).unwrap();
+    model
+        .world()
+        .living("household")
+        .map(|id| model.world().property(id, "reserve").unwrap())
+        .collect()
+}
+
+#[test]
+fn between_draws_follow_the_seed_and_a_later_group_ignores_the_size_of_an_earlier_one() {
+    let draws = |crowd, seed| {
+        household_reserves(crowd_then_households(crowd, seed, "reserve", 0, 1000))
+    };
+
+    assert_eq!(draws(1, 7), draws(1, 7));
+    assert_ne!(draws(1, 7), draws(1, 8));
+    assert_eq!(draws(1, 7), draws(5, 7));
+}
+
+#[test]
+fn a_between_with_low_above_high_or_on_a_property_that_is_not_whole_is_refused() {
+    let start = |manifest| Model::start(manifest, &[]).err().map(|e| e.to_string());
+
+    let backwards = start(crowd_then_households(1, 7, "reserve", 5, 4)).expect("refused");
+    assert!(backwards.contains("group 2") && backwards.contains("household"), "{backwards}");
+    assert!(backwards.contains("low") && backwards.contains("high"), "{backwards}");
+
+    let text = start(crowd_then_households(1, 7, "label", 0, 4)).expect("refused");
+    assert!(text.contains("group 2") && text.contains("household"), "{text}");
+    assert!(text.contains("whole"), "{text}");
+}
