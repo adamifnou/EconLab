@@ -386,3 +386,118 @@ fn a_rule_that_overflows_or_breaks_a_bound_fails_the_step_naming_it_and_commits_
         assert_eq!(property_of(&model, 0, "x"), 0, "{id}");
     }
 }
+
+#[test]
+fn start_refuses_rules_that_cannot_work_naming_the_rule_and_the_culprit() {
+    let widget = EntityType {
+        name: "widget".to_string(),
+        version: 1,
+        properties: vec![
+            integer_property("count", None, None),
+            Property {
+                mutable: false,
+                ..integer_property("serial", None, None)
+            },
+            Property {
+                value_type: ValueType::Boolean,
+                default: Value::Boolean(false),
+                ..integer_property("flag", None, None)
+            },
+        ],
+    };
+    // A rule that is fine, with `change` applied to its JSON.
+    let rule = |id: &str, change: serde_json::Value| -> Rule {
+        let mut json = serde_json::json!({
+            "id": id,
+            "name": id,
+            "description": "",
+            "active": true,
+            "phase": "planning",
+            "priority": 0,
+            "policy": "priority",
+            "entity_type": "widget",
+            "when": {"property": "count", "compare": ">=", "value": 0},
+            "then": {"property": "count", "action": "add", "value": 1}
+        });
+        json.as_object_mut()
+            .unwrap()
+            .extend(change.as_object().unwrap().clone());
+        serde_json::from_value(json).unwrap()
+    };
+    let when = |property: &str| serde_json::json!({"when": {"property": property, "compare": ">=", "value": 0}});
+    let then = |property: &str| serde_json::json!({"then": {"property": property, "action": "set", "value": 1}});
+    let cases: Vec<(Vec<Rule>, &str, &str)> = vec![
+        (
+            vec![rule("r-type", serde_json::json!({"entity_type": "ghost"}))],
+            "r-type",
+            "ghost",
+        ),
+        (
+            vec![rule(
+                "r-inactive",
+                serde_json::json!({"entity_type": "phantom", "active": false}),
+            )],
+            "r-inactive",
+            "phantom",
+        ),
+        (
+            vec![rule("r-when", when("no-such-when"))],
+            "r-when",
+            "no-such-when",
+        ),
+        (
+            vec![rule("r-then", then("no-such-then"))],
+            "r-then",
+            "no-such-then",
+        ),
+        (
+            vec![rule(
+                "r-phase",
+                serde_json::json!({"phase": "no-such-phase"}),
+            )],
+            "r-phase",
+            "no-such-phase",
+        ),
+        (vec![rule("r-fixed", then("serial"))], "r-fixed", "serial"),
+        (
+            vec![rule("r-flag-when", when("flag"))],
+            "r-flag-when",
+            "flag",
+        ),
+        (
+            vec![rule("r-flag-then", then("flag"))],
+            "r-flag-then",
+            "flag",
+        ),
+        (
+            vec![
+                rule("twin", serde_json::json!({})),
+                rule("twin", serde_json::json!({})),
+            ],
+            "twin",
+            "twin",
+        ),
+        (
+            vec![rule("r-policy", serde_json::json!({"policy": "max"}))],
+            "r-policy",
+            "max",
+        ),
+    ];
+    for (rules, id, culprit) in cases {
+        let manifest = Manifest {
+            absent: ALL_CATEGORIES.to_vec(),
+            entity_types: vec![widget.clone()],
+            phases: standard_phases(),
+            rules,
+            ..bare_manifest()
+        };
+
+        let error = Model::start(manifest, &[])
+            .err()
+            .unwrap_or_else(|| panic!("{id}: start accepted the manifest"))
+            .to_string();
+
+        assert!(error.contains(id), "{id}: not in {error}");
+        assert!(error.contains(culprit), "{culprit}: not in {error}");
+    }
+}
