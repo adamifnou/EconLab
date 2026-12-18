@@ -395,6 +395,10 @@ fn start_refuses_rules_that_cannot_work_naming_the_rule_and_the_culprit() {
         properties: vec![
             integer_property("count", None, None),
             Property {
+                optional: true,
+                ..integer_property("maybe", None, None)
+            },
+            Property {
                 mutable: false,
                 ..integer_property("serial", None, None)
             },
@@ -470,6 +474,16 @@ fn start_refuses_rules_that_cannot_work_naming_the_rule_and_the_culprit() {
             "flag",
         ),
         (
+            vec![rule("r-maybe-when", when("maybe"))],
+            "r-maybe-when",
+            "maybe",
+        ),
+        (
+            vec![rule("r-maybe-then", then("maybe"))],
+            "r-maybe-then",
+            "maybe",
+        ),
+        (
             vec![
                 rule("twin", serde_json::json!({})),
                 rule("twin", serde_json::json!({})),
@@ -499,6 +513,9 @@ fn start_refuses_rules_that_cannot_work_naming_the_rule_and_the_culprit() {
 
         assert!(error.contains(id), "{id}: not in {error}");
         assert!(error.contains(culprit), "{culprit}: not in {error}");
+        if culprit == "maybe" {
+            assert!(error.contains("optional"), "{id}: no 'optional' in {error}");
+        }
     }
 }
 
