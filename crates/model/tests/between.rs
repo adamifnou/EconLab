@@ -157,3 +157,26 @@ fn a_between_with_low_above_high_or_on_a_property_that_is_not_whole_is_refused()
     );
     assert!(text.contains("whole"), "{text}");
 }
+
+#[test]
+fn a_between_reaching_outside_the_property_bounds_is_refused_even_for_one_member() {
+    let text = household_group_with_reserve_between_0_and_6()
+        .to_text()
+        .replace("\"count\": 1000", "\"count\": 1")
+        .replace("\"high\": 6", "\"high\": 11");
+    let manifest = Manifest::from_text(&text).unwrap();
+
+    let message = Model::start(manifest, &[])
+        .err()
+        .expect("refused")
+        .to_string();
+
+    assert!(
+        message.contains("group 1") && message.contains("household"),
+        "{message}"
+    );
+    assert!(
+        message.contains("outside") && message.contains("bounds"),
+        "{message}"
+    );
+}
