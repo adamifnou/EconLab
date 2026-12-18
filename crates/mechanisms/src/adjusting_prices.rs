@@ -40,7 +40,10 @@ pub(crate) fn module() -> Module {
             text_parameter("labour"),
             text_parameter("good"),
             text_parameter("money"),
-            percentage("wage_change"),
+            Parameter {
+                per_agent: true,
+                ..percentage("wage_change")
+            },
             Parameter {
                 per_agent: true,
                 ..percentage("price_change")

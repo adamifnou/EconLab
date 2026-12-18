@@ -93,3 +93,4 @@ Behaviours, in order:
 - [x] 5. Parameter::per_agent accepts a property name.
 - [x] 6. subsistence reserve per household.
 - [x] 7. adjusting_prices price_change per producer.
+- [x] 8. adjusting_prices wage_change per household.
