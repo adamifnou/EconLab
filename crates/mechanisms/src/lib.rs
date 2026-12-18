@@ -10,6 +10,7 @@ mod market;
 mod materials_recipe;
 mod population;
 mod posted_prices;
+mod random_need;
 mod recipe;
 mod share;
 mod subsistence;
@@ -41,6 +42,7 @@ pub fn catalogue() -> Vec<Module> {
         issued_money::module(),
         population::module(),
         business::module(),
+        random_need::module(),
     ]
 }
 
