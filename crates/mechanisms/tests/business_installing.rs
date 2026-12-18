@@ -200,7 +200,7 @@ fn it_refuses_a_type_resource_period_or_property_that_is_missing_or_wrong() {
         "producer.owner not a reference",
         bakery("owner", |p| {
             p.value_type = whole(None);
-            p.default = Value::Null;
+            p.default = Value::Null.into();
         }),
         &["owner"],
     );
@@ -218,7 +218,7 @@ fn it_refuses_a_type_resource_period_or_property_that_is_missing_or_wrong() {
         "producer.hiring not a whole number",
         bakery("hiring", |p| {
             p.value_type = ValueType::String;
-            p.default = Value::String(String::new());
+            p.default = Value::String(String::new()).into();
         }),
         &["hiring"],
     );
@@ -241,7 +241,7 @@ fn it_refuses_a_type_resource_period_or_property_that_is_missing_or_wrong() {
         "producer.hiring with minimum 1",
         bakery("hiring", |p| {
             p.value_type = whole(Some(1));
-            p.default = Value::Integer(1);
+            p.default = Value::Integer(1).into();
         }),
         &["hiring"],
     );
@@ -257,7 +257,7 @@ fn it_refuses_a_type_resource_period_or_property_that_is_missing_or_wrong() {
     );
     refuse(
         "producer.money default not 0",
-        bakery("money", |p| p.default = Value::Integer(5)),
+        bakery("money", |p| p.default = Value::Integer(5).into()),
         &["money"],
     );
     // The owner's and the recipient's money.
@@ -323,7 +323,7 @@ fn it_refuses_a_type_resource_period_or_property_that_is_missing_or_wrong() {
         Box::new(|m| {
             let money = property(m, "state", "money");
             money.value_type = whole(Some(1));
-            money.default = Value::Integer(1);
+            money.default = Value::Integer(1).into();
             for group in m.initial.iter_mut().filter(|g| g.entity_type == "state") {
                 group.values = vec![("money".to_string(), Value::Integer(1).into())];
             }

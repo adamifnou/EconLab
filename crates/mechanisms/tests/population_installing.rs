@@ -60,7 +60,7 @@ fn edit(entity_type: &'static str, name: &'static str, change: fn(&mut Property)
 
 /// Raises every starting value of the property to at least `least`, so the world stays valid.
 fn at_least(manifest: &mut Manifest, entity_type: &str, name: &str, least: i64) {
-    property(manifest, entity_type, name).default = Value::Integer(least);
+    property(manifest, entity_type, name).default = Value::Integer(least).into();
     for group in groups_of(manifest, entity_type) {
         for (known, value) in &mut group.values {
             if known == name && matches!(value, GroupValue::Plain(Value::Integer(v)) if *v < least)
@@ -94,7 +94,7 @@ fn retyped(entity_type: &'static str, name: &'static str, form: ValueType) -> Ch
         };
         let wanted = property(manifest, entity_type, name);
         wanted.value_type = form.clone();
-        wanted.default = default;
+        wanted.default = default.into();
         for group in groups_of(manifest, entity_type) {
             for (known, value) in &mut group.values {
                 if known == name {

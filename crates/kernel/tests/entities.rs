@@ -1921,7 +1921,10 @@ fn check_value_agrees_with_entity_creation() {
                     "p",
                     prop.value_type.clone(),
                     prop.optional,
-                    prop.default.clone(),
+                    match prop.default.clone() {
+                        econlab_kernel::DefaultValue::Fixed(value) => value,
+                        other => panic!("not fixed: {other:?}"),
+                    },
                 )],
             ))
             .unwrap();

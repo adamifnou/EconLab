@@ -88,7 +88,7 @@ fn a_module_refuses_a_property_that_is_not_a_required_whole_number_from_zero_or_
                             min: Some(0.0),
                             max: None,
                         };
-                        p.default = Value::Float(0.0);
+                        p.default = Value::Float(0.0).into();
                     }),
                 ),
                 ("optional", "optional", Box::new(|p| p.optional = true)),
@@ -148,7 +148,7 @@ fn a_module_allows_what_it_does_not_set_to_be_immutable_or_capped() {
         }
         change_property(manifest, "household", "need", |p| {
             p.value_type = whole(Some(1), None);
-            p.default = Value::Integer(1);
+            p.default = Value::Integer(1).into();
         });
     });
     assert_eq!(subsistence, None);
@@ -322,7 +322,7 @@ fn posted_prices_refuses_what_it_cannot_use_and_installs_without_urgent() {
                     min: Some(0.0),
                     max: None,
                 };
-                p.default = Value::Float(0.0);
+                p.default = Value::Float(0.0).into();
             }),
         ),
         ("optional", "optional", Box::new(|p| p.optional = true)),
@@ -356,7 +356,7 @@ fn posted_prices_refuses_what_it_cannot_use_and_installs_without_urgent() {
                         min: Some(0.0),
                         max: None,
                     };
-                    p.default = Value::Float(0.0);
+                    p.default = Value::Float(0.0).into();
                 }),
             ),
             ("optional", "optional", Box::new(|p| p.optional = true)),

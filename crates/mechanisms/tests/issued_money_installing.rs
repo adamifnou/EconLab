@@ -89,7 +89,7 @@ fn issued_and_destroyed_must_be_required_mutable_uncapped_whole_numbers_starting
             |manifest, name| {
                 change_property(manifest, "bank", name, |p| {
                     p.value_type = ValueType::String;
-                    p.default = Value::String(String::new());
+                    p.default = Value::String(String::new()).into();
                 });
                 manifest.initial[0]
                     .values
@@ -132,7 +132,7 @@ fn issued_and_destroyed_must_be_required_mutable_uncapped_whole_numbers_starting
             |manifest, name| {
                 change_property(manifest, "bank", name, |p| {
                     p.value_type = whole(Some(5), None);
-                    p.default = Value::Integer(5);
+                    p.default = Value::Integer(5).into();
                 });
                 start_at(manifest, name, 5);
             },
@@ -276,7 +276,7 @@ fn issued_money_refuses_what_fixed_money_refuses_for_the_money_property() {
         |m| {
             change_property(m, "household", "money", |p| {
                 p.value_type = whole(Some(1), None);
-                p.default = Value::Integer(1);
+                p.default = Value::Integer(1).into();
             });
         },
         &["money", "household", "minimum"],

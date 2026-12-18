@@ -243,7 +243,7 @@ pub fn with_business(mut manifest: Manifest, terms: &Terms) -> Manifest {
     reference.name = "owner".to_string();
     reference.value_type = ValueType::Reference;
     reference.optional = true;
-    reference.default = Value::Null;
+    reference.default = Value::Null.into();
     let mut hiring = money.clone();
     hiring.name = "hiring".to_string();
     bakery.properties.extend([reference, hiring]);
@@ -284,7 +284,7 @@ pub fn adjusting_with_business(each_eats: i64, seed: u64) -> Manifest {
         .iter_mut()
         .find(|p| p.name == "price")
         .unwrap()
-        .default = Value::Integer(150);
+        .default = Value::Integer(150).into();
     manifest.seed = seed;
     manifest
 }
