@@ -136,11 +136,12 @@ fn business_and_an_allocation_module_run_a_month_with_materials_recipe_in_place_
     let (mut used, mut made) = (0, 0);
     for _ in 0..30 {
         model.step().unwrap();
-        for change in model.take_events().into_iter().flat_map(|e| {
-            (e.info.kind == "produce")
-                .then_some(e.changes)
-                .unwrap_or_default()
-        }) {
+        let events = model.take_events();
+        let produced = events
+            .into_iter()
+            .filter(|event| event.info.kind == "produce")
+            .flat_map(|event| event.changes);
+        for change in produced {
             if let Change::Transformed {
                 inputs, outputs, ..
             } = change
