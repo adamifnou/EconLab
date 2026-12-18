@@ -25,7 +25,7 @@ fn money_rule() -> Rule {
 #[test]
 fn a_rule_that_changes_money_is_refused_under_fixed_money_and_under_issued_money() {
     let fixed = money_village();
-    let issued = issuing(money_village(), "bank", 0);
+    let issued = issuing(money_village(), "household", 0);
     for (module, manifest) in [("fixed_money", fixed), ("issued_money", issued)] {
         assert!(
             manifest.modules.iter().any(|used| used.id == module),
