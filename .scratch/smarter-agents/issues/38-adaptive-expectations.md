@@ -28,3 +28,5 @@ Out of scope: moving averages over a window of periods.
 3. The user, at delivery (2026-12-19): module `adaptive_expectations`, category Information. Parameters: `agent` (entity type), `observed` (an own whole-number property), `expected` (an own whole-number property holding e in hundredths of `observed`'s unit, so 143.75 is 14375), `carry` (an own whole-number property holding the remainder, 0 to 99), `speed` (λ, a per-agent percentage from 0 to 100). It runs daily in the `planning` phase. Each agent: d = 100·x − E; n = λ·d + C; E += n div 100 (floor); C = n mod 100 (Euclidean). Because e lives in ordinary properties, checkpoints carry it.
 
 ## Progress
+
+- Step response: e follows 200 − 100·0.75^t in hundredths with a carry (`adaptive_expectations` module, Information).
