@@ -93,7 +93,7 @@
         {#each series as s}
           <label><input type="checkbox" checked={!hidden.has(s.label)} onchange={() => toggle(s.label)} />{s.label}</label>
         {/each}
-        <Chart ticks={charted.ticks} series={series.filter((s) => !hidden.has(s.label))} {range} />
+        <Chart ticks={charted.ticks} series={series.filter((s) => !hidden.has(s.label))} />
         {#if range}<figcaption>y from {range[0]} to {range[1]}</figcaption>{/if}
       </figure>
     {/each}
