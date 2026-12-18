@@ -70,10 +70,10 @@ impl Model {
         }
         check_spreads(&manifest.initial, &manifest.entity_types)?;
         check_ranges(&manifest.initial, &manifest.entity_types)?;
-        crate::rules::check(&manifest.rules, &manifest.entity_types, &manifest.phases)?;
         create_initial(&mut world, &manifest.initial, manifest.seed)
             .map_err(ManifestError::Initial)?;
         let mut processes = vec![];
+        let mut guarded = vec![];
         for (module, used) in modules.into_iter().zip(&manifest.modules) {
             let mut setup = Setup {
                 world: &mut world,
@@ -83,12 +83,19 @@ impl Model {
                 declared: &module.parameters,
                 parameters: &used.parameters,
                 processes: &mut processes,
+                guarded: &mut guarded,
             };
             (module.install)(&mut setup).map_err(|reason| ManifestError::Install {
                 module: module.id.clone(),
                 reason: reason.to_string(),
             })?;
         }
+        crate::rules::check(
+            &manifest.rules,
+            &manifest.entity_types,
+            &manifest.phases,
+            &guarded,
+        )?;
         processes.extend(crate::rules::processes(
             &manifest.rules,
             &manifest.phases,

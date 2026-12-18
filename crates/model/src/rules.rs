@@ -71,6 +71,7 @@ pub(crate) fn check(
     rules: &[Rule],
     types: &[EntityType],
     phases: &[String],
+    guarded: &[(String, String)],
 ) -> Result<(), ManifestError> {
     for (index, rule) in rules.iter().enumerate() {
         let refuse = |reason: String| ManifestError::Rule {
@@ -101,6 +102,9 @@ pub(crate) fn check(
             }
             if changes && !property.mutable {
                 return Err(refuse(format!("changes {name}, which is fixed")));
+            }
+            if changes && guarded.iter().any(|(t, p)| *t == kind.name && p == name) {
+                return Err(refuse(format!("changes {name}, which a module guards")));
             }
         }
     }
