@@ -1,0 +1,76 @@
+//! `adaptive_expectations`: each agent's expectation moves a share of the way to what it observed.
+
+use econlab_kernel::{Property, Value, ValueType};
+use econlab_mechanisms::catalogue;
+use econlab_model::{Model, ModuleUse};
+
+mod common;
+use common::{household, village_of, bakery, set_parameter};
+
+fn whole(name: &str, max: Option<i64>) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type: ValueType::Integer { min: Some(0), max },
+        optional: false,
+        default: Value::Integer(0).into(),
+        unit: None,
+        mutable: true,
+    }
+}
+
+#[test]
+fn a_step_in_what_is_observed_pulls_the_expectation_up_by_the_speed_share_each_day() {
+    // One household observing 200, expecting 100.00 (10000 hundredths), carry 0, speed 25%.
+    let mut agent = household(3, 0, 0);
+    for (name, value) in [("observed", 200), ("expected", 10_000), ("carry", 0), ("speed", 25)] {
+        agent.values.push((name.to_string(), Value::Integer(value).into()));
+    }
+    let mut manifest = village_of(vec![agent, bakery(0)]);
+    let household_type = manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "household")
+        .unwrap();
+    household_type.properties.extend([
+        whole("observed", None),
+        whole("expected", None),
+        whole("carry", Some(99)),
+        whole("speed", Some(100)),
+    ]);
+    manifest.modules.push(ModuleUse {
+        id: "adaptive_expectations".to_string(),
+        version: 1,
+        parameters: vec![],
+    });
+    for (name, value) in [
+        ("agent", "household"),
+        ("observed", "observed"),
+        ("expected", "expected"),
+        ("carry", "carry"),
+        ("speed", "speed"),
+    ] {
+        set_parameter(
+            &mut manifest,
+            "adaptive_expectations",
+            name,
+            Value::String(value.to_string()),
+        );
+    }
+
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let id = model.world().entity_ids().next().unwrap();
+    for day in 1..=20 {
+        let (_, failure) = model.step_days(1);
+        assert_eq!(failure, None);
+        let Ok(Value::Integer(expected)) = model.world().property(id, "expected") else {
+            panic!("expected");
+        };
+        let reference = 100.0 * (200.0 - 100.0 * 0.75_f64.powi(day));
+        assert!((expected as f64 - reference).abs() <= 1.0, "day {day}: {expected} vs {reference}");
+        match day {
+            1 => assert_eq!(expected, 12_500),
+            2 => assert_eq!(expected, 14_375),
+            _ => {}
+        }
+    }
+}
