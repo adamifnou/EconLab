@@ -475,7 +475,7 @@ fn start_refuses_rules_that_cannot_work_naming_the_rule_and_the_culprit() {
                 rule("twin", serde_json::json!({})),
             ],
             "twin",
-            "twin",
+            "twice",
         ),
         (
             vec![rule("r-policy", serde_json::json!({"policy": "max"}))],
@@ -557,6 +557,7 @@ fn a_rule_may_read_a_guarded_property_but_not_change_it() {
     let error = start(rule("sets-savings", "hours", "savings")).expect("start accepted it");
     assert!(error.contains("sets-savings"), "{error}");
     assert!(error.contains("savings"), "{error}");
+    assert!(error.contains("guards"), "{error}");
 }
 
 #[test]
@@ -583,4 +584,23 @@ fn saving_mid_run_and_loading_gives_the_same_run_as_an_uninterrupted_one() {
     assert_eq!(property_of(&resumed, 0, "x"), 12);
     assert_eq!(property_of(&resumed, 0, "y"), 3);
     assert_eq!(resumed.save().unwrap(), straight.save().unwrap());
+}
+
+#[test]
+fn a_rule_of_a_later_phase_sees_what_a_rule_of_an_earlier_phase_committed_the_same_tick() {
+    let later = |id: &str, phase: &str, when: (&str, &str, i64), then: (&str, &str, i64)| Rule {
+        phase: phase.to_string(),
+        ..thing_rule(id, when, then)
+    };
+    let rules = vec![
+        // `planning` comes before `production`.
+        later("early", "planning", ("x", ">=", 0), ("x", "set", 10)),
+        later("late", "production", ("x", "=", 10), ("y", "set", 1)),
+    ];
+    let mut model = things(vec![thing_group(0, 0)], rules, &[]);
+
+    model.step_days(1);
+
+    assert_eq!(property_of(&model, 0, "x"), 10);
+    assert_eq!(property_of(&model, 0, "y"), 1);
 }
