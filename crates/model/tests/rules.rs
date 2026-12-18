@@ -558,3 +558,29 @@ fn a_rule_may_read_a_guarded_property_but_not_change_it() {
     assert!(error.contains("sets-savings"), "{error}");
     assert!(error.contains("savings"), "{error}");
 }
+
+#[test]
+fn saving_mid_run_and_loading_gives_the_same_run_as_an_uninterrupted_one() {
+    // x grows by 2 every day, and y is topped up to 3 whenever x passes 5.
+    let rules = || {
+        vec![
+            thing_rule("grow", ("x", ">=", 0), ("x", "add", 2)),
+            thing_rule("top-up", ("x", ">", 5), ("y", "at_least", 3)),
+        ]
+    };
+    let mut straight = things(vec![thing_group(0, 0)], rules(), &[]);
+    let (all, error) = straight.step_days(6);
+    assert_eq!(error, None);
+
+    let mut first = things(vec![thing_group(0, 0)], rules(), &[]);
+    first.step_days(3);
+    let saved = first.save().unwrap();
+    let mut resumed = Model::load(&saved, &[]).unwrap();
+    let (rest, error) = resumed.step_days(3);
+
+    assert_eq!(error, None);
+    assert_eq!(rest, all[3..]);
+    assert_eq!(property_of(&resumed, 0, "x"), 12);
+    assert_eq!(property_of(&resumed, 0, "y"), 3);
+    assert_eq!(resumed.save().unwrap(), straight.save().unwrap());
+}

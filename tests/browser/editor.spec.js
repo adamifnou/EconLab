@@ -45,6 +45,24 @@ for (const file of examples) {
   });
 }
 
+test("opening a file with rules and saving gives the same bytes", async ({ page }) => {
+  const text = await readFile(
+    new URL("../fixtures/first-village-with-rules.json", import.meta.url),
+    "utf8",
+  );
+  expect(text).toContain('"rules"');
+
+  await page.goto("http://localhost:4173/");
+  await page.getByLabel("Open file", { exact: true }).setInputFiles({
+    name: "rules.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(text),
+  });
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("village");
+
+  expect((await saved(page)).bytes).toBe(text);
+});
+
 test("a file with i64::MAX and u64::MAX is saved back exactly", async ({ page }) => {
   const text = (await example("first-village.json"))
     .replace('"Integer": 3\n', '"Integer": 9223372036854775807\n')

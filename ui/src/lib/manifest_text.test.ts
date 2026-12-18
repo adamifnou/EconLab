@@ -50,6 +50,35 @@ describe("manifest text", () => {
     expect(writeManifest(m)).toBe(text);
   });
 
+  it("writes a manifest with a rules section back byte for byte", () => {
+    const text = `{
+  "seed": 42,
+  "rules": [
+    {
+      "id": "minimum-hours",
+      "name": "Minimum hours",
+      "description": "Nobody works fewer than 4 hours.",
+      "active": true,
+      "phase": "planning",
+      "priority": 0,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "hours",
+        "compare": "<",
+        "value": 4
+      },
+      "then": {
+        "property": "hours",
+        "action": "at_least",
+        "value": 4
+      }
+    }
+  ]
+}`;
+    expect(writeManifest(readManifest(text))).toBe(text);
+  });
+
   it("throws on text that is not JSON", () => {
     expect(() => readManifest("not json {")).toThrow();
   });
