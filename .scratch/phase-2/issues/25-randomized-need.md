@@ -69,3 +69,21 @@ A new module, `random_need`, version 1. It provides `household_demand` version 2
 2. Widened to per-agent starting values and behaviour settings, to address the economist's finding that agents are identical (user, 2026-12-13).
 
 ## Progress
+
+Design: ADR 0011. `random_need` writes the day's need to a household property `need_today` (owned by it), which its eat step uses.
+
+Behaviours, in order:
+
+1. Pin growth-village's summary as it is now (protection for "runs exactly as before").
+2. `Between` in a starting group: 1,000 members get values across the whole range; reads and writes through manifest text.
+3. Same seed same draws, another seed different; a later group's draws don't change when an earlier group grows.
+4. Refusals: `Between` with low above high, or on a property that isn't a whole number.
+5. `Parameter::per_agent`: such a parameter accepts a property name; others still refuse text.
+6. `subsistence` `reserve` per household.
+7. `adjusting_prices` `price_change` per producer.
+8. `adjusting_prices` `wage_change` per household.
+9. Refusals: per-agent setting naming a missing, non-integer or out-of-range property.
+10. `random_need`: each day's need within `need ± variation`, never negative; reproducible.
+11. `random_need` with variation 0 equals `subsistence` with each allocation module.
+12. `random_need` `variation` per household.
+13. `examples/varied-village.json`: a varied growth-village passing the daily checks for a year.
