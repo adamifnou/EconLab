@@ -2,10 +2,10 @@
 
 use econlab_kernel::EntityId;
 use econlab_mechanisms::catalogue;
-use econlab_model::Model;
+use econlab_model::{Action, Change, Compare, Condition, Model, Rule};
 
 mod common;
-use common::expectations::{manifest_of, whole_of};
+use common::expectations::{manifest_of, whole, whole_of};
 
 /// One household with this observed value, starting expectation (hundredths) and speed, carry 0:
 /// its `expected` after each of `days` days.
@@ -110,4 +110,44 @@ fn a_run_saved_and_loaded_midway_matches_an_uninterrupted_one_every_later_day() 
         assert_eq!(loaded.step_days(1).1, None);
         assert_eq!(&state(&loaded, &ids), want, "day {}", day + 1);
     }
+}
+
+#[test]
+fn the_expectation_is_updated_in_the_information_phase_so_that_same_day_information_rules_see_it() {
+    // Rules run after their phase's module processes. An information-phase rule that fires only
+    // once `expected` has passed 120.00 sees day 1's 125.00 only if the update ran in that phase.
+    let mut manifest = manifest_of(&[(200, 10_000, 25)]);
+    assert!(manifest.phases.contains(&"information".to_string()));
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "household")
+        .unwrap()
+        .properties
+        .push(whole("seen_high", None));
+    manifest.rules.push(Rule {
+        id: "saw_it".to_string(),
+        name: "saw it".to_string(),
+        description: String::new(),
+        active: true,
+        phase: "information".to_string(),
+        priority: 1,
+        policy: "priority".to_string(),
+        entity_type: "household".to_string(),
+        when: Condition {
+            property: "expected".to_string(),
+            compare: Compare::Greater,
+            value: 12_000,
+        },
+        then: Action {
+            property: "seen_high".to_string(),
+            action: Change::Set,
+            value: 1,
+        },
+    });
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let id = model.world().entity_ids().next().unwrap();
+    assert_eq!(model.step_days(1).1, None);
+    assert_eq!(whole_of(&model, id, "expected"), 12_500);
+    assert_eq!(whole_of(&model, id, "seen_high"), 1);
 }
