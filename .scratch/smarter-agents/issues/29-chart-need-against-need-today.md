@@ -1,6 +1,6 @@
 # 29: See average daily need next to average need in a run
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** none
 **SRS:** 2.2 (explicit assumptions), 16 (observability)
@@ -25,10 +25,10 @@ Triage by the economist on the user's delegation (2026-12-18):
 
 ## Acceptance criteria
 
-- [ ] In the Run view a user can show or hide each series, and the y-axis fits only the shown series.
-- [ ] Running `varied-village.json` with "mean" chosen and only household `need` and `need_today` shown, both lines are readable on their own scale.
-- [ ] By default every series shows, as today.
-- [ ] Nothing in the UI names `need`, `need_today` or any other model property.
+- [x] In the Run view a user can show or hide each series, and the y-axis fits only the shown series.
+- [x] Running `varied-village.json` with "mean" chosen and only household `need` and `need_today` shown, both lines are readable on their own scale.
+- [x] By default every series shows, as today.
+- [x] Nothing in the UI names `need`, `need_today` or any other model property.
 
 ## Progress
 
