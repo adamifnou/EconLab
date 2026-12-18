@@ -93,9 +93,10 @@ type Failure = Box<dyn std::error::Error>;
 /// Every rule reads the same world, winners per (entity, property) are chosen, and all are
 /// committed in one transaction.
 fn run(rules: &[Rule], tick: &mut Tick<'_>) -> Result<(), Failure> {
-    // (entity, property) -> (rule index, new value)
+    // (entity, property) -> (priority, new value). Rules come in manifest order, so a strictly
+    // higher priority replaces a winner and a tie keeps the earlier rule.
     let mut winners = BTreeMap::new();
-    for (index, rule) in rules.iter().enumerate() {
+    for rule in rules {
         for entity in tick.living(&rule.entity_type) {
             let Value::Integer(now) = tick.property(entity, &rule.when.property)? else {
                 continue;
@@ -107,10 +108,12 @@ fn run(rules: &[Rule], tick: &mut Tick<'_>) -> Result<(), Failure> {
                 continue;
             };
             let new = rule.then.action.apply(old, rule.then.value)?;
-            // One rule per key for now; priority will decide here.
-            winners
+            let won = winners
                 .entry((entity, rule.then.property.clone()))
-                .or_insert((index, new));
+                .or_insert((rule.priority, new));
+            if rule.priority > won.0 {
+                *won = (rule.priority, new);
+            }
         }
     }
     if winners.is_empty() {

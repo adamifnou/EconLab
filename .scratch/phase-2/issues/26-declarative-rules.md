@@ -78,3 +78,5 @@ Execution follows SRS 11.3, once per tick in the rule's phase, after that phase'
 
 - [x] 1. A `rules` section reads from and writes back to manifest text byte for byte; manifests without rules are unchanged.
 - [x] 2. Active rules run once per tick in their phase, after its modules, on living entities of their type, committed in one transaction.
+- [x] 3. Inactive rules do nothing; all comparisons and actions compute as specified.
+- [x] 4. Conflicts on one property of one entity: higher priority wins, ties go to the earlier rule, independent of entity order.
