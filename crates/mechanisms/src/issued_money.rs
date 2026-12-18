@@ -62,6 +62,9 @@ pub(crate) fn module() -> Module {
                 commit(tx)?;
             }
             fixed_money::guard(setup, &property);
+            for total in TOTALS {
+                setup.guard(&issuer, total);
+            }
             let guarded = property.clone();
             setup.add_invariant(Invariant {
                 name: "supply".to_string(),
