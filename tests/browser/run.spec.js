@@ -192,3 +192,25 @@ test("Run needs a whole number of at least 1 in Run for", async ({ page }) => {
   await input.fill("3");
   await expect(runButton(page)).toBeEnabled();
 });
+
+test("a year of wheat-village is changed, checked and run to the end", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("http://localhost:4173/");
+  await page.getByLabel("Open example", { exact: true }).selectOption("wheat-village.json");
+  await page
+    .getByRole("group", { name: "Module materials_recipe", exact: true })
+    .getByLabel("material_per_batch", { exact: true })
+    .fill("2");
+  await expect(page.getByRole("region", { name: "Check result", exact: true })).toContainText("ready to run");
+
+  const run = runRegion(page);
+  await run.getByLabel("Run for", { exact: true }).fill("1");
+  await run.getByLabel("Unit", { exact: true }).selectOption("years");
+  await runButton(page).click();
+
+  await expect(page.getByRole("region", { name: "Run status", exact: true })).toContainText("done", {
+    timeout: 200_000,
+  });
+  const table = page.getByRole("region", { name: "Results", exact: true }).getByRole("table", { name: "Latest summary" });
+  await expect(table.locator("caption")).toHaveText("Day 360");
+});

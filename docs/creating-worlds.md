@@ -286,7 +286,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `from_text` refuses a file that is not JSON (with the line and column), that has no `format` or a format other than 1, or that has a field missing, unknown or of the wrong type. The message names the field. A file that reads cleanly but describes a broken economy is refused when the model starts, like any manifest.
 
-The `examples` folder at the root of the repository has three worlds as files: `first-village.json`, `growth-village.json` and `varied-village.json`. Open one as a starting point.
+The `examples` folder at the root of the repository has four worlds as files: `first-village.json`, `growth-village.json`, `varied-village.json` and `wheat-village.json`, which bakes bread from a starting stock of wheat until it runs out. Open one as a starting point.
 
 ### In the browser editor
 

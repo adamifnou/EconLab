@@ -23,7 +23,12 @@ test("the page loads the engine, shows its version and starts on a new model tha
   await expect(page.getByRole("region", { name: "Check result", exact: true })).toContainText("ready to run");
 });
 
-const examples = ["first-village.json", "growth-village.json"];
+// Each example, with the name the page shows and the file Save gives it.
+const examples = [
+  { file: "first-village.json", name: "village" },
+  { file: "growth-village.json", name: "village" },
+  { file: "wheat-village.json", name: "wheat village" },
+];
 const example = (file) => readFile(new URL(`../../examples/${file}`, import.meta.url), "utf8");
 
 async function saved(page) {
@@ -33,14 +38,14 @@ async function saved(page) {
   return { name: file.suggestedFilename(), bytes: await readFile(await file.path(), "utf8") };
 }
 
-for (const file of examples) {
+for (const { file, name: exampleName } of examples) {
   test(`opening ${file} and saving gives the same bytes`, async ({ page }) => {
     await page.goto("http://localhost:4173/");
     await page.getByLabel("Open example", { exact: true }).selectOption(file);
-    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("village");
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue(exampleName);
 
     const { name, bytes } = await saved(page);
-    expect(name).toBe("village.json");
+    expect(name).toBe(`${exampleName}.json`);
     expect(bytes).toBe(await example(file));
   });
 }
