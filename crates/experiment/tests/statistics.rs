@@ -1,4 +1,4 @@
-use econlab_experiment::{gini, Distribution};
+use econlab_experiment::{gini, paired_differences, Distribution, Summary};
 
 #[test]
 fn gini_of_one_holder_among_four_is_three_quarters_and_invalid_input_is_none() {
@@ -28,4 +28,28 @@ fn distribution_of_one_to_ten_uses_nearest_rank_and_handles_empty_and_negative()
     let n = Distribution::of(&[-5, 1, 2]).expect("non-empty");
     assert_eq!((n.min, n.median, n.max), (-5, 1, 2));
     assert_eq!(n.gini, None);
+}
+
+#[test]
+fn summary_of_one_to_five_has_student_t_interval_and_degenerate_inputs() {
+    let s = Summary::of(&[1.0, 2.0, 3.0, 4.0, 5.0]).expect("non-empty");
+    assert_eq!((s.mean, s.median), (3.0, 3.0));
+    assert_eq!((s.p10, s.p25, s.p75, s.p90), (1.0, 2.0, 4.0, 5.0));
+    assert!((s.sd - 1.5811).abs() < 1e-4, "sd {}", s.sd);
+    let (lo, hi) = s.ci95.expect("n >= 2");
+    assert!((lo - 1.037).abs() < 1e-3, "lo {lo}");
+    assert!((hi - 4.963).abs() < 1e-3, "hi {hi}");
+
+    assert_eq!(Summary::of(&[7.0]).expect("one value").ci95, None);
+    assert!(Summary::of(&[]).is_none());
+}
+
+#[test]
+fn paired_differences_of_identical_runs_is_exactly_zero_and_length_mismatch_is_none() {
+    let d = paired_differences(&[1.0, 5.0, 9.0], &[1.0, 5.0, 9.0]).expect("same length");
+    assert_eq!(d.mean, 0.0);
+    assert_eq!(d.sd, 0.0);
+    assert_eq!(d.ci95, Some((0.0, 0.0)));
+
+    assert!(paired_differences(&[1.0, 2.0], &[1.0]).is_none());
 }
