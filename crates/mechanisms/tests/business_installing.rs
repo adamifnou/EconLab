@@ -71,7 +71,7 @@ fn money_as(value_type: ValueType, optional: bool, mutable: bool) -> Property {
         name: "money".to_string(),
         value_type,
         optional,
-        default,
+        default: default.into(),
         unit: None,
         mutable,
     }
@@ -313,7 +313,7 @@ fn it_refuses_a_type_resource_period_or_property_that_is_missing_or_wrong() {
     refuse(
         "owner money with a minimum of 1",
         investor(vec![Property {
-            default: Value::Integer(1),
+            default: Value::Integer(1).into(),
             ..money_as(whole(Some(1)), false, true)
         }]),
         &["investor", "money"],
@@ -371,7 +371,7 @@ fn the_labour_market_refuses_a_hiring_property_that_is_missing_or_not_a_whole_nu
                         name: "hiring".to_string(),
                         value_type: form.clone(),
                         optional: true,
-                        default: Value::Null,
+                        default: Value::Null.into(),
                         unit: None,
                         mutable: true,
                     });

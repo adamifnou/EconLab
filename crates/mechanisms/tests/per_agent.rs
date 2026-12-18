@@ -27,9 +27,9 @@ fn own_property(
             value_type: value_type.clone(),
             optional,
             default: match (&value_type, optional) {
-                (_, true) => Value::Null,
-                (ValueType::String, _) => Value::String(String::new()),
-                _ => Value::Integer(1),
+                (_, true) => Value::Null.into(),
+                (ValueType::String, _) => Value::String(String::new()).into(),
+                _ => Value::Integer(1).into(),
             },
             unit: None,
             mutable: true,

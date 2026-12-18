@@ -27,7 +27,7 @@ fn property(name: &str, value_type: ValueType, default: Value, unit: Option<&str
         name: name.to_string(),
         value_type,
         optional: true,
-        default,
+        default: default.into(),
         unit: unit.map(str::to_string),
         mutable: true,
     }

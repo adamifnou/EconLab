@@ -44,7 +44,7 @@ fn hours_type(name: &str) -> EntityType {
                 max: None,
             },
             optional: false,
-            default: Value::Integer(8),
+            default: Value::Integer(8).into(),
             unit: None,
             mutable: true,
         }],
@@ -231,7 +231,7 @@ fn integer_property(name: &str, min: Option<i64>, max: Option<i64>) -> Property 
         name: name.to_string(),
         value_type: ValueType::Integer { min, max },
         optional: false,
-        default: Value::Integer(0),
+        default: Value::Integer(0).into(),
         unit: None,
         mutable: true,
     }
@@ -404,7 +404,7 @@ fn start_refuses_rules_that_cannot_work_naming_the_rule_and_the_culprit() {
             },
             Property {
                 value_type: ValueType::Boolean,
-                default: Value::Boolean(false),
+                default: Value::Boolean(false).into(),
                 ..integer_property("flag", None, None)
             },
         ],

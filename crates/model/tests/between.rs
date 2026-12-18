@@ -16,7 +16,7 @@ fn household_group_with_reserve_between_0_and_6() -> Manifest {
                 max: Some(10),
             },
             optional: false,
-            default: Value::Integer(0),
+            default: Value::Integer(0).into(),
             unit: None,
             mutable: true,
         }],
@@ -70,7 +70,7 @@ fn property(name: &str, value_type: ValueType, default: Value) -> Property {
         name: name.to_string(),
         value_type,
         optional: false,
-        default,
+        default: default.into(),
         unit: None,
         mutable: true,
     }

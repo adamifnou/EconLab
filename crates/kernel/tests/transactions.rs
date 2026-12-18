@@ -8,7 +8,7 @@ fn zorp_world() -> World {
         name: name.to_string(),
         value_type,
         optional,
-        default,
+        default: default.into(),
         unit: None,
         mutable: true,
     };
@@ -174,7 +174,7 @@ fn baseline() -> (World, [EntityId; 3]) {
         name: name.to_string(),
         value_type,
         optional,
-        default,
+        default: default.into(),
         unit: None,
         mutable: true,
     };
@@ -371,7 +371,7 @@ fn purse_world() -> World {
                     max: Some(100),
                 },
                 optional: false,
-                default: Value::Integer(10),
+                default: Value::Integer(10).into(),
                 unit: None,
                 mutable: true,
             }],

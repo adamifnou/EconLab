@@ -94,7 +94,7 @@ pub fn business_manifest(plan: &Plan, bakery: &Bakery) -> Manifest {
         name: "owner".to_string(),
         value_type: ValueType::Reference,
         optional: true,
-        default: Value::Null,
+        default: Value::Null.into(),
         unit: None,
         mutable: true,
     });
@@ -105,7 +105,7 @@ pub fn business_manifest(plan: &Plan, bakery: &Bakery) -> Manifest {
             max: None,
         },
         optional: false,
-        default: Value::Integer(0),
+        default: Value::Integer(0).into(),
         unit: None,
         mutable: true,
     });
