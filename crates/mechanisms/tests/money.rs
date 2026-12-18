@@ -232,6 +232,7 @@ fn payer() -> econlab_model::Module {
         },
         default: None,
         unit: None,
+        per_agent: false,
     }];
     payer
 }

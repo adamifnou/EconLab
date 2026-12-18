@@ -41,6 +41,7 @@ fn catalogue() -> Vec<Module> {
                 value_type: ValueType::Boolean,
                 default: None,
                 unit: None,
+                per_agent: false,
             },
             Parameter {
                 name: "count".to_string(),
@@ -50,6 +51,7 @@ fn catalogue() -> Vec<Module> {
                 },
                 default: Some(Value::Integer(3)),
                 unit: Some("sheep".to_string()),
+                per_agent: false,
             },
         ],
         ..module("rich", |_| Ok(()))
@@ -837,6 +839,7 @@ fn values_catalogue() -> Vec<Module> {
         },
         default: None,
         unit: None,
+        per_agent: false,
     };
     let mut parameters: Vec<Parameter> =
         (0..FLOATS.len()).map(|i| float(format!("f{i}"))).collect();
@@ -848,6 +851,7 @@ fn values_catalogue() -> Vec<Module> {
         },
         default: None,
         unit: None,
+        per_agent: false,
     });
     parameters.push(Parameter {
         name: "highest".to_string(),
@@ -857,18 +861,21 @@ fn values_catalogue() -> Vec<Module> {
         },
         default: None,
         unit: None,
+        per_agent: false,
     });
     parameters.push(Parameter {
         name: "text".to_string(),
         value_type: ValueType::String,
         default: None,
         unit: None,
+        per_agent: false,
     });
     parameters.push(Parameter {
         name: "nothing".to_string(),
         value_type: ValueType::String,
         default: Some(Value::Null),
         unit: None,
+        per_agent: false,
     });
     vec![Module {
         parameters,

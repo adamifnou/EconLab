@@ -37,6 +37,7 @@ fn model(fail_at: i64) -> Model {
             },
             default: Some(Value::Integer(0)),
             unit: None,
+            per_agent: false,
         }],
         ..module("grower", install_grower)
     };

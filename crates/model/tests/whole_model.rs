@@ -100,6 +100,7 @@ fn catalogue() -> Vec<Module> {
             },
             default: Some(Value::Integer(2)),
             unit: Some("kg".to_string()),
+            per_agent: false,
         }],
         ..module("grower", install_grower)
     };
