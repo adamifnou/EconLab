@@ -121,10 +121,21 @@ impl Setting {
     }
 }
 
-/// Reads a per-agent parameter. shortcut: an `Own` property is not checked until it is read.
-fn setting(setup: &Setup<'_>, name: &str) -> Result<Setting, Failure> {
+/// Reads a per-agent parameter that runs from `min` to `max`. An `Own` property must be on
+/// `entity_type` and keep every value it can hold in that range.
+fn setting(
+    setup: &mut Setup<'_>,
+    name: &str,
+    entity_type: &str,
+    min: i64,
+    max: Option<i64>,
+) -> Result<Setting, Failure> {
     match setup.parameter(name) {
-        Some(Value::String(property)) => Ok(Setting::Own(property.clone())),
+        Some(Value::String(property)) => {
+            let property = property.clone();
+            check::own_setting(setup.world(), entity_type, &property, min, max)?;
+            Ok(Setting::Own(property))
+        }
         _ => whole(setup, name).map(Setting::Same),
     }
 }

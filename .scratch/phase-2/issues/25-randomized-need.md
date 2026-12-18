@@ -94,3 +94,4 @@ Behaviours, in order:
 - [x] 6. subsistence reserve per household.
 - [x] 7. adjusting_prices price_change per producer.
 - [x] 8. adjusting_prices wage_change per household.
+- [x] 9. Per-agent settings with a missing, non-integer or too-wide property are refused at install.

@@ -29,7 +29,7 @@ pub(crate) fn module() -> Module {
             let household = text(setup, "household")?;
             let labour = text(setup, "labour")?;
             let good = text(setup, "good")?;
-            let reserve = setting(setup, "reserve")?;
+            let reserve = setting(setup, "reserve", &household, 0, None)?;
             let world = setup.world();
             check::entity_type(
                 world,

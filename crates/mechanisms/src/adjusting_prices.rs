@@ -6,7 +6,7 @@ use econlab_model::{Category, Module, Parameter};
 use crate::{
     interface,
     market::{Price, install},
-    optional_text_parameter, setting, text_parameter,
+    optional_text_parameter, setting, text, text_parameter,
 };
 
 /// A percentage from 0 to 100, with no default.
@@ -51,10 +51,9 @@ pub(crate) fn module() -> Module {
             optional_text_parameter("hiring"),
         ],
         install: |setup| {
-            let (wage_change, price_change) = (
-                setting(setup, "wage_change")?,
-                setting(setup, "price_change")?,
-            );
+            let (household, producer) = (text(setup, "household")?, text(setup, "producer")?);
+            let wage_change = setting(setup, "wage_change", &household, 0, Some(100))?;
+            let price_change = setting(setup, "price_change", &producer, 0, Some(100))?;
             install(
                 setup,
                 Price::Own("wage", wage_change),
