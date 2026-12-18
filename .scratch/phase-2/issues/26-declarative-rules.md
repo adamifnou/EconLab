@@ -82,3 +82,4 @@ Execution follows SRS 11.3, once per tick in the rule's phase, after that phase'
 - [x] 4. Conflicts on one property of one entity: higher priority wins, ties go to the earlier rule, independent of entity order.
 - [x] 5. Rules read one snapshot and do not cascade; they run after their phase's modules (tests passed on arrival).
 - [x] 6. An overflowing `add` or a winner outside its bounds fails the step naming rule, entity and property; nothing from that tick's rules commits.
+- [x] 7. `Model::start` refuses, naming the rule: unknown type, property or phase; immutable or non-integer property; duplicate id; unknown policy.

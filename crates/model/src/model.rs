@@ -70,6 +70,7 @@ impl Model {
         }
         check_spreads(&manifest.initial, &manifest.entity_types)?;
         check_ranges(&manifest.initial, &manifest.entity_types)?;
+        crate::rules::check(&manifest.rules, &manifest.entity_types, &manifest.phases)?;
         create_initial(&mut world, &manifest.initial, manifest.seed)
             .map_err(ManifestError::Initial)?;
         let mut processes = vec![];

@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use econlab_kernel::{EntityId, Process, Tick, Value, ValueType};
+use econlab_kernel::{EntityId, EntityType, Process, Tick, Value, ValueType};
+
+use crate::error::ManifestError;
 use serde::{Deserialize, Serialize};
 
 /// When `when` holds for an entity of `entity_type`, `then` applies.
@@ -62,6 +64,47 @@ pub enum Change {
     Add,
     AtLeast,
     AtMost,
+}
+
+/// Refuses the first rule, active or not, that could never work. Add new refusals here.
+pub(crate) fn check(
+    rules: &[Rule],
+    types: &[EntityType],
+    phases: &[String],
+) -> Result<(), ManifestError> {
+    for (index, rule) in rules.iter().enumerate() {
+        let refuse = |reason: String| ManifestError::Rule {
+            rule: rule.id.clone(),
+            reason,
+        };
+        if rules[..index].iter().any(|earlier| earlier.id == rule.id) {
+            return Err(refuse(format!("is listed twice: {}", rule.id)));
+        }
+        if rule.policy != "priority" {
+            return Err(refuse(format!("has an unknown policy {}", rule.policy)));
+        }
+        if !phases.contains(&rule.phase) {
+            return Err(refuse(format!("is in an unknown phase {}", rule.phase)));
+        }
+        let Some(kind) = types.iter().find(|t| t.name == rule.entity_type) else {
+            return Err(refuse(format!(
+                "is about an unknown type {}",
+                rule.entity_type
+            )));
+        };
+        for (name, changes) in [(&rule.when.property, false), (&rule.then.property, true)] {
+            let Some(property) = kind.properties.iter().find(|p| p.name == *name) else {
+                return Err(refuse(format!("uses {name}, which {} lacks", kind.name)));
+            };
+            if !matches!(property.value_type, ValueType::Integer { .. }) {
+                return Err(refuse(format!("uses {name}, which is not a whole number")));
+            }
+            if changes && !property.mutable {
+                return Err(refuse(format!("changes {name}, which is fixed")));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// One process per phase that has active rules, run after that phase's module processes.

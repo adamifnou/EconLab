@@ -70,6 +70,11 @@ pub enum ManifestError {
         entity_type: String,
         reason: &'static str,
     },
+    /// A rule that cannot work; `reason` says why and names the culprit.
+    Rule {
+        rule: String,
+        reason: String,
+    },
     Schedule(ScheduleError),
 }
 
@@ -103,6 +108,7 @@ impl fmt::Display for ManifestError {
                 f,
                 "starting group {group} ({entity_type}) has a range that {reason}"
             ),
+            Self::Rule { rule, reason } => write!(f, "rule {rule} {reason}"),
             Self::Initial(reason) => write!(f, "the initial entities cannot be created: {reason}"),
             Self::UnknownModule(id) => write!(f, "module {id} is not in the catalogue"),
             Self::WrongModuleVersion {
