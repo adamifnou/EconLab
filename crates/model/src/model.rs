@@ -217,7 +217,7 @@ fn create_initial(
         // Dropped without commit, so the trial entities and their event vanish.
         let mut trial = world.begin(info())?;
         for (index, group) in groups.iter().enumerate().filter(|(_, g)| g.count == 0) {
-            let stream = draws.for_entity(stream_key(index as u64));
+            let stream = draws.split(index as u64);
             create_entities(&mut trial, group, 1, &stream, None)?;
         }
     }
@@ -227,7 +227,7 @@ fn create_initial(
     let mut setup = world.begin(info())?;
     let mut created = vec![];
     for (index, group) in groups.iter().enumerate() {
-        let stream = draws.for_entity(stream_key(index as u64));
+        let stream = draws.split(index as u64);
         create_entities(&mut setup, group, group.count, &stream, Some(&mut created))?;
     }
     setup.commit()?;
@@ -286,14 +286,8 @@ fn check_spreads(groups: &[EntityGroup], types: &[EntityType]) -> Result<(), Man
     Ok(())
 }
 
-/// An id made only to split a random stream. shortcut: `EntityId` has no public constructor, so it
-/// is read from its number; give the kernel one if more callers need it.
-fn stream_key(number: u64) -> EntityId {
-    serde_json::from_value(json!(number)).expect("an id is a number")
-}
-
 /// Adds `count` active, stocked entities of the group to the transaction, appending their ids to
-/// `created`. Member `m` draws its ranges from `stream.for_entity(m)`. Member `i` of a spread points at `created[first + i % over]`; `check_spreads` has
+/// `created`. Member `m` draws its ranges from `stream.split(m)`. Member `i` of a spread points at `created[first + i % over]`; `check_spreads` has
 /// made sure that exists.
 fn create_entities(
     setup: &mut Transaction<'_>,
@@ -311,7 +305,7 @@ fn create_entities(
     let plain = values.len();
     for member in 0..u64::from(count) {
         values.truncate(plain);
-        let mut draws = stream.for_entity(stream_key(member));
+        let mut draws = stream.split(member);
         for (name, value) in &group.values {
             if let GroupValue::Between(Between { low, high }) = value {
                 // shortcut: a low above high panics here, until the manifest check refuses it.
