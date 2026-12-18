@@ -18,15 +18,15 @@ fn whole(name: &str, max: Option<i64>) -> Property {
     }
 }
 
-#[test]
-fn a_step_in_what_is_observed_pulls_the_expectation_up_by_the_speed_share_each_day() {
-    // One household observing 200, expecting 100.00 (10000 hundredths), carry 0, speed 25%.
+/// One household with this observed value, starting expectation (hundredths) and speed, carry 0:
+/// its `expected` after each of `days` days.
+fn expected_history(observed: i64, expected: i64, speed: i64, days: usize) -> Vec<i64> {
     let mut agent = household(3, 0, 0);
     for (name, value) in [
-        ("observed", 200),
-        ("expected", 10_000),
+        ("observed", observed),
+        ("expected", expected),
         ("carry", 0),
-        ("speed", 25),
+        ("speed", speed),
     ] {
         agent
             .values
@@ -52,13 +52,8 @@ fn a_step_in_what_is_observed_pulls_the_expectation_up_by_the_speed_share_each_d
         version: 1,
         parameters: vec![],
     });
-    for (name, value) in [
-        ("agent", "household"),
-        ("observed", "observed"),
-        ("expected", "expected"),
-        ("carry", "carry"),
-        ("speed", "speed"),
-    ] {
+    for name in ["agent", "observed", "expected", "carry", "speed"] {
+        let value = if name == "agent" { "household" } else { name };
         set_parameter(
             &mut manifest,
             "adaptive_expectations",
@@ -69,12 +64,26 @@ fn a_step_in_what_is_observed_pulls_the_expectation_up_by_the_speed_share_each_d
 
     let mut model = Model::start(manifest, &catalogue()).unwrap();
     let id = model.world().entity_ids().next().unwrap();
-    for day in 1..=20 {
-        let (_, failure) = model.step_days(1);
-        assert_eq!(failure, None);
-        let Ok(Value::Integer(expected)) = model.world().property(id, "expected") else {
-            panic!("expected");
-        };
+    (0..days)
+        .map(|_| {
+            let (_, failure) = model.step_days(1);
+            assert_eq!(failure, None);
+            let Ok(Value::Integer(expected)) = model.world().property(id, "expected") else {
+                panic!("expected");
+            };
+            expected
+        })
+        .collect()
+}
+
+#[test]
+fn a_step_in_what_is_observed_pulls_the_expectation_up_by_the_speed_share_each_day() {
+    // Observing 200, expecting 100.00 (10000 hundredths), speed 25%.
+    for (at, expected) in expected_history(200, 10_000, 25, 20)
+        .into_iter()
+        .enumerate()
+    {
+        let day = at as i32 + 1;
         let reference = 100.0 * (200.0 - 100.0 * 0.75_f64.powi(day));
         assert!(
             (expected as f64 - reference).abs() <= 1.0,
@@ -85,5 +94,20 @@ fn a_step_in_what_is_observed_pulls_the_expectation_up_by_the_speed_share_each_d
             2 => assert_eq!(expected, 14_375),
             _ => {}
         }
+    }
+}
+
+#[test]
+fn with_constant_input_the_expectation_reaches_it_exactly_from_either_side_and_stays() {
+    // Observed 10 is 1000 hundredths.
+    for (speed, start, days) in [(50, 900, 30), (50, 1100, 30), (1, 999, 200), (1, 1001, 200)] {
+        let history = expected_history(10, start, speed, days);
+        let first = history.iter().position(|e| *e == 1000);
+        let first = first.unwrap_or_else(|| panic!("speed {speed} from {start}: {history:?}"));
+        assert!(
+            history[first..].iter().all(|e| *e == 1000),
+            "speed {speed} from {start}: left 1000 after day {}",
+            first + 1
+        );
     }
 }
