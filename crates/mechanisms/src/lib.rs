@@ -7,6 +7,7 @@ mod check;
 mod fixed_money;
 mod issued_money;
 mod market;
+mod materials_recipe;
 mod population;
 mod posted_prices;
 mod recipe;
@@ -32,6 +33,7 @@ pub fn catalogue() -> Vec<Module> {
     vec![
         subsistence::module(),
         recipe::module(),
+        materials_recipe::module(),
         administrative_allocation::module(),
         fixed_money::module(),
         posted_prices::module(),
