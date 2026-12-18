@@ -2,9 +2,9 @@
 
 A **world** is an economy you describe and then run. You say who lives in it, what they own and which rules they follow. EconLab runs it one day at a time.
 
-For now, worlds are written in Rust. You don't need to know Rust well: you can copy the examples here and change the values. Every Rust example here is run by `cargo test`.
+A world can be written in Rust, or saved as a manifest file (JSON) that you edit by hand or in the browser editor. You don't need to know Rust well: you can copy the examples here and change the values. Every Rust example here is run by `cargo test`.
 
-You need Rust installed and a copy of this repository.
+You need Rust installed and a copy of this repository. The browser editor also needs Node 26 and `wasm-pack`.
 
 ## Change an existing world
 
@@ -100,6 +100,7 @@ A world is described by a **manifest**, which has these parts:
 | `absent` | the parts of an economy you are leaving out on purpose |
 | `calendar`, `phases` | what a day is, and the order things happen in it |
 | `seed` | the source of chance |
+| `rules` | optional small rules that change a property, from [Rules](#rules) |
 
 Here is an island where four fishers share one boat. Three hours of work catch one fish, and each fisher eats two fish a day.
 
@@ -258,9 +259,54 @@ Starting values can differ from one member of a group to the next. Give a whole-
 
 Each member draws its own whole number from `low` to `high`, both included. The draws follow the manifest's `seed`, so the same seed gives the same worlds. A range is refused if `low` is above `high`, if the property isn't a whole number, or if it lies outside the property's bounds.
 
+A reference property, such as a person's `home`, can't use a range. Instead, a **spread** gives each member of a group a different entity. It names the first entity and how many to cycle over:
+
+```json
+{"Spread": {"entity_type": "household", "first": 0, "over": 1000}}
+```
+
+Member `i` of the group refers to entity `first + (i mod over)`, in order. The entities are numbered in the order they are created, group by group. So 1,000 people spread over 1,000 households give one person to each household, and 2,000 give two. A spread is refused if its property isn't a reference, if it reaches past the entities created before its group, or if it points at the wrong type. The refusal names the group.
+
+## Save, load and edit a world as a file
+
+A manifest saves as a JSON file, with `"format": 1` first. `Manifest::to_text` gives the text and `Manifest::from_text` reads it back, unchanged. Writing the file to disk is up to you, for example with `std::fs::write`:
+
+```rust
+use econlab_mechanisms::village;
+use econlab_model::Manifest;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let manifest = village();
+    let text = manifest.to_text();
+    let loaded = Manifest::from_text(&text)?;
+    assert_eq!(loaded, manifest);
+    Ok(())
+}
+```
+
+`from_text` refuses a file that is not JSON (with the line and column), that has no `format` or a format other than 1, or that has a field missing, unknown or of the wrong type. The message names the field. A file that reads cleanly but describes a broken economy is refused when the model starts, like any manifest.
+
+The `examples` folder at the root of the repository has three worlds as files: `first-village.json`, `growth-village.json` and `varied-village.json`. Open one as a starting point.
+
+### In the browser editor
+
+The browser editor opens, edits, checks and runs a manifest with no code. To start it, run `npm run dev` in the repository and open the address that Vite prints. Then:
+
+| Action | What happens |
+|---|---|
+| Open example | loads one of the example files |
+| Open file | loads a `.json` file of your own. A file that is refused still opens, so you can fix it. |
+| Forms | edit the model's name, version and seed, its calendar and phases, entity types, resources, starting groups and modules |
+| Save | downloads the file as `<name>.json`. A file that can't be read is not saved. A world that is refused can be saved, so unfinished work is kept. |
+| Run for N days or years | runs a copy of the world as it is. Run is only enabled when the check passes. |
+
+The editor checks the world after every change and shows the reason if it is refused. While it runs, the results show the number living per type, the total stock per resource, and each numeric property's sum or mean, as charts. A table gives the latest day. Pause, Resume and Stop control the run. Stop keeps the results so far.
+
 ## Modules
 
 Each module is one piece of an economy. This is all of them. A setting without a default must be given.
+
+Some settings can be `{"String": "<property>"}` instead of a number. Each agent then uses its own value of that property, instead of one number for all. A plain number still means the same for everyone. The settings that accept this are `reserve` in `subsistence` and `random_need`, `variation` in `random_need`, and `wage_change` and `price_change` in `adjusting_prices`. The property must be required and whole, and its bounds must keep every value inside the setting's own range. For `wage_change` and `price_change` that range is 0 to 100.
 
 ### `subsistence` (version 2, category Behavior)
 
@@ -314,6 +360,18 @@ Producers turn labour into a good, in whole batches.
 | `labour_per_batch`, `good_per_batch` | how much labour makes how much of the good, both from 1 |
 
 The labour must be transformable.
+
+### `materials_recipe` (version 1, category Production)
+
+Producers turn labour and a material into a good, in whole batches. Each day a producer makes as many batches as its labour and its material both allow. Leftover labour and material stay with it. The material comes from starting stocks, since nothing moves it between producers yet.
+
+| Setting | Meaning |
+|---|---|
+| `producer` | the type that produces |
+| `labour`, `material`, `good` | the resources it uses and makes; all three must be different |
+| `labour_per_batch`, `material_per_batch`, `good_per_batch` | how much of each makes how much good, all from 1 |
+
+The labour and the material must be transformable. Like `recipe`, it provides `production`, so `business` and the allocation modules work with it. Use it in place of `recipe`.
 
 ### `administrative_allocation` (version 2, category Allocation)
 
@@ -1133,4 +1191,7 @@ If a day fails, `step()` returns an error and the simulation stops at the last d
 ## What isn't possible yet
 
 - Rules with more than one condition or action, or rules about money, resources or other entities.
+- Rules, spread values and ranges in the browser editor, which has no forms for them. Write them in the file.
+- Making a new mechanism without Rust. A module is written in `crates/mechanisms`, and a file can only use the modules listed in the catalogue.
+- Moving a material from one producer to another, such as a farm selling wheat to a bakery.
 - Changing a world by hand while it runs.
