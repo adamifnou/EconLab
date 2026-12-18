@@ -87,3 +87,4 @@ Behaviours, in order:
 11. `random_need` with variation 0 equals `subsistence` with each allocation module.
 12. `random_need` `variation` per household.
 13. `examples/varied-village.json`: a varied growth-village passing the daily checks for a year.
+- [x] 2. Between ranges in starting groups (a later refactor replaces the id shortcut with Random::split).

@@ -107,6 +107,7 @@ fn expanded(manifest: &Manifest) -> Manifest {
                 .iter()
                 .map(|(name, value)| match value {
                     GroupValue::Plain(value) => (name.clone(), value.clone().into()),
+                    GroupValue::Between(_) => (name.clone(), value.clone()),
                     GroupValue::Spread(s) => {
                         let reference = serde_json::json!({"Reference": s.first + i % s.over});
                         (

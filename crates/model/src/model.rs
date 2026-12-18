@@ -3,13 +3,13 @@
 use std::ops::{Deref, DerefMut};
 
 use econlab_kernel::{
-    EntityId, EntityType, Schedule, Simulation, Status, Transaction, TransactionError,
+    EntityId, EntityType, Random, Schedule, Simulation, Status, Transaction, TransactionError,
     TransactionInfo, Value, ValueType, World, engine_version,
 };
 use serde_json::{Map, json};
 
 use crate::error::ManifestError;
-use crate::manifest::{Category, EntityGroup, GroupValue, Manifest};
+use crate::manifest::{Between, Category, EntityGroup, GroupValue, Manifest};
 use crate::module::{Module, Setup};
 
 /// A running simulation and the manifest it was started from.
@@ -69,7 +69,8 @@ impl Model {
                 .map_err(ManifestError::Registration)?;
         }
         check_spreads(&manifest.initial, &manifest.entity_types)?;
-        create_initial(&mut world, &manifest.initial).map_err(ManifestError::Initial)?;
+        create_initial(&mut world, &manifest.initial, manifest.seed)
+            .map_err(ManifestError::Initial)?;
         let mut processes = vec![];
         for (module, used) in modules.into_iter().zip(&manifest.modules) {
             let mut setup = Setup {
@@ -199,7 +200,12 @@ impl DerefMut for Model {
 
 /// Creates every group's entities, active and stocked, in one `"setup"` transaction at tick 0.
 /// An empty group creates nothing but is checked as if it had one entity.
-fn create_initial(world: &mut World, groups: &[EntityGroup]) -> Result<(), TransactionError> {
+fn create_initial(
+    world: &mut World,
+    groups: &[EntityGroup],
+    seed: u64,
+) -> Result<(), TransactionError> {
+    let draws = Random::new(seed, "starting-groups");
     let info = || TransactionInfo {
         kind: "setup".to_string(),
         tick: 0,
@@ -210,8 +216,9 @@ fn create_initial(world: &mut World, groups: &[EntityGroup]) -> Result<(), Trans
     if groups.iter().any(|group| group.count == 0) {
         // Dropped without commit, so the trial entities and their event vanish.
         let mut trial = world.begin(info())?;
-        for group in groups.iter().filter(|group| group.count == 0) {
-            create_entities(&mut trial, group, 1, None)?;
+        for (index, group) in groups.iter().enumerate().filter(|(_, g)| g.count == 0) {
+            let stream = draws.for_entity(stream_key(index as u64));
+            create_entities(&mut trial, group, 1, &stream, None)?;
         }
     }
     if groups.iter().all(|group| group.count == 0) {
@@ -219,8 +226,9 @@ fn create_initial(world: &mut World, groups: &[EntityGroup]) -> Result<(), Trans
     }
     let mut setup = world.begin(info())?;
     let mut created = vec![];
-    for group in groups {
-        create_entities(&mut setup, group, group.count, Some(&mut created))?;
+    for (index, group) in groups.iter().enumerate() {
+        let stream = draws.for_entity(stream_key(index as u64));
+        create_entities(&mut setup, group, group.count, &stream, Some(&mut created))?;
     }
     setup.commit()?;
     Ok(())
@@ -278,13 +286,20 @@ fn check_spreads(groups: &[EntityGroup], types: &[EntityType]) -> Result<(), Man
     Ok(())
 }
 
+/// An id made only to split a random stream. shortcut: `EntityId` has no public constructor, so it
+/// is read from its number; give the kernel one if more callers need it.
+fn stream_key(number: u64) -> EntityId {
+    serde_json::from_value(json!(number)).expect("an id is a number")
+}
+
 /// Adds `count` active, stocked entities of the group to the transaction, appending their ids to
-/// `created`. Member `i` of a spread points at `created[first + i % over]`; `check_spreads` has
+/// `created`. Member `m` draws its ranges from `stream.for_entity(m)`. Member `i` of a spread points at `created[first + i % over]`; `check_spreads` has
 /// made sure that exists.
 fn create_entities(
     setup: &mut Transaction<'_>,
     group: &EntityGroup,
     count: u32,
+    stream: &Random,
     mut created: Option<&mut Vec<EntityId>>,
 ) -> Result<(), TransactionError> {
     let mut values: Vec<(&str, Value)> = vec![];
@@ -296,7 +311,14 @@ fn create_entities(
     let plain = values.len();
     for member in 0..u64::from(count) {
         values.truncate(plain);
+        let mut draws = stream.for_entity(stream_key(member));
         for (name, value) in &group.values {
+            if let GroupValue::Between(Between { low, high }) = value {
+                // shortcut: a low above high panics here, until the manifest check refuses it.
+                let n = draws.between(*low, *high).expect("low is not above high");
+                values.push((name.as_str(), Value::Integer(n)));
+                continue;
+            }
             // The trial of an empty group has no entities to point at, so it leaves spreads unset.
             let (GroupValue::Spread(spread), Some(created)) = (value, created.as_deref()) else {
                 continue;
