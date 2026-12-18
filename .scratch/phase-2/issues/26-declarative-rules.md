@@ -3,10 +3,10 @@
 **Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** none
-**SRS:** 11.1 to 11.4, 11.6, 3.2, 5.1, 22 (Phase 2, "basic declarative rules"), AC-09
+**SRS:** 11.1 to 11.4, 11.6, 23.3, 3.2, 5.1, 22 (Phase 2, "basic declarative rules"), AC-04, AC-09, AC-10
 **ADRs:** 0005, 0006, 0007, new 0010
-**Test seams:** `Manifest::from_text`, `Model::start` and `step_days` in `crates/model/tests/`; that the kernel depends on no mechanism, through `npm run check:kernel-deps`.
-**Test command:** `cargo test`
+**Test seams:** `Manifest::from_text`, `Model::start` and `step_days` in `crates/model/tests/`; `Setup::guard` through `fixed_money` and `issued_money` in `crates/mechanisms/tests/`; the editor's manifest-text functions in Vitest; open and save byte equality in Playwright; that the kernel depends on no mechanism, through `npm run check:kernel-deps`.
+**Test command:** `cargo test`, then `npm run test:ui`, then `npm run test:browser`
 
 ## Goal
 
@@ -27,40 +27,51 @@ A new top-level manifest section, `rules`, a list (ADR 0010 records why it is no
 | active | yes or no |
 | phase | one of the model's phases |
 | priority | whole number |
+| policy | how conflicts resolve; only `priority` for now |
 | entity_type | the entities it looks at |
 | when | one condition: an integer property compared (`<`, `<=`, `=`, `>=`, `>`, `!=`) with a whole number |
 | then | one action on an integer property of the same entity: `set`, `add`, `at_least` or `at_most` a whole number |
 
-Execution follows SRS 11.3, once per tick in the rule's phase:
+A rule's constraints (SRS 11.2) are its property's declared minimum and maximum, checked at commit.
 
-1. **Evaluate:** every active rule of the phase reads the same state.
+Execution follows SRS 11.3, once per tick in the rule's phase, after that phase's module processes:
+
+1. **Evaluate:** every active rule of the phase reads the same state, for living (active) entities only.
 2. **Propose:** each matching entity yields a proposal (rule, entity, property, new value).
 3. **Resolve:** when proposals hit the same property of the same entity, the higher priority wins; equal priorities go to the earlier rule in the list.
 4. **Commit:** the winners are applied in one transaction, which validates them like any other change.
 
 ## Design limits
 
-- Rules may not touch money properties (ADR 0006), immutable properties or resources. `Model::start` refuses them, naming the rule.
-- Whole numbers, checked arithmetic. An overflow fails the step like any other.
+- Rules may not touch guarded properties, immutable properties or resources. A module marks the properties it guards at install with `Setup::guard(type, property)`; `fixed_money` and `issued_money` guard their money property. The model layer never names "money" itself (SRS 3.2). `Model::start` refuses a rule on a guarded property, naming the rule.
+- Whole numbers, checked arithmetic. An overflow, or a result outside the property's declared bounds, fails the step and names the rule, entity and property. Nothing from that tick's rules is committed. A silent clamp would be an unstated assumption (SRS 2.2).
+- No cascading (SRS 23.3): rules run in one pass per tick. A change a rule commits is first seen by rules on the next tick.
+- A rule reads only its own entity's properties, so it cannot aim at an aggregate ("Emergence, not imposition", `.scratch/smarter-agents/spec.md`). Rules may write properties a module also writes, such as `need_today`; ADR 0010 states the order this produces.
 - The kernel stays mechanism-free (SRS 3.2): rules are installed by the model layer as an ordinary process.
 
 ## Out of scope
 
-- Several conditions, AND/OR, fuzzy rules (Phase 4), actions on resources or money, other conflict policies than priority.
+- Several conditions, AND/OR, fuzzy rules (Phase 4), actions on resources or money, conflict policies other than priority (the `policy` field leaves room for min, max, add and weighted in Phase 4 without a format change).
 - An editor for rules. The editor opens and saves a file with rules unchanged.
 
 ## Acceptance criteria
 
-- [ ] A rule raises low `hours` to 4 in its phase, and only for matching entities.
-- [ ] Two rules on the same property: the higher priority wins; a tie goes to the earlier one.
-- [ ] During evaluation no state changes: a second rule sees the values from before the first rule's proposal.
+- [ ] A rule raises `hours` below 4 to 4 in its phase, only for matching living entities; all others are unchanged.
+- [ ] Two rules on the same property: the higher priority wins; a tie goes to the earlier rule in the list; the result does not depend on the order entities are visited.
+- [ ] Evaluation reads one snapshot: a second rule sees the values from before the first rule's proposal, and a committed rule change is first seen by rules on the next tick.
+- [ ] Rules of a phase run after that phase's module processes; ADR 0010 states it and a test shows it.
 - [ ] An inactive rule does nothing.
-- [ ] Refusals at start: unknown type, property or phase, a money, immutable or non-integer property, a duplicate id.
-- [ ] Rules round-trip through manifest files and through the browser's open and save.
-- [ ] ADR 0010 exists. The economist reviewer passes it. `npm run check` passes.
+- [ ] An `add` that overflows, or a result outside the property's declared min or max, fails the step with a message naming the rule, entity and property, and nothing from that tick's rules is committed.
+- [ ] Refusals at start, each naming the rule: unknown entity type, property or phase; a guarded, immutable or non-integer property; a duplicate id; an unknown policy.
+- [ ] Checkpoint and resume with an active rule gives the same final state as an uninterrupted run.
+- [ ] A manifest without `rules` loads and runs exactly as before (summaries equal for the three examples).
+- [ ] Rules round-trip byte for byte through manifest files and the browser's open and save.
+- [ ] `docs/creating-worlds.md` has a Rules section with a doctested example, and its "What isn't possible yet" is updated.
+- [ ] ADR 0010 exists and the economist reviewer passes it. The kernel gains no rule or money concept (`check:kernel-deps`). `npm run check` passes.
 
 ## Decisions
 
 1. Rules live in a new `rules` section of the manifest (user, 2026-12-13).
+2. Triage by the economist on the user's delegation (2026-12-18): a `policy` field accepting only `priority`; constraints are the property's declared bounds, a violation fails the step; rules run after the phase's modules, in one pass, without cascading; living entities only; modules guard properties with `Setup::guard`, so the model layer never names money; rules read only their own entity.
 
 ## Progress

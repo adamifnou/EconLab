@@ -1,0 +1,28 @@
+# 44: Balance sheets with debt, checked as a stock-flow consistent matrix
+
+**Status:** needs-info
+**Level:** Critical
+**Blocked by:** 27
+**SRS:** 6.1, 6.4, 16.1, AC-03, 3.2
+**Test seams:** the accounting module through `step_days` in `crates/mechanisms/tests/`; `check:kernel-deps` (Master's proposal: confirm at delivery)
+**Test command:** `cargo test`
+
+## Goal
+
+An optional accounting module, outside the kernel. Every claim is one entity's asset and another's liability. Each tick, the balance-sheet and transaction-flow matrices are checked exactly (Godley and Lavoie 2007). This unblocks banks, loans, interest, insolvency and taxes, to be split into later tickets.
+
+**Needs the user:** the Phase 3 accounting ADR.
+
+## Acceptance criteria
+
+- [ ] A loan of 1,000: the lender has −1,000 money and +1,000 claim, the borrower +1,000 money and +1,000 liability, and their combined net worth is unchanged.
+- [ ] Every instrument row sums to 0 each tick, and flow rows and columns sum to 0; a failure stops the step and names the instrument.
+- [ ] The change in net worth equals saving.
+- [ ] Without the module, everything runs as before (AC-13).
+- [ ] The kernel is unchanged.
+
+## Decisions
+
+1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
+
+## Progress
