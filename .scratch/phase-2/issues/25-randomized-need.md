@@ -98,3 +98,4 @@ Behaviours, in order:
 - [x] 10. random_need draws need_today within need ± variation, keyed per household.
 - [x] 11. random_need with variation 0 equals subsistence under each allocation; demand uses today's draw.
 - [x] 12. random_need variation per household.
+- [x] 13. examples/varied-village.json runs a year with daily checks and agents that differ.
