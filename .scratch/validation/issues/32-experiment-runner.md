@@ -31,6 +31,31 @@ Needed by the docking tickets (36, 43), by the direction tests the smarter-agent
 
 2. Confirmed by the user at delivery (2026-12-19): one JSON output file holding metadata, the causality note, tidy rows and per-scenario summaries; scenarios override or sweep module parameters only.
 
+3. Experiment file (Master's design, 2026-12-19). JSON:
+   ```json
+   {
+     "manifest": "../../examples/varied-village.json",
+     "days": 30,
+     "seeds": [1, 2, 3],
+     "baseline": "base",
+     "scenarios": [
+       {"name": "base", "overrides": []},
+       {"name": "big batches", "overrides": [{"module": "recipe", "parameter": "good_per_batch", "value": {"Integer": 6}}]}
+     ],
+     "sweeps": [{"name": "batch", "module": "recipe", "parameter": "good_per_batch", "values": [{"Integer": 3}, {"Integer": 5}]}],
+     "metrics": [
+       {"name": "households", "count": "household"},
+       {"name": "unmet", "distribution": {"entity_type": "household", "property": "unmet"}}
+     ]
+   }
+   ```
+   - `manifest` is a path relative to the experiment file; the command-line tool reads it. The library takes both texts: `Experiment::from_text(experiment: &str, manifest: &str, catalogue: &[Module]) -> Result<Experiment, ExperimentError>`.
+   - The `seed` in each run replaces the manifest's seed. Every scenario runs on every seed.
+   - Each sweep value adds one scenario after the listed ones, named `<sweep name>=<value>` with the value's plain JSON (`batch=3`).
+   - `count` records the living entities of a type. `distribution` records `<name>.min`, `.p10`, `.p25`, `.median`, `.p75`, `.p90`, `.max`, `.mean`, `.sd`, `.gini` over a whole-number property of the living entities of a type; a statistic that is undefined (no living entities, or Gini of negative values or a zero total) is `null`.
+   - Refused before any run: unknown module or parameter, a value the module refuses, unknown entity type or property, a non-whole-number property, no seeds, a repeated seed or scenario name, an unknown baseline, `days` of 0, unknown fields.
+   - Rows are recorded after every tick, in the order scenario, seed, tick, metric (as listed). Summaries are per scenario, metric and tick across seeds, over the non-null values; paired differences against the baseline use the seeds where both are non-null.
+
 ## Progress
 - Gini of non-negative whole numbers, exact sums (none for empty, negative or zero total).
 - Distribution of whole-number values: min, nearest-rank p10–p90, max, mean, population sd, Gini.
