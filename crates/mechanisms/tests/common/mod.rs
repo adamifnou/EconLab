@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod business;
+pub mod expectations;
 pub mod population;
 
 use econlab_kernel::StepError;

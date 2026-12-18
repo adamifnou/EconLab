@@ -1,5 +1,6 @@
 //! The economic modules a manifest can choose from: SRS 3.1's Layer 4.
 
+mod adaptive_expectations;
 mod adjusting_prices;
 mod administrative_allocation;
 mod business;
@@ -43,6 +44,7 @@ pub fn catalogue() -> Vec<Module> {
         population::module(),
         business::module(),
         random_need::module(),
+        adaptive_expectations::module(),
     ]
 }
 
