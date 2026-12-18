@@ -94,14 +94,31 @@ impl World {
                 ));
             }
             check_constraints(&property.name, &property.value_type)?;
-            // shortcut: a ranged default is not checked yet, the next behaviour refuses bad ranges.
-            if let DefaultValue::Fixed(default) = &property.default {
-                property.check_value(default).map_err(|reason| {
-                    RegistrationError::InvalidDefault {
-                        property: property.name.clone(),
-                        reason,
+            match &property.default {
+                DefaultValue::Fixed(default) => {
+                    property.check_value(default).map_err(|reason| {
+                        RegistrationError::InvalidDefault {
+                            property: property.name.clone(),
+                            reason,
+                        }
+                    })?;
+                }
+                DefaultValue::Between { low, high } => {
+                    let holds = match property.value_type {
+                        ValueType::Integer { min, max } => {
+                            low <= high
+                                && min.is_none_or(|m| *low >= m)
+                                && max.is_none_or(|m| *high <= m)
+                        }
+                        _ => false,
+                    };
+                    if !holds {
+                        return Err(RegistrationError::InvalidRange {
+                            entity_type: entity_type.name.clone(),
+                            property: property.name.clone(),
+                        });
                     }
-                })?;
+                }
             }
         }
         let table = Table::new(entity_type.properties.iter().map(|p| &p.value_type));
@@ -164,7 +181,7 @@ impl World {
                         stream
                             .split(position as u64)
                             .between(*low, *high)
-                            .expect("a range's low is not above its high"), // shortcut: refused at registration in the next behaviour
+                            .expect("registration refused a range with low above high"),
                     ),
                 },
             )

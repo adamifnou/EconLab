@@ -36,6 +36,11 @@ pub enum RegistrationError {
         property: String,
         reason: ValueError,
     },
+    /// A ranged default that cannot hold: low above high, outside the bounds, or not an integer.
+    InvalidRange {
+        entity_type: String,
+        property: String,
+    },
     EmptyResourceName,
     DuplicateResourceName(String),
     /// The string is the resource.
@@ -332,6 +337,13 @@ impl fmt::Display for RegistrationError {
             Self::InvalidDefault { property, reason } => {
                 write!(f, "the default of property {property} is invalid: {reason}")
             }
+            Self::InvalidRange {
+                entity_type,
+                property,
+            } => write!(
+                f,
+                "the range default of property {property} of type {entity_type} must run low to high inside the bounds of an integer property"
+            ),
             Self::EmptyResourceName => write!(f, "a resource needs a name"),
             Self::DuplicateResourceName(name) => {
                 write!(f, "resource {name} is already registered")

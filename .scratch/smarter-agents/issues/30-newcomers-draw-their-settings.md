@@ -38,3 +38,4 @@ Triage by the economist on the user's delegation (2026-12-18):
 
 ## Progress
 - Kernel: a property's default may be `Between`; an entity created without it draws from `Random::new(seed, "defaults").for_entity(id).split(position)`. `World::with_seed`; `Simulation::start` and `Model::start` set the seed.
+- Kernel: registration refuses a ranged default with low above high, outside the bounds, or on a non-integer property, naming type and property. An explicit value wins.
