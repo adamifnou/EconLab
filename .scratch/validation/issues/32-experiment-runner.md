@@ -32,3 +32,4 @@ Needed by the docking tickets (36, 43), by the direction tests the smarter-agent
 2. Confirmed by the user at delivery (2026-12-19): one JSON output file holding metadata, the causality note, tidy rows and per-scenario summaries; scenarios override or sweep module parameters only.
 
 ## Progress
+- Gini of non-negative whole numbers, exact sums (none for empty, negative or zero total).
