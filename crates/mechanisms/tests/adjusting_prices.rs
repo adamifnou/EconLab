@@ -1030,3 +1030,72 @@ fn a_per_agent_wage_change_is_read_from_each_households_own_property() {
     assert_eq!(wage(ids[0]), Value::Integer(135));
     assert_eq!(wage(ids[1]), Value::Integer(75));
 }
+
+fn install_retune(setup: &mut Setup<'_>) -> Installed {
+    setup.add_process(daily("retune", "demographics", |tick| {
+        if tick.number() == 2 {
+            let shop = tick
+                .entity_ids()
+                .find(|id| tick.property(*id, "step").is_ok())
+                .unwrap();
+            let mut tx = tick.begin("retune", None, &[], &[])?;
+            tx.set_property(shop, "step", Value::Integer(50))?;
+            finish(tx)?;
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+#[test]
+fn a_per_agent_price_change_is_read_when_used_so_a_changed_property_changes_the_next_reprice() {
+    // One producer keeps unsold bread at 200: day 1 at its own 10% (to 180), then day 2 begins
+    // by setting it to 50%, so day 2 lowers 180 by 90.
+    let mut manifest = adjusting_manifest((0, 0), 1, &[(0, 0, 0, 1)], &[(0, 2, 200)]);
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "bakery")
+        .unwrap()
+        .properties
+        .push(econlab_kernel::Property {
+            name: "step".to_string(),
+            value_type: econlab_kernel::ValueType::Integer {
+                min: Some(0),
+                max: Some(100),
+            },
+            optional: false,
+            default: Value::Integer(0),
+            unit: None,
+            mutable: true,
+        });
+    manifest.initial[1]
+        .values
+        .push(("step".to_string(), Value::Integer(10).into()));
+    manifest.modules.push(uses("retune"));
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "adjusting_prices")
+        .unwrap();
+    for (name, value) in &mut used.parameters {
+        if name == "price_change" {
+            *value = Value::String("step".to_string());
+        }
+    }
+    let mut modules = market_modules();
+    modules.push(module("retune", vec![], vec![], vec![], install_retune));
+
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let shop = model.world().entity_ids().nth(1).unwrap();
+    model.step().unwrap();
+    assert_eq!(
+        model.world().property(shop, "price"),
+        Ok(Value::Integer(180))
+    );
+    model.step().unwrap();
+    assert_eq!(
+        model.world().property(shop, "price"),
+        Ok(Value::Integer(90))
+    );
+}

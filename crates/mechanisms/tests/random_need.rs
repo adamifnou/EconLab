@@ -51,11 +51,15 @@ fn with_random_need(mut manifest: Manifest, variation: i64) -> Manifest {
 /// Every household's `need_today` after each of 30 days, in a village of 200 households with
 /// this base need, running `random_need` with this variation instead of `subsistence`.
 fn need_today_history(need: i64, variation: i64, seed: u64) -> Vec<Vec<i64>> {
-    let mut manifest = village_with(&[need; HOUSEHOLDS], 100_000);
+    need_today_history_of(HOUSEHOLDS, need, variation, seed)
+}
+
+fn need_today_history_of(count: usize, need: i64, variation: i64, seed: u64) -> Vec<Vec<i64>> {
+    let mut manifest = village_with(&vec![need; count], 100_000);
     manifest.seed = seed;
     let manifest = with_random_need(manifest, variation);
     let mut model = Model::start(manifest, &catalogue()).unwrap();
-    let households: Vec<_> = model.world().entity_ids().take(HOUSEHOLDS).collect();
+    let households: Vec<_> = model.world().entity_ids().take(count).collect();
     let mut history = vec![];
     for _ in 0..DAYS {
         let (_, failure) = model.step_days(1);
@@ -205,4 +209,14 @@ fn variation_read_from_each_households_own_property_gives_each_its_own_spread() 
     }
     assert_eq!(steady, BTreeSet::from([3]));
     assert_eq!(varied, BTreeSet::from([0, 1, 2, 3, 4, 5, 6]));
+}
+
+#[test]
+fn a_households_draws_do_not_depend_on_how_many_other_households_there_are() {
+    let of = |count| need_today_history_of(count, 3, 2, 7);
+    let (small, large) = (of(6), of(50));
+    for at in [0, 5] {
+        let column = |history: &[Vec<i64>]| history.iter().map(|day| day[at]).collect::<Vec<_>>();
+        assert_eq!(column(&small), column(&large), "household {at}");
+    }
 }
