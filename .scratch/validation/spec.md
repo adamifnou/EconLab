@@ -26,9 +26,9 @@ Deferred: 31 (Phase 5). Left out for now: scale work, several goods, banking bey
 
 ## Decisions waiting for the user
 
-1. **Bring three Phase 5 items forward** (the experiment runner, pattern measurement, docking) into Phase 3. This amends SRS §22.
-2. **Docking targets:** Gode and Sunder, then Lengnick; or Caiani et al. (2016) instead of Lengnick if finance policy is the aim.
-3. **The papers:** the economist has no web access; tickets 34 and 37 need copies.
+1. ~~Bring three Phase 5 items forward into Phase 3.~~ **Approved by the user, 2026-12-18.** SRS §22 amended.
+2. ~~Docking targets.~~ **Approved by the user, 2026-12-18:** Gode and Sunder (1993), then Lengnick (2013).
+3. **The papers:** the user is getting them. They go in `docs/docking/sources/` (kept out of git; see its README); tickets 34 and 37 can start once they are there.
 4. Ticket 41: which household spending rule, and how it combines with `need`.
 5. Ticket 43: whether to pay for a clean-room macro reference implementation.
 6. Ticket 44: the Phase 3 accounting ADR.

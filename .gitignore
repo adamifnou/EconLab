@@ -9,3 +9,7 @@ crates/wasm/pkg/
 test-results/
 playwright-report/
 ui/dist/
+
+# Copyrighted papers for docking (see docs/docking/sources/README.md)
+docs/docking/sources/*
+!docs/docking/sources/README.md
