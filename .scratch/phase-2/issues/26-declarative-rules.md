@@ -1,6 +1,6 @@
 # 26: Basic declarative rules
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** none
 **SRS:** 11.1 to 11.4, 11.6, 23.3, 3.2, 5.1, 22 (Phase 2, "basic declarative rules"), AC-04, AC-09, AC-10
@@ -56,18 +56,18 @@ Execution follows SRS 11.3, once per tick in the rule's phase, after that phase'
 
 ## Acceptance criteria
 
-- [ ] A rule raises `hours` below 4 to 4 in its phase, only for matching living entities; all others are unchanged.
-- [ ] Two rules on the same property: the higher priority wins; a tie goes to the earlier rule in the list; the result does not depend on the order entities are visited.
-- [ ] Evaluation reads one snapshot: a second rule sees the values from before the first rule's proposal, and a committed rule change is first seen by rules of the same phase on the next tick, and by rules of later phases the same tick.
-- [ ] Rules of a phase run after that phase's module processes; ADR 0010 states it and a test shows it.
-- [ ] An inactive rule does nothing.
-- [ ] An overflowing `add` in any matching rule, winner or not, or a winning result outside the property's declared min or max, fails the step with a message naming the rule, entity and property; nothing from that phase's rules is committed, earlier phases' commits stay, and the run stops.
-- [ ] Refusals at start, each naming the rule: unknown entity type, property or phase; a guarded, immutable, optional or non-integer property; a duplicate id; an unknown policy.
-- [ ] Checkpoint and resume with an active rule gives the same final state as an uninterrupted run.
-- [ ] A manifest without `rules` loads and runs exactly as before (summaries equal for the three examples).
-- [ ] Rules round-trip byte for byte through manifest files and the browser's open and save.
-- [ ] `docs/creating-worlds.md` has a Rules section with a doctested example, and its "What isn't possible yet" is updated.
-- [ ] ADR 0010 exists and the economist reviewer passes it. The kernel gains no rule or money concept (`check:kernel-deps`). `npm run check` passes.
+- [x] A rule raises `hours` below 4 to 4 in its phase, only for matching living entities; all others are unchanged.
+- [x] Two rules on the same property: the higher priority wins; a tie goes to the earlier rule in the list; the result does not depend on the order entities are visited.
+- [x] Evaluation reads one snapshot: a second rule sees the values from before the first rule's proposal, and a committed rule change is first seen by rules of the same phase on the next tick, and by rules of later phases the same tick.
+- [x] Rules of a phase run after that phase's module processes; ADR 0010 states it and a test shows it.
+- [x] An inactive rule does nothing.
+- [x] An overflowing `add` in any matching rule, winner or not, or a winning result outside the property's declared min or max, fails the step with a message naming the rule, entity and property; nothing from that phase's rules is committed, earlier phases' commits stay, and the run stops.
+- [x] Refusals at start, each naming the rule: unknown entity type, property or phase; a guarded, immutable, optional or non-integer property; a duplicate id; an unknown policy.
+- [x] Checkpoint and resume with an active rule gives the same final state as an uninterrupted run.
+- [x] A manifest without `rules` loads and runs exactly as before (summaries equal for the three examples).
+- [x] Rules round-trip byte for byte through manifest files and the browser's open and save.
+- [x] `docs/creating-worlds.md` has a Rules section with a doctested example, and its "What isn't possible yet" is updated.
+- [x] ADR 0010 exists and the economist reviewer passes it. The kernel gains no rule or money concept (`check:kernel-deps`). `npm run check` passes.
 
 ## Decisions
 
