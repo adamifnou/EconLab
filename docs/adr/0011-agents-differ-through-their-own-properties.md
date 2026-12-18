@@ -13,6 +13,6 @@ Per-agent values as a list in the parameter was rejected: it ties a module setti
 
 - The kernel learns nothing new. `Between` and `per_agent` live in `econlab-model`; draws use the kernel's existing `Random`.
 - A setting the agent can change later, by a rule or a module, changes its behaviour from then on, because it is read when used.
-- An agent created during a run (a birth, a new firm) gets the property's default or what its creating module sets, not a draw. Drawing for newcomers needs its own decision.
+- ADR 0012 lets an agent created during a run (a birth, a new firm) draw from a ranged default on its type.
 - Any module can make more of its parameters per agent later without changing the manifest format. Only whole-number parameters are covered for now.
 - Only the uniform distribution exists. Others would be new variants beside `Between`.

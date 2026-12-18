@@ -259,6 +259,8 @@ Starting values can differ from one member of a group to the next. Give a whole-
 
 Each member draws its own whole number from `low` to `high`, both included. The draws follow the manifest's `seed`, so the same seed gives the same worlds. A range is refused if `low` is above `high`, if the property isn't a whole number, or if it lies outside the property's bounds.
 
+A property's `default` can be a range in the same way. Each household or business founded during a run then draws its own value from that range, unless its creating module sets the property.
+
 A reference property, such as a person's `home`, can't use a range. Instead, a **spread** gives each member of a group a different entity. It names the first entity and how many to cycle over:
 
 ```json
