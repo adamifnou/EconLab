@@ -82,7 +82,7 @@ Proof: `crates/bench/tests/wheat_village.rs` (canonical form, 360 days, money un
 | Environment 1 | macOS 15.7.5 on Apple M2: native runs, WebAssembly runs in Playwright's Chromium, and the benchmark |
 | Environment 2 | GitHub Actions `ubuntu-24.04` (`.github/workflows/check.yml`): native `npm run check` |
 
-CI was red from ticket 21 until this ticket. `check:ui` ran before the wasm package was built, so `ui/src/engine.ts` could not find it. `package.json` now builds wasm before `check:ui`. So the Linux evidence is the CI run of this merge, and the run link is to be added when it is green: `<CI run for this merge, to add>`.
+CI was red from ticket 21 until this ticket. `check:ui` ran before the wasm package was built, so `ui/src/engine.ts` could not find it; `package.json` now builds wasm before `check:ui`. That failure hid a second one: the ticket 22 chart-timing test took 108 ms against its 100 ms bar on the Linux runner. It now takes the fastest of 3 runs, with the bar unchanged (the user's decision). The full `npm run check` then passed on Linux at commit `a5b6586`: https://github.com/adamifnou/EconLab/actions/runs/50393108778
 
 SRS 17.1 items, as recorded today:
 
