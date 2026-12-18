@@ -25,6 +25,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "econlab-experiment"
+version = "0.0.0"
+dependencies = [
+ "econlab-kernel",
+ "econlab-mechanisms",
+ "econlab-model",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "econlab-kernel"
 version = "0.1.0"
 dependencies = [
