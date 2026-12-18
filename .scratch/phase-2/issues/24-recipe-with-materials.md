@@ -56,3 +56,4 @@ and transforms `batches × labour_per_batch` labour and `batches × material_per
 1. Leontief recipe with materials (user, 2026-12-13).
 
 ## Progress
+- Material-limited batches; leftover material stays (materials_recipe v1 module).
