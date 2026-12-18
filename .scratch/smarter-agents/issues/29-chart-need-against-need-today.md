@@ -31,3 +31,5 @@ Triage by the economist on the user's delegation (2026-12-18):
 - [ ] Nothing in the UI names `need`, `need_today` or any other model property.
 
 ## Progress
+
+- [x] `yRange` in `ui/src/lib/series.ts` spans only the shown series (Vitest).
