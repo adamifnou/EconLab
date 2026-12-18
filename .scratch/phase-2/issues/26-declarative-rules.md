@@ -58,11 +58,11 @@ Execution follows SRS 11.3, once per tick in the rule's phase, after that phase'
 
 - [ ] A rule raises `hours` below 4 to 4 in its phase, only for matching living entities; all others are unchanged.
 - [ ] Two rules on the same property: the higher priority wins; a tie goes to the earlier rule in the list; the result does not depend on the order entities are visited.
-- [ ] Evaluation reads one snapshot: a second rule sees the values from before the first rule's proposal, and a committed rule change is first seen by rules on the next tick.
+- [ ] Evaluation reads one snapshot: a second rule sees the values from before the first rule's proposal, and a committed rule change is first seen by rules of the same phase on the next tick, and by rules of later phases the same tick.
 - [ ] Rules of a phase run after that phase's module processes; ADR 0010 states it and a test shows it.
 - [ ] An inactive rule does nothing.
-- [ ] An `add` that overflows, or a result outside the property's declared min or max, fails the step with a message naming the rule, entity and property, and nothing from that tick's rules is committed.
-- [ ] Refusals at start, each naming the rule: unknown entity type, property or phase; a guarded, immutable or non-integer property; a duplicate id; an unknown policy.
+- [ ] An overflowing `add` in any matching rule, winner or not, or a winning result outside the property's declared min or max, fails the step with a message naming the rule, entity and property; nothing from that phase's rules is committed, earlier phases' commits stay, and the run stops.
+- [ ] Refusals at start, each naming the rule: unknown entity type, property or phase; a guarded, immutable, optional or non-integer property; a duplicate id; an unknown policy.
 - [ ] Checkpoint and resume with an active rule gives the same final state as an uninterrupted run.
 - [ ] A manifest without `rules` loads and runs exactly as before (summaries equal for the three examples).
 - [ ] Rules round-trip byte for byte through manifest files and the browser's open and save.
@@ -73,6 +73,7 @@ Execution follows SRS 11.3, once per tick in the rule's phase, after that phase'
 
 1. Rules live in a new `rules` section of the manifest (user, 2026-12-13).
 2. Triage by the economist on the user's delegation (2026-12-18): a `policy` field accepting only `priority`; constraints are the property's declared bounds, a violation fails the step; rules run after the phase's modules, in one pass, without cascading; living entities only; modules guard properties with `Setup::guard`, so the model layer never names money; rules read only their own entity.
+3. The wording of the no-cascade, rule-vs-module write order, failed-step and overflow rules, and the optional-property refusal was corrected after review on 2026-12-18.
 
 ## Progress
 
@@ -81,8 +82,9 @@ Execution follows SRS 11.3, once per tick in the rule's phase, after that phase'
 - [x] 3. Inactive rules do nothing; all comparisons and actions compute as specified.
 - [x] 4. Conflicts on one property of one entity: higher priority wins, ties go to the earlier rule, independent of entity order.
 - [x] 5. Rules read one snapshot and do not cascade; they run after their phase's modules (tests passed on arrival).
-- [x] 6. An overflowing `add` or a winner outside its bounds fails the step naming rule, entity and property; nothing from that tick's rules commits.
+- [x] 6. An overflowing `add` in any matching rule, or a winner outside its bounds, fails the step naming rule, entity and property; nothing from that phase's rules commits, earlier phases' commits stay, and the run stops.
 - [x] 7. `Model::start` refuses, naming the rule: unknown type, property or phase; immutable or non-integer property; duplicate id; unknown policy.
 - [x] 8. Modules guard properties with `Setup::guard`; start refuses a rule that changes one, while reading it is allowed.
 - [x] 9. `fixed_money` and `issued_money` guard their money property, so rules cannot change money.
 - [x] 10. Review fix: `issued_money` also guards the issuer's `issued` and `destroyed` totals.
+- [x] 11. Review fix: optional properties are refused at start; docs and criteria 3 and 6 reworded.

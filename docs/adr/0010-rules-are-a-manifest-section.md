@@ -4,16 +4,16 @@ A rule is a short statement in the manifest: for entities of one type, when a pr
 
 ## Execution
 
-- Once per tick, in the rule's `phase`, after every module process of that phase, in one pass. A change a rule commits is first seen by other rules next tick: nothing cascades.
+- Once per tick, in the rule's `phase`, after every module process of that phase, in one pass. Nothing cascades within a phase: rules of the same phase first see a committed change next tick, while rules of later phases see it the same tick, as modules do.
 - Evaluate: every rule reads the same snapshot, over living entities of its own type only. A rule reads only its own entity.
 - Propose, then resolve per entity and property: the higher `priority` wins, a tie goes to the earlier rule in the list. `policy` accepts only `"priority"` for now, so `min`, `max`, `add` or `weighted` can be added later without changing the format.
 - Commit all winners in one transaction.
-- A rule may write a property a module also writes, such as `need_today`. The rule's value is what later phases see that tick, and the module overwrites it when it next runs.
+- A rule may write a property a module also writes, such as `need_today`. A rule in the module's write phase or a later one decides what later phases see that tick. A rule in an earlier phase is overwritten by the module the same tick.
 
 ## Limits
 
-- The constraints are the property's declared bounds. An `add` that overflows, or a winning value outside the bounds, fails the step naming the rule, entity and property, and nothing from that tick's rules is committed. Nothing is clamped.
-- Start refuses a rule that cannot work: unknown type, property or phase, a property that is not a whole number or (for `then`) not mutable, a duplicate id, or another policy.
+- The constraints are the property's declared bounds. An `add` that overflows, in any matching rule whether it wins or not, or a winning value outside the bounds, fails the step naming the rule, entity and property. Nothing from that phase's rules is committed; commits of earlier phases stay, and the run is stopped: later steps return the same error, and it cannot be saved. Nothing is clamped.
+- Start refuses a rule that cannot work: unknown type, property or phase, a property that is optional or not a whole number, or (for `then`) not mutable, a duplicate id, or another policy.
 - A module reserves a property with `Setup::guard`. Start refuses a rule whose `then` changes it. `fixed_money` and `issued_money` guard their money property, so rules may read money but never change it. The model layer never names money, and the kernel learns no concept of a rule.
 
 ## Consequences

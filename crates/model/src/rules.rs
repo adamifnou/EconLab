@@ -100,6 +100,9 @@ pub(crate) fn check(
             if !matches!(property.value_type, ValueType::Integer { .. }) {
                 return Err(refuse(format!("uses {name}, which is not a whole number")));
             }
+            if property.optional {
+                return Err(refuse(format!("uses {name}, which is optional")));
+            }
             if changes && !property.mutable {
                 return Err(refuse(format!("changes {name}, which is fixed")));
             }
@@ -147,6 +150,14 @@ fn refusal(rule: &Rule, entity: EntityId, what: &str) -> Failure {
     .into()
 }
 
+/// A property `check` has shown to be a required whole number.
+fn integer(tick: &Tick<'_>, entity: EntityId, name: &str) -> Result<i64, Failure> {
+    match tick.property(entity, name)? {
+        Value::Integer(n) => Ok(n),
+        other => Err(format!("property {name} holds {other:?}, not a whole number").into()),
+    }
+}
+
 /// Every rule reads the same world, winners per (entity, property) are chosen, and all are
 /// committed in one transaction.
 fn run(rules: &[Rule], tick: &mut Tick<'_>) -> Result<(), Failure> {
@@ -155,15 +166,11 @@ fn run(rules: &[Rule], tick: &mut Tick<'_>) -> Result<(), Failure> {
     let mut winners = BTreeMap::new();
     for rule in rules {
         for entity in tick.living(&rule.entity_type) {
-            let Value::Integer(now) = tick.property(entity, &rule.when.property)? else {
-                continue;
-            };
+            let now = integer(tick, entity, &rule.when.property)?;
             if !rule.when.compare.holds(now, rule.when.value) {
                 continue;
             }
-            let Value::Integer(old) = tick.property(entity, &rule.then.property)? else {
-                continue;
-            };
+            let old = integer(tick, entity, &rule.then.property)?;
             let new = rule
                 .then
                 .action

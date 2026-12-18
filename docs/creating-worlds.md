@@ -1059,7 +1059,7 @@ A rule changes a property without writing a module. Rules are a `rules` list in 
 | `when` | `property`, `compare` (`<`, `<=`, `=`, `>=`, `>`, `!=`) and a whole `value` |
 | `then` | `property`, `action` (`set`, `add`, `at_least`, `at_most`) and a whole `value` |
 
-Each tick, a rule runs in its phase after every module process of that phase. Every rule reads the world as it was when the phase's rules began, the winners are chosen, and all of them are committed together. A change is first seen by other rules the next tick. If a module also writes the property, the rule's value is what later phases see that tick, and the module overwrites it when it next runs.
+Each tick, a rule runs in its phase after every module process of that phase. Every rule reads the world as it was when the phase's rules began, the winners are chosen, and all of them are committed together. Rules of the same phase first see a committed change next tick; rules of later phases see it the same tick, as modules do. If a module also writes the property, a rule in the module's write phase or later decides what later phases see that tick, while a rule in an earlier phase is overwritten by the module the same tick.
 
 ```rust
 use econlab_kernel::Value;
@@ -1100,9 +1100,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Rules cannot change money: `fixed_money` and `issued_money` refuse a rule whose `then` changes the money property, though a rule may read it. A step fails, naming the rule, the entity and the property, if an `add` overflows or a result goes outside the property's bounds; nothing from that tick's rules is kept, and nothing is clamped.
+Rules cannot change money: `fixed_money` and `issued_money` refuse a rule whose `then` changes the money property, though a rule may read it. A step fails, naming the rule, the entity and the property, if an `add` overflows (in any matching rule, winner or not) or a winning result goes outside the property's bounds. Nothing from that phase's rules is kept, though earlier phases' changes stay, and the run stops: later steps return the same error, and it can't be saved. Nothing is clamped.
 
-`Model::start` refuses a rule, active or not, that names an unknown type, property or phase, uses a property that isn't a whole number, changes one that isn't mutable or is guarded, repeats an id, or has another policy. The message starts `rule <id>`.
+`Model::start` refuses a rule, active or not, that names an unknown type, property or phase, uses a property that is optional or isn't a whole number, changes one that isn't mutable or is guarded, repeats an id, or has another policy. The message starts `rule <id>`.
 
 ## Long runs
 
