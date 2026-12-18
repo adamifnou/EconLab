@@ -61,6 +61,7 @@ pub(crate) fn module() -> Module {
                 set_whole(&mut tx, bank, "issued", started)?;
                 commit(tx)?;
             }
+            fixed_money::guard(setup, &property);
             let guarded = property.clone();
             setup.add_invariant(Invariant {
                 name: "supply".to_string(),
