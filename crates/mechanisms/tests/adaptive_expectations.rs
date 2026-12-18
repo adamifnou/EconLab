@@ -21,18 +21,31 @@ fn whole(name: &str, max: Option<i64>) -> Property {
 /// One household with this observed value, starting expectation (hundredths) and speed, carry 0:
 /// its `expected` after each of `days` days.
 fn expected_history(observed: i64, expected: i64, speed: i64, days: usize) -> Vec<i64> {
-    let mut agent = household(3, 0, 0);
-    for (name, value) in [
-        ("observed", observed),
-        ("expected", expected),
-        ("carry", 0),
-        ("speed", speed),
-    ] {
-        agent
-            .values
-            .push((name.to_string(), Value::Integer(value).into()));
-    }
-    let mut manifest = village_of(vec![agent, bakery(0)]);
+    histories(&[(observed, expected, speed)], days).remove(0)
+}
+
+/// Households with these (observed, expected, speed) together: each one's `expected` after each
+/// of `days` days.
+fn histories(settings: &[(i64, i64, i64)], days: usize) -> Vec<Vec<i64>> {
+    let mut groups: Vec<_> = settings
+        .iter()
+        .map(|(observed, expected, speed)| {
+            let mut agent = household(3, 0, 0);
+            for (name, value) in [
+                ("observed", *observed),
+                ("expected", *expected),
+                ("carry", 0),
+                ("speed", *speed),
+            ] {
+                agent
+                    .values
+                    .push((name.to_string(), Value::Integer(value).into()));
+            }
+            agent
+        })
+        .collect();
+    groups.push(bakery(0));
+    let mut manifest = village_of(groups);
     let household_type = manifest
         .entity_types
         .iter_mut()
@@ -63,17 +76,19 @@ fn expected_history(observed: i64, expected: i64, speed: i64, days: usize) -> Ve
     }
 
     let mut model = Model::start(manifest, &catalogue()).unwrap();
-    let id = model.world().entity_ids().next().unwrap();
-    (0..days)
-        .map(|_| {
-            let (_, failure) = model.step_days(1);
-            assert_eq!(failure, None);
-            let Ok(Value::Integer(expected)) = model.world().property(id, "expected") else {
+    let ids: Vec<_> = model.world().entity_ids().take(settings.len()).collect();
+    let mut history = vec![vec![]; ids.len()];
+    for _ in 0..days {
+        let (_, failure) = model.step_days(1);
+        assert_eq!(failure, None);
+        for (id, column) in ids.iter().zip(&mut history) {
+            let Ok(Value::Integer(expected)) = model.world().property(*id, "expected") else {
                 panic!("expected");
             };
-            expected
-        })
-        .collect()
+            column.push(expected);
+        }
+    }
+    history
 }
 
 #[test]
@@ -110,4 +125,12 @@ fn with_constant_input_the_expectation_reaches_it_exactly_from_either_side_and_s
             first + 1
         );
     }
+}
+
+#[test]
+fn each_household_follows_only_its_own_observed_expected_and_speed() {
+    let (a, b) = ((200, 10_000, 25), (50, 9_000, 80));
+    let together = histories(&[a, b], 20);
+    assert_eq!(together[0], expected_history(a.0, a.1, a.2, 20));
+    assert_eq!(together[1], expected_history(b.0, b.1, b.2, 20));
 }
