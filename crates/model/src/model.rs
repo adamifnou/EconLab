@@ -88,6 +88,11 @@ impl Model {
                 reason: reason.to_string(),
             })?;
         }
+        processes.extend(crate::rules::processes(
+            &manifest.rules,
+            &manifest.phases,
+            &manifest.calendar.unit,
+        ));
         let schedule = Schedule {
             calendar: manifest.calendar.clone(),
             phases: manifest.phases.clone(),

@@ -1,5 +1,8 @@
 //! Declarative rules: plain data a manifest carries, read and written as JSON.
 
+use std::collections::BTreeMap;
+
+use econlab_kernel::{Process, Tick, Value};
 use serde::{Deserialize, Serialize};
 
 /// When `when` holds for an entity of `entity_type`, `then` applies.
@@ -59,4 +62,88 @@ pub enum Change {
     Add,
     AtLeast,
     AtMost,
+}
+
+/// One process per phase that has active rules, run after that phase's module processes.
+/// Phases come from `phases`, so the order is the schedule's.
+pub(crate) fn processes(rules: &[Rule], phases: &[String], every: &str) -> Vec<Process> {
+    phases
+        .iter()
+        .filter_map(|phase| {
+            let mine: Vec<Rule> = rules
+                .iter()
+                .filter(|rule| rule.active && rule.phase == *phase)
+                .cloned()
+                .collect();
+            (!mine.is_empty()).then(|| Process {
+                // Module processes are `<module>/<name>`, so a name without `/` cannot clash.
+                // shortcut: a phase name containing `/` could clash, when phases get validated.
+                name: format!("rules:{phase}"),
+                phase: phase.clone(),
+                every: every.to_string(),
+                offset: 0,
+                run: Box::new(move |tick| run(&mine, tick)),
+            })
+        })
+        .collect()
+}
+
+type Failure = Box<dyn std::error::Error>;
+
+/// Every rule reads the same world, winners per (entity, property) are chosen, and all are
+/// committed in one transaction.
+fn run(rules: &[Rule], tick: &mut Tick<'_>) -> Result<(), Failure> {
+    // (entity, property) -> (rule index, new value)
+    let mut winners = BTreeMap::new();
+    for (index, rule) in rules.iter().enumerate() {
+        for entity in tick.living(&rule.entity_type) {
+            let Value::Integer(now) = tick.property(entity, &rule.when.property)? else {
+                continue;
+            };
+            if !rule.when.compare.holds(now, rule.when.value) {
+                continue;
+            }
+            let Value::Integer(old) = tick.property(entity, &rule.then.property)? else {
+                continue;
+            };
+            let new = rule.then.action.apply(old, rule.then.value)?;
+            // One rule per key for now; priority will decide here.
+            winners
+                .entry((entity, rule.then.property.clone()))
+                .or_insert((index, new));
+        }
+    }
+    if winners.is_empty() {
+        return Ok(());
+    }
+    let mut tx = tick.begin("rules", None, &[], &[])?;
+    for ((entity, property), (_, new)) in winners {
+        tx.set_property(entity, &property, Value::Integer(new))?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+impl Compare {
+    fn holds(self, left: i64, right: i64) -> bool {
+        match self {
+            Compare::Less => left < right,
+            Compare::LessOrEqual => left <= right,
+            Compare::Equal => left == right,
+            Compare::GreaterOrEqual => left >= right,
+            Compare::Greater => left > right,
+            Compare::NotEqual => left != right,
+        }
+    }
+}
+
+impl Change {
+    fn apply(self, old: i64, value: i64) -> Result<i64, Failure> {
+        Ok(match self {
+            Change::Set => value,
+            Change::Add => old.checked_add(value).ok_or("a rule's sum overflows")?,
+            Change::AtLeast => old.max(value),
+            Change::AtMost => old.min(value),
+        })
+    }
 }
