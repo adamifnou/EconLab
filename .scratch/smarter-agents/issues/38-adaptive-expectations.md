@@ -25,7 +25,8 @@ Out of scope: moving averages over a window of periods.
 
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
 2. The user, at delivery (2026-12-19): the descriptor criterion moves to ticket 33, whose catalogue test will cover this module. The test seam is confirmed.
-3. The user, at delivery (2026-12-19): module `adaptive_expectations`, category Information. Parameters: `agent` (entity type), `observed` (an own whole-number property), `expected` (an own whole-number property holding e in hundredths of `observed`'s unit, so 143.75 is 14375), `carry` (an own whole-number property holding the remainder, 0 to 99), `speed` (λ, a per-agent percentage from 0 to 100). It runs daily in the `planning` phase. Each agent: d = 100·x − E; n = λ·d + C; E += n div 100 (floor); C = n mod 100 (Euclidean). Because e lives in ordinary properties, checkpoints carry it.
+3. The user, at delivery (2026-12-19): module `adaptive_expectations`, category Information. Parameters: `agent` (entity type), `observed` (an own whole-number property), `expected` (an own whole-number property holding e in hundredths of `observed`'s unit, so 143.75 is 14375), `carry` (an own whole-number property holding the remainder, 0 to 99), `speed` (λ, a per-agent percentage from 0 to 100). It runs daily in the `planning` phase (superseded by decision 4). Each agent: d = 100·x − E; n = λ·d + C; E += n div 100 (floor); C = n mod 100 (Euclidean). Because e lives in ordinary properties, checkpoints carry it.
+4. The user, at review (2026-12-19): the update runs in the `information` phase (SRS 12.2), so planning always sees today's expectation whatever the module order.
 
 ## Progress
 
