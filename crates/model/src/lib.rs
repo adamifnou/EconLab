@@ -6,9 +6,11 @@ mod manifest;
 mod manifest_file;
 mod model;
 mod module;
+mod rules;
 
 pub use error::{LoadError, ManifestError};
 pub use manifest::{Between, Category, EntityGroup, GroupValue, Manifest, ModuleUse, Spread};
 pub use manifest_file::ManifestFileError;
 pub use model::{Model, standard_phases};
 pub use module::{Interface, Module, Parameter, Setup, describe_catalogue};
+pub use rules::{Action, Change, Compare, Condition, Rule};

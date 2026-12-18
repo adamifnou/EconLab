@@ -225,6 +225,7 @@ fn island() -> Manifest {
         calendar: Calendar { unit: "day".to_string(), periods: vec![] },
         phases,
         seed: 1,
+        rules: vec![],
     }
 }
 

@@ -75,3 +75,5 @@ Execution follows SRS 11.3, once per tick in the rule's phase, after that phase'
 2. Triage by the economist on the user's delegation (2026-12-18): a `policy` field accepting only `priority`; constraints are the property's declared bounds, a violation fails the step; rules run after the phase's modules, in one pass, without cascading; living entities only; modules guard properties with `Setup::guard`, so the model layer never names money; rules read only their own entity.
 
 ## Progress
+
+- [x] 1. A `rules` section reads from and writes back to manifest text byte for byte; manifests without rules are unchanged.

@@ -27,6 +27,9 @@ pub struct Manifest {
     pub calendar: Calendar,
     pub phases: Vec<String>,
     pub seed: u64,
+    /// Declarative rules, run in the phase each names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<crate::Rule>,
 }
 
 /// A catalogue module chosen by a manifest.
