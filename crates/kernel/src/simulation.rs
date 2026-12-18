@@ -82,7 +82,6 @@ impl Simulation {
         schedule: Schedule,
         seed: u64,
     ) -> Result<Simulation, ScheduleError> {
-        world.seed = seed;
         let Schedule {
             calendar,
             phases,

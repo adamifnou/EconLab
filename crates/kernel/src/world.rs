@@ -1,5 +1,6 @@
 //! The simulated world: registered entity types, and the entities created from them.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::{EntityError, RegistrationError, ValueError};
@@ -69,6 +70,7 @@ impl World {
         Self::default()
     }
 
+    /// The seed of the draws for ranged defaults; `Model::start` gives it the manifest's seed.
     pub fn with_seed(seed: u64) -> Self {
         Self {
             seed,
@@ -166,8 +168,8 @@ impl World {
         let given = self.validate_given(type_index, values)?;
         let id = EntityId(self.entities.len() as u64);
         let entry = &mut self.types[type_index];
-        let stream = Random::new(self.seed, "defaults").for_entity(id);
-        let drawn: Vec<Value> = entry
+        let seed = self.seed;
+        let drawn = entry
             .definition
             .properties
             .iter()
@@ -175,18 +177,18 @@ impl World {
             .enumerate()
             .map(
                 |(position, (property, given))| match (&property.default, given) {
-                    (_, Some(index)) => values[*index].1.clone(),
-                    (DefaultValue::Fixed(value), None) => value.clone(),
-                    (DefaultValue::Between { low, high }, None) => Value::Integer(
-                        stream
+                    (_, Some(index)) => Cow::Borrowed(&values[*index].1),
+                    (DefaultValue::Fixed(value), None) => Cow::Borrowed(value),
+                    (DefaultValue::Between { low, high }, None) => Cow::Owned(Value::Integer(
+                        Random::new(seed, "defaults")
+                            .for_entity(id)
                             .split(position as u64)
                             .between(*low, *high)
                             .expect("registration refused a range with low above high"),
-                    ),
+                    )),
                 },
-            )
-            .collect();
-        let row = entry.table.push_row(drawn.iter());
+            );
+        let row = entry.table.push_row(drawn);
         self.entities.push(Record {
             type_index,
             row,

@@ -1,5 +1,7 @@
 //! Column storage: one column per property, plain arrays with nulls tracked apart.
 
+use std::borrow::Borrow;
+
 use crate::schema::{Value, ValueType};
 
 #[derive(Debug, Default)]
@@ -116,9 +118,9 @@ impl Table {
     }
 
     /// Appends a row, one value per column in order; returns its row number.
-    pub(crate) fn push_row<'a>(&mut self, values: impl Iterator<Item = &'a Value>) -> usize {
+    pub(crate) fn push_row<V: Borrow<Value>>(&mut self, values: impl Iterator<Item = V>) -> usize {
         for (column, value) in self.columns.iter_mut().zip(values) {
-            column.write(None, value);
+            column.write(None, value.borrow());
         }
         self.rows += 1;
         self.rows - 1

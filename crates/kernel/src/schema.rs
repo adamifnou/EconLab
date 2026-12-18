@@ -109,11 +109,12 @@ impl From<Value> for DefaultValue {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+/// A whole number from `low` to `high`, both included.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Range {
-    low: i64,
-    high: i64,
+pub struct Between {
+    pub low: i64,
+    pub high: i64,
 }
 
 /// The file shape on writing: a fixed default writes exactly as a `Value` does.
@@ -123,7 +124,7 @@ enum Wire {
     Fixed(Value),
     Between {
         #[serde(rename = "Between")]
-        between: Range,
+        between: Between,
     },
 }
 
@@ -132,8 +133,27 @@ impl From<DefaultValue> for Wire {
         match value {
             DefaultValue::Fixed(value) => Self::Fixed(value),
             DefaultValue::Between { low, high } => Self::Between {
-                between: Range { low, high },
+                between: Between { low, high },
             },
+        }
+    }
+}
+
+impl DefaultValue {
+    /// Reads the rest of a map whose first key is already taken (`None` if it is empty), for readers
+    /// that handle keys of their own and leave the others here.
+    pub fn read_map<'de, A: MapAccess<'de>>(
+        first: Option<String>,
+        mut map: A,
+    ) -> Result<Self, A::Error> {
+        if first.as_deref() != Some("Between") {
+            return Value::deserialize(MapAccessDeserializer::new(Replay { first, rest: map }))
+                .map(Self::Fixed);
+        }
+        let Between { low, high } = map.next_value()?;
+        match map.next_key::<String>()? {
+            None => Ok(Self::Between { low, high }),
+            Some(extra) => Err(de::Error::custom(format_args!("unknown field `{extra}`"))),
         }
     }
 }
@@ -156,23 +176,8 @@ impl<'de> Deserialize<'de> for DefaultValue {
             }
 
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<DefaultValue, A::Error> {
-                let Some(key) = map.next_key::<String>()? else {
-                    return Value::deserialize(MapAccessDeserializer::new(map))
-                        .map(DefaultValue::Fixed);
-                };
-                if key != "Between" {
-                    let replay = Replay {
-                        first: Some(key),
-                        rest: map,
-                    };
-                    return Value::deserialize(MapAccessDeserializer::new(replay))
-                        .map(DefaultValue::Fixed);
-                }
-                let Range { low, high } = map.next_value()?;
-                match map.next_key::<String>()? {
-                    None => Ok(DefaultValue::Between { low, high }),
-                    Some(extra) => Err(de::Error::custom(format_args!("unknown field `{extra}`"))),
-                }
+                let first = map.next_key::<String>()?;
+                DefaultValue::read_map(first, map)
             }
         }
 
