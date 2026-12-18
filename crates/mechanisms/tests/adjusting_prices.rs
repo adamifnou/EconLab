@@ -936,3 +936,49 @@ fn a_price_rise_past_the_i64_limit_stops_the_simulation_with_an_error_and_the_pr
         );
     }
 }
+
+#[test]
+fn a_per_agent_price_change_is_read_from_each_producers_own_property() {
+    // Two producers keep unsold bread at price 150, so both lower it; their own steps are 10% and 50%.
+    let mut manifest = adjusting_manifest((0, 0), 1, &[(0, 0, 0, 1)], &[(0, 2, 150), (0, 2, 150)]);
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "bakery")
+        .unwrap()
+        .properties
+        .push(econlab_kernel::Property {
+            name: "step".to_string(),
+            value_type: econlab_kernel::ValueType::Integer {
+                min: Some(0),
+                max: Some(100),
+            },
+            optional: false,
+            default: Value::Integer(0),
+            unit: None,
+            mutable: true,
+        });
+    for (group, step) in manifest.initial[1..].iter_mut().zip([10, 50]) {
+        group
+            .values
+            .push(("step".to_string(), Value::Integer(step).into()));
+    }
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "adjusting_prices")
+        .unwrap();
+    for (name, value) in &mut used.parameters {
+        if name == "price_change" {
+            *value = Value::String("step".to_string());
+        }
+    }
+
+    let mut model = Model::start(manifest, &market_modules()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.step().unwrap();
+
+    let price = |id| model.world().property(id, "price").unwrap();
+    assert_eq!(price(ids[1]), Value::Integer(135));
+    assert_eq!(price(ids[2]), Value::Integer(75));
+}
