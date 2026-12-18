@@ -33,3 +33,4 @@ Triage by the economist on the user's delegation (2026-12-18):
 ## Progress
 
 - [x] `yRange` in `ui/src/lib/series.ts` spans only the shown series (Vitest).
+- [x] Run view: a checkbox per series in every chart, all shown by default; the y-axis and a "y from … to …" caption fit only the shown series (Playwright, varied-village).
