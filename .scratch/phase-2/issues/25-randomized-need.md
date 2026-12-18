@@ -92,3 +92,4 @@ Behaviours, in order:
 - [x] 4. Refusals for low above high and non-integer properties.
 - [x] 5. Parameter::per_agent accepts a property name.
 - [x] 6. subsistence reserve per household.
+- [x] 7. adjusting_prices price_change per producer.
