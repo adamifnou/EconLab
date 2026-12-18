@@ -1,8 +1,8 @@
 //! `adaptive_expectations`: each agent's expectation moves a share of the way to what it observed.
 
-use econlab_kernel::{Property, Value, ValueType};
+use econlab_kernel::{EntityId, Property, Value, ValueType};
 use econlab_mechanisms::catalogue;
-use econlab_model::{Category, Model, ModuleUse};
+use econlab_model::{Category, Manifest, Model, ModuleUse};
 
 mod common;
 use common::{bakery, household, set_parameter, village_of};
@@ -27,6 +27,28 @@ fn expected_history(observed: i64, expected: i64, speed: i64, days: usize) -> Ve
 /// Households with these (observed, expected, speed) together: each one's `expected` after each
 /// of `days` days.
 fn histories(settings: &[(i64, i64, i64)], days: usize) -> Vec<Vec<i64>> {
+    let mut model = Model::start(manifest_of(settings), &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().take(settings.len()).collect();
+    let mut history = vec![vec![]; ids.len()];
+    for _ in 0..days {
+        let (_, failure) = model.step_days(1);
+        assert_eq!(failure, None);
+        for (id, column) in ids.iter().zip(&mut history) {
+            column.push(whole_of(&model, *id, "expected"));
+        }
+    }
+    history
+}
+
+fn whole_of(model: &Model, id: EntityId, name: &str) -> i64 {
+    let Ok(Value::Integer(n)) = model.world().property(id, name) else {
+        panic!("{name}");
+    };
+    n
+}
+
+/// A village of households with these (observed, expected, speed), carry 0, running the module.
+fn manifest_of(settings: &[(i64, i64, i64)]) -> Manifest {
     let mut groups: Vec<_> = settings
         .iter()
         .map(|(observed, expected, speed)| {
@@ -75,20 +97,7 @@ fn histories(settings: &[(i64, i64, i64)], days: usize) -> Vec<Vec<i64>> {
         );
     }
 
-    let mut model = Model::start(manifest, &catalogue()).unwrap();
-    let ids: Vec<_> = model.world().entity_ids().take(settings.len()).collect();
-    let mut history = vec![vec![]; ids.len()];
-    for _ in 0..days {
-        let (_, failure) = model.step_days(1);
-        assert_eq!(failure, None);
-        for (id, column) in ids.iter().zip(&mut history) {
-            let Ok(Value::Integer(expected)) = model.world().property(*id, "expected") else {
-                panic!("expected");
-            };
-            column.push(expected);
-        }
-    }
-    history
+    manifest
 }
 
 #[test]
@@ -133,4 +142,43 @@ fn each_household_follows_only_its_own_observed_expected_and_speed() {
     let together = histories(&[a, b], 20);
     assert_eq!(together[0], expected_history(a.0, a.1, a.2, 20));
     assert_eq!(together[1], expected_history(b.0, b.1, b.2, 20));
+}
+
+#[test]
+fn a_run_saved_and_loaded_midway_matches_an_uninterrupted_one_every_later_day() {
+    // Speed 1 from 999 and speed 7 from 10001 under 200: both carry a remainder at the save.
+    let settings = [(10, 999, 1), (200, 10_001, 7)];
+    let state = |model: &Model, ids: &[EntityId]| {
+        ids.iter()
+            .flat_map(|id| {
+                [
+                    whole_of(model, *id, "expected"),
+                    whole_of(model, *id, "carry"),
+                ]
+            })
+            .collect::<Vec<_>>()
+    };
+    let start = |settings: &[_]| {
+        let model = Model::start(manifest_of(settings), &catalogue()).unwrap();
+        let ids: Vec<_> = model.world().entity_ids().take(2).collect();
+        (model, ids)
+    };
+
+    let (mut whole_run, ids) = start(&settings);
+    let mut expected = vec![];
+    for _ in 0..150 {
+        assert_eq!(whole_run.step_days(1).1, None);
+        expected.push(state(&whole_run, &ids));
+    }
+
+    let (mut model, ids) = start(&settings);
+    assert_eq!(model.step_days(40).1, None);
+    assert!(whole_of(&model, ids[0], "carry") > 0, "carry at the save");
+    assert!(whole_of(&model, ids[1], "carry") > 0, "carry at the save");
+    let mut loaded = Model::load(&model.save().unwrap(), &catalogue()).unwrap();
+    assert_eq!(state(&loaded, &ids), expected[39], "loaded");
+    for (day, want) in expected.iter().enumerate().skip(40) {
+        assert_eq!(loaded.step_days(1).1, None);
+        assert_eq!(&state(&loaded, &ids), want, "day {}", day + 1);
+    }
 }
