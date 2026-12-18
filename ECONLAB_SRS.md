@@ -1781,6 +1781,12 @@ Implement:
 - Subsidies.
 - Institutional function interfaces.
 
+Brought forward from Phase 5 (user, 2026-12-18), so that behaviours can be tested and published models docked before the financial system is built:
+
+- Paired-seed experiments, parameter sweeps and statistical analysis (an experiment runner).
+- Pattern measurement across many seeds.
+- Docking published models: Gode and Sunder (1993) first, then Lengnick (2013), each against success criteria registered before any code.
+
 Exit criterion: A multi-agent economy with financial institutions completes a multi-period simulation without accounting inconsistencies.
 
 ## Phase 4 — Reprogrammability and Spatial Economics
@@ -1806,10 +1812,8 @@ Exit criterion: A user can create a custom housing or institutional scenario wit
 
 Implement:
 
-- Paired-seed experiments.
-- Parameter sweeps.
+- Paired-seed experiments, parameter sweeps and statistical analysis: first versions brought forward to Phase 3; Phase 5 extends them.
 - Rule ablation.
-- Statistical analysis.
 - Historical data and calibration: fitting a model to a real place's past, then testing it against years it was not fitted to.
 - Event tracing.
 - Advanced checkpointing.

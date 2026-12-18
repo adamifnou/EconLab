@@ -11,7 +11,7 @@
 
 Write `docs/docking/gode-sunder-1993.md` before any code. It transcribes the supply and demand schedules, the trader and market rules, the periods and the published tables, with page and table references. It lists every ambiguity with the interpretation chosen, and fixes the success criteria S1–S4 (tests, α, margins, N, corrections).
 
-**Needs the user:** a copy of Gode, D. K., Sunder, S. (1993), "Allocative efficiency of markets with zero-intelligence traders", *Journal of Political Economy* 101(1). The economist has no web access and is unsure of several details (marked † below).
+**Needs the user:** a copy, saved as `docs/docking/sources/gode-sunder-1993.pdf`, of Gode, D. K., Sunder, S. (1993), "Allocative efficiency of markets with zero-intelligence traders", *Journal of Political Economy* 101(1). The economist has no web access and is unsure of several details (marked † below).
 
 What the economist recalls:
 
@@ -37,6 +37,7 @@ Success criteria to pre-register:
 
 ## Decisions
 
-1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
+1. Docking target approved by the user (2026-12-18).
+2. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
 
 ## Progress

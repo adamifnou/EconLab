@@ -11,7 +11,7 @@
 
 Transcribe Lengnick, M. (2013), "Agent-based macroeconomics: a baseline model", *Journal of Economic Behavior & Organization*, into `docs/docking/lengnick-2013.md`, before designing tickets 38–41, so each behaviour has a published source and docking validates the general modules.
 
-**Needs the user:** a copy of the paper. The economist's recall, unchecked:
+**Needs the user:** a copy, saved as `docs/docking/sources/lengnick-2013.pdf`, of the paper. The economist's recall, unchecked:
 
 - households keep about 7 trading-partner firms and switch to a cheaper one with some probability;
 - firms hire and fire by an inventory band, and set prices inside a marginal-cost band, changing them with probability θ;
@@ -28,6 +28,7 @@ Transcribe Lengnick, M. (2013), "Agent-based macroeconomics: a baseline model", 
 
 ## Decisions
 
-1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
+1. Docking target approved by the user (2026-12-18).
+2. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
 
 ## Progress
