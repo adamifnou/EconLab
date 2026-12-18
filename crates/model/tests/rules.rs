@@ -501,3 +501,60 @@ fn start_refuses_rules_that_cannot_work_naming_the_rule_and_the_culprit() {
         assert!(error.contains(culprit), "{culprit}: not in {error}");
     }
 }
+
+// Guards household savings, as a money module would.
+fn install_guard(setup: &mut econlab_model::Setup<'_>) -> Installed {
+    setup.guard("household", "savings");
+    Ok(())
+}
+
+#[test]
+fn a_rule_may_read_a_guarded_property_but_not_change_it() {
+    let catalogue = [Module {
+        categories: vec![Category::Institutions],
+        ..module("guard", install_guard)
+    }];
+    let start = |rule: serde_json::Value| {
+        let manifest = Manifest {
+            modules: vec![uses("guard")],
+            absent: ALL_CATEGORIES
+                .into_iter()
+                .filter(|category| *category != Category::Institutions)
+                .collect(),
+            entity_types: vec![EntityType {
+                name: "household".to_string(),
+                version: 1,
+                properties: vec![
+                    integer_property("hours", None, None),
+                    integer_property("savings", None, None),
+                ],
+            }],
+            phases: standard_phases(),
+            rules: vec![serde_json::from_value(rule).unwrap()],
+            ..bare_manifest()
+        };
+        Model::start(manifest, &catalogue)
+            .err()
+            .map(|e| e.to_string())
+    };
+    let rule = |id: &str, when: &str, then: &str| {
+        serde_json::json!({
+            "id": id,
+            "name": id,
+            "description": "",
+            "active": true,
+            "phase": "planning",
+            "priority": 0,
+            "policy": "priority",
+            "entity_type": "household",
+            "when": {"property": when, "compare": ">", "value": 0},
+            "then": {"property": then, "action": "set", "value": 1}
+        })
+    };
+
+    assert_eq!(start(rule("reads-savings", "savings", "hours")), None);
+
+    let error = start(rule("sets-savings", "hours", "savings")).expect("start accepted it");
+    assert!(error.contains("sets-savings"), "{error}");
+    assert!(error.contains("savings"), "{error}");
+}
