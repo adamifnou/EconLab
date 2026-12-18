@@ -287,6 +287,8 @@ The phases must include `consumption`, as in the island example.
 
 Like `subsistence`, but each household's need changes at random. Each day, each household's `need_today` is its `need` plus or minus a uniform whole-number draw of up to `variation`, and never below 0. It then works and eats as `subsistence` does, using `need_today`. With `variation` 0 it matches `subsistence` exactly.
 
+The floor at 0 has a cost when `variation` is larger than `need`: the days that would fall below 0 count as 0, but the high days stay, so average need rises above `need`. With need 1 and variation 3, a day's need is 0, 0, 0, 1, 2, 3 or 4, averaging about 1.43, not 1. The typical day (the median) is still `need`. Keep `variation` at or below `need` if average demand must stay at `need`.
+
 | Setting | Meaning |
 |---|---|
 | `household` | the type that works and eats |
