@@ -2,6 +2,7 @@
   import { check, engine_version, modules, tidy } from "./engine";
   import firstVillage from "../../examples/first-village.json?raw";
   import growthVillage from "../../examples/growth-village.json?raw";
+  import wheatVillage from "../../examples/wheat-village.json?raw";
   import { readManifest, writeManifest } from "./lib/manifest_text";
   import { newManifest } from "./lib/new_manifest";
   import { refusalTargets, type Verdict } from "./lib/refusal";
@@ -45,6 +46,7 @@
   const examples: Record<string, string> = {
     "first-village.json": firstVillage,
     "growth-village.json": growthVillage,
+    "wheat-village.json": wheatVillage,
   };
 
   // Only a file-stage refusal stops opening or saving; an economy refusal can still be fixed or kept.
