@@ -43,6 +43,9 @@ pub struct Parameter {
     /// `None`: the manifest must set it. `Some(Value::Null)`: it may be null.
     pub default: Option<Value>,
     pub unit: Option<String>,
+    /// A whole-number parameter that may also be a property name each agent reads its setting from.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub per_agent: bool,
 }
 
 /// What a module sees while installing.
@@ -119,13 +122,16 @@ impl Module {
                 unit: declared.unit.clone(),
                 mutable: true,
             };
-            property
-                .check_value(&value)
-                .map_err(|reason| ManifestError::InvalidParameter {
-                    module: module(),
-                    parameter: declared.name.clone(),
-                    reason,
-                })?;
+            // The property name is checked when the module installs.
+            if !(declared.per_agent && matches!(value, Value::String(_))) {
+                property
+                    .check_value(&value)
+                    .map_err(|reason| ManifestError::InvalidParameter {
+                        module: module(),
+                        parameter: declared.name.clone(),
+                        reason,
+                    })?;
+            }
             resolved.push((declared.name.clone(), value));
         }
         Ok(resolved)

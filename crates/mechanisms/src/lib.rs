@@ -57,6 +57,7 @@ fn text_parameter(name: &str) -> Parameter {
         value_type: ValueType::String,
         default: None,
         unit: None,
+        per_agent: false,
     }
 }
 
@@ -78,6 +79,7 @@ fn whole_parameter(name: &str, min: i64, default: Option<i64>) -> Parameter {
         },
         default: default.map(Value::Integer),
         unit: None,
+        per_agent: false,
     }
 }
 

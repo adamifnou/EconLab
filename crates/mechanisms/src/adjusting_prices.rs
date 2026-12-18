@@ -19,6 +19,7 @@ fn percentage(name: &str) -> Parameter {
         },
         default: None,
         unit: None,
+        per_agent: false,
     }
 }
 

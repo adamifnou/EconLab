@@ -90,3 +90,4 @@ Behaviours, in order:
 - [x] 2. Between ranges in starting groups (a later refactor replaces the id shortcut with Random::split).
 - [x] 3. Between draws follow the seed and ignore earlier groups' sizes.
 - [x] 4. Refusals for low above high and non-integer properties.
+- [x] 5. Parameter::per_agent accepts a property name.

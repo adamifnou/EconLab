@@ -41,6 +41,7 @@ pub(crate) fn module() -> Module {
                 value_type: ValueType::String,
                 default: Some(Value::Null),
                 unit: None,
+                per_agent: false,
             },
             text_parameter("year"),
             text_parameter("every"),
