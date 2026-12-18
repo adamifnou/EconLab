@@ -91,7 +91,10 @@ fn an_explicit_value_wins_over_a_ranged_default() {
         .register_type(EntityType {
             name: "Newcomer".to_string(),
             version: 1,
-            properties: vec![property("ranged", DefaultValue::Between { low: 10, high: 20 })],
+            properties: vec![property(
+                "ranged",
+                DefaultValue::Between { low: 10, high: 20 },
+            )],
         })
         .unwrap();
     let info = TransactionInfo {
