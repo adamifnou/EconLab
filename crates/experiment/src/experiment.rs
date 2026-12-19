@@ -38,7 +38,7 @@ pub enum ExperimentError {
         scenario: String,
         reason: ManifestError,
     },
-    /// A metric must set exactly one of `count` and `distribution`.
+    /// A metric must set exactly one of `count`, `distribution`, `stock`, `total` and `flow`.
     BadMetric(String),
     RepeatedMetric(String),
     /// Two metrics would write rows under the same name.
@@ -219,13 +219,16 @@ pub struct TotalSpec {
 #[serde(rename_all = "lowercase")]
 pub enum FlowChange {
     Added,
+    /// Every removal, not only consumption.
     Removed,
     Expired,
-    /// Filtered by the receiver's type.
+    /// Gross volume moved, counted by the receiver's type.
     Transferred,
-    /// Transform outputs only, filtered by the transforming entity's type.
+    /// Transformation outputs only (inputs are not counted), by the transforming entity's type.
     Made,
-    /// Rises of a whole-number property; falls are ignored.
+    /// The sum of positive per-write changes of a whole-number property, so it is gross if a
+    /// mechanism writes twice in one event, and starting values at creation are not counted.
+    /// For a level property it measures rises in the level, not a flow.
     Increase,
     /// Counts events; names no resource, property or entity type.
     Events,
@@ -267,7 +270,7 @@ pub(crate) enum Kind<'a> {
     Flow(&'a FlowSpec),
 }
 
-/// Exactly one of `count`, `distribution` and `stock` is set.
+/// Exactly one of `count`, `distribution`, `stock`, `total` and `flow` is set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metric {
@@ -289,28 +292,17 @@ pub struct Metric {
 impl Metric {
     /// `None` unless exactly one kind is set.
     pub(crate) fn kind(&self) -> Option<Kind<'_>> {
-        let set = &[
-            self.count.is_some(),
-            self.distribution.is_some(),
-            self.stock.is_some(),
-            self.total.is_some(),
-            self.flow.is_some(),
-        ];
-        if set.iter().filter(|&&on| on).count() != 1 {
-            return None;
-        }
-        match (
-            &self.count,
-            &self.distribution,
-            &self.stock,
-            &self.total,
-            &self.flow,
-        ) {
-            (Some(entity_type), ..) => Some(Kind::Count(entity_type)),
-            (_, Some(spec), ..) => Some(Kind::Distribution(spec)),
-            (_, _, Some(spec), ..) => Some(Kind::Stock(spec)),
-            (_, _, _, Some(spec), _) => Some(Kind::Total(spec)),
-            (_, _, _, _, Some(spec)) => Some(Kind::Flow(spec)),
+        let mut kinds = [
+            self.count.as_deref().map(Kind::Count),
+            self.distribution.as_ref().map(Kind::Distribution),
+            self.stock.as_ref().map(Kind::Stock),
+            self.total.as_ref().map(Kind::Total),
+            self.flow.as_ref().map(Kind::Flow),
+        ]
+        .into_iter()
+        .flatten();
+        match (kinds.next(), kinds.next()) {
+            (Some(kind), None) => Some(kind),
             _ => None,
         }
     }
@@ -546,23 +538,22 @@ impl Experiment {
     /// The property must be declared, whole-number and not optional.
     fn check_property(&self, declared: &EntityType, property: &str) -> Result<(), ExperimentError> {
         let entity_type = &declared.name;
-        let property = &property.to_string();
-        let found = declared.properties.iter().find(|p| p.name == *property);
+        let found = declared.properties.iter().find(|p| p.name == property);
         if found.is_some_and(|p| p.optional) {
             return Err(ExperimentError::OptionalProperty {
                 entity_type: entity_type.clone(),
-                property: property.clone(),
+                property: property.to_string(),
             });
         }
         match found.map(|p| &p.value_type) {
             None => Err(ExperimentError::UnknownProperty {
                 entity_type: entity_type.clone(),
-                property: property.clone(),
+                property: property.to_string(),
             }),
             Some(ValueType::Integer { .. }) => Ok(()),
             Some(_) => Err(ExperimentError::NotWholeNumber {
                 entity_type: entity_type.clone(),
-                property: property.clone(),
+                property: property.to_string(),
             }),
         }
     }
