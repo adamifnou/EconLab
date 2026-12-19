@@ -51,8 +51,8 @@ pub(crate) fn module() -> Module {
             information: "Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price.".to_string(),
             randomness: "Uses one stream, `rationing`, to decide by chance who is rationed on the long side of each price group.".to_string(),
             failure: "Refuses to install if a type or property is missing, a needed interface is not provided, or the money parameter names a property the module sets. Stops the run with an error if an amount overflows.".to_string(),
-            rule: "Each seller sets its own price. Markets clear from the cheapest price up, with chance rationing at a tie. After the market a seller that sold out raises its price by its percentage and one that did not lowers it, so prices drift toward what clears.".to_string(),
-            source: "Price adjustment by excess demand is the tatonnement idea (Walras 1874; Arrow & Hurwicz 1958); the rule here is EconLab's own and follows no single published model.".to_string(),
+            rule: "Each seller sets its own price. Sellers with something to offer are grouped by price and trade from the cheapest group up; within a group the longer side is rationed by chance. After the market, a seller that sold out raises its price by its percentage and one that did not lowers it (never below 1); sellers with nothing to offer keep their price.".to_string(),
+            source: "EconLab design; no published source.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "Each seller sets its own wage or price and raises it after selling out, lowers it otherwise.".to_string()),
                 (Concept::Interaction, "Buyers and sellers trade, cheapest price first.".to_string()),

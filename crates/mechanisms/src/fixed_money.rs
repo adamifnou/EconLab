@@ -22,9 +22,9 @@ pub(crate) fn module() -> Module {
             constraints: "No transaction may create or destroy money, create a debt, or end an entity that holds money; rules may read money but not change it.".to_string(),
             information: "The money property of every entity, checked after each transaction.".to_string(),
             randomness: "It uses no random streams.".to_string(),
-            failure: "Refuses to install if no type has the property, it is not a required mutable whole number starting at 0, or the total exceeds the largest whole number. A transaction that changes the supply or makes a debt is refused, which stops the run with an error.".to_string(),
+            failure: "Refuses to install if no type has the property, it is not a required mutable whole number (a declared minimum must be exactly 0), or the total exceeds the largest whole number. A transaction that changes the supply or makes a debt is refused, which stops the run with an error.".to_string(),
             rule: "The money supply is fixed: money moves between holders but its total never changes, and no holder may go below zero.".to_string(),
-            source: "SRS 6.2; a closed-money-stock constraint in the sense of stock-flow consistent accounting (Godley & Lavoie 2007, Monetary Economics), though this module is EconLab's own implementation.".to_string(),
+            source: "Conservation of money in exchange with no debt, as in Dragulescu & Yakovenko 2000, Statistical mechanics of money (Eur. Phys. J. B 17); the implementation is EconLab's own.".to_string(),
             ..Default::default()
         },
         install: |setup| {

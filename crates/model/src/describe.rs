@@ -210,6 +210,10 @@ fn show(value: &Value) -> String {
     }
 }
 
+/// What the engine records of every model (SRS 16.5), whatever its modules.
+const OBSERVATION: &str =
+    "the engine records every event and a summary of the world at each tick (SRS 16.5).";
+
 fn concepts(model: &Model, catalogue: &[Module]) -> String {
     let used: Vec<&Module> = model
         .manifest()
@@ -219,13 +223,23 @@ fn concepts(model: &Model, catalogue: &[Module]) -> String {
         .collect();
     let mut lines = vec![];
     for concept in Concept::ALL {
-        let supplied: Vec<String> = used
-            .iter()
-            .flat_map(|m| {
-                let own = m.description.concepts.iter().filter(|c| c.0 == concept);
-                own.map(|c| format!("{}: {}", m.id, c.1))
-            })
-            .collect();
+        let mut supplied: Vec<String> = vec![];
+        for m in &used {
+            let d = &m.description;
+            // Sensing and Background come from fields every module already declares.
+            let derived = match concept {
+                Concept::Sensing => &d.information,
+                Concept::Background => &d.source,
+                _ => "",
+            };
+            let derived = Some(derived).filter(|t| !t.is_empty());
+            let declared = d.concepts.iter().filter(|c| c.0 == concept);
+            let texts = derived.into_iter().chain(declared.map(|c| c.1.as_str()));
+            supplied.extend(texts.map(|t| format!("{}: {t}", m.id)));
+        }
+        if concept == Concept::Observation {
+            supplied.push(OBSERVATION.to_string());
+        }
         let text = match supplied.is_empty() {
             true => "not modelled".to_string(),
             false => supplied.join(" "),

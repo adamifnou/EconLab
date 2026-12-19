@@ -37,6 +37,7 @@ pub(crate) fn module() -> Module {
             rule: "Each day a household's need is its normal need plus a random whole number from minus to plus its variation, clipped at 0; it then works and eats as in subsistence, so demand moves with the shock.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
+                (Concept::DecisionMaking, "As in subsistence, a household decides how much of the good to want: today's need plus a reserve, less what it holds.".to_string()),
                 (Concept::Stochasticity, "Each household's need is shocked by an independent random draw every day.".to_string()),
                 (Concept::Heterogeneity, "Reserve and variation can be set per household.".to_string()),
             ],

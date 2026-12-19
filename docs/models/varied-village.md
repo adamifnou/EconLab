@@ -107,16 +107,16 @@ Each tick runs the phases in this order, and the processes of a phase in the ord
 
 ## 4. Design concepts
 
-- Background: not modelled
-- Decision-making: adjusting_prices: Each seller sets its own wage or price and raises it after selling out, lowers it otherwise. business: A business plans its hiring from its capital and invests when it sells out.
+- Background: random_need: EconLab design; no published source. issued_money: EconLab design; no published source. recipe: EconLab design; no published source. adjusting_prices: EconLab design; no published source. business: EconLab design; no published source. population: Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.
+- Decision-making: random_need: As in subsistence, a household decides how much of the good to want: today's need plus a reserve, less what it holds. adjusting_prices: Each seller sets its own wage or price and raises it after selling out, lowers it otherwise. business: A business plans its hiring from its capital and invests when it sells out.
 - Learning: not modelled
-- Sensing: not modelled
+- Sensing: random_need: Each household sees only its own need and its own random draw; the shocks are independent between households. issued_money: The policy sees every holder's money and the issuer's totals. recipe: Only the producer's own labour stock. adjusting_prices: Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price. business: A business sees its own capital, money and sales; a household sees only its own money. population: Each person's age and age row, and who lives in each household.
 - Prediction: not modelled
 - Interaction: adjusting_prices: Buyers and sellers trade, cheapest price first.
 - Collectives: population: People live in households, which close when no adult remains.
 - Heterogeneity: random_need: Reserve and variation can be set per household. adjusting_prices: Price-change percentages can be set per agent. population: People differ by age, and their chances follow their age row.
 - Stochasticity: random_need: Each household's need is shocked by an independent random draw every day. issued_money: Who gets the units that do not divide evenly is drawn by chance. adjusting_prices: The long side of a market is rationed by chance. business: Wear of capital and the founding of businesses are drawn by chance. population: Births, deaths and the homes of orphans are drawn by chance.
-- Observation: not modelled
+- Observation: the engine records every event and a summary of the world at each tick (SRS 16.5).
 
 ## 5. Initialization
 
@@ -282,9 +282,9 @@ None beyond the manifest.
 
 **Failure.** Refuses to install if a type or property is missing, a needed interface is not provided, or the money parameter names a property the module sets. Stops the run with an error if an amount overflows.
 
-**Rule.** Each seller sets its own price. Markets clear from the cheapest price up, with chance rationing at a tie. After the market a seller that sold out raises its price by its percentage and one that did not lowers it, so prices drift toward what clears.
+**Rule.** Each seller sets its own price. Sellers with something to offer are grouped by price and trade from the cheapest group up; within a group the longer side is rationed by chance. After the market, a seller that sold out raises its price by its percentage and one that did not lowers it (never below 1); sellers with nothing to offer keep their price.
 
-**Source.** Price adjustment by excess demand is the tatonnement idea (Walras 1874; Arrow & Hurwicz 1958); the rule here is EconLab's own and follows no single published model.
+**Source.** EconLab design; no published source.
 
 ### business v1
 

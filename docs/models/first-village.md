@@ -66,16 +66,16 @@ Each tick runs the phases in this order, and the processes of a phase in the ord
 
 ## 4. Design concepts
 
-- Background: not modelled
+- Background: subsistence: EconLab design; no published source. recipe: EconLab design; no published source. administrative_allocation: Central allocation by rule is the idea behind material-balance planning; this module is EconLab's own design, with no published source.
 - Decision-making: subsistence: A household decides how much of the good to want: its need plus a reserve, less what it holds.
 - Learning: not modelled
-- Sensing: not modelled
+- Sensing: subsistence: Only the household's own properties and stock; it sees no prices and no other agent. recipe: Only the producer's own labour stock. administrative_allocation: A central rule sees every household's wanted and urgent amounts and every producer's stock.
 - Prediction: not modelled
 - Interaction: not modelled
 - Collectives: not modelled
 - Heterogeneity: subsistence: The reserve can be set per household.
 - Stochasticity: administrative_allocation: The units a shortage cannot share evenly are given by chance.
-- Observation: not modelled
+- Observation: the engine records every event and a summary of the world at each tick (SRS 16.5).
 
 ## 5. Initialization
 
