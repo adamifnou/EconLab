@@ -62,3 +62,4 @@ Needed by the docking tickets (36, 43), by the direction tests the smarter-agent
 - Summary across seeds (mean, median, sample sd, nearest-rank percentiles, 95% Student t CI) and paired differences.
 - An experiment file parses and expands sweeps into scenarios after the listed ones.
 - Bad overrides, metrics, seeds, scenario names, baseline and days are refused before any run; each scenario's manifest is checked with Model::start.
+- run_in_order runs every scenario on every seed and records tidy rows after each tick, in run-index order.
