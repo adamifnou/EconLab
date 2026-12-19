@@ -4,7 +4,7 @@
 **Level:** Standard
 **Blocked by:** 26
 **SRS:** 2.2, 7.2, 15.1, 15.2, 16, 17.1
-**Test seams:** `describe_model` and the catalogue in `crates/model/tests/`; the editor's display in Playwright (Master's proposal: confirm at delivery)
+**Test seams:** `describe_model` in `crates/model/tests/describe.rs`; the catalogue's declarations in `crates/mechanisms/tests/`; each example's description and the staleness of `docs/models/` in `crates/bench/tests/`; the editor's display and save in Playwright (agreed by the user at delivery, 2026-12-19)
 **Test command:** `cargo test`, then `npm run test:browser`
 
 ## Goal
@@ -23,5 +23,19 @@ Every module declares SRS 7.2's fields (inputs, outputs, constraints, informatio
 ## Decisions
 
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
+
+2. Seams agreed by the user at delivery (2026-12-19). A `cargo test` regenerates each `docs/models/<example>.md` from `examples/<example>.json` and fails on any difference.
+3. Shape (Master, at delivery): `Module` gains `description: Description`, with `inputs`, `outputs`, `constraints`, `information`, `randomness`, `failure`, `rule`, `source` and optional `concepts` (ODD+D design concept and text). `Manifest` gains `purpose: Option<String>`, left out of files when absent. `describe_model(&Model, &[Module]) -> String`.
+
+Behaviours, in order:
+
+1. Every catalogue module declares the SRS 7.2 fields, a rule and a source.
+2. The manifest's optional purpose loads and saves.
+3. `describe_model` writes the ODD+D sections in order, with the purpose.
+4. Each example's description mentions every element the manifest names.
+5. Design concepts no module supplies say "not modelled".
+6. The description is deterministic.
+7. `docs/models/` holds each example's description, and a test fails if one is stale.
+8. The browser editor shows and saves the description.
 
 ## Progress
