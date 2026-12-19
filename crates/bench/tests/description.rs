@@ -115,3 +115,44 @@ fn every_example_is_described_in_full() {
         assert!(missing.is_empty(), "{file} lacks:\n{}", missing.join("\n"));
     }
 }
+
+fn described(path: &PathBuf) -> (Model, String) {
+    let catalogue = catalogue();
+    let manifest = Manifest::from_text(&fs::read_to_string(path).unwrap()).unwrap();
+    let model = Model::start(manifest, &catalogue).unwrap();
+    let text = describe_model(&model, &catalogue);
+    (model, text)
+}
+
+#[test]
+fn a_description_is_the_same_for_every_start_and_after_running() {
+    for path in examples() {
+        let (_, first) = described(&path);
+        let (mut stepped, second) = described(&path);
+        for _ in 0..3 {
+            stepped.step().unwrap();
+        }
+        assert_eq!(first, second, "{path:?}");
+        assert_eq!(first, describe_model(&stepped, &catalogue()), "{path:?}");
+    }
+}
+
+#[test]
+fn every_example_has_an_up_to_date_description_file() {
+    let write = std::env::var_os("ECONLAB_WRITE_MODELS").is_some();
+    let docs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/models");
+    for path in examples() {
+        let (_, text) = described(&path);
+        let target = docs.join(path.file_stem().unwrap()).with_extension("md");
+        if write {
+            fs::create_dir_all(&docs).unwrap();
+            fs::write(&target, &text).unwrap();
+        } else {
+            assert_eq!(
+                fs::read_to_string(&target).ok().as_deref(),
+                Some(text.as_str()),
+                "{target:?} is missing or stale: rerun with ECONLAB_WRITE_MODELS=1"
+            );
+        }
+    }
+}
