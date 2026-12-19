@@ -40,3 +40,4 @@ Behaviours, in order:
 
 ## Progress
 - Behaviour 1 done: `Description` on `Module`; all 12 catalogue modules declare it. Sources for fixed_money and adjusting_prices are loose: reviewer to check.
+- Behaviour 2 done: `Manifest.purpose`, optional and left out of files when absent.
