@@ -1,25 +1,41 @@
 # 46: A closing business sells its capital instead of losing it to the state
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
-**Blocked by:** none
-**SRS:** 4.6, 8.2, 8.5, AC-19
-**Test seams:** `business` through `step_days` in `crates/mechanisms/tests/` (Master's proposal: confirm at delivery)
+**Blocked by:** 47 (the reference wage and the `worker` and `wage` parameters), 48 (stock metrics for the direction test)
+**SRS:** 4.6, 8.2, 8.5, 6.5, 17.2, AC-19
+**Test seams:** `business` through `step_days` in `crates/mechanisms/tests/`; direction tests through `crates/experiment` on the flagship fixture (economist, 2026-12-19)
 **Test command:** `cargo test`
 
 ## Goal
 
-Today a closed bakery's capital goes to the state, which never uses it: by year 30, 91% of all capital in the flagship model is stranded (report §4.3). Instead, a closing business offers its capital to the other businesses (and to newcomers founding one) at a price, and only what nobody buys goes to the state. The pricing rule (fixed share of replacement cost, or an auction among buyers with cash) is decided at triage.
+Today a closed bakery's capital goes to the state, which never uses it: by year 30, 91% of all capital in the flagship model is stranded (report §4.3). Instead, a closing business offers its capital to the other businesses at a price, and only what nobody buys goes to the state.
+
+Design, settled:
+
+- **Parameter.** `liquidation`: a percentage of replacement cost, 1–100. Default null means off, and capital goes to the recipient as today.
+- **Price.** The reference wage w is the lowest `wage` among active `worker`s still holding labour at the run (as in ticket 47). Unit price p = max(1, floor(liquidation × labour_per_capital × w / 100)). Replacement cost is what `build` spends to make one unit. If no worker holds labour, nothing is sold.
+- **Buyers.** Active producers that are not closing this run and hold none of the good, which is the signal on which `hiring` invests. Each wants max(1, floor(max(invest% × capacity, labour_per_capital) / labour_per_capital)) units and buys min(want, units left, floor(money / p)).
+- **Order.** Closing businesses are taken in keyed random order. For each one, buyers are taken in keyed random order (stream `liquidation`, keyed by the closing business).
+- **Proceeds** go to the heir, like the business's money. Unsold units go to the recipient.
+- **Out of scope.** Newcomers are founded after closing, so they cannot buy. Selling the state's stranded stock is state behaviour, not this ticket. Once debts exist, creditors come first (SRS 6.5).
 
 ## Acceptance criteria
 
-- [ ] Capital and money are conserved through every sale; runs are deterministic.
-- [ ] A buyer never pays more than it holds.
-- [ ] With the sale switched off, `business` behaves exactly as today.
-- [ ] Direction: on the flagship model, stranded capital falls and active capital rises against a paired baseline.
+- [ ] Worked example: 10 units, w = 2, labour_per_capital 40, liquidation 30, so p = 24. Buyer A has money 100 and capacity 80 hours, so it wants 1 unit; buyer B has money 60 and capacity 400 hours, so it wants 2; invest is 25% for both. Drawn order A then B: A pays 24, B pays 48, the heir receives 72, and 7 units go to the recipient.
+- [ ] Money and capital are conserved. No buyer's money goes below 0. Runs are deterministic, and checkpoint and resume match.
+- [ ] With `liquidation` null, existing summary fixtures and `checkpoint_compat` are unchanged.
+- [ ] A buyer holding unsold good buys nothing. Nothing is sold when no worker holds labour.
+- [ ] Two identical buyers that sold out and could each buy everything: each comes first within its 99.9% binomial interval of 0.5 over 1,000 closures.
+- [ ] Direction test on the flagship fixture, seeds 1–24, 360 days, liquidation 30 against null. At day 360, capital held by `state` is lower in at least 19 of 24 seeds, and capital held by bakeries is higher in at least 19 of 24 (sign test, p = 0.0033).
+- [ ] The description's constraints and randomness text are updated.
 
 ## Decisions
 
 1. Drafted by the Master from the flagship report (2026-12-19), on the user's request.
+2. Triaged and approved by the economist on the user's delegation (2026-12-19).
+   - Fire sales go to firms in the same industry at a discount, and fail when those firms are themselves constrained (Shleifer & Vishny 1992). In a slump with no sold-out firms, nothing sells, as the model implies.
+   - A discount makes buying cheaper than building, so a sold-out firm prefers to buy.
+   - Ramey & Shapiro (2001) find displaced capital sells far below replacement cost. 30 is a reasonable model value; tests may use any value.
 
 ## Progress
