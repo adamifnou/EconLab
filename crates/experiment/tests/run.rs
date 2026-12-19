@@ -212,3 +212,59 @@ fn every_three_records_only_ticks_three_and_six_and_the_metadata_records_every()
     assert_eq!(sampled["metadata"]["days"], 6);
     assert_eq!(run(EXPERIMENT)["metadata"]["every"], 1);
 }
+
+// Hand table for tests/where-village.json (subsistence only; households eat min(need, bread) daily).
+// Group A: 2 households, need 2, bread 7 -> eat 2,2,2,1,0,0: unmet after day 3 = 0, day 6 = 2.
+// Group B: 3 households, need 3, no bread -> unmet 3 on every day.
+//   metric (where on unmet)            tick 3   tick 6
+//   count, at_least 1                     3        5
+//   count, at_most 2                      2        2
+//   count, at_least 1 and at_most 2       0        2
+//   distribution min/max/mean, at_most 2  0/0/0    2/2/2   (only group A qualifies)
+#[test]
+fn where_keeps_only_entities_whose_property_is_in_range_at_the_rows_tick() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/where-village.json"
+    ))
+    .expect("where-village manifest");
+    let experiment = r#"{
+      "manifest": "tests/where-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{"name": "base", "overrides": []}],
+      "sweeps": [],
+      "metrics": [
+        {"name": "hurting", "count": "household", "where": {"property": "unmet", "at_least": 1}},
+        {"name": "low", "count": "household", "where": {"property": "unmet", "at_most": 2}},
+        {"name": "between", "count": "household", "where": {"property": "unmet", "at_least": 1, "at_most": 2}},
+        {"name": "unmet_low", "distribution": {"entity_type": "household", "property": "unmet"}, "where": {"property": "unmet", "at_most": 2}}
+      ]
+    }"#;
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(experiment, &manifest, &catalogue).expect("valid");
+    let text = run_in_order(&experiment, &catalogue, &[0]).expect("runs");
+    let output: Value = serde_json::from_str(&text).expect("JSON");
+    let value = |metric: &str, tick: i64| -> f64 {
+        output["rows"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|r| r["metric"] == metric && r["tick"] == tick)
+            .unwrap_or_else(|| panic!("no row {metric} at {tick}"))["value"]
+            .as_f64()
+            .expect("number")
+    };
+    for (metric, at3, at6) in [
+        ("hurting", 3.0, 5.0),
+        ("low", 2.0, 2.0),
+        ("between", 0.0, 2.0),
+        ("unmet_low.min", 0.0, 2.0),
+        ("unmet_low.max", 0.0, 2.0),
+        ("unmet_low.mean", 0.0, 2.0),
+    ] {
+        assert_eq!(value(metric, 3), at3, "{metric} at 3");
+        assert_eq!(value(metric, 6), at6, "{metric} at 6");
+    }
+}
