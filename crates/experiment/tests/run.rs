@@ -351,3 +351,74 @@ fn total_metric_gives_the_end_of_window_sum_or_the_daily_sum_over_the_window() {
         assert!(value(metric, 6).is_i64(), "{metric} is whole");
     }
 }
+
+// Hand table for tests/flow-village.json (subsistence only). Group A: 2 households, need 2, hours 4,
+// bread 7; group B: 3 households, need 3, hours 1, no bread; plus 1 bakery that holds nothing.
+// Each day "work" adds labour 2x4 + 3x1 = 11, "consume" removes the bread eaten (A eats 2,2,2,1,0,0
+// each, so 4,4,4,2,0,0 in all), and the tick's close ("expire") expires the 11 labour again.
+//   flow                                            ticks 1-3 (row 3)   ticks 4-6 (row 6)
+//   added labour                                           33                  33
+//   added labour, entity_type household                    33                  33
+//   added labour, entity_type bakery                        0                   0
+//   added labour, event work                               33                  33
+//   added labour, event expire                              0                   0
+//   removed bread, event consume                           12                   2
+//   removed bread, entity_type household                   12                   2
+//   removed bread, entity_type bakery                       0                   0
+//   expired labour                                         33                  33
+//   expired labour, event expire                           33                  33
+//   expired labour, event work                              0                   0
+#[test]
+fn flow_added_removed_and_expired_sum_the_window_filtered_by_resource_holder_type_and_event() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/flow-village.json"
+    ))
+    .expect("flow-village manifest");
+    let cases = [
+        ("added", "labour", r#""change": "added", "resource": "labour""#, 33, 33),
+        ("added_hh", "labour", r#""change": "added", "resource": "labour", "entity_type": "household""#, 33, 33),
+        ("added_bakery", "labour", r#""change": "added", "resource": "labour", "entity_type": "bakery""#, 0, 0),
+        ("added_work", "labour", r#""change": "added", "resource": "labour", "event": "work""#, 33, 33),
+        ("added_expire", "labour", r#""change": "added", "resource": "labour", "event": "expire""#, 0, 0),
+        ("removed_consume", "bread", r#""change": "removed", "resource": "bread", "event": "consume""#, 12, 2),
+        ("removed_hh", "bread", r#""change": "removed", "resource": "bread", "entity_type": "household""#, 12, 2),
+        ("removed_bakery", "bread", r#""change": "removed", "resource": "bread", "entity_type": "bakery""#, 0, 0),
+        ("expired", "labour", r#""change": "expired", "resource": "labour""#, 33, 33),
+        ("expired_expire", "labour", r#""change": "expired", "resource": "labour", "event": "expire""#, 33, 33),
+        ("expired_work", "labour", r#""change": "expired", "resource": "labour", "event": "work""#, 0, 0),
+    ];
+    let metrics: Vec<String> = cases
+        .iter()
+        .map(|(name, _, flow, _, _)| format!(r#"{{"name": "{name}", "flow": {{{flow}}}}}"#))
+        .collect();
+    let experiment = format!(
+        r#"{{
+      "manifest": "tests/flow-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{{"name": "base", "overrides": []}}],
+      "sweeps": [],
+      "metrics": [{}]
+    }}"#,
+        metrics.join(",")
+    );
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(&experiment, &manifest, &catalogue).expect("valid");
+    let text = run_in_order(&experiment, &catalogue, &[0]).expect("runs");
+    let output: Value = serde_json::from_str(&text).expect("JSON");
+    let value = |metric: &str, tick: i64| -> Value {
+        output["rows"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|r| r["metric"] == metric && r["tick"] == tick)
+            .unwrap_or_else(|| panic!("no row {metric} at {tick}"))["value"]
+            .clone()
+    };
+    for (name, _, _, at3, at6) in cases {
+        assert_eq!(value(name, 3), at3, "{name} at 3");
+        assert_eq!(value(name, 6), at6, "{name} at 6");
+    }
+}
