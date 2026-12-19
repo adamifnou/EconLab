@@ -25,3 +25,7 @@ A clean-room TypeScript reference in `tools/docking/gode-sunder/`, written by `q
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
 
 ## Progress
+
+## Comments
+
+**Economist, re-triage of ticket 34 against the paper (2026-12-19):** The schedules exist only as graphs and are digitised. S3 now covers the 5 ZI-C cells (each a mean over n = 6 periods); the ZI-U row of Table 2 becomes a transcription check, not part of S3.

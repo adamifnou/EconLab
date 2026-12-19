@@ -23,3 +23,7 @@ Buyers see a keyed random sample of k sellers (k per agent) and keep a set of kn
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
 
 ## Progress
+
+## Comments
+
+**Economist, re-triage of ticket 37 against the paper (2026-12-19):** Lengnick (p.107): the new seller is sampled in proportion to its staff; a demand-constrained household rewires (ψQuant = 0.25); employed households search on the job (π = 0.1, or 1 if below the reservation wage).

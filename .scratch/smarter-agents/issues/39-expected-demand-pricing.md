@@ -27,3 +27,5 @@ Beside `adjusting_prices`, opt-in. A firm compares its inventory with its expect
 ## Comments
 
 **Master, 2026-12-19:** The flagship simulation (`docs/research/2026-12-19-flagship-simulation.md`, §5, §7 and §8.2) shows the cost of cost-blind pricing. Under `adjusting_prices`, wages and prices slide to the one-unit floor within a year. Under a minimum wage of 10, bakeries price at 0.74 of unit labour cost and bleed cash. This ticket's markup band over unit cost addresses both. Its direction tests could reuse the flagship model.
+
+**Economist, re-triage of ticket 37 against the paper (2026-12-19):** Lengnick (p.107) applies price steps with probability θ = 0.75 only inside the band conditions, draws the step fresh each time (ν ~ U[0, 0.02]), and bounds price by 1.025–1.15 × marginal cost. His wages follow unfilled vacancies, not demand.
