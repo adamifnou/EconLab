@@ -26,3 +26,7 @@ Express Lengnick (2013) as a manifest built from tickets 38–41 and test the cr
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
 
 ## Progress
+
+## Comments
+
+**Economist, re-triage of ticket 37 against the paper (2026-12-19):** The helicopter drop (p.113) must go through an authorised money-creation mechanism. Lengnick's Java source is available on request (fn 10, p.104) and would settle the open cost question better than a clean-room rewrite. The protocol's mapping table will list rules with no ticket yet: profit pro rata to money, the χ buffer, the emergency wage cut, reservation wages.
