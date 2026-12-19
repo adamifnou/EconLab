@@ -41,6 +41,7 @@ fn metadata(experiment: &Experiment) -> Json {
         "environment": format!("native {}-{}", std::env::consts::ARCH, std::env::consts::OS),
         "seeds": experiment.seeds(),
         "days": experiment.days,
+        "every": experiment.every,
         "metrics": experiment.metrics,
         "scenarios": scenarios(experiment),
     })

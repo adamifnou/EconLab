@@ -121,6 +121,9 @@ fn run_one(
             reason: error.to_string(),
         })?;
         model.take_events();
+        if tick % experiment.every != 0 {
+            continue;
+        }
         for metric in &experiment.metrics {
             let values = match (&metric.count, &metric.distribution) {
                 (Some(entity_type), _) => {

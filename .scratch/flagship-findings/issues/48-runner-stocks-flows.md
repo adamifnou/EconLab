@@ -34,3 +34,4 @@ Design, settled:
 2. Triaged and approved by the economist on the user's delegation (2026-12-19). Period averages are needed because single-day snapshots are too noisy (report §4.6). Overrides are split off (ticket 51) to keep this ticket focused.
 
 ## Progress
+- [x] B1 sampling: `every` (default 1) writes rows at ticks n, 2n, …; metadata records it.

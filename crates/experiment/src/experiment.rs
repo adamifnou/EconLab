@@ -164,11 +164,17 @@ struct File {
     #[allow(dead_code)]
     manifest: String,
     days: u64,
+    #[serde(default = "one")]
+    every: u64,
     seeds: Vec<u64>,
     baseline: String,
     scenarios: Vec<Scenario>,
     sweeps: Vec<Sweep>,
     metrics: Vec<Metric>,
+}
+
+fn one() -> u64 {
+    1
 }
 
 /// The manifest path the experiment file names, relative to that file.
@@ -187,6 +193,8 @@ pub fn manifest_path(experiment: &str) -> Result<String, ExperimentError> {
 pub struct Experiment {
     pub manifest: Manifest,
     pub days: u64,
+    /// Rows are written at ticks that are multiples of this.
+    pub every: u64,
     pub baseline: String,
     pub metrics: Vec<Metric>,
     seeds: Vec<u64>,
@@ -220,6 +228,7 @@ impl Experiment {
         let experiment = Experiment {
             manifest,
             days: file.days,
+            every: file.every,
             baseline: file.baseline,
             metrics: file.metrics,
             seeds: file.seeds,
