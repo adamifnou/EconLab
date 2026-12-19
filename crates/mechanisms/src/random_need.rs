@@ -5,7 +5,7 @@
 //! need today is above `need`. The shock is per household, not per person. The reserve is added to
 //! `need_today`, so the day's shock goes into demand.
 
-use econlab_model::{Category, Module};
+use econlab_model::{Category, Concept, Description, Module};
 
 use crate::{
     OVERFLOW, active, commit, daily, integer, interface, per_agent, set_whole, setting,
@@ -27,6 +27,21 @@ pub(crate) fn module() -> Module {
             per_agent(whole_parameter("reserve", 0, Some(0))),
             per_agent(whole_parameter("variation", 0, None)),
         ],
+        description: Description {
+            inputs: "As subsistence, plus each household's variation.".to_string(),
+            outputs: "The household's need for today, then labour, wanted, urgent and unmet as in subsistence.".to_string(),
+            constraints: "Today's need is never below 0. Clipping at 0 raises the mean when the variation exceeds the need.".to_string(),
+            information: "Each household sees only its own need and its own random draw; the shocks are independent between households.".to_string(),
+            randomness: "Uses one stream, `need`, with one draw for each household, so results do not depend on visiting order.".to_string(),
+            failure: "As subsistence: refuses to install on a missing type, resource or property, or if labour and good are the same resource. Stops the run with an error on an overflow or an invalid draw range.".to_string(),
+            rule: "Each day a household's need is its normal need plus a random whole number from minus to plus its variation, clipped at 0; it then works and eats as in subsistence, so demand moves with the shock.".to_string(),
+            source: "EconLab design; no published source.".to_string(),
+            concepts: vec![
+                (Concept::DecisionMaking, "As in subsistence, a household decides how much of the good to want: today's need plus a reserve, less what it holds.".to_string()),
+                (Concept::Stochasticity, "Each household's need is shocked by an independent random draw every day.".to_string()),
+                (Concept::Heterogeneity, "Reserve and variation can be set per household.".to_string()),
+            ],
+        },
         install: |setup| {
             let household = text(setup, "household")?;
             let variation = setting(setup, "variation", &household)?;

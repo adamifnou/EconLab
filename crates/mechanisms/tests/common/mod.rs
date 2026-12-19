@@ -121,6 +121,7 @@ pub fn module(
     install: fn(&mut econlab_model::Setup<'_>) -> Installed,
 ) -> Module {
     Module {
+        description: Default::default(),
         id: id.to_string(),
         version: 1,
         categories,

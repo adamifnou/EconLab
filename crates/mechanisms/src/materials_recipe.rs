@@ -1,6 +1,6 @@
 //! Producers turn labour and a material into a good, in whole batches.
 
-use econlab_model::{Category, Module};
+use econlab_model::{Category, Description, Module};
 
 use crate::{
     OVERFLOW, active, check, commit, daily, interface, text, text_parameter, whole, whole_parameter,
@@ -23,6 +23,17 @@ pub(crate) fn module() -> Module {
             whole_parameter("material_per_batch", 1, None),
             whole_parameter("good_per_batch", 1, None),
         ],
+        description: Description {
+            inputs: "Each producer's stock of labour and of the material, and the labour, material and good per batch.".to_string(),
+            outputs: "Whole batches of the good made, with the labour and material they used removed from the producer.".to_string(),
+            constraints: "Only whole batches are made, limited by the scarcer of labour and material; the ratios are fixed.".to_string(),
+            information: "Only the producer's own labour and material stock.".to_string(),
+            randomness: "It uses no random streams.".to_string(),
+            failure: "Refuses to install if the producer type or a resource is missing, an input cannot be transformed, or any two of labour, material and good are the same resource. Stops the run with an error if an amount overflows.".to_string(),
+            rule: "Each day a producer turns whole batches of labour and material into the good, as many as the scarcer input allows, with a fixed amount of each input and of output per batch (a Leontief technology).".to_string(),
+            source: "Fixed-proportions (Leontief) production is textbook economics; this module is EconLab's own implementation, with no single published source.".to_string(),
+            ..Default::default()
+        },
         install: |setup| {
             let producer = text(setup, "producer")?;
             let labour = text(setup, "labour")?;

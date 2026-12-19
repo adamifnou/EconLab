@@ -1,6 +1,6 @@
 //! Producers turn labour into a good, in whole batches.
 
-use econlab_model::{Category, Module};
+use econlab_model::{Category, Description, Module};
 
 use crate::{
     OVERFLOW, active, check, commit, daily, interface, text, text_parameter, whole, whole_parameter,
@@ -21,6 +21,17 @@ pub(crate) fn module() -> Module {
             whole_parameter("labour_per_batch", 1, None),
             whole_parameter("good_per_batch", 1, None),
         ],
+        description: Description {
+            inputs: "Each producer's stock of labour, and the labour and good per batch.".to_string(),
+            outputs: "Whole batches of the good made, and the labour they used removed from the producer.".to_string(),
+            constraints: "Only whole batches are made, and the labour used and good made are fixed ratios, so production has constant returns in whole batches.".to_string(),
+            information: "Only the producer's own labour stock.".to_string(),
+            randomness: "It uses no random streams.".to_string(),
+            failure: "Refuses to install if the producer type or a resource is missing, labour cannot be transformed, or labour and good are the same resource. Stops the run with an error if an amount overflows.".to_string(),
+            rule: "Each day a producer turns as many whole batches of labour into the good as its labour allows, using a fixed amount of labour for a fixed amount of good per batch; leftover labour stays unused.".to_string(),
+            source: "EconLab design; no published source.".to_string(),
+            ..Default::default()
+        },
         install: |setup| {
             let producer = text(setup, "producer")?;
             let labour = text(setup, "labour")?;

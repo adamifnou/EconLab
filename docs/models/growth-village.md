@@ -1,0 +1,343 @@
+# village v1
+
+Engine 0.1.0.
+
+## 1. Purpose and patterns
+
+Not stated in the manifest.
+
+Deliberately not modelled: Information, ExternalSector.
+
+## 2. Entities, state variables and scales
+
+### household (version 1)
+
+- need: Integer, unit none, changes
+- hours: Integer, unit none, changes
+- wanted: Integer, unit none, changes
+- urgent: Integer, unit none, changes
+- unmet: Integer, unit none, changes
+- money: Integer, unit none, changes
+- wage: Integer, unit none, changes
+
+### bakery (version 1)
+
+- money: Integer, unit none, changes
+- price: Integer, unit none, changes
+- owner: Reference, unit none, changes
+- hiring: Integer, unit none, changes
+
+### bank (version 1)
+
+- issued: Integer, unit none, changes
+- destroyed: Integer, unit none, changes
+
+### state (version 1)
+
+- money: Integer, unit none, changes
+
+### ages (version 1)
+
+- from: Integer, unit none, fixed
+- births: Integer, unit none, fixed
+- deaths: Integer, unit none, fixed
+- need: Integer, unit none, fixed
+- hours: Integer, unit none, fixed
+
+### person (version 1)
+
+- born: Integer, unit none, fixed
+- home: Reference, unit none, changes
+- parent: Reference, unit none, changes
+
+### Resources
+
+- labour: unit hour, Renewable, transformable, transferable
+- bread: unit loaf, Consumable, storable, transformable, transferable
+- capital: unit unit, Consumable, storable, transformable, transferable
+
+
+## 3. Process overview and scheduling
+
+One tick is one day. A month is 30 ticks. A year is 360 ticks.
+
+Each tick runs the phases in this order, and the processes of a phase in the order listed.
+
+### demographics
+
+- population/life
+
+### policy
+
+- issued_money/policy
+- business/plan
+
+### information
+
+
+### planning
+
+- subsistence/work
+- adjusting_prices/labour
+- business/build
+
+### production
+
+- recipe/produce
+
+### allocation
+
+- adjusting_prices/goods
+
+### settlement
+
+- business/run
+
+### insolvency
+
+
+### consumption
+
+- subsistence/eat
+
+
+## 4. Design concepts
+
+- Background: subsistence: EconLab design; no published source. issued_money: EconLab design; no published source. recipe: EconLab design; no published source. adjusting_prices: EconLab design; no published source. business: EconLab design; no published source. population: Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.
+- Decision-making: subsistence: A household decides how much of the good to want: its need plus a reserve, less what it holds. adjusting_prices: Each seller sets its own wage or price and raises it after selling out, lowers it otherwise. business: A business plans its hiring from its capital and invests when it sells out.
+- Learning: not modelled
+- Sensing: subsistence: Only the household's own properties and stock; it sees no prices and no other agent. issued_money: The policy sees every holder's money and the issuer's totals. recipe: Only the producer's own labour stock. adjusting_prices: Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price. business: A business sees its own capital, money and sales; a household sees only its own money. population: Each person's age and age row, and who lives in each household.
+- Prediction: not modelled
+- Interaction: adjusting_prices: Buyers and sellers trade, cheapest price first.
+- Collectives: population: People live in households, which close when no adult remains.
+- Heterogeneity: subsistence: The reserve can be set per household. adjusting_prices: Price-change percentages can be set per agent. population: People differ by age, and their chances follow their age row.
+- Stochasticity: issued_money: Who gets the units that do not divide evenly is drawn by chance. adjusting_prices: The long side of a market is rationed by chance. business: Wear of capital and the founding of businesses are drawn by chance. population: Births, deaths and the homes of orphans are drawn by chance.
+- Observation: the engine records every event and a summary of the world at each tick (SRS 16.5).
+
+## 5. Initialization
+
+Seed: 18.
+
+### 1000 household
+
+- hours = 8
+- wanted = 0
+- unmet = 0
+- money = 0
+- wage = 75
+- need = 3
+
+### 10 bakery
+
+- price = 150
+- money = 45000
+- owner = the household numbered 0 onward, member i taking number 0 + (i mod 10)
+- holds 75 capital
+
+### 1 bank
+
+- issued = 0
+- destroyed = 0
+
+### 1 state
+
+- money = 0
+
+### 1 ages
+
+- from = 0
+- births = 0
+- deaths = 200
+- need = 2
+- hours = 0
+
+### 1 ages
+
+- from = 20
+- births = 1500
+- deaths = 500
+- need = 3
+- hours = 8
+
+### 1 ages
+
+- from = 65
+- births = 0
+- deaths = 6000
+- need = 2
+- hours = 0
+
+### 1000 person
+
+- born = -9000
+- home = the household numbered 0 onward, member i taking number 0 + (i mod 1000)
+
+
+## 6. Input data
+
+None beyond the manifest.
+
+## 7. Submodels
+
+### subsistence v2
+
+- household = household
+- labour = labour
+- good = bread
+- reserve = 0
+
+**Inputs.** Each household's need, hours and reserve properties, its stock of the good, and the names of the household type, labour resource and good.
+
+**Outputs.** Labour added to each household each day, and the household's wanted, urgent and unmet properties; the good it eats is removed.
+
+**Constraints.** A household eats no more than it holds, and nothing is created or destroyed except labour made and the good eaten. Labour and the good must be different resources.
+
+**Information.** Only the household's own properties and stock; it sees no prices and no other agent.
+
+**Randomness.** It uses no random streams.
+
+**Failure.** Refuses to install if a type or resource is missing, lacks a needed property, or labour and good are the same resource. Stops the run with an error if an amount overflows.
+
+**Rule.** Each day a household supplies its hours of labour, wants the need it lacks in stock plus a reserve (urgent is the need alone), and later eats as much of the good as it holds up to its need, recording what stays unmet.
+
+**Source.** EconLab design; no published source.
+
+### issued_money v1
+
+- property = money
+- issuer = bank
+- holder = bakery
+- amount = 10
+- every = day
+
+**Inputs.** The money property of holders, the issuer's issued and destroyed totals, and the amount and period.
+
+**Outputs.** Money created for or withdrawn from holders each period, and the issuer's running totals.
+
+**Constraints.** Money changes only by the issuer's policy, and the totals only rise and must equal the change in supply. Holders never go into debt.
+
+**Information.** The policy sees every holder's money and the issuer's totals.
+
+**Randomness.** Uses the streams `issue` and `withdraw` to decide by chance who gets the units that do not divide evenly; none when everything is withdrawn.
+
+**Failure.** Refuses to install if the property name is a reserved total, a type or property is missing, the starting money is invalid, there is not exactly one issuer, or a total does not start at 0. A change that does not match the issuer's totals is refused, which stops the run with an error.
+
+**Rule.** At each period an institution creates a fixed amount of money, shared equally among holders, or destroys one, taken in proportion to what each holds, and records the amount in its running totals.
+
+**Source.** EconLab design; no published source.
+
+### recipe v1
+
+- producer = bakery
+- labour = labour
+- good = bread
+- labour_per_batch = 2
+- good_per_batch = 1
+
+**Inputs.** Each producer's stock of labour, and the labour and good per batch.
+
+**Outputs.** Whole batches of the good made, and the labour they used removed from the producer.
+
+**Constraints.** Only whole batches are made, and the labour used and good made are fixed ratios, so production has constant returns in whole batches.
+
+**Information.** Only the producer's own labour stock.
+
+**Randomness.** It uses no random streams.
+
+**Failure.** Refuses to install if the producer type or a resource is missing, labour cannot be transformed, or labour and good are the same resource. Stops the run with an error if an amount overflows.
+
+**Rule.** Each day a producer turns as many whole batches of labour into the good as its labour allows, using a fixed amount of labour for a fixed amount of good per batch; leftover labour stays unused.
+
+**Source.** EconLab design; no published source.
+
+### adjusting_prices v1
+
+- household = household
+- producer = bakery
+- labour = labour
+- good = bread
+- money = money
+- wage_change = 5
+- price_change = 5
+- hiring = hiring
+
+**Inputs.** As posted_prices, plus each household's wage and each producer's price, and the percentage each moves by.
+
+**Outputs.** Labour and the good traded for money, and each seller's own wage or price moved after the market.
+
+**Constraints.** Money is conserved. A price never falls below 1. Each seller changes its price by a percentage from 0 to 100.
+
+**Information.** Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price.
+
+**Randomness.** Uses one stream, `rationing`, to decide by chance who is rationed on the long side of each price group.
+
+**Failure.** Refuses to install if a type or property is missing, a needed interface is not provided, or the money parameter names a property the module sets. Stops the run with an error if an amount overflows.
+
+**Rule.** Each seller sets its own price. Sellers with something to offer are grouped by price and trade from the cheapest group up; within a group the longer side is rationed by chance. After the market, a seller that sold out raises its price by its percentage and one that did not lowers it (never below 1); sellers with nothing to offer keep their price.
+
+**Source.** EconLab design; no published source.
+
+### business v1
+
+- producer = bakery
+- owner = household
+- recipient = state
+- labour = labour
+- good = bread
+- capital = capital
+- money = money
+- hours_per_capital = 8
+- labour_per_capital = 40
+- invest = 25
+- wear = 100
+- keep_per_hour = 75
+- close_below = 1
+- stake = 750
+- founding = 100
+- every = day
+
+**Inputs.** Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding.
+
+**Outputs.** Hiring set for each producer, capital worn out or built, businesses closed and founded, and money paid to owners or the recipient.
+
+**Constraints.** Money is conserved; a business closes when its money falls below a threshold, and all it holds goes to its owner or the recipient.
+
+**Information.** A business sees its own capital, money and sales; a household sees only its own money.
+
+**Randomness.** Uses the streams `wear` and `found`, each keyed by the business or household, so results do not depend on visiting order.
+
+**Failure.** Refuses to install if types or resources clash, a property is missing or not a valid minimum, or there is not exactly one recipient. Stops the run with an error if an amount overflows or no single active recipient exists when one is needed.
+
+**Rule.** A business hires according to the capital it holds and invests more when it sells out. Each period capital wears out by chance, a business short of money closes and passes everything on, it pays out what it holds above what tomorrow's hiring needs, and a rich household may found a new one.
+
+**Source.** EconLab design; no published source.
+
+### population v1
+
+- person = person
+- household = household
+- ages = ages
+- recipient = state
+- good = bread
+- money = money
+- year = year
+- every = day
+- adult_age = 20
+
+**Inputs.** The person, household, age table and recipient types, each person's born date and home, the age table's chances of birth and death, and the calendar's year and period.
+
+**Outputs.** New people, deaths, new households and closed households; household need and hours totals, and the goods and money of closed households passed to heirs or the recipient.
+
+**Constraints.** Every person lives in a household; a household with no adult closes. The age table must have a row starting at 0 and no two with the same start.
+
+**Information.** Each person's age and age row, and who lives in each household.
+
+**Randomness.** Uses the streams `death`, `birth` and `orphans`, each keyed by the person or household concerned, so results do not depend on visiting order.
+
+**Failure.** Refuses to install if types clash or are missing a property, the year is not a whole number of periods, the age table is wrong, there is not exactly one recipient, or a person has no valid home. Stops the run with an error if an amount overflows or no age row applies.
+
+**Rule.** Each period new adults found households, people die with the chance of their age row, and each living person may give birth with the chance of theirs. A household left with no adult closes and its people, goods and money pass to heirs or the recipient.
+
+**Source.** Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.
+
+

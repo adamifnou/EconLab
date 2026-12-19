@@ -76,6 +76,7 @@ const MINIMUM_HOURS: &str = r#"{
 #[test]
 fn a_rule_acts_in_its_phase_on_matching_living_entities_of_its_type_only() {
     let catalogue = vec![Module {
+        description: Default::default(),
         categories: vec![Category::Institutions],
         ..module("watcher", install_watcher)
     }];
@@ -340,6 +341,7 @@ fn install_same_phase(setup: &mut econlab_model::Setup<'_>) -> Installed {
 #[test]
 fn a_rule_runs_after_its_phases_module_processes_and_before_later_phases() {
     let catalogue = [Module {
+        description: Default::default(),
         categories: vec![Category::Institutions],
         ..module("same_phase", install_same_phase)
     }];
@@ -528,6 +530,7 @@ fn install_guard(setup: &mut econlab_model::Setup<'_>) -> Installed {
 #[test]
 fn a_rule_may_read_a_guarded_property_but_not_change_it() {
     let catalogue = [Module {
+        description: Default::default(),
         categories: vec![Category::Institutions],
         ..module("guard", install_guard)
     }];

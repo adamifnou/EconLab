@@ -1,7 +1,7 @@
 //! Households work, decide how much they want, and eat.
 
 use econlab_kernel::Tick;
-use econlab_model::{Category, Module, Setup};
+use econlab_model::{Category, Concept, Description, Module, Setup};
 
 use crate::{
     Failure, OVERFLOW, Setting, active, check, commit, daily, integer, interface, per_agent,
@@ -22,6 +22,20 @@ pub(crate) fn module() -> Module {
             text_parameter("good"),
             per_agent(whole_parameter("reserve", 0, Some(0))),
         ],
+        description: Description {
+            inputs: "Each household's need, hours and reserve properties, its stock of the good, and the names of the household type, labour resource and good.".to_string(),
+            outputs: "Labour added to each household each day, and the household's wanted, urgent and unmet properties; the good it eats is removed.".to_string(),
+            constraints: "A household eats no more than it holds, and nothing is created or destroyed except labour made and the good eaten. Labour and the good must be different resources.".to_string(),
+            information: "Only the household's own properties and stock; it sees no prices and no other agent.".to_string(),
+            randomness: "It uses no random streams.".to_string(),
+            failure: "Refuses to install if a type or resource is missing, lacks a needed property, or labour and good are the same resource. Stops the run with an error if an amount overflows.".to_string(),
+            rule: "Each day a household supplies its hours of labour, wants the need it lacks in stock plus a reserve (urgent is the need alone), and later eats as much of the good as it holds up to its need, recording what stays unmet.".to_string(),
+            source: "EconLab design; no published source.".to_string(),
+            concepts: vec![
+                (Concept::DecisionMaking, "A household decides how much of the good to want: its need plus a reserve, less what it holds.".to_string()),
+                (Concept::Heterogeneity, "The reserve can be set per household.".to_string()),
+            ],
+        },
         install: |setup| install(setup, "need"),
     }
 }

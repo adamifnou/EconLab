@@ -546,3 +546,18 @@ test("renaming bakery to households key by key moves its group only when the edi
   expect(m.entity_types.map((t) => t.name)).toEqual(["household", "households"]);
   expect(m.initial.map((g) => g.entity_type)).toEqual(["household", "households"]);
 });
+
+test("the description of an opened example is shown and saved as village.md", async ({ page }) => {
+  await openExample(page, "first-village.json");
+
+  const description = page.getByRole("region", { name: "Description", exact: true });
+  await expect(description).toContainText("## 1. Purpose and patterns");
+  await expect(description).toContainText("subsistence v2");
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save description", exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("village.md");
+  const expected = await readFile(new URL("../../docs/models/first-village.md", import.meta.url), "utf8");
+  expect(await readFile(await file.path(), "utf8")).toBe(expected);
+});

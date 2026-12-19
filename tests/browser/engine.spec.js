@@ -17,8 +17,11 @@ test("catalogue() describes every module the examples use", async ({ page }) => 
   expect(new Set(ids).size).toBe(ids.length);
   for (const module of catalogue) {
     expect(Object.keys(module).sort()).toEqual(
-      ["categories", "conflicts", "id", "parameters", "provides", "requires", "version"].sort(),
+      ["categories", "conflicts", "description", "id", "parameters", "provides", "requires", "version"].sort(),
     );
+    for (const field of ["inputs", "outputs", "constraints", "information", "randomness", "failure", "rule", "source"]) {
+      expect(module.description[field].trim(), `${module.id} ${field}`).not.toBe("");
+    }
     for (const parameter of module.parameters) {
       const { per_agent, ...rest } = parameter;
       expect(Object.keys(rest).sort()).toEqual(["default", "name", "unit", "value_type"]);

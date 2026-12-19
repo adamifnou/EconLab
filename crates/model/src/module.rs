@@ -24,9 +24,82 @@ pub struct Module {
     pub conflicts: Vec<String>,
     /// Names are unique within a module.
     pub parameters: Vec<Parameter>,
+    /// What the module says about itself (SRS 7.2). Left out of the catalogue JSON while empty.
+    #[serde(skip_serializing_if = "Description::is_empty")]
+    pub description: Description,
     /// Must check that any entity type, resource or property its parameters name exists.
     #[serde(skip)]
     pub install: fn(&mut Setup<'_>) -> Result<(), Box<dyn std::error::Error>>,
+}
+
+/// The design concepts of ODD+D (Müller et al. 2013) a module may supply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum Concept {
+    Background,
+    DecisionMaking,
+    Learning,
+    Sensing,
+    Prediction,
+    Interaction,
+    Collectives,
+    Heterogeneity,
+    Stochasticity,
+    Observation,
+}
+
+impl Concept {
+    pub(crate) const ALL: [Concept; 10] = [
+        Concept::Background,
+        Concept::DecisionMaking,
+        Concept::Learning,
+        Concept::Sensing,
+        Concept::Prediction,
+        Concept::Interaction,
+        Concept::Collectives,
+        Concept::Heterogeneity,
+        Concept::Stochasticity,
+        Concept::Observation,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Concept::Background => "Background",
+            Concept::DecisionMaking => "Decision-making",
+            Concept::Learning => "Learning",
+            Concept::Sensing => "Sensing",
+            Concept::Prediction => "Prediction",
+            Concept::Interaction => "Interaction",
+            Concept::Collectives => "Collectives",
+            Concept::Heterogeneity => "Heterogeneity",
+            Concept::Stochasticity => "Stochasticity",
+            Concept::Observation => "Observation",
+        }
+    }
+}
+
+/// What a module says about itself, in plain sentences (SRS 7.2).
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Description {
+    pub inputs: String,
+    pub outputs: String,
+    pub constraints: String,
+    pub information: String,
+    /// The random streams it draws from, or that it uses none.
+    pub randomness: String,
+    /// The ODD+D design concepts this module supplies, each with how.
+    pub concepts: Vec<(Concept, String)>,
+    /// What it does on bad input or an impossible transaction.
+    pub failure: String,
+    /// One paragraph stating the economic rule.
+    pub rule: String,
+    /// The literature the rule follows, or that it is EconLab's own design.
+    pub source: String,
+}
+
+impl Description {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// A label to match between modules: a name and a whole-number version.

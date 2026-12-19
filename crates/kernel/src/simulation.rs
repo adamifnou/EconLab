@@ -77,6 +77,13 @@ pub struct Tick<'a> {
 }
 
 impl Simulation {
+    /// The (phase, process name) of every process, in the order they run within a tick.
+    pub fn processes(&self) -> Vec<(&str, &str)> {
+        let plan = self.plan.iter();
+        plan.map(|p| (&*p.process.phase, &*p.process.name))
+            .collect()
+    }
+
     pub fn start(
         mut world: World,
         schedule: Schedule,

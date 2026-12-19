@@ -1,7 +1,7 @@
 //! Assigns labour to producers and shares out the good, by rule instead of by price.
 
 use econlab_kernel::Tick;
-use econlab_model::{Category, Module};
+use econlab_model::{Category, Concept, Description, Module};
 
 use crate::{
     Failure, OVERFLOW, active, check, commit, daily, integer, interface,
@@ -23,6 +23,19 @@ pub(crate) fn module() -> Module {
             text_parameter("labour"),
             text_parameter("good"),
         ],
+        description: Description {
+            inputs: "Each household's wanted and urgent properties and labour stock, and the producers' stock of the good.".to_string(),
+            outputs: "Labour moved from households to producers, and the good moved from producers to households.".to_string(),
+            constraints: "No prices or money are used. Total labour and total good are conserved; a household gets at most what it wants, and an urgent need is served before the rest.".to_string(),
+            information: "A central rule sees every household's wanted and urgent amounts and every producer's stock.".to_string(),
+            randomness: "Uses one stream, `rounding`, to decide by chance who gets the units a shortage cannot share evenly.".to_string(),
+            failure: "Refuses to install if a type or resource is missing, a household lacks wanted or urgent, or types or resources clash. Stops the run with an error if urgent is above wanted, or if the producers run out of the good.".to_string(),
+            rule: "Each day every household's labour goes to the producers in turn. The good is then shared by rule: households get all they want if there is enough, else their urgent need first, and any shortage is shared in proportion to claims, with the leftover units given by chance.".to_string(),
+            source: "Central allocation by rule is the idea behind material-balance planning; this module is EconLab's own design, with no published source.".to_string(),
+            concepts: vec![
+                (Concept::Stochasticity, "The units a shortage cannot share evenly are given by chance.".to_string()),
+            ],
+        },
         install: |setup| {
             let household = text(setup, "household")?;
             let producer = text(setup, "producer")?;

@@ -80,6 +80,7 @@ fn nothing(_: &mut Setup<'_>) -> Installed {
 
 fn with_parameters(id: &str, install: fn(&mut Setup<'_>) -> Installed) -> Module {
     Module {
+        description: Default::default(),
         parameters: declared(),
         ..module(id, install)
     }
@@ -147,6 +148,7 @@ fn count_install(_: &mut Setup<'_>) -> Installed {
 
 fn dairy() -> Module {
     Module {
+        description: Default::default(),
         parameters: vec![
             param("units", between(0, 10), None),
             param("share", between(0, 10), Some(Value::Integer(5))),
@@ -164,6 +166,7 @@ fn dairy() -> Module {
 
 fn faulty() -> Module {
     Module {
+        description: Default::default(),
         parameters: vec![param("cap", between(0, 10), Some(Value::Integer(50)))],
         ..module("faulty", count_install)
     }
@@ -356,6 +359,7 @@ fn with_reserve(per_agent: bool) -> Module {
     let mut reserve = param("reserve", between(0, 10), None);
     reserve.per_agent = per_agent;
     Module {
+        description: Default::default(),
         parameters: vec![reserve],
         ..module("saver", remember_reserve)
     }

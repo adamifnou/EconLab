@@ -1,6 +1,6 @@
 //! Browser bindings; no engine logic.
 
-use econlab_model::{Manifest, Model, describe_catalogue};
+use econlab_model::{Manifest, Model, describe_catalogue, describe_model};
 use serde_json::json;
 use wasm_bindgen::prelude::{JsError, wasm_bindgen};
 
@@ -30,6 +30,15 @@ pub fn check(text: &str) -> String {
     match start(text) {
         Ok(_) => json!({"ok": true}).to_string(),
         Err((stage, message)) => refusal(stage, &message),
+    }
+}
+
+/// The ODD+D description of the model, or an empty text if the text cannot start (`check` says why).
+#[wasm_bindgen]
+pub fn describe(text: &str) -> String {
+    match start(text) {
+        Ok(model) => describe_model(&model, &econlab_mechanisms::catalogue()),
+        Err(_) => String::new(),
     }
 }
 

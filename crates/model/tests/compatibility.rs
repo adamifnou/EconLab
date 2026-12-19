@@ -26,6 +26,7 @@ fn water() -> Interface {
 
 fn made(id: &str, version: u32, provides: &[Interface], requires: &[Interface]) -> Module {
     Module {
+        description: Default::default(),
         version,
         provides: provides.to_vec(),
         requires: requires.to_vec(),
@@ -180,6 +181,7 @@ fn a_module_is_checked_version_then_interface_then_parameters_and_in_manifest_or
         per_agent: false,
     };
     let faulty = Module {
+        description: Default::default(),
         parameters: vec![needs_cap],
         ..made("faulty", 2, &[], &[grid(7)])
     };
@@ -216,6 +218,7 @@ fn a_module_is_checked_version_then_interface_then_parameters_and_in_manifest_or
 
 fn conflicting(id: &str, with: &[&str]) -> Module {
     Module {
+        description: Default::default(),
         conflicts: with.iter().map(|id| id.to_string()).collect(),
         ..made(id, 1, &[], &[])
     }
@@ -285,6 +288,7 @@ fn two_listed_modules_may_not_conflict_whichever_declares_it() {
 
 fn using(id: &str, categories: &[Category]) -> Module {
     Module {
+        description: Default::default(),
         categories: categories.to_vec(),
         ..made(id, 1, &[], &[])
     }
@@ -354,6 +358,7 @@ fn every_category_is_used_or_absent_but_not_both() {
 #[test]
 fn conflicts_come_after_module_checks_and_before_category_and_registration_checks() {
     let needs_cap = Module {
+        description: Default::default(),
         parameters: vec![Parameter {
             name: "cap".to_string(),
             value_type: ValueType::Boolean,

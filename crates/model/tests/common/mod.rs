@@ -39,12 +39,14 @@ pub fn bare_manifest() -> Manifest {
         phases: ["first", "second"].map(String::from).to_vec(),
         seed: 42,
         rules: vec![],
+        purpose: None,
     }
 }
 
 /// A module with nothing declared but its id and install.
 pub fn module(id: &str, install: fn(&mut Setup<'_>) -> Installed) -> Module {
     Module {
+        description: Default::default(),
         id: id.to_string(),
         version: 1,
         categories: vec![],

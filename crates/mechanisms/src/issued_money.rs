@@ -1,7 +1,7 @@
 //! Money created and destroyed only by an institution, which keeps the running totals.
 
 use econlab_kernel::{Change, EntityId, Invariant, Process, Status, Tick, TransactionInfo, World};
-use econlab_model::{Category, Module};
+use econlab_model::{Category, Concept, Description, Module};
 
 use crate::{
     Failure, OVERFLOW, active, check, commit, fixed_money, integer, interface, set_whole, share,
@@ -26,6 +26,19 @@ pub(crate) fn module() -> Module {
             whole_parameter("amount", -i64::MAX, None),
             text_parameter("every"),
         ],
+        description: Description {
+            inputs: "The money property of holders, the issuer's issued and destroyed totals, and the amount and period.".to_string(),
+            outputs: "Money created for or withdrawn from holders each period, and the issuer's running totals.".to_string(),
+            constraints: "Money changes only by the issuer's policy, and the totals only rise and must equal the change in supply. Holders never go into debt.".to_string(),
+            information: "The policy sees every holder's money and the issuer's totals.".to_string(),
+            randomness: "Uses the streams `issue` and `withdraw` to decide by chance who gets the units that do not divide evenly; none when everything is withdrawn.".to_string(),
+            failure: "Refuses to install if the property name is a reserved total, a type or property is missing, the starting money is invalid, there is not exactly one issuer, or a total does not start at 0. A change that does not match the issuer's totals is refused, which stops the run with an error.".to_string(),
+            rule: "At each period an institution creates a fixed amount of money, shared equally among holders, or destroys one, taken in proportion to what each holds, and records the amount in its running totals.".to_string(),
+            source: "EconLab design; no published source.".to_string(),
+            concepts: vec![
+                (Concept::Stochasticity, "Who gets the units that do not divide evenly is drawn by chance.".to_string()),
+            ],
+        },
         install: |setup| {
             let property = text(setup, "property")?;
             let issuer = text(setup, "issuer")?;

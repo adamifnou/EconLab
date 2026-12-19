@@ -153,6 +153,7 @@ fn island() -> Manifest {
 
     Manifest {
         name: "island".to_string(),
+        purpose: None,
         version: 1,
         engine: engine_version().to_string(),
         entity_types: vec![

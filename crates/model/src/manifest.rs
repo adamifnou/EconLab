@@ -13,6 +13,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
     pub name: String,
+    /// What the model is for, shown in its description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<String>,
     /// Of this model.
     pub version: u32,
     /// Must equal `econlab_kernel::engine_version()`.

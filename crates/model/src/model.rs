@@ -119,6 +119,12 @@ impl Model {
         &self.manifest
     }
 
+    /// The (phase, process name) of every process, in the order they run within a tick.
+    pub fn processes(&self) -> Vec<(String, String)> {
+        let owned = |(phase, name): (&str, &str)| (phase.to_string(), name.to_string());
+        self.simulation.processes().into_iter().map(owned).collect()
+    }
+
     /// Runs up to `days` ticks, dropping each tick's events and keeping its summary. Stops at
     /// the first step error and returns it as text; a stopped run returns it again.
     pub fn step_days(&mut self, days: u32) -> (Vec<String>, Option<String>) {

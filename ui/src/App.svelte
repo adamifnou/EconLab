@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { check, engine_version, modules, tidy } from "./engine";
+  import { check, describe, engine_version, modules, tidy } from "./engine";
   import firstVillage from "../../examples/first-village.json?raw";
   import growthVillage from "../../examples/growth-village.json?raw";
   import wheatVillage from "../../examples/wheat-village.json?raw";
@@ -18,6 +18,7 @@
 
   let manifest: any = $state(newManifest(engine_version()));
   let verdict: Verdict | undefined = $state();
+  let description = $state("");
   let busy = $state(true);
   let timer: ReturnType<typeof setTimeout>;
   // Highlights come from the verdict alone: it is dropped on every change, so it always matches the manifest.
@@ -29,8 +30,10 @@
     const text = writeManifest(manifest);
     busy = true;
     verdict = undefined;
+    description = "";
     timer = setTimeout(() => {
       verdict = JSON.parse(check(text));
+      description = verdict?.ok ? describe(text) : "";
       busy = false;
     }, 150);
     return () => clearTimeout(timer);
@@ -61,16 +64,20 @@
     else manifest = readManifest(text);
   };
 
+  const download = (content: string, type: string, name: string) => {
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
   const save = () => {
     const text = writeManifest(manifest);
     const refusal = fileRefusal(text);
     if (refusal) return show(refusal);
-    const link = document.createElement("a");
-    const url = URL.createObjectURL(new Blob([tidy(text)], { type: "application/json" }));
-    link.href = url;
-    link.download = `${manifest.name}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    download(tidy(text), "application/json", `${manifest.name}.json`);
   };
 </script>
 
@@ -118,6 +125,11 @@
   {:else}
     {verdict.stage}: {verdict.message}
   {/if}
+</section>
+
+<section aria-label="Description">
+  <button onclick={() => download(description, "text/markdown", `${manifest.name}.md`)} disabled={!description}>Save description</button>
+  <pre>{description}</pre>
 </section>
 
 <Run {manifest} {verdict} />
