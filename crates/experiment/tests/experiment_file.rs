@@ -131,6 +131,30 @@ fn every_refusal_is_an_error_whose_text_names_the_offending_thing() {
             r#""days": 30, "colour": "red","#,
             "colour",
         ),
+        (
+            "metric with both count and distribution",
+            r#"{"name": "households", "count": "household"}"#,
+            r#"{"name": "tally", "count": "household", "distribution": {"entity_type": "household", "property": "unmet"}}"#,
+            "tally",
+        ),
+        (
+            "metric with neither count nor distribution",
+            r#"{"name": "households", "count": "household"}"#,
+            r#"{"name": "tally"}"#,
+            "tally",
+        ),
+        (
+            "repeated metric name",
+            "{\"name\": \"households\", \"count\": \"household\"},\n    {\"name\": \"unmet\", \"distribution\"",
+            "{\"name\": \"twin\", \"count\": \"household\"},\n    {\"name\": \"twin\", \"distribution\"",
+            "twin",
+        ),
+        (
+            "row names that collide after expansion",
+            r#"{"name": "households", "count": "household"}"#,
+            r#"{"name": "unmet.mean", "count": "household"}"#,
+            "unmet.mean",
+        ),
     ];
     for (what, from, to, word) in cases {
         assert!(
@@ -144,6 +168,44 @@ fn every_refusal_is_an_error_whose_text_names_the_offending_thing() {
                 let shown = e.to_string();
                 assert!(shown.contains(word), "{what}: {shown:?} lacks {word:?}");
             }
+        }
+    }
+}
+
+#[test]
+fn a_distribution_over_an_optional_property_is_refused() {
+    let mut manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/varied-village.json"
+        ))
+        .expect("example manifest"),
+    )
+    .expect("manifest JSON");
+    let household = manifest["entity_types"]
+        .as_array_mut()
+        .expect("entity types")
+        .iter_mut()
+        .find(|e| e["name"] == "household")
+        .expect("household");
+    let unmet = household["properties"]
+        .as_array_mut()
+        .expect("properties")
+        .iter_mut()
+        .find(|p| p["name"] == "unmet")
+        .expect("unmet");
+    unmet["optional"] = serde_json::json!(true);
+    let manifest = manifest.to_string();
+    match Experiment::from_text(EXPERIMENT, &manifest, &catalogue()) {
+        Ok(_) => panic!("accepted a distribution over an optional property"),
+        Err(e) => {
+            let shown = e.to_string();
+            assert!(shown.contains("unmet"), "{shown}");
+            // The metric check must refuse it, not a module failing to install.
+            assert!(
+                !shown.contains("install") && !shown.contains("scenario"),
+                "{shown}"
+            );
         }
     }
 }
