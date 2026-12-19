@@ -1,4 +1,4 @@
-use econlab_experiment::{gini, paired_differences, Distribution, Summary};
+use econlab_experiment::{Distribution, Summary, gini, paired_differences};
 
 #[test]
 fn gini_of_one_holder_among_four_is_three_quarters_and_invalid_input_is_none() {
