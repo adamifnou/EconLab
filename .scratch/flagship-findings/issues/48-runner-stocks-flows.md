@@ -37,3 +37,4 @@ Design, settled:
 - [x] B1 sampling: `every` (default 1) writes rows at ticks n, 2n, …; metadata records it.
 - [x] B2 refusal: `every` 0 and `days` not a multiple of `every` are refused.
 - [x] B3 `where` filter on count and distribution (inclusive bounds, validated like a distribution property).
+- [x] B4 `stock`: checked sum of a resource over living entities of a type.

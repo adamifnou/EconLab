@@ -49,6 +49,7 @@ pub enum ExperimentError {
         property: String,
     },
     UnknownEntityType(String),
+    UnknownResource(String),
     UnknownProperty {
         entity_type: String,
         property: String,
@@ -95,8 +96,11 @@ impl fmt::Display for ExperimentError {
             Self::BadMetric(name) => {
                 write!(
                     f,
-                    "metric `{name}` must set exactly one of count and distribution"
+                    "metric `{name}` must set exactly one of count, distribution and stock"
                 )
+            }
+            Self::UnknownResource(name) => {
+                write!(f, "resource `{name}` is not in the manifest")
             }
             Self::UnknownEntityType(name) => {
                 write!(f, "entity type `{name}` is not in the manifest")
@@ -167,7 +171,21 @@ pub struct Where {
     pub at_most: Option<i64>,
 }
 
-/// Either `count` or `distribution` is set.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StockSpec {
+    pub entity_type: String,
+    pub resource: String,
+}
+
+/// The one kind a metric sets.
+pub(crate) enum Kind<'a> {
+    Count(&'a str),
+    Distribution(&'a DistributionSpec),
+    Stock(&'a StockSpec),
+}
+
+/// Exactly one of `count`, `distribution` and `stock` is set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metric {
@@ -176,8 +194,22 @@ pub struct Metric {
     pub count: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub distribution: Option<DistributionSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock: Option<StockSpec>,
     #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
     pub filter: Option<Where>,
+}
+
+impl Metric {
+    /// `None` unless exactly one kind is set.
+    pub(crate) fn kind(&self) -> Option<Kind<'_>> {
+        match (&self.count, &self.distribution, &self.stock) {
+            (Some(entity_type), None, None) => Some(Kind::Count(entity_type)),
+            (None, Some(spec), None) => Some(Kind::Distribution(spec)),
+            (None, None, Some(spec)) => Some(Kind::Stock(spec)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -297,9 +329,11 @@ impl Experiment {
                 return Err(ExperimentError::RepeatedMetric(metric.name.clone()));
             }
             self.check_metric(metric)?;
-            let names = match metric.distribution {
-                Some(_) => STATISTICS.map(|s| format!("{}.{s}", metric.name)).to_vec(),
-                None => vec![metric.name.clone()],
+            let names = match metric.kind() {
+                Some(Kind::Distribution(_)) => {
+                    STATISTICS.map(|s| format!("{}.{s}", metric.name)).to_vec()
+                }
+                _ => vec![metric.name.clone()],
             };
             for name in names {
                 if rows.contains(&name) {
@@ -319,17 +353,28 @@ impl Experiment {
     }
 
     fn check_metric(&self, metric: &Metric) -> Result<(), ExperimentError> {
-        let (entity_type, property) = match (&metric.count, &metric.distribution) {
-            (Some(entity_type), None) => (entity_type, None),
-            (None, Some(spec)) => (&spec.entity_type, Some(&spec.property)),
-            _ => return Err(ExperimentError::BadMetric(metric.name.clone())),
+        let (entity_type, property) = match metric.kind() {
+            Some(Kind::Count(entity_type)) => (entity_type, None),
+            Some(Kind::Distribution(spec)) => (&spec.entity_type[..], Some(&spec.property)),
+            Some(Kind::Stock(spec)) => {
+                if !self
+                    .manifest
+                    .resources
+                    .iter()
+                    .any(|r| r.name == spec.resource)
+                {
+                    return Err(ExperimentError::UnknownResource(spec.resource.clone()));
+                }
+                (&spec.entity_type[..], None)
+            }
+            None => return Err(ExperimentError::BadMetric(metric.name.clone())),
         };
         let declared = self
             .manifest
             .entity_types
             .iter()
             .find(|t| t.name == *entity_type)
-            .ok_or_else(|| ExperimentError::UnknownEntityType(entity_type.clone()))?;
+            .ok_or_else(|| ExperimentError::UnknownEntityType(entity_type.to_string()))?;
         if let Some(property) = property {
             self.check_property(declared, property)?;
         }

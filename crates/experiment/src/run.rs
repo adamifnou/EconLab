@@ -1,6 +1,6 @@
 //! Runs every scenario on every seed and records the metrics after each tick.
 
-use crate::experiment::{STATISTICS, Where};
+use crate::experiment::{Kind, STATISTICS, Where};
 use crate::output;
 use crate::{Distribution, Experiment, ExperimentError};
 use econlab_kernel::{EntityId, Value, World};
@@ -26,6 +26,12 @@ pub enum RunError {
         seed: u64,
         reason: String,
     },
+    /// A total no longer fits a whole number.
+    Overflow {
+        scenario: String,
+        seed: u64,
+        metric: String,
+    },
 }
 
 impl fmt::Display for RunError {
@@ -46,6 +52,16 @@ impl fmt::Display for RunError {
                 write!(
                     f,
                     "scenario `{scenario}` seed {seed} did not start: {reason}"
+                )
+            }
+            Self::Overflow {
+                scenario,
+                seed,
+                metric,
+            } => {
+                write!(
+                    f,
+                    "scenario `{scenario}` seed {seed}: metric `{metric}` overflows a whole number"
                 )
             }
             Self::Step {
@@ -125,17 +141,29 @@ fn run_one(
             continue;
         }
         for metric in &experiment.metrics {
-            let values = match (&metric.count, &metric.distribution) {
-                (Some(entity_type), _) => {
-                    let kept = kept(model.world(), entity_type, metric.filter.as_ref());
+            let world = model.world();
+            let values = match metric.kind() {
+                Some(Kind::Count(entity_type)) => {
+                    let kept = kept(world, entity_type, metric.filter.as_ref());
                     vec![(metric.name.clone(), json!(kept.len()))]
                 }
-                (None, Some(spec)) => {
-                    let world = model.world();
+                Some(Kind::Distribution(spec)) => {
                     let kept = kept(world, &spec.entity_type, metric.filter.as_ref());
                     distribution(&metric.name, &whole_numbers(world, &kept, &spec.property))
                 }
-                (None, None) => vec![],
+                Some(Kind::Stock(spec)) => {
+                    let kept = kept(world, &spec.entity_type, metric.filter.as_ref());
+                    let total = kept.iter().try_fold(0_i64, |sum, &id| {
+                        sum.checked_add(world.stock(id, &spec.resource).unwrap_or(0))
+                    });
+                    let total = total.ok_or_else(|| RunError::Overflow {
+                        scenario: scenario.to_string(),
+                        seed,
+                        metric: metric.name.clone(),
+                    })?;
+                    vec![(metric.name.clone(), json!(total))]
+                }
+                None => vec![],
             };
             for (name, value) in values {
                 rows.push(json!({
