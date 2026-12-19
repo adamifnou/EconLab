@@ -1,7 +1,7 @@
 //! Runs every scenario on every seed and records the metrics after each tick.
 
 use crate::{Distribution, Experiment, ExperimentError};
-use econlab_kernel::{Value, World};
+use econlab_kernel::{Value, World, engine_version, hash_text};
 use econlab_model::{ManifestError, Model, Module};
 use serde_json::{Value as Json, json};
 use std::fmt;
@@ -86,7 +86,25 @@ pub fn run_in_order(
         )?);
     }
     let rows: Vec<Json> = slots.into_iter().flatten().flatten().collect();
-    Ok(json!({ "rows": rows }).to_string())
+    Ok(json!({ "metadata": metadata(experiment), "rows": rows }).to_string())
+}
+
+/// What a reader needs to reproduce the run; nothing that changes between identical reruns.
+fn metadata(experiment: &Experiment) -> Json {
+    let modules: Vec<Json> = experiment
+        .manifest
+        .modules
+        .iter()
+        .map(|m| json!({"id": m.id, "version": m.version}))
+        .collect();
+    json!({
+        "engine": engine_version(),
+        "modules": modules,
+        "manifest_hash": format!("{:016x}", hash_text(&experiment.manifest.to_text())),
+        "prng": "SipHash-2-4",
+        "environment": format!("native {}-{}", std::env::consts::ARCH, std::env::consts::OS),
+        "seeds": experiment.seeds(),
+    })
 }
 
 fn run_one(

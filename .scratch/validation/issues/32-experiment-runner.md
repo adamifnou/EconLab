@@ -63,3 +63,4 @@ Needed by the docking tickets (36, 43), by the direction tests the smarter-agent
 - An experiment file parses and expands sweeps into scenarios after the listed ones.
 - Bad overrides, metrics, seeds, scenario names, baseline and days are refused before any run; each scenario's manifest is checked with Model::start.
 - run_in_order runs every scenario on every seed and records tidy rows after each tick, in run-index order.
+- Output records SRS 17.1 metadata: engine, modules, manifest SipHash-2-4 fingerprint (new kernel hash_text), PRNG, environment, seeds. Byte-identical for any run order.
