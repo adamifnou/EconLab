@@ -53,3 +53,13 @@ fn paired_differences_of_identical_runs_is_exactly_zero_and_length_mismatch_is_n
 
     assert!(paired_differences(&[1.0, 2.0], &[1.0]).is_none());
 }
+
+#[test]
+fn summary_interval_for_forty_values_uses_the_student_t_for_39_degrees_of_freedom() {
+    let values: Vec<f64> = (1..=40).map(f64::from).collect();
+    let s = Summary::of(&values).expect("non-empty");
+    let (lo, hi) = s.ci95.expect("n >= 2");
+    let half = 2.0227 * s.sd / 40f64.sqrt();
+    assert!((s.mean - lo - half).abs() < 1e-3, "lo {lo} half {half}");
+    assert!((hi - s.mean - half).abs() < 1e-3, "hi {hi} half {half}");
+}
