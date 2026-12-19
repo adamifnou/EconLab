@@ -811,3 +811,27 @@ fn flow_events_counts_the_transactions_in_the_window_optionally_of_one_kind() {
         assert_eq!(value(name, 6), expected, "{name} at 6");
     }
 }
+
+#[test]
+fn output_with_windowed_total_and_flow_metrics_is_byte_identical_for_any_order_of_runs() {
+    let manifest = manifest_text("varied-village");
+    let text = EXPERIMENT
+        .replace(r#""days": 3,"#, r#""days": 6, "every": 3,"#)
+        .replace(
+            r#""metrics": ["#,
+            r#""metrics": [
+    {"name": "unmet_sum", "total": {"entity_type": "household", "property": "unmet", "over": "sum"}},
+    {"name": "bread_made", "flow": {"change": "made", "resource": "bread"}},
+    {"name": "events", "flow": {"change": "events"}},"#,
+        );
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(&text, &manifest, &catalogue).expect("valid");
+    let natural = run_in_order(&experiment, &catalogue, &[0, 1, 2, 3]).expect("natural");
+    for order in [[3, 2, 1, 0], [2, 0, 3, 1], [1, 3, 0, 2]] {
+        assert_eq!(
+            natural,
+            run_in_order(&experiment, &catalogue, &order).expect("runs"),
+            "{order:?}"
+        );
+    }
+}
