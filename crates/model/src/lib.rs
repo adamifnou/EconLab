@@ -1,6 +1,7 @@
 //! Model Manifests and the modules they choose: SRS 3.1's Layer 2.
 
 mod checkpoint;
+mod describe;
 mod error;
 mod manifest;
 mod manifest_file;
@@ -8,6 +9,7 @@ mod model;
 mod module;
 mod rules;
 
+pub use describe::describe_model;
 pub use error::{LoadError, ManifestError};
 pub use manifest::{Between, Category, EntityGroup, GroupValue, Manifest, ModuleUse, Spread};
 pub use manifest_file::ManifestFileError;
