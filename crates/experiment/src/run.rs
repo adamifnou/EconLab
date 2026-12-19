@@ -226,39 +226,49 @@ fn flow(world: &World, spec: &FlowSpec, events: &[Event]) -> Option<i64> {
                 .is_none_or(|kind| *kind == event.info.kind)
         })
         .flat_map(|event| &event.changes)
-        .filter_map(|change| match (spec.change, change) {
-            (
-                FlowChange::Added,
-                Change::Added {
-                    entity,
-                    resource,
-                    amount,
-                },
-            )
-            | (
-                FlowChange::Removed,
-                Change::Removed {
-                    entity,
-                    resource,
-                    amount,
-                },
-            )
-            | (
-                FlowChange::Expired,
-                Change::Expired {
-                    entity,
-                    resource,
-                    amount,
-                },
-            ) if *resource == spec.resource
-                && spec
-                    .entity_type
-                    .as_ref()
-                    .is_none_or(|t| world.type_name(*entity).is_ok_and(|name| name == t)) =>
-            {
-                Some(*amount)
-            }
-            _ => None,
+        .filter_map(|change| {
+            // The holder whose type the metric filters on: the receiver of a transfer.
+            let (holder, resource, amount) = match (spec.change, change) {
+                (
+                    FlowChange::Added,
+                    Change::Added {
+                        entity,
+                        resource,
+                        amount,
+                    },
+                )
+                | (
+                    FlowChange::Removed,
+                    Change::Removed {
+                        entity,
+                        resource,
+                        amount,
+                    },
+                )
+                | (
+                    FlowChange::Expired,
+                    Change::Expired {
+                        entity,
+                        resource,
+                        amount,
+                    },
+                )
+                | (
+                    FlowChange::Transferred,
+                    Change::Transferred {
+                        to: entity,
+                        resource,
+                        amount,
+                        ..
+                    },
+                ) => (entity, resource, amount),
+                _ => return None,
+            };
+            let typed = spec
+                .entity_type
+                .as_ref()
+                .is_none_or(|t| world.type_name(*holder).is_ok_and(|name| name == t));
+            (*resource == spec.resource && typed).then_some(*amount)
         })
         .try_fold(0_i64, i64::checked_add)
 }

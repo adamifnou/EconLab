@@ -201,6 +201,8 @@ pub enum FlowChange {
     Added,
     Removed,
     Expired,
+    /// Filtered by the receiver's type.
+    Transferred,
 }
 
 /// The amounts of one change kind over the window, narrowed by event kind and holder type.

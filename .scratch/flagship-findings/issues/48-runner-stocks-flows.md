@@ -40,3 +40,4 @@ Design, settled:
 - [x] B4 `stock`: checked sum of a resource over living entities of a type.
 - [x] B5 `total` over `end` or `sum` (daily sums with `where` applied each day), checked i64.
 - [x] B6 `flow` added/removed/expired from each tick's events, filtered by resource, holder type and event kind.
+- [x] B7 `flow` transferred, filtered by receiver type and event.
