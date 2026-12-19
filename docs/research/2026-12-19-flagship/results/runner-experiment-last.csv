@@ -1,0 +1,4033 @@
+scenario,seed,tick,metric,value
+base,1,360,bakeries,15
+base,1,360,unmet.min,0
+base,1,360,unmet.p10,0
+base,1,360,unmet.p25,0
+base,1,360,unmet.median,1
+base,1,360,unmet.p75,2
+base,1,360,unmet.p90,3
+base,1,360,unmet.max,8
+base,1,360,unmet.mean,1.397649363369246
+base,1,360,unmet.sd,1.4130198967707495
+base,1,360,unmet.gini,0.5419601130293273
+base,1,360,money.min,0
+base,1,360,money.p10,0
+base,1,360,money.p25,0
+base,1,360,money.median,1
+base,1,360,money.p75,1
+base,1,360,money.p90,322
+base,1,360,money.max,39547
+base,1,360,money.mean,420.58374142997064
+base,1,360,money.sd,2818.17142632225
+base,1,360,money.gini,0.9643223668353842
+base,2,360,bakeries,12
+base,2,360,unmet.min,0
+base,2,360,unmet.p10,0
+base,2,360,unmet.p25,0
+base,2,360,unmet.median,1
+base,2,360,unmet.p75,2
+base,2,360,unmet.p90,3
+base,2,360,unmet.max,7
+base,2,360,unmet.mean,1.380859375
+base,2,360,unmet.sd,1.3726773151307663
+base,2,360,unmet.gini,0.5358026874115983
+base,2,360,money.min,0
+base,2,360,money.p10,0
+base,2,360,money.p25,0
+base,2,360,money.median,1
+base,2,360,money.p75,1
+base,2,360,money.p90,68
+base,2,360,money.max,75044
+base,2,360,money.mean,420.77734375
+base,2,360,money.sd,3877.97722185635
+base,2,360,money.gini,0.9792752013122685
+base,3,360,bakeries,2
+base,3,360,unmet.min,0
+base,3,360,unmet.p10,0
+base,3,360,unmet.p25,0
+base,3,360,unmet.median,2
+base,3,360,unmet.p75,3
+base,3,360,unmet.p90,4
+base,3,360,unmet.max,6
+base,3,360,unmet.mean,1.9475766567754698
+base,3,360,unmet.sd,1.5298615372815128
+base,3,360,unmet.gini,0.4371185622449651
+base,3,360,money.min,0
+base,3,360,money.p10,0
+base,3,360,money.p25,1
+base,3,360,money.median,1
+base,3,360,money.p75,1
+base,3,360,money.p90,110
+base,3,360,money.max,155401
+base,3,360,money.mean,441.53709198813056
+base,3,360,money.sd,6254.000874404439
+base,3,360,money.gini,0.9880176555095967
+base,4,360,bakeries,11
+base,4,360,unmet.min,0
+base,4,360,unmet.p10,0
+base,4,360,unmet.p25,0
+base,4,360,unmet.median,1
+base,4,360,unmet.p75,2
+base,4,360,unmet.p90,3
+base,4,360,unmet.max,6
+base,4,360,unmet.mean,1.3454011741682974
+base,4,360,unmet.sd,1.3334010285190887
+base,4,360,unmet.gini,0.5370539049991104
+base,4,360,money.min,0
+base,4,360,money.p10,0
+base,4,360,money.p25,0
+base,4,360,money.median,1
+base,4,360,money.p75,1
+base,4,360,money.p90,45
+base,4,360,money.max,88275
+base,4,360,money.mean,435.7416829745597
+base,4,360,money.sd,4826.124324334971
+base,4,360,money.gini,0.9873308579764563
+base,5,360,bakeries,5
+base,5,360,unmet.min,0
+base,5,360,unmet.p10,0
+base,5,360,unmet.p25,0
+base,5,360,unmet.median,0
+base,5,360,unmet.p75,1
+base,5,360,unmet.p90,1
+base,5,360,unmet.max,6
+base,5,360,unmet.mean,0.43792766373411535
+base,5,360,unmet.sd,0.9420181776201986
+base,5,360,unmet.gini,0.8232265046781175
+base,5,360,money.min,0
+base,5,360,money.p10,0
+base,5,360,money.p25,0
+base,5,360,money.median,1
+base,5,360,money.p75,1
+base,5,360,money.p90,72
+base,5,360,money.max,124853
+base,5,360,money.mean,429.8435972629521
+base,5,360,money.sd,5144.016306207572
+base,5,360,money.gini,0.9858138755233233
+base,6,360,bakeries,8
+base,6,360,unmet.min,0
+base,6,360,unmet.p10,0
+base,6,360,unmet.p25,0
+base,6,360,unmet.median,0
+base,6,360,unmet.p75,0
+base,6,360,unmet.p90,1
+base,6,360,unmet.max,5
+base,6,360,unmet.mean,0.3804878048780488
+base,6,360,unmet.sd,0.8166617092849721
+base,6,360,unmet.gini,0.8244552845528456
+base,6,360,money.min,0
+base,6,360,money.p10,0
+base,6,360,money.p25,0
+base,6,360,money.median,1
+base,6,360,money.p75,1
+base,6,360,money.p90,15
+base,6,360,money.max,160959
+base,6,360,money.mean,431.73951219512196
+base,6,360,money.sd,5847.21476973145
+base,6,360,money.gini,0.990500520479305
+base,7,360,bakeries,2
+base,7,360,unmet.min,0
+base,7,360,unmet.p10,0
+base,7,360,unmet.p25,0
+base,7,360,unmet.median,0
+base,7,360,unmet.p75,0
+base,7,360,unmet.p90,2
+base,7,360,unmet.max,8
+base,7,360,unmet.mean,0.412109375
+base,7,360,unmet.sd,0.8905371907096915
+base,7,360,unmet.gini,0.8258617816943128
+base,7,360,money.min,0
+base,7,360,money.p10,0
+base,7,360,money.p25,0
+base,7,360,money.median,0
+base,7,360,money.p75,1
+base,7,360,money.p90,173
+base,7,360,money.max,98610
+base,7,360,money.mean,436.689453125
+base,7,360,money.sd,4842.185894365466
+base,7,360,money.gini,0.9829010997285708
+base,8,360,bakeries,5
+base,8,360,unmet.min,0
+base,8,360,unmet.p10,0
+base,8,360,unmet.p25,0
+base,8,360,unmet.median,0
+base,8,360,unmet.p75,2
+base,8,360,unmet.p90,3
+base,8,360,unmet.max,8
+base,8,360,unmet.mean,0.9627085377821394
+base,8,360,unmet.sd,1.4940454018676015
+base,8,360,unmet.gini,0.7301435818330417
+base,8,360,money.min,0
+base,8,360,money.p10,0
+base,8,360,money.p25,0
+base,8,360,money.median,1
+base,8,360,money.p75,1
+base,8,360,money.p90,5
+base,8,360,money.max,104801
+base,8,360,money.mean,435.3189401373896
+base,8,360,money.sd,5133.137172523021
+base,8,360,money.gini,0.9914828785327033
+base,9,360,bakeries,3
+base,9,360,unmet.min,0
+base,9,360,unmet.p10,0
+base,9,360,unmet.p25,0
+base,9,360,unmet.median,2
+base,9,360,unmet.p75,3
+base,9,360,unmet.p90,4
+base,9,360,unmet.max,7
+base,9,360,unmet.mean,1.7275390625
+base,9,360,unmet.sd,1.4879015340527817
+base,9,360,unmet.gini,0.4757835685768796
+base,9,360,money.min,0
+base,9,360,money.p10,0
+base,9,360,money.p25,0
+base,9,360,money.median,1
+base,9,360,money.p75,1
+base,9,360,money.p90,11
+base,9,360,money.max,207379
+base,9,360,money.mean,433.2958984375
+base,9,360,money.sd,7386.520457170746
+base,9,360,money.gini,0.994871215111873
+base,10,360,bakeries,6
+base,10,360,unmet.min,0
+base,10,360,unmet.p10,0
+base,10,360,unmet.p25,0
+base,10,360,unmet.median,0
+base,10,360,unmet.p75,1
+base,10,360,unmet.p90,1
+base,10,360,unmet.max,6
+base,10,360,unmet.mean,0.42941757156959526
+base,10,360,unmet.sd,0.8501804908929569
+base,10,360,unmet.gini,0.7985566940123225
+base,10,360,money.min,0
+base,10,360,money.p10,0
+base,10,360,money.p25,1
+base,10,360,money.median,1
+base,10,360,money.p75,1
+base,10,360,money.p90,42
+base,10,360,money.max,94891
+base,10,360,money.mean,440.81441263573544
+base,10,360,money.sd,4828.774733262043
+base,10,360,money.gini,0.9875821245838828
+base,11,360,bakeries,8
+base,11,360,unmet.min,0
+base,11,360,unmet.p10,0
+base,11,360,unmet.p25,0
+base,11,360,unmet.median,0
+base,11,360,unmet.p75,0
+base,11,360,unmet.p90,1
+base,11,360,unmet.max,6
+base,11,360,unmet.mean,0.2517140058765916
+base,11,360,unmet.sd,0.7693373902705376
+base,11,360,unmet.gini,0.9077009264587629
+base,11,360,money.min,0
+base,11,360,money.p10,0
+base,11,360,money.p25,1
+base,11,360,money.median,2
+base,11,360,money.p75,3
+base,11,360,money.p90,151
+base,11,360,money.max,100075
+base,11,360,money.mean,434.15181194906955
+base,11,360,money.sd,4597.660843686091
+base,11,360,money.gini,0.9793927583021229
+base,12,360,bakeries,7
+base,12,360,unmet.min,0
+base,12,360,unmet.p10,0
+base,12,360,unmet.p25,0
+base,12,360,unmet.median,0
+base,12,360,unmet.p75,1
+base,12,360,unmet.p90,2
+base,12,360,unmet.max,6
+base,12,360,unmet.mean,0.47633136094674555
+base,12,360,unmet.sd,0.8975816471368194
+base,12,360,unmet.gini,0.7857469546432757
+base,12,360,money.min,0
+base,12,360,money.p10,0
+base,12,360,money.p25,1
+base,12,360,money.median,1
+base,12,360,money.p75,2
+base,12,360,money.p90,31
+base,12,360,money.max,90489
+base,12,360,money.mean,438.7268244575937
+base,12,360,money.sd,5184.294469004577
+base,12,360,money.gini,0.9898791893540737
+base,13,360,bakeries,5
+base,13,360,unmet.min,0
+base,13,360,unmet.p10,0
+base,13,360,unmet.p25,0
+base,13,360,unmet.median,2
+base,13,360,unmet.p75,3
+base,13,360,unmet.p90,4
+base,13,360,unmet.max,7
+base,13,360,unmet.mean,1.7789783889980353
+base,13,360,unmet.sd,1.49105721170259
+base,13,360,unmet.gini,0.46247772019713623
+base,13,360,money.min,0
+base,13,360,money.p10,0
+base,13,360,money.p25,1
+base,13,360,money.median,1
+base,13,360,money.p75,1
+base,13,360,money.p90,129
+base,13,360,money.max,99531
+base,13,360,money.mean,441.0559921414538
+base,13,360,money.sd,5173.687760489015
+base,13,360,money.gini,0.9810801096909489
+base,14,360,bakeries,6
+base,14,360,unmet.min,0
+base,14,360,unmet.p10,0
+base,14,360,unmet.p25,0
+base,14,360,unmet.median,0
+base,14,360,unmet.p75,0
+base,14,360,unmet.p90,1
+base,14,360,unmet.max,5
+base,14,360,unmet.mean,0.2980392156862745
+base,14,360,unmet.sd,0.7458355483139678
+base,14,360,unmet.gini,0.8683565531475749
+base,14,360,money.min,0
+base,14,360,money.p10,0
+base,14,360,money.p25,0
+base,14,360,money.median,0
+base,14,360,money.p75,1
+base,14,360,money.p90,37
+base,14,360,money.max,158908
+base,14,360,money.mean,435.35392156862747
+base,14,360,money.sd,6002.237290004772
+base,14,360,money.gini,0.9908776421857958
+base,15,360,bakeries,8
+base,15,360,unmet.min,0
+base,15,360,unmet.p10,0
+base,15,360,unmet.p25,0
+base,15,360,unmet.median,0
+base,15,360,unmet.p75,0
+base,15,360,unmet.p90,1
+base,15,360,unmet.max,6
+base,15,360,unmet.mean,0.390748031496063
+base,15,360,unmet.sd,0.867089115914314
+base,15,360,unmet.gini,0.8366910291755092
+base,15,360,money.min,0
+base,15,360,money.p10,0
+base,15,360,money.p25,0
+base,15,360,money.median,1
+base,15,360,money.p75,2
+base,15,360,money.p90,1124
+base,15,360,money.max,42253
+base,15,360,money.mean,413.3986220472441
+base,15,360,money.sd,2210.743003053336
+base,15,360,money.gini,0.9329248662550771
+base,16,360,bakeries,9
+base,16,360,unmet.min,0
+base,16,360,unmet.p10,0
+base,16,360,unmet.p25,0
+base,16,360,unmet.median,0
+base,16,360,unmet.p75,0
+base,16,360,unmet.p90,1
+base,16,360,unmet.max,6
+base,16,360,unmet.mean,0.26995073891625615
+base,16,360,unmet.sd,0.7688732063387067
+base,16,360,unmet.gini,0.8934378483333932
+base,16,360,money.min,0
+base,16,360,money.p10,0
+base,16,360,money.p25,0
+base,16,360,money.median,0
+base,16,360,money.p75,1
+base,16,360,money.p90,39
+base,16,360,money.max,126605
+base,16,360,money.mean,440.0128078817734
+base,16,360,money.sd,5022.074941698203
+base,16,360,money.gini,0.9877676818290759
+base,17,360,bakeries,5
+base,17,360,unmet.min,0
+base,17,360,unmet.p10,0
+base,17,360,unmet.p25,0
+base,17,360,unmet.median,2
+base,17,360,unmet.p75,3
+base,17,360,unmet.p90,4
+base,17,360,unmet.max,7
+base,17,360,unmet.mean,1.7419354838709677
+base,17,360,unmet.sd,1.4987355269062121
+base,17,360,unmet.gini,0.4738599199335596
+base,17,360,money.min,0
+base,17,360,money.p10,0
+base,17,360,money.p25,1
+base,17,360,money.median,1
+base,17,360,money.p75,1
+base,17,360,money.p90,67
+base,17,360,money.max,96741
+base,17,360,money.mean,435.4809384164223
+base,17,360,money.sd,6015.692250324494
+base,17,360,money.gini,0.9888534367048287
+base,18,360,bakeries,6
+base,18,360,unmet.min,0
+base,18,360,unmet.p10,0
+base,18,360,unmet.p25,0
+base,18,360,unmet.median,0
+base,18,360,unmet.p75,1
+base,18,360,unmet.p90,2
+base,18,360,unmet.max,6
+base,18,360,unmet.mean,0.7514734774066798
+base,18,360,unmet.sd,1.023363032194328
+base,18,360,unmet.gini,0.6662313648445626
+base,18,360,money.min,0
+base,18,360,money.p10,1
+base,18,360,money.p25,1
+base,18,360,money.median,1
+base,18,360,money.p75,2
+base,18,360,money.p90,4
+base,18,360,money.max,86386
+base,18,360,money.mean,437.0176817288802
+base,18,360,money.sd,4841.973715477702
+base,18,360,money.gini,0.9903753812234121
+base,19,360,bakeries,4
+base,19,360,unmet.min,0
+base,19,360,unmet.p10,0
+base,19,360,unmet.p25,0
+base,19,360,unmet.median,1
+base,19,360,unmet.p75,2
+base,19,360,unmet.p90,3
+base,19,360,unmet.max,8
+base,19,360,unmet.mean,1.3724137931034484
+base,19,360,unmet.sd,1.3526939317932378
+base,19,360,unmet.gini,0.5288271052659498
+base,19,360,money.min,0
+base,19,360,money.p10,0
+base,19,360,money.p25,0
+base,19,360,money.median,1
+base,19,360,money.p75,1
+base,19,360,money.p90,68
+base,19,360,money.max,137512
+base,19,360,money.mean,439.4581280788177
+base,19,360,money.sd,5960.468311515608
+base,19,360,money.gini,0.9885118845608662
+base,20,360,bakeries,4
+base,20,360,unmet.min,0
+base,20,360,unmet.p10,0
+base,20,360,unmet.p25,0
+base,20,360,unmet.median,2
+base,20,360,unmet.p75,3
+base,20,360,unmet.p90,4
+base,20,360,unmet.max,7
+base,20,360,unmet.mean,1.766990291262136
+base,20,360,unmet.sd,1.4760474871669205
+base,20,360,unmet.gini,0.4602549877307159
+base,20,360,money.min,0
+base,20,360,money.p10,0
+base,20,360,money.p25,1
+base,20,360,money.median,1
+base,20,360,money.p75,1
+base,20,360,money.p90,20
+base,20,360,money.max,205341
+base,20,360,money.mean,434.11941747572814
+base,20,360,money.sd,7113.960956157932
+base,20,360,money.gini,0.9924860053783972
+base,21,360,bakeries,7
+base,21,360,unmet.min,0
+base,21,360,unmet.p10,0
+base,21,360,unmet.p25,0
+base,21,360,unmet.median,0
+base,21,360,unmet.p75,0
+base,21,360,unmet.p90,1
+base,21,360,unmet.max,6
+base,21,360,unmet.mean,0.25146198830409355
+base,21,360,unmet.sd,0.7654343051207574
+base,21,360,unmet.gini,0.9044683198089971
+base,21,360,money.min,0
+base,21,360,money.p10,0
+base,21,360,money.p25,0
+base,21,360,money.median,0
+base,21,360,money.p75,1
+base,21,360,money.p90,65
+base,21,360,money.max,82923
+base,21,360,money.mean,434.24171539961014
+base,21,360,money.sd,4524.53502958827
+base,21,360,money.gini,0.9867983701776489
+base,22,360,bakeries,5
+base,22,360,unmet.min,0
+base,22,360,unmet.p10,0
+base,22,360,unmet.p25,0
+base,22,360,unmet.median,0
+base,22,360,unmet.p75,0
+base,22,360,unmet.p90,1
+base,22,360,unmet.max,6
+base,22,360,unmet.mean,0.3185840707964602
+base,22,360,unmet.sd,0.8241552160363422
+base,22,360,unmet.gini,0.8716996248952984
+base,22,360,money.min,0
+base,22,360,money.p10,0
+base,22,360,money.p25,0
+base,22,360,money.median,0
+base,22,360,money.p75,1
+base,22,360,money.p90,53
+base,22,360,money.max,109782
+base,22,360,money.mean,435.75319567354967
+base,22,360,money.sd,4901.388860326214
+base,22,360,money.gini,0.9867018793254735
+base,23,360,bakeries,5
+base,23,360,unmet.min,0
+base,23,360,unmet.p10,0
+base,23,360,unmet.p25,0
+base,23,360,unmet.median,1
+base,23,360,unmet.p75,2
+base,23,360,unmet.p90,3
+base,23,360,unmet.max,8
+base,23,360,unmet.mean,1.4829600778967869
+base,23,360,unmet.sd,1.4848969623071993
+base,23,360,unmet.gini,0.5419913165285806
+base,23,360,money.min,0
+base,23,360,money.p10,0
+base,23,360,money.p25,0
+base,23,360,money.median,1
+base,23,360,money.p75,1
+base,23,360,money.p90,77
+base,23,360,money.max,125145
+base,23,360,money.mean,434.5141187925998
+base,23,360,money.sd,5414.0938336419085
+base,23,360,money.gini,0.9857641102424235
+base,24,360,bakeries,7
+base,24,360,unmet.min,0
+base,24,360,unmet.p10,0
+base,24,360,unmet.p25,0
+base,24,360,unmet.median,1
+base,24,360,unmet.p75,4
+base,24,360,unmet.p90,5
+base,24,360,unmet.max,8
+base,24,360,unmet.mean,1.904621435594887
+base,24,360,unmet.sd,1.9667212329944979
+base,24,360,unmet.gini,0.5638974805690966
+base,24,360,money.min,0
+base,24,360,money.p10,0
+base,24,360,money.p25,3
+base,24,360,money.median,7
+base,24,360,money.p75,10
+base,24,360,money.p90,1223
+base,24,360,money.max,45700
+base,24,360,money.mean,416.38544739429693
+base,24,360,money.sd,2364.0685919985826
+base,24,360,money.gini,0.8975319089951396
+helicopter 100,1,360,bakeries,5
+helicopter 100,1,360,unmet.min,0
+helicopter 100,1,360,unmet.p10,0
+helicopter 100,1,360,unmet.p25,0
+helicopter 100,1,360,unmet.median,0
+helicopter 100,1,360,unmet.p75,1
+helicopter 100,1,360,unmet.p90,2
+helicopter 100,1,360,unmet.max,7
+helicopter 100,1,360,unmet.mean,0.7238001958863859
+helicopter 100,1,360,unmet.sd,1.0520776772750822
+helicopter 100,1,360,unmet.gini,0.6927618787598456
+helicopter 100,1,360,money.min,0
+helicopter 100,1,360,money.p10,0
+helicopter 100,1,360,money.p25,0
+helicopter 100,1,360,money.median,0
+helicopter 100,1,360,money.p75,0
+helicopter 100,1,360,money.p90,25
+helicopter 100,1,360,money.max,108553
+helicopter 100,1,360,money.mean,459.4701273261508
+helicopter 100,1,360,money.sd,5286.489131016854
+helicopter 100,1,360,money.gini,0.9908641408831319
+helicopter 100,2,360,bakeries,10
+helicopter 100,2,360,unmet.min,0
+helicopter 100,2,360,unmet.p10,0
+helicopter 100,2,360,unmet.p25,0
+helicopter 100,2,360,unmet.median,0
+helicopter 100,2,360,unmet.p75,0
+helicopter 100,2,360,unmet.p90,0
+helicopter 100,2,360,unmet.max,6
+helicopter 100,2,360,unmet.mean,0.1376953125
+helicopter 100,2,360,unmet.sd,0.585956217148967
+helicopter 100,2,360,unmet.gini,0.9464829898049646
+helicopter 100,2,360,money.min,0
+helicopter 100,2,360,money.p10,0
+helicopter 100,2,360,money.p25,0
+helicopter 100,2,360,money.median,0
+helicopter 100,2,360,money.p75,0
+helicopter 100,2,360,money.p90,69
+helicopter 100,2,360,money.max,173560
+helicopter 100,2,360,money.mean,461.2099609375
+helicopter 100,2,360,money.sd,6315.401347927826
+helicopter 100,2,360,money.gini,0.9891728314493393
+helicopter 100,3,360,bakeries,2
+helicopter 100,3,360,unmet.min,0
+helicopter 100,3,360,unmet.p10,0
+helicopter 100,3,360,unmet.p25,0
+helicopter 100,3,360,unmet.median,2
+helicopter 100,3,360,unmet.p75,3
+helicopter 100,3,360,unmet.p90,4
+helicopter 100,3,360,unmet.max,6
+helicopter 100,3,360,unmet.mean,1.5776458951533137
+helicopter 100,3,360,unmet.sd,1.4813895945333797
+helicopter 100,3,360,unmet.gini,0.5140730956345404
+helicopter 100,3,360,money.min,0
+helicopter 100,3,360,money.p10,0
+helicopter 100,3,360,money.p25,1
+helicopter 100,3,360,money.median,1
+helicopter 100,3,360,money.p75,1
+helicopter 100,3,360,money.p90,40
+helicopter 100,3,360,money.max,159145
+helicopter 100,3,360,money.mean,471.63105835806135
+helicopter 100,3,360,money.sd,6820.450456143855
+helicopter 100,3,360,money.gini,0.9914097818491154
+helicopter 100,4,360,bakeries,15
+helicopter 100,4,360,unmet.min,0
+helicopter 100,4,360,unmet.p10,0
+helicopter 100,4,360,unmet.p25,0
+helicopter 100,4,360,unmet.median,0
+helicopter 100,4,360,unmet.p75,0
+helicopter 100,4,360,unmet.p90,0
+helicopter 100,4,360,unmet.max,5
+helicopter 100,4,360,unmet.mean,0.1379647749510763
+helicopter 100,4,360,unmet.sd,0.5881635543496911
+helicopter 100,4,360,unmet.gini,0.9495843222162079
+helicopter 100,4,360,money.min,0
+helicopter 100,4,360,money.p10,0
+helicopter 100,4,360,money.p25,0
+helicopter 100,4,360,money.median,1
+helicopter 100,4,360,money.p75,1
+helicopter 100,4,360,money.p90,593
+helicopter 100,4,360,money.max,66556
+helicopter 100,4,360,money.mean,464.3180039138943
+helicopter 100,4,360,money.sd,3733.389630971108
+helicopter 100,4,360,money.gini,0.9646858388485954
+helicopter 100,5,360,bakeries,14
+helicopter 100,5,360,unmet.min,0
+helicopter 100,5,360,unmet.p10,0
+helicopter 100,5,360,unmet.p25,0
+helicopter 100,5,360,unmet.median,0
+helicopter 100,5,360,unmet.p75,4
+helicopter 100,5,360,unmet.p90,5
+helicopter 100,5,360,unmet.max,8
+helicopter 100,5,360,unmet.mean,1.8533724340175952
+helicopter 100,5,360,unmet.sd,2.161153041395039
+helicopter 100,5,360,unmet.gini,0.6166864644814829
+helicopter 100,5,360,money.min,0
+helicopter 100,5,360,money.p10,1
+helicopter 100,5,360,money.p25,5
+helicopter 100,5,360,money.median,11
+helicopter 100,5,360,money.p75,17
+helicopter 100,5,360,money.p90,657
+helicopter 100,5,360,money.max,65745
+helicopter 100,5,360,money.mean,386.68230694037146
+helicopter 100,5,360,money.sd,2921.953982024557
+helicopter 100,5,360,money.gini,0.9277135618474047
+helicopter 100,6,360,bakeries,11
+helicopter 100,6,360,unmet.min,0
+helicopter 100,6,360,unmet.p10,0
+helicopter 100,6,360,unmet.p25,0
+helicopter 100,6,360,unmet.median,0
+helicopter 100,6,360,unmet.p75,1
+helicopter 100,6,360,unmet.p90,2
+helicopter 100,6,360,unmet.max,5
+helicopter 100,6,360,unmet.mean,0.6858536585365854
+helicopter 100,6,360,unmet.sd,1.009634021134868
+helicopter 100,6,360,unmet.gini,0.6985893210283454
+helicopter 100,6,360,money.min,0
+helicopter 100,6,360,money.p10,0
+helicopter 100,6,360,money.p25,0
+helicopter 100,6,360,money.median,1
+helicopter 100,6,360,money.p75,1
+helicopter 100,6,360,money.p90,74
+helicopter 100,6,360,money.max,153234
+helicopter 100,6,360,money.mean,463.78926829268295
+helicopter 100,6,360,money.sd,5798.352631859933
+helicopter 100,6,360,money.gini,0.9860043680220725
+helicopter 100,7,360,bakeries,1
+helicopter 100,7,360,unmet.min,0
+helicopter 100,7,360,unmet.p10,0
+helicopter 100,7,360,unmet.p25,0
+helicopter 100,7,360,unmet.median,0
+helicopter 100,7,360,unmet.p75,0
+helicopter 100,7,360,unmet.p90,2
+helicopter 100,7,360,unmet.max,8
+helicopter 100,7,360,unmet.mean,0.4609375
+helicopter 100,7,360,unmet.sd,1.086330864006795
+helicopter 100,7,360,unmet.gini,0.8604384600105932
+helicopter 100,7,360,money.min,0
+helicopter 100,7,360,money.p10,0
+helicopter 100,7,360,money.p25,1
+helicopter 100,7,360,money.median,2
+helicopter 100,7,360,money.p75,5
+helicopter 100,7,360,money.p90,519
+helicopter 100,7,360,money.max,100277
+helicopter 100,7,360,money.mean,469.9306640625
+helicopter 100,7,360,money.sd,4640.641777545129
+helicopter 100,7,360,money.gini,0.94374667057674
+helicopter 100,8,360,bakeries,15
+helicopter 100,8,360,unmet.min,0
+helicopter 100,8,360,unmet.p10,0
+helicopter 100,8,360,unmet.p25,0
+helicopter 100,8,360,unmet.median,0
+helicopter 100,8,360,unmet.p75,1
+helicopter 100,8,360,unmet.p90,2
+helicopter 100,8,360,unmet.max,7
+helicopter 100,8,360,unmet.mean,0.81648675171737
+helicopter 100,8,360,unmet.sd,1.2078752960004104
+helicopter 100,8,360,unmet.gini,0.7001467313353967
+helicopter 100,8,360,money.min,0
+helicopter 100,8,360,money.p10,0
+helicopter 100,8,360,money.p25,0
+helicopter 100,8,360,money.median,0
+helicopter 100,8,360,money.p75,1
+helicopter 100,8,360,money.p90,134
+helicopter 100,8,360,money.max,77021
+helicopter 100,8,360,money.mean,448.09617271835134
+helicopter 100,8,360,money.sd,3941.452972872458
+helicopter 100,8,360,money.gini,0.9779567168628627
+helicopter 100,9,360,bakeries,11
+helicopter 100,9,360,unmet.min,0
+helicopter 100,9,360,unmet.p10,0
+helicopter 100,9,360,unmet.p25,0
+helicopter 100,9,360,unmet.median,1
+helicopter 100,9,360,unmet.p75,3
+helicopter 100,9,360,unmet.p90,4
+helicopter 100,9,360,unmet.max,8
+helicopter 100,9,360,unmet.mean,1.486328125
+helicopter 100,9,360,unmet.sd,1.6758301912288083
+helicopter 100,9,360,unmet.gini,0.6003883151281209
+helicopter 100,9,360,money.min,0
+helicopter 100,9,360,money.p10,0
+helicopter 100,9,360,money.p25,0
+helicopter 100,9,360,money.median,2
+helicopter 100,9,360,money.p75,2
+helicopter 100,9,360,money.p90,79
+helicopter 100,9,360,money.max,113883
+helicopter 100,9,360,money.mean,457.7158203125
+helicopter 100,9,360,money.sd,4451.151440996725
+helicopter 100,9,360,money.gini,0.9725197544816685
+helicopter 100,10,360,bakeries,5
+helicopter 100,10,360,unmet.min,0
+helicopter 100,10,360,unmet.p10,0
+helicopter 100,10,360,unmet.p25,0
+helicopter 100,10,360,unmet.median,0
+helicopter 100,10,360,unmet.p75,0
+helicopter 100,10,360,unmet.p90,1
+helicopter 100,10,360,unmet.max,6
+helicopter 100,10,360,unmet.mean,0.24481737413622903
+helicopter 100,10,360,unmet.sd,0.7588147946701362
+helicopter 100,10,360,unmet.gini,0.910836544279209
+helicopter 100,10,360,money.min,0
+helicopter 100,10,360,money.p10,2
+helicopter 100,10,360,money.p25,2
+helicopter 100,10,360,money.median,3
+helicopter 100,10,360,money.p75,4
+helicopter 100,10,360,money.p90,378
+helicopter 100,10,360,money.max,78597
+helicopter 100,10,360,money.mean,465.3573543928924
+helicopter 100,10,360,money.sd,4528.622478464702
+helicopter 100,10,360,money.gini,0.9645775478403333
+helicopter 100,11,360,bakeries,5
+helicopter 100,11,360,unmet.min,0
+helicopter 100,11,360,unmet.p10,0
+helicopter 100,11,360,unmet.p25,0
+helicopter 100,11,360,unmet.median,0
+helicopter 100,11,360,unmet.p75,3
+helicopter 100,11,360,unmet.p90,4
+helicopter 100,11,360,unmet.max,9
+helicopter 100,11,360,unmet.mean,1.5994123408423115
+helicopter 100,11,360,unmet.sd,2.0591544833956155
+helicopter 100,11,360,unmet.gini,0.6588883897431346
+helicopter 100,11,360,money.min,0
+helicopter 100,11,360,money.p10,2
+helicopter 100,11,360,money.p25,6
+helicopter 100,11,360,money.median,13
+helicopter 100,11,360,money.p75,21
+helicopter 100,11,360,money.p90,1079
+helicopter 100,11,360,money.max,65132
+helicopter 100,11,360,money.mean,412.81586679725757
+helicopter 100,11,360,money.sd,2827.6967784566614
+helicopter 100,11,360,money.gini,0.9020407800473483
+helicopter 100,12,360,bakeries,5
+helicopter 100,12,360,unmet.min,0
+helicopter 100,12,360,unmet.p10,0
+helicopter 100,12,360,unmet.p25,0
+helicopter 100,12,360,unmet.median,0
+helicopter 100,12,360,unmet.p75,0
+helicopter 100,12,360,unmet.p90,0
+helicopter 100,12,360,unmet.max,6
+helicopter 100,12,360,unmet.mean,0.15483234714003946
+helicopter 100,12,360,unmet.sd,0.6238925664064076
+helicopter 100,12,360,unmet.gini,0.94405080465835
+helicopter 100,12,360,money.min,0
+helicopter 100,12,360,money.p10,0
+helicopter 100,12,360,money.p25,0
+helicopter 100,12,360,money.median,0
+helicopter 100,12,360,money.p75,1
+helicopter 100,12,360,money.p90,61
+helicopter 100,12,360,money.max,108283
+helicopter 100,12,360,money.mean,469.85996055226826
+helicopter 100,12,360,money.sd,5648.000085044713
+helicopter 100,12,360,money.gini,0.9893543046383662
+helicopter 100,13,360,bakeries,5
+helicopter 100,13,360,unmet.min,0
+helicopter 100,13,360,unmet.p10,0
+helicopter 100,13,360,unmet.p25,0
+helicopter 100,13,360,unmet.median,1
+helicopter 100,13,360,unmet.p75,2
+helicopter 100,13,360,unmet.p90,3
+helicopter 100,13,360,unmet.max,6
+helicopter 100,13,360,unmet.mean,1.2465618860510805
+helicopter 100,13,360,unmet.sd,1.3286598143839197
+helicopter 100,13,360,unmet.gini,0.5700364286034979
+helicopter 100,13,360,money.min,0
+helicopter 100,13,360,money.p10,0
+helicopter 100,13,360,money.p25,0
+helicopter 100,13,360,money.median,1
+helicopter 100,13,360,money.p75,1
+helicopter 100,13,360,money.p90,34
+helicopter 100,13,360,money.max,159667
+helicopter 100,13,360,money.mean,463.8123772102161
+helicopter 100,13,360,money.sd,6361.08783288255
+helicopter 100,13,360,money.gini,0.992113111545661
+helicopter 100,14,360,bakeries,12
+helicopter 100,14,360,unmet.min,0
+helicopter 100,14,360,unmet.p10,0
+helicopter 100,14,360,unmet.p25,0
+helicopter 100,14,360,unmet.median,0
+helicopter 100,14,360,unmet.p75,4
+helicopter 100,14,360,unmet.p90,5
+helicopter 100,14,360,unmet.max,8
+helicopter 100,14,360,unmet.mean,1.580392156862745
+helicopter 100,14,360,unmet.sd,2.0723217639333473
+helicopter 100,14,360,unmet.gini,0.6672188974845521
+helicopter 100,14,360,money.min,0
+helicopter 100,14,360,money.p10,1
+helicopter 100,14,360,money.p25,5
+helicopter 100,14,360,money.median,9
+helicopter 100,14,360,money.p75,13
+helicopter 100,14,360,money.p90,964
+helicopter 100,14,360,money.max,53979
+helicopter 100,14,360,money.mean,432.36470588235295
+helicopter 100,14,360,money.sd,2997.5416614432
+helicopter 100,14,360,money.gini,0.9117553290533378
+helicopter 100,15,360,bakeries,5
+helicopter 100,15,360,unmet.min,0
+helicopter 100,15,360,unmet.p10,0
+helicopter 100,15,360,unmet.p25,0
+helicopter 100,15,360,unmet.median,0
+helicopter 100,15,360,unmet.p75,0
+helicopter 100,15,360,unmet.p90,1
+helicopter 100,15,360,unmet.max,6
+helicopter 100,15,360,unmet.mean,0.3720472440944882
+helicopter 100,15,360,unmet.sd,0.8128920264013507
+helicopter 100,15,360,unmet.gini,0.8291255259759197
+helicopter 100,15,360,money.min,0
+helicopter 100,15,360,money.p10,0
+helicopter 100,15,360,money.p25,0
+helicopter 100,15,360,money.median,0
+helicopter 100,15,360,money.p75,0
+helicopter 100,15,360,money.p90,54
+helicopter 100,15,360,money.max,157307
+helicopter 100,15,360,money.mean,467.6496062992126
+helicopter 100,15,360,money.sd,6360.107763323081
+helicopter 100,15,360,money.gini,0.9903331008022901
+helicopter 100,16,360,bakeries,17
+helicopter 100,16,360,unmet.min,0
+helicopter 100,16,360,unmet.p10,0
+helicopter 100,16,360,unmet.p25,0
+helicopter 100,16,360,unmet.median,0
+helicopter 100,16,360,unmet.p75,3
+helicopter 100,16,360,unmet.p90,4
+helicopter 100,16,360,unmet.max,8
+helicopter 100,16,360,unmet.mean,1.4009852216748768
+helicopter 100,16,360,unmet.sd,1.8139576563668562
+helicopter 100,16,360,unmet.gini,0.6621936771216562
+helicopter 100,16,360,money.min,0
+helicopter 100,16,360,money.p10,1
+helicopter 100,16,360,money.p25,2
+helicopter 100,16,360,money.median,4
+helicopter 100,16,360,money.p75,6
+helicopter 100,16,360,money.p90,963
+helicopter 100,16,360,money.max,47619
+helicopter 100,16,360,money.mean,446.3270935960591
+helicopter 100,16,360,money.sd,2719.2417023624284
+helicopter 100,16,360,money.gini,0.9313853829737126
+helicopter 100,17,360,bakeries,5
+helicopter 100,17,360,unmet.min,0
+helicopter 100,17,360,unmet.p10,0
+helicopter 100,17,360,unmet.p25,0
+helicopter 100,17,360,unmet.median,0
+helicopter 100,17,360,unmet.p75,0
+helicopter 100,17,360,unmet.p90,0
+helicopter 100,17,360,unmet.max,5
+helicopter 100,17,360,unmet.mean,0.07820136852394917
+helicopter 100,17,360,unmet.sd,0.507754039599204
+helicopter 100,17,360,unmet.gini,0.9790566959921798
+helicopter 100,17,360,money.min,0
+helicopter 100,17,360,money.p10,0
+helicopter 100,17,360,money.p25,1
+helicopter 100,17,360,money.median,1
+helicopter 100,17,360,money.p75,1
+helicopter 100,17,360,money.p90,22
+helicopter 100,17,360,money.max,116219
+helicopter 100,17,360,money.mean,460.59139784946234
+helicopter 100,17,360,money.sd,6002.557639070689
+helicopter 100,17,360,money.gini,0.9914971166632129
+helicopter 100,18,360,bakeries,10
+helicopter 100,18,360,unmet.min,0
+helicopter 100,18,360,unmet.p10,0
+helicopter 100,18,360,unmet.p25,0
+helicopter 100,18,360,unmet.median,0
+helicopter 100,18,360,unmet.p75,1
+helicopter 100,18,360,unmet.p90,2
+helicopter 100,18,360,unmet.max,6
+helicopter 100,18,360,unmet.mean,0.47347740667976423
+helicopter 100,18,360,unmet.sd,0.951569838294395
+helicopter 100,18,360,unmet.gini,0.8086639656310886
+helicopter 100,18,360,money.min,0
+helicopter 100,18,360,money.p10,0
+helicopter 100,18,360,money.p25,0
+helicopter 100,18,360,money.median,1
+helicopter 100,18,360,money.p75,1
+helicopter 100,18,360,money.p90,143
+helicopter 100,18,360,money.max,102209
+helicopter 100,18,360,money.mean,461.0108055009823
+helicopter 100,18,360,money.sd,4552.5463943568175
+helicopter 100,18,360,money.gini,0.979305575712846
+helicopter 100,19,360,bakeries,2
+helicopter 100,19,360,unmet.min,0
+helicopter 100,19,360,unmet.p10,0
+helicopter 100,19,360,unmet.p25,0
+helicopter 100,19,360,unmet.median,0
+helicopter 100,19,360,unmet.p75,0
+helicopter 100,19,360,unmet.p90,1
+helicopter 100,19,360,unmet.max,8
+helicopter 100,19,360,unmet.mean,0.28472906403940884
+helicopter 100,19,360,unmet.sd,0.7857808394068462
+helicopter 100,19,360,unmet.gini,0.8794040942949187
+helicopter 100,19,360,money.min,0
+helicopter 100,19,360,money.p10,0
+helicopter 100,19,360,money.p25,0
+helicopter 100,19,360,money.median,0
+helicopter 100,19,360,money.p75,1
+helicopter 100,19,360,money.p90,104
+helicopter 100,19,360,money.max,100254
+helicopter 100,19,360,money.mean,473.8423645320197
+helicopter 100,19,360,money.sd,5678.684172917367
+helicopter 100,19,360,money.gini,0.9853294459805281
+helicopter 100,20,360,bakeries,3
+helicopter 100,20,360,unmet.min,0
+helicopter 100,20,360,unmet.p10,0
+helicopter 100,20,360,unmet.p25,0
+helicopter 100,20,360,unmet.median,0
+helicopter 100,20,360,unmet.p75,0
+helicopter 100,20,360,unmet.p90,1
+helicopter 100,20,360,unmet.max,6
+helicopter 100,20,360,unmet.mean,0.2980582524271845
+helicopter 100,20,360,unmet.sd,0.8026026332488065
+helicopter 100,20,360,unmet.gini,0.8818981056892572
+helicopter 100,20,360,money.min,0
+helicopter 100,20,360,money.p10,0
+helicopter 100,20,360,money.p25,0
+helicopter 100,20,360,money.median,0
+helicopter 100,20,360,money.p75,1
+helicopter 100,20,360,money.p90,79
+helicopter 100,20,360,money.max,207085
+helicopter 100,20,360,money.mean,467.03106796116504
+helicopter 100,20,360,money.sd,7372.841738961488
+helicopter 100,20,360,money.gini,0.9882774501291957
+helicopter 100,21,360,bakeries,12
+helicopter 100,21,360,unmet.min,0
+helicopter 100,21,360,unmet.p10,0
+helicopter 100,21,360,unmet.p25,0
+helicopter 100,21,360,unmet.median,0
+helicopter 100,21,360,unmet.p75,0
+helicopter 100,21,360,unmet.p90,0
+helicopter 100,21,360,unmet.max,5
+helicopter 100,21,360,unmet.mean,0.14717348927875243
+helicopter 100,21,360,unmet.sd,0.644951003109687
+helicopter 100,21,360,unmet.gini,0.9540619392484154
+helicopter 100,21,360,money.min,0
+helicopter 100,21,360,money.p10,0
+helicopter 100,21,360,money.p25,0
+helicopter 100,21,360,money.median,1
+helicopter 100,21,360,money.p75,3
+helicopter 100,21,360,money.p90,46
+helicopter 100,21,360,money.max,96080
+helicopter 100,21,360,money.mean,460.26510721247564
+helicopter 100,21,360,money.sd,4898.6230073679535
+helicopter 100,21,360,money.gini,0.9881641831515265
+helicopter 100,22,360,bakeries,7
+helicopter 100,22,360,unmet.min,0
+helicopter 100,22,360,unmet.p10,0
+helicopter 100,22,360,unmet.p25,0
+helicopter 100,22,360,unmet.median,0
+helicopter 100,22,360,unmet.p75,0
+helicopter 100,22,360,unmet.p90,1
+helicopter 100,22,360,unmet.max,6
+helicopter 100,22,360,unmet.mean,0.23795476892822026
+helicopter 100,22,360,unmet.sd,0.7409997139845886
+helicopter 100,22,360,unmet.gini,0.9046620671721235
+helicopter 100,22,360,money.min,0
+helicopter 100,22,360,money.p10,0
+helicopter 100,22,360,money.p25,0
+helicopter 100,22,360,money.median,1
+helicopter 100,22,360,money.p75,1
+helicopter 100,22,360,money.p90,313
+helicopter 100,22,360,money.max,79518
+helicopter 100,22,360,money.mean,465.9911504424779
+helicopter 100,22,360,money.sd,4234.223223416907
+helicopter 100,22,360,money.gini,0.9719828403838009
+helicopter 100,23,360,bakeries,9
+helicopter 100,23,360,unmet.min,0
+helicopter 100,23,360,unmet.p10,0
+helicopter 100,23,360,unmet.p25,0
+helicopter 100,23,360,unmet.median,0
+helicopter 100,23,360,unmet.p75,0
+helicopter 100,23,360,unmet.p90,1
+helicopter 100,23,360,unmet.max,8
+helicopter 100,23,360,unmet.mean,0.29308666017526774
+helicopter 100,23,360,unmet.sd,0.8330917038581283
+helicopter 100,23,360,unmet.gini,0.8931280671051056
+helicopter 100,23,360,money.min,0
+helicopter 100,23,360,money.p10,0
+helicopter 100,23,360,money.p25,0
+helicopter 100,23,360,money.median,1
+helicopter 100,23,360,money.p75,1
+helicopter 100,23,360,money.p90,404
+helicopter 100,23,360,money.max,74396
+helicopter 100,23,360,money.mean,455.8529698149951
+helicopter 100,23,360,money.sd,4208.023276043272
+helicopter 100,23,360,money.gini,0.9669211638044766
+helicopter 100,24,360,bakeries,7
+helicopter 100,24,360,unmet.min,0
+helicopter 100,24,360,unmet.p10,0
+helicopter 100,24,360,unmet.p25,0
+helicopter 100,24,360,unmet.median,1
+helicopter 100,24,360,unmet.p75,3
+helicopter 100,24,360,unmet.p90,4
+helicopter 100,24,360,unmet.max,8
+helicopter 100,24,360,unmet.mean,1.5486725663716814
+helicopter 100,24,360,unmet.sd,1.8693408752106004
+helicopter 100,24,360,unmet.gini,0.6332687175165052
+helicopter 100,24,360,money.min,0
+helicopter 100,24,360,money.p10,0
+helicopter 100,24,360,money.p25,1
+helicopter 100,24,360,money.median,2
+helicopter 100,24,360,money.p75,4
+helicopter 100,24,360,money.p90,192
+helicopter 100,24,360,money.max,49556
+helicopter 100,24,360,money.mean,454.22713864306786
+helicopter 100,24,360,money.sd,3607.247842821285
+helicopter 100,24,360,money.gini,0.968683252019207
+helicopter 300,1,360,bakeries,13
+helicopter 300,1,360,unmet.min,0
+helicopter 300,1,360,unmet.p10,0
+helicopter 300,1,360,unmet.p25,0
+helicopter 300,1,360,unmet.median,0
+helicopter 300,1,360,unmet.p75,0
+helicopter 300,1,360,unmet.p90,0
+helicopter 300,1,360,unmet.max,8
+helicopter 300,1,360,unmet.mean,0.0920666013712047
+helicopter 300,1,360,unmet.sd,0.5731041132755772
+helicopter 300,1,360,unmet.gini,0.9767645403963573
+helicopter 300,1,360,money.min,0
+helicopter 300,1,360,money.p10,1
+helicopter 300,1,360,money.p25,2
+helicopter 300,1,360,money.median,3
+helicopter 300,1,360,money.p75,8
+helicopter 300,1,360,money.p90,103
+helicopter 300,1,360,money.max,78638
+helicopter 300,1,360,money.mean,504.099902056807
+helicopter 300,1,360,money.sd,4243.623631954955
+helicopter 300,1,360,money.gini,0.9713999657686175
+helicopter 300,2,360,bakeries,9
+helicopter 300,2,360,unmet.min,0
+helicopter 300,2,360,unmet.p10,0
+helicopter 300,2,360,unmet.p25,0
+helicopter 300,2,360,unmet.median,1
+helicopter 300,2,360,unmet.p75,2
+helicopter 300,2,360,unmet.p90,3
+helicopter 300,2,360,unmet.max,7
+helicopter 300,2,360,unmet.mean,1.140625
+helicopter 300,2,360,unmet.sd,1.349822760355966
+helicopter 300,2,360,unmet.gini,0.6184332860659246
+helicopter 300,2,360,money.min,0
+helicopter 300,2,360,money.p10,5
+helicopter 300,2,360,money.p25,7
+helicopter 300,2,360,money.median,9
+helicopter 300,2,360,money.p75,13
+helicopter 300,2,360,money.p90,51
+helicopter 300,2,360,money.max,86206
+helicopter 300,2,360,money.mean,506.5849609375
+helicopter 300,2,360,money.sd,4643.406404958515
+helicopter 300,2,360,money.gini,0.9713374163151358
+helicopter 300,3,360,bakeries,2
+helicopter 300,3,360,unmet.min,0
+helicopter 300,3,360,unmet.p10,0
+helicopter 300,3,360,unmet.p25,0
+helicopter 300,3,360,unmet.median,0
+helicopter 300,3,360,unmet.p75,0
+helicopter 300,3,360,unmet.p90,0
+helicopter 300,3,360,unmet.max,5
+helicopter 300,3,360,unmet.mean,0.08902077151335312
+helicopter 300,3,360,unmet.sd,0.5590617852145132
+helicopter 300,3,360,unmet.gini,0.9776458951533136
+helicopter 300,3,360,money.min,0
+helicopter 300,3,360,money.p10,0
+helicopter 300,3,360,money.p25,1
+helicopter 300,3,360,money.median,2
+helicopter 300,3,360,money.p75,3
+helicopter 300,3,360,money.p90,107
+helicopter 300,3,360,money.max,172483
+helicopter 300,3,360,money.mean,540.1345202769535
+helicopter 300,3,360,money.sd,7707.983033377413
+helicopter 300,3,360,money.gini,0.9867053139105378
+helicopter 300,4,360,bakeries,21
+helicopter 300,4,360,unmet.min,0
+helicopter 300,4,360,unmet.p10,0
+helicopter 300,4,360,unmet.p25,0
+helicopter 300,4,360,unmet.median,0
+helicopter 300,4,360,unmet.p75,2
+helicopter 300,4,360,unmet.p90,3
+helicopter 300,4,360,unmet.max,7
+helicopter 300,4,360,unmet.mean,1.0968688845401173
+helicopter 300,4,360,unmet.sd,1.4616459840907867
+helicopter 300,4,360,unmet.gini,0.6706175119712445
+helicopter 300,4,360,money.min,0
+helicopter 300,4,360,money.p10,2
+helicopter 300,4,360,money.p25,5
+helicopter 300,4,360,money.median,12
+helicopter 300,4,360,money.p75,24
+helicopter 300,4,360,money.p90,1327
+helicopter 300,4,360,money.max,68801
+helicopter 300,4,360,money.mean,501.96771037182
+helicopter 300,4,360,money.sd,3347.3220060908866
+helicopter 300,4,360,money.gini,0.9035725062997757
+helicopter 300,5,360,bakeries,5
+helicopter 300,5,360,unmet.min,0
+helicopter 300,5,360,unmet.p10,0
+helicopter 300,5,360,unmet.p25,0
+helicopter 300,5,360,unmet.median,2
+helicopter 300,5,360,unmet.p75,3
+helicopter 300,5,360,unmet.p90,3
+helicopter 300,5,360,unmet.max,6
+helicopter 300,5,360,unmet.mean,1.6099706744868034
+helicopter 300,5,360,unmet.sd,1.4195184220219472
+helicopter 300,5,360,unmet.gini,0.4865257546378646
+helicopter 300,5,360,money.min,0
+helicopter 300,5,360,money.p10,0
+helicopter 300,5,360,money.p25,0
+helicopter 300,5,360,money.median,1
+helicopter 300,5,360,money.p75,2
+helicopter 300,5,360,money.p90,4
+helicopter 300,5,360,money.max,163205
+helicopter 300,5,360,money.mean,535.9716520039101
+helicopter 300,5,360,money.sd,6854.159954259223
+helicopter 300,5,360,money.gini,0.992885197491361
+helicopter 300,6,360,bakeries,11
+helicopter 300,6,360,unmet.min,0
+helicopter 300,6,360,unmet.p10,0
+helicopter 300,6,360,unmet.p25,0
+helicopter 300,6,360,unmet.median,0
+helicopter 300,6,360,unmet.p75,1
+helicopter 300,6,360,unmet.p90,2
+helicopter 300,6,360,unmet.max,6
+helicopter 300,6,360,unmet.mean,0.5365853658536586
+helicopter 300,6,360,unmet.sd,0.912182078946793
+helicopter 300,6,360,unmet.gini,0.7499778270509978
+helicopter 300,6,360,money.min,0
+helicopter 300,6,360,money.p10,0
+helicopter 300,6,360,money.p25,1
+helicopter 300,6,360,money.median,1
+helicopter 300,6,360,money.p75,2
+helicopter 300,6,360,money.p90,905
+helicopter 300,6,360,money.max,50249
+helicopter 300,6,360,money.mean,507.8360975609756
+helicopter 300,6,360,money.sd,3402.5914096377883
+helicopter 300,6,360,money.gini,0.944029397316404
+helicopter 300,7,360,bakeries,2
+helicopter 300,7,360,unmet.min,0
+helicopter 300,7,360,unmet.p10,0
+helicopter 300,7,360,unmet.p25,0
+helicopter 300,7,360,unmet.median,0
+helicopter 300,7,360,unmet.p75,2
+helicopter 300,7,360,unmet.p90,3
+helicopter 300,7,360,unmet.max,8
+helicopter 300,7,360,unmet.mean,1.0732421875
+helicopter 300,7,360,unmet.sd,1.4022536394925902
+helicopter 300,7,360,unmet.gini,0.6573047585873522
+helicopter 300,7,360,money.min,0
+helicopter 300,7,360,money.p10,0
+helicopter 300,7,360,money.p25,0
+helicopter 300,7,360,money.median,1
+helicopter 300,7,360,money.p75,2
+helicopter 300,7,360,money.p90,36
+helicopter 300,7,360,money.max,199971
+helicopter 300,7,360,money.mean,529.30078125
+helicopter 300,7,360,money.sd,7437.960980551224
+helicopter 300,7,360,money.gini,0.9908274323448258
+helicopter 300,8,360,bakeries,7
+helicopter 300,8,360,unmet.min,0
+helicopter 300,8,360,unmet.p10,0
+helicopter 300,8,360,unmet.p25,0
+helicopter 300,8,360,unmet.median,0
+helicopter 300,8,360,unmet.p75,1
+helicopter 300,8,360,unmet.p90,2
+helicopter 300,8,360,unmet.max,7
+helicopter 300,8,360,unmet.mean,0.5417075564278705
+helicopter 300,8,360,unmet.sd,1.0728962704365228
+helicopter 300,8,360,unmet.gini,0.8037682581672854
+helicopter 300,8,360,money.min,0
+helicopter 300,8,360,money.p10,0
+helicopter 300,8,360,money.p25,0
+helicopter 300,8,360,money.median,1
+helicopter 300,8,360,money.p75,2
+helicopter 300,8,360,money.p90,85
+helicopter 300,8,360,money.max,106556
+helicopter 300,8,360,money.mean,521.269872423945
+helicopter 300,8,360,money.sd,4877.417131149609
+helicopter 300,8,360,money.gini,0.9772006166591127
+helicopter 300,9,360,bakeries,9
+helicopter 300,9,360,unmet.min,0
+helicopter 300,9,360,unmet.p10,0
+helicopter 300,9,360,unmet.p25,0
+helicopter 300,9,360,unmet.median,0
+helicopter 300,9,360,unmet.p75,0
+helicopter 300,9,360,unmet.p90,2
+helicopter 300,9,360,unmet.max,6
+helicopter 300,9,360,unmet.mean,0.4775390625
+helicopter 300,9,360,unmet.sd,1.0142940309824469
+helicopter 300,9,360,unmet.gini,0.8272203316717791
+helicopter 300,9,360,money.min,0
+helicopter 300,9,360,money.p10,0
+helicopter 300,9,360,money.p25,0
+helicopter 300,9,360,money.median,1
+helicopter 300,9,360,money.p75,2
+helicopter 300,9,360,money.p90,56
+helicopter 300,9,360,money.max,150946
+helicopter 300,9,360,money.mean,526.5283203125
+helicopter 300,9,360,money.sd,5998.815217918385
+helicopter 300,9,360,money.gini,0.9816301867673857
+helicopter 300,10,360,bakeries,3
+helicopter 300,10,360,unmet.min,0
+helicopter 300,10,360,unmet.p10,0
+helicopter 300,10,360,unmet.p25,0
+helicopter 300,10,360,unmet.median,1
+helicopter 300,10,360,unmet.p75,3
+helicopter 300,10,360,unmet.p90,4
+helicopter 300,10,360,unmet.max,6
+helicopter 300,10,360,unmet.mean,1.545903257650543
+helicopter 300,10,360,unmet.sd,1.575702572429621
+helicopter 300,10,360,unmet.gini,0.5552441504376692
+helicopter 300,10,360,money.min,0
+helicopter 300,10,360,money.p10,0
+helicopter 300,10,360,money.p25,1
+helicopter 300,10,360,money.median,2
+helicopter 300,10,360,money.p75,3
+helicopter 300,10,360,money.p90,608
+helicopter 300,10,360,money.max,122745
+helicopter 300,10,360,money.mean,533.5083909180652
+helicopter 300,10,360,money.sd,5368.639316782286
+helicopter 300,10,360,money.gini,0.9518018905343325
+helicopter 300,11,360,bakeries,5
+helicopter 300,11,360,unmet.min,0
+helicopter 300,11,360,unmet.p10,0
+helicopter 300,11,360,unmet.p25,0
+helicopter 300,11,360,unmet.median,1
+helicopter 300,11,360,unmet.p75,3
+helicopter 300,11,360,unmet.p90,4
+helicopter 300,11,360,unmet.max,8
+helicopter 300,11,360,unmet.mean,1.6846229187071498
+helicopter 300,11,360,unmet.sd,1.6679406563568135
+helicopter 300,11,360,unmet.gini,0.5362275926474273
+helicopter 300,11,360,money.min,0
+helicopter 300,11,360,money.p10,0
+helicopter 300,11,360,money.p25,1
+helicopter 300,11,360,money.median,2
+helicopter 300,11,360,money.p75,3
+helicopter 300,11,360,money.p90,490
+helicopter 300,11,360,money.max,101143
+helicopter 300,11,360,money.mean,527.5230166503428
+helicopter 300,11,360,money.sd,4835.186249494004
+helicopter 300,11,360,money.gini,0.9645901372940798
+helicopter 300,12,360,bakeries,25
+helicopter 300,12,360,unmet.min,0
+helicopter 300,12,360,unmet.p10,0
+helicopter 300,12,360,unmet.p25,0
+helicopter 300,12,360,unmet.median,0
+helicopter 300,12,360,unmet.p75,4
+helicopter 300,12,360,unmet.p90,4
+helicopter 300,12,360,unmet.max,9
+helicopter 300,12,360,unmet.mean,1.6173570019723866
+helicopter 300,12,360,unmet.sd,2.08250307324248
+helicopter 300,12,360,unmet.gini,0.6572124404676
+helicopter 300,12,360,money.min,0
+helicopter 300,12,360,money.p10,1
+helicopter 300,12,360,money.p25,5
+helicopter 300,12,360,money.median,11
+helicopter 300,12,360,money.p75,17
+helicopter 300,12,360,money.p90,987
+helicopter 300,12,360,money.max,110148
+helicopter 300,12,360,money.mean,487.0157790927022
+helicopter 300,12,360,money.sd,4466.615490788502
+helicopter 300,12,360,money.gini,0.921468727894805
+helicopter 300,13,360,bakeries,5
+helicopter 300,13,360,unmet.min,0
+helicopter 300,13,360,unmet.p10,0
+helicopter 300,13,360,unmet.p25,0
+helicopter 300,13,360,unmet.median,0
+helicopter 300,13,360,unmet.p75,2
+helicopter 300,13,360,unmet.p90,3
+helicopter 300,13,360,unmet.max,8
+helicopter 300,13,360,unmet.mean,0.9636542239685658
+helicopter 300,13,360,unmet.sd,1.4598945000121923
+helicopter 300,13,360,unmet.gini,0.7208403677735521
+helicopter 300,13,360,money.min,0
+helicopter 300,13,360,money.p10,0
+helicopter 300,13,360,money.p25,1
+helicopter 300,13,360,money.median,2
+helicopter 300,13,360,money.p75,6
+helicopter 300,13,360,money.p90,371
+helicopter 300,13,360,money.max,138329
+helicopter 300,13,360,money.mean,538.5795677799607
+helicopter 300,13,360,money.sd,6164.349726782342
+helicopter 300,13,360,money.gini,0.971479685422228
+helicopter 300,14,360,bakeries,12
+helicopter 300,14,360,unmet.min,0
+helicopter 300,14,360,unmet.p10,0
+helicopter 300,14,360,unmet.p25,0
+helicopter 300,14,360,unmet.median,0
+helicopter 300,14,360,unmet.p75,0
+helicopter 300,14,360,unmet.p90,0
+helicopter 300,14,360,unmet.max,5
+helicopter 300,14,360,unmet.mean,0.06568627450980392
+helicopter 300,14,360,unmet.sd,0.4300011623420714
+helicopter 300,14,360,unmet.gini,0.9790020485806262
+helicopter 300,14,360,money.min,0
+helicopter 300,14,360,money.p10,1
+helicopter 300,14,360,money.p25,3
+helicopter 300,14,360,money.median,5
+helicopter 300,14,360,money.p75,8
+helicopter 300,14,360,money.p90,167
+helicopter 300,14,360,money.max,96597
+helicopter 300,14,360,money.mean,529.2303921568628
+helicopter 300,14,360,money.sd,4905.444222939492
+helicopter 300,14,360,money.gini,0.9736351342589591
+helicopter 300,15,360,bakeries,33
+helicopter 300,15,360,unmet.min,0
+helicopter 300,15,360,unmet.p10,0
+helicopter 300,15,360,unmet.p25,0
+helicopter 300,15,360,unmet.median,0
+helicopter 300,15,360,unmet.p75,3
+helicopter 300,15,360,unmet.p90,4
+helicopter 300,15,360,unmet.max,9
+helicopter 300,15,360,unmet.mean,1.5177165354330708
+helicopter 300,15,360,unmet.sd,1.9556301475428703
+helicopter 300,15,360,unmet.gini,0.6595739248547239
+helicopter 300,15,360,money.min,0
+helicopter 300,15,360,money.p10,3
+helicopter 300,15,360,money.p25,7
+helicopter 300,15,360,money.median,15
+helicopter 300,15,360,money.p75,23
+helicopter 300,15,360,money.p90,1718
+helicopter 300,15,360,money.max,40375
+helicopter 300,15,360,money.mean,470.4724409448819
+helicopter 300,15,360,money.sd,2112.832909338503
+helicopter 300,15,360,money.gini,0.8662336012914703
+helicopter 300,16,360,bakeries,11
+helicopter 300,16,360,unmet.min,0
+helicopter 300,16,360,unmet.p10,0
+helicopter 300,16,360,unmet.p25,0
+helicopter 300,16,360,unmet.median,1
+helicopter 300,16,360,unmet.p75,3
+helicopter 300,16,360,unmet.p90,4
+helicopter 300,16,360,unmet.max,7
+helicopter 300,16,360,unmet.mean,1.7310344827586206
+helicopter 300,16,360,unmet.sd,1.69425933475138
+helicopter 300,16,360,unmet.gini,0.5372884254677279
+helicopter 300,16,360,money.min,0
+helicopter 300,16,360,money.p10,0
+helicopter 300,16,360,money.p25,1
+helicopter 300,16,360,money.median,2
+helicopter 300,16,360,money.p75,5
+helicopter 300,16,360,money.p90,415
+helicopter 300,16,360,money.max,80131
+helicopter 300,16,360,money.mean,514.9231527093596
+helicopter 300,16,360,money.sd,3935.716027894108
+helicopter 300,16,360,money.gini,0.9654018266112814
+helicopter 300,17,360,bakeries,7
+helicopter 300,17,360,unmet.min,0
+helicopter 300,17,360,unmet.p10,0
+helicopter 300,17,360,unmet.p25,0
+helicopter 300,17,360,unmet.median,0
+helicopter 300,17,360,unmet.p75,0
+helicopter 300,17,360,unmet.p90,0
+helicopter 300,17,360,unmet.max,6
+helicopter 300,17,360,unmet.mean,0.21114369501466276
+helicopter 300,17,360,unmet.sd,0.7837505150683014
+helicopter 300,17,360,unmet.gini,0.9372669345787625
+helicopter 300,17,360,money.min,0
+helicopter 300,17,360,money.p10,0
+helicopter 300,17,360,money.p25,0
+helicopter 300,17,360,money.median,1
+helicopter 300,17,360,money.p75,4
+helicopter 300,17,360,money.p90,60
+helicopter 300,17,360,money.max,125091
+helicopter 300,17,360,money.mean,528.3812316715542
+helicopter 300,17,360,money.sd,6260.059984387738
+helicopter 300,17,360,money.gini,0.988504966384189
+helicopter 300,18,360,bakeries,5
+helicopter 300,18,360,unmet.min,0
+helicopter 300,18,360,unmet.p10,0
+helicopter 300,18,360,unmet.p25,0
+helicopter 300,18,360,unmet.median,0
+helicopter 300,18,360,unmet.p75,0
+helicopter 300,18,360,unmet.p90,1
+helicopter 300,18,360,unmet.max,6
+helicopter 300,18,360,unmet.mean,0.3575638506876228
+helicopter 300,18,360,unmet.sd,1.0765616693197064
+helicopter 300,18,360,unmet.gini,0.9098156264168052
+helicopter 300,18,360,money.min,0
+helicopter 300,18,360,money.p10,0
+helicopter 300,18,360,money.p25,1
+helicopter 300,18,360,money.median,1
+helicopter 300,18,360,money.p75,6
+helicopter 300,18,360,money.p90,280
+helicopter 300,18,360,money.max,160805
+helicopter 300,18,360,money.mean,534.0058939096267
+helicopter 300,18,360,money.sd,6732.332326904746
+helicopter 300,18,360,money.gini,0.9758841513153439
+helicopter 300,19,360,bakeries,2
+helicopter 300,19,360,unmet.min,0
+helicopter 300,19,360,unmet.p10,0
+helicopter 300,19,360,unmet.p25,0
+helicopter 300,19,360,unmet.median,0
+helicopter 300,19,360,unmet.p75,1
+helicopter 300,19,360,unmet.p90,2
+helicopter 300,19,360,unmet.max,8
+helicopter 300,19,360,unmet.mean,0.4945812807881773
+helicopter 300,19,360,unmet.sd,0.9106486601921123
+helicopter 300,19,360,unmet.gini,0.7668635801621102
+helicopter 300,19,360,money.min,0
+helicopter 300,19,360,money.p10,0
+helicopter 300,19,360,money.p25,0
+helicopter 300,19,360,money.median,1
+helicopter 300,19,360,money.p75,1
+helicopter 300,19,360,money.p90,187
+helicopter 300,19,360,money.max,103445
+helicopter 300,19,360,money.mean,540.9477832512315
+helicopter 300,19,360,money.sd,6337.896332025321
+helicopter 300,19,360,money.gini,0.9803038852127084
+helicopter 300,20,360,bakeries,3
+helicopter 300,20,360,unmet.min,0
+helicopter 300,20,360,unmet.p10,0
+helicopter 300,20,360,unmet.p25,0
+helicopter 300,20,360,unmet.median,0
+helicopter 300,20,360,unmet.p75,0
+helicopter 300,20,360,unmet.p90,0
+helicopter 300,20,360,unmet.max,6
+helicopter 300,20,360,unmet.mean,0.0883495145631068
+helicopter 300,20,360,unmet.sd,0.5886962674548719
+helicopter 300,20,360,unmet.gini,0.9802091112770724
+helicopter 300,20,360,money.min,0
+helicopter 300,20,360,money.p10,0
+helicopter 300,20,360,money.p25,0
+helicopter 300,20,360,money.median,1
+helicopter 300,20,360,money.p75,4
+helicopter 300,20,360,money.p90,145
+helicopter 300,20,360,money.max,247313
+helicopter 300,20,360,money.mean,532.7485436893204
+helicopter 300,20,360,money.sd,8541.954664999437
+helicopter 300,20,360,money.gini,0.9837858145182389
+helicopter 300,21,360,bakeries,23
+helicopter 300,21,360,unmet.min,0
+helicopter 300,21,360,unmet.p10,0
+helicopter 300,21,360,unmet.p25,0
+helicopter 300,21,360,unmet.median,0
+helicopter 300,21,360,unmet.p75,3
+helicopter 300,21,360,unmet.p90,4
+helicopter 300,21,360,unmet.max,9
+helicopter 300,21,360,unmet.mean,1.5175438596491229
+helicopter 300,21,360,unmet.sd,2.01751207704435
+helicopter 300,21,360,unmet.gini,0.6724488914429083
+helicopter 300,21,360,money.min,0
+helicopter 300,21,360,money.p10,1
+helicopter 300,21,360,money.p25,3
+helicopter 300,21,360,money.median,6
+helicopter 300,21,360,money.p75,9
+helicopter 300,21,360,money.p90,1325
+helicopter 300,21,360,money.max,55413
+helicopter 300,21,360,money.mean,513.5692007797271
+helicopter 300,21,360,money.sd,3242.0684841821944
+helicopter 300,21,360,money.gini,0.9081218770738382
+helicopter 300,22,360,bakeries,7
+helicopter 300,22,360,unmet.min,0
+helicopter 300,22,360,unmet.p10,0
+helicopter 300,22,360,unmet.p25,0
+helicopter 300,22,360,unmet.median,0
+helicopter 300,22,360,unmet.p75,1
+helicopter 300,22,360,unmet.p90,2
+helicopter 300,22,360,unmet.max,7
+helicopter 300,22,360,unmet.mean,0.76007866273353
+helicopter 300,22,360,unmet.sd,1.2587781037032726
+helicopter 300,22,360,unmet.gini,0.7451258743660488
+helicopter 300,22,360,money.min,0
+helicopter 300,22,360,money.p10,0
+helicopter 300,22,360,money.p25,0
+helicopter 300,22,360,money.median,1
+helicopter 300,22,360,money.p75,1
+helicopter 300,22,360,money.p90,42
+helicopter 300,22,360,money.max,148008
+helicopter 300,22,360,money.mean,535.2556538839725
+helicopter 300,22,360,money.sd,6104.0552437225615
+helicopter 300,22,360,money.gini,0.9889160208521525
+helicopter 300,23,360,bakeries,7
+helicopter 300,23,360,unmet.min,0
+helicopter 300,23,360,unmet.p10,0
+helicopter 300,23,360,unmet.p25,0
+helicopter 300,23,360,unmet.median,0
+helicopter 300,23,360,unmet.p75,1
+helicopter 300,23,360,unmet.p90,3
+helicopter 300,23,360,unmet.max,8
+helicopter 300,23,360,unmet.mean,0.9211295034079844
+helicopter 300,23,360,unmet.sd,1.4192347766635356
+helicopter 300,23,360,unmet.gini,0.7140051588093979
+helicopter 300,23,360,money.min,0
+helicopter 300,23,360,money.p10,1
+helicopter 300,23,360,money.p25,2
+helicopter 300,23,360,money.median,3
+helicopter 300,23,360,money.p75,4
+helicopter 300,23,360,money.p90,7
+helicopter 300,23,360,money.max,124676
+helicopter 300,23,360,money.mean,534.3222979552094
+helicopter 300,23,360,money.sd,6179.632499504971
+helicopter 300,23,360,money.gini,0.9888656028727308
+helicopter 300,24,360,bakeries,5
+helicopter 300,24,360,unmet.min,0
+helicopter 300,24,360,unmet.p10,0
+helicopter 300,24,360,unmet.p25,0
+helicopter 300,24,360,unmet.median,0
+helicopter 300,24,360,unmet.p75,3
+helicopter 300,24,360,unmet.p90,4
+helicopter 300,24,360,unmet.max,9
+helicopter 300,24,360,unmet.mean,1.6007866273353
+helicopter 300,24,360,unmet.sd,1.9647631833043377
+helicopter 300,24,360,unmet.gini,0.6391190063756436
+helicopter 300,24,360,money.min,0
+helicopter 300,24,360,money.p10,3
+helicopter 300,24,360,money.p25,8
+helicopter 300,24,360,money.median,16
+helicopter 300,24,360,money.p75,25
+helicopter 300,24,360,money.p90,1514
+helicopter 300,24,360,money.max,47873
+helicopter 300,24,360,money.mean,467.73647984267456
+helicopter 300,24,360,money.sd,2438.9059819450913
+helicopter 300,24,360,money.gini,0.8850192363099537
+helicopter 1000,1,360,bakeries,15
+helicopter 1000,1,360,unmet.min,0
+helicopter 1000,1,360,unmet.p10,0
+helicopter 1000,1,360,unmet.p25,0
+helicopter 1000,1,360,unmet.median,0
+helicopter 1000,1,360,unmet.p75,0
+helicopter 1000,1,360,unmet.p90,0
+helicopter 1000,1,360,unmet.max,7
+helicopter 1000,1,360,unmet.mean,0.06366307541625857
+helicopter 1000,1,360,unmet.sd,0.4566001987799604
+helicopter 1000,1,360,unmet.gini,0.9822948843516914
+helicopter 1000,1,360,money.min,0
+helicopter 1000,1,360,money.p10,0
+helicopter 1000,1,360,money.p25,1
+helicopter 1000,1,360,money.median,1
+helicopter 1000,1,360,money.p75,8
+helicopter 1000,1,360,money.p90,685
+helicopter 1000,1,360,money.max,71740
+helicopter 1000,1,360,money.mean,738.4554358472086
+helicopter 1000,1,360,money.sd,5168.930468792068
+helicopter 1000,1,360,money.gini,0.9669443545710927
+helicopter 1000,2,360,bakeries,10
+helicopter 1000,2,360,unmet.min,0
+helicopter 1000,2,360,unmet.p10,0
+helicopter 1000,2,360,unmet.p25,0
+helicopter 1000,2,360,unmet.median,0
+helicopter 1000,2,360,unmet.p75,3
+helicopter 1000,2,360,unmet.p90,4
+helicopter 1000,2,360,unmet.max,8
+helicopter 1000,2,360,unmet.mean,1.404296875
+helicopter 1000,2,360,unmet.sd,1.8610473292920937
+helicopter 1000,2,360,unmet.gini,0.670238341011822
+helicopter 1000,2,360,money.min,0
+helicopter 1000,2,360,money.p10,2
+helicopter 1000,2,360,money.p25,6
+helicopter 1000,2,360,money.median,14
+helicopter 1000,2,360,money.p75,22
+helicopter 1000,2,360,money.p90,1993
+helicopter 1000,2,360,money.max,62872
+helicopter 1000,2,360,money.mean,716.33984375
+helicopter 1000,2,360,money.sd,3326.1592800678122
+helicopter 1000,2,360,money.gini,0.8895729146359668
+helicopter 1000,3,360,bakeries,3
+helicopter 1000,3,360,unmet.min,0
+helicopter 1000,3,360,unmet.p10,0
+helicopter 1000,3,360,unmet.p25,0
+helicopter 1000,3,360,unmet.median,1
+helicopter 1000,3,360,unmet.p75,2
+helicopter 1000,3,360,unmet.p90,3
+helicopter 1000,3,360,unmet.max,6
+helicopter 1000,3,360,unmet.mean,1.1374876360039565
+helicopter 1000,3,360,unmet.sd,1.3327975748272207
+helicopter 1000,3,360,unmet.gini,0.6135758826818045
+helicopter 1000,3,360,money.min,0
+helicopter 1000,3,360,money.p10,22
+helicopter 1000,3,360,money.p25,26
+helicopter 1000,3,360,money.median,33
+helicopter 1000,3,360,money.p75,52
+helicopter 1000,3,360,money.p90,203
+helicopter 1000,3,360,money.max,200327
+helicopter 1000,3,360,money.mean,791.6913946587537
+helicopter 1000,3,360,money.sd,9742.03257224536
+helicopter 1000,3,360,money.gini,0.9523153260165169
+helicopter 1000,4,360,bakeries,21
+helicopter 1000,4,360,unmet.min,0
+helicopter 1000,4,360,unmet.p10,0
+helicopter 1000,4,360,unmet.p25,0
+helicopter 1000,4,360,unmet.median,0
+helicopter 1000,4,360,unmet.p75,3
+helicopter 1000,4,360,unmet.p90,4
+helicopter 1000,4,360,unmet.max,7
+helicopter 1000,4,360,unmet.mean,1.4579256360078279
+helicopter 1000,4,360,unmet.sd,1.8678689056979163
+helicopter 1000,4,360,unmet.gini,0.6579361431066865
+helicopter 1000,4,360,money.min,0
+helicopter 1000,4,360,money.p10,2
+helicopter 1000,4,360,money.p25,6
+helicopter 1000,4,360,money.median,15
+helicopter 1000,4,360,money.p75,22
+helicopter 1000,4,360,money.p90,2010
+helicopter 1000,4,360,money.max,72765
+helicopter 1000,4,360,money.mean,701.0205479452055
+helicopter 1000,4,360,money.sd,3992.8606231055037
+helicopter 1000,4,360,money.gini,0.8848995892741728
+helicopter 1000,5,360,bakeries,4
+helicopter 1000,5,360,unmet.min,0
+helicopter 1000,5,360,unmet.p10,0
+helicopter 1000,5,360,unmet.p25,0
+helicopter 1000,5,360,unmet.median,0
+helicopter 1000,5,360,unmet.p75,3
+helicopter 1000,5,360,unmet.p90,4
+helicopter 1000,5,360,unmet.max,7
+helicopter 1000,5,360,unmet.mean,1.4086021505376345
+helicopter 1000,5,360,unmet.sd,1.8324767307644145
+helicopter 1000,5,360,unmet.gini,0.6621799920360508
+helicopter 1000,5,360,money.min,0
+helicopter 1000,5,360,money.p10,4
+helicopter 1000,5,360,money.p25,12
+helicopter 1000,5,360,money.median,24
+helicopter 1000,5,360,money.p75,34
+helicopter 1000,5,360,money.p90,2159
+helicopter 1000,5,360,money.max,71149
+helicopter 1000,5,360,money.mean,676.4408602150538
+helicopter 1000,5,360,money.sd,3366.002748455796
+helicopter 1000,5,360,money.gini,0.8869629269052743
+helicopter 1000,6,360,bakeries,13
+helicopter 1000,6,360,unmet.min,0
+helicopter 1000,6,360,unmet.p10,0
+helicopter 1000,6,360,unmet.p25,0
+helicopter 1000,6,360,unmet.median,0
+helicopter 1000,6,360,unmet.p75,0
+helicopter 1000,6,360,unmet.p90,0
+helicopter 1000,6,360,unmet.max,4
+helicopter 1000,6,360,unmet.mean,0.04780487804878049
+helicopter 1000,6,360,unmet.sd,0.37306582297080976
+helicopter 1000,6,360,unmet.gini,0.9853658536585366
+helicopter 1000,6,360,money.min,0
+helicopter 1000,6,360,money.p10,7
+helicopter 1000,6,360,money.p25,9
+helicopter 1000,6,360,money.median,13
+helicopter 1000,6,360,money.p75,22
+helicopter 1000,6,360,money.p90,118
+helicopter 1000,6,360,money.max,94275
+helicopter 1000,6,360,money.mean,746.1639024390244
+helicopter 1000,6,360,money.sd,6022.225746428049
+helicopter 1000,6,360,money.gini,0.965615647503959
+helicopter 1000,7,360,bakeries,2
+helicopter 1000,7,360,unmet.min,0
+helicopter 1000,7,360,unmet.p10,0
+helicopter 1000,7,360,unmet.p25,0
+helicopter 1000,7,360,unmet.median,0
+helicopter 1000,7,360,unmet.p75,0
+helicopter 1000,7,360,unmet.p90,0
+helicopter 1000,7,360,unmet.max,7
+helicopter 1000,7,360,unmet.mean,0.05078125
+helicopter 1000,7,360,unmet.sd,0.4185159968847517
+helicopter 1000,7,360,unmet.gini,0.9862905649038461
+helicopter 1000,7,360,money.min,0
+helicopter 1000,7,360,money.p10,8
+helicopter 1000,7,360,money.p25,10
+helicopter 1000,7,360,money.median,16
+helicopter 1000,7,360,money.p75,37
+helicopter 1000,7,360,money.p90,191
+helicopter 1000,7,360,money.max,294203
+helicopter 1000,7,360,money.mean,778.5673828125
+helicopter 1000,7,360,money.sd,10889.805832774875
+helicopter 1000,7,360,money.gini,0.9692342641604202
+helicopter 1000,8,360,bakeries,9
+helicopter 1000,8,360,unmet.min,0
+helicopter 1000,8,360,unmet.p10,0
+helicopter 1000,8,360,unmet.p25,0
+helicopter 1000,8,360,unmet.median,1
+helicopter 1000,8,360,unmet.p75,2
+helicopter 1000,8,360,unmet.p90,3
+helicopter 1000,8,360,unmet.max,7
+helicopter 1000,8,360,unmet.mean,1.2963689892051031
+helicopter 1000,8,360,unmet.sd,1.300900482744914
+helicopter 1000,8,360,unmet.gini,0.5409007807003794
+helicopter 1000,8,360,money.min,0
+helicopter 1000,8,360,money.p10,0
+helicopter 1000,8,360,money.p25,1
+helicopter 1000,8,360,money.median,1
+helicopter 1000,8,360,money.p75,3
+helicopter 1000,8,360,money.p90,1298
+helicopter 1000,8,360,money.max,56286
+helicopter 1000,8,360,money.mean,582.3316977428851
+helicopter 1000,8,360,money.sd,2737.288531789641
+helicopter 1000,8,360,money.gini,0.9271104440341464
+helicopter 1000,9,360,bakeries,3
+helicopter 1000,9,360,unmet.min,0
+helicopter 1000,9,360,unmet.p10,0
+helicopter 1000,9,360,unmet.p25,0
+helicopter 1000,9,360,unmet.median,0
+helicopter 1000,9,360,unmet.p75,4
+helicopter 1000,9,360,unmet.p90,4
+helicopter 1000,9,360,unmet.max,8
+helicopter 1000,9,360,unmet.mean,1.51171875
+helicopter 1000,9,360,unmet.sd,2.10418560158044
+helicopter 1000,9,360,unmet.gini,0.6888575985142119
+helicopter 1000,9,360,money.min,0
+helicopter 1000,9,360,money.p10,2
+helicopter 1000,9,360,money.p25,8
+helicopter 1000,9,360,money.median,17
+helicopter 1000,9,360,money.p75,34
+helicopter 1000,9,360,money.p90,2076
+helicopter 1000,9,360,money.max,50842
+helicopter 1000,9,360,money.mean,677.6328125
+helicopter 1000,9,360,money.sd,2476.0546600643665
+helicopter 1000,9,360,money.gini,0.88205022235861
+helicopter 1000,10,360,bakeries,9
+helicopter 1000,10,360,unmet.min,0
+helicopter 1000,10,360,unmet.p10,0
+helicopter 1000,10,360,unmet.p25,0
+helicopter 1000,10,360,unmet.median,0
+helicopter 1000,10,360,unmet.p75,3
+helicopter 1000,10,360,unmet.p90,4
+helicopter 1000,10,360,unmet.max,8
+helicopter 1000,10,360,unmet.mean,1.456071076011846
+helicopter 1000,10,360,unmet.sd,1.9042466085002552
+helicopter 1000,10,360,unmet.gini,0.6659755383405558
+helicopter 1000,10,360,money.min,0
+helicopter 1000,10,360,money.p10,4
+helicopter 1000,10,360,money.p25,11
+helicopter 1000,10,360,money.median,22
+helicopter 1000,10,360,money.p75,33
+helicopter 1000,10,360,money.p90,2159
+helicopter 1000,10,360,money.max,34015
+helicopter 1000,10,360,money.mean,689.096742349457
+helicopter 1000,10,360,money.sd,2432.311233242896
+helicopter 1000,10,360,money.gini,0.8867712906110868
+helicopter 1000,11,360,bakeries,6
+helicopter 1000,11,360,unmet.min,0
+helicopter 1000,11,360,unmet.p10,0
+helicopter 1000,11,360,unmet.p25,0
+helicopter 1000,11,360,unmet.median,0
+helicopter 1000,11,360,unmet.p75,4
+helicopter 1000,11,360,unmet.p90,5
+helicopter 1000,11,360,unmet.max,8
+helicopter 1000,11,360,unmet.mean,1.5680705190989226
+helicopter 1000,11,360,unmet.sd,2.08828622849176
+helicopter 1000,11,360,unmet.gini,0.6733976866808881
+helicopter 1000,11,360,money.min,0
+helicopter 1000,11,360,money.p10,5
+helicopter 1000,11,360,money.p25,15
+helicopter 1000,11,360,money.median,31
+helicopter 1000,11,360,money.p75,45
+helicopter 1000,11,360,money.p90,2533
+helicopter 1000,11,360,money.max,59708
+helicopter 1000,11,360,money.mean,644.9911851126346
+helicopter 1000,11,360,money.sd,2569.9529287031537
+helicopter 1000,11,360,money.gini,0.8703055054944719
+helicopter 1000,12,360,bakeries,15
+helicopter 1000,12,360,unmet.min,0
+helicopter 1000,12,360,unmet.p10,0
+helicopter 1000,12,360,unmet.p25,0
+helicopter 1000,12,360,unmet.median,0
+helicopter 1000,12,360,unmet.p75,3
+helicopter 1000,12,360,unmet.p90,4
+helicopter 1000,12,360,unmet.max,8
+helicopter 1000,12,360,unmet.mean,1.4694280078895463
+helicopter 1000,12,360,unmet.sd,1.813969534375261
+helicopter 1000,12,360,unmet.gini,0.6425466290721841
+helicopter 1000,12,360,money.min,0
+helicopter 1000,12,360,money.p10,1
+helicopter 1000,12,360,money.p25,3
+helicopter 1000,12,360,money.median,6
+helicopter 1000,12,360,money.p75,10
+helicopter 1000,12,360,money.p90,1780
+helicopter 1000,12,360,money.max,104608
+helicopter 1000,12,360,money.mean,761.5552268244576
+helicopter 1000,12,360,money.sd,4961.899080355865
+helicopter 1000,12,360,money.gini,0.9250617881450626
+helicopter 1000,13,360,bakeries,6
+helicopter 1000,13,360,unmet.min,0
+helicopter 1000,13,360,unmet.p10,0
+helicopter 1000,13,360,unmet.p25,0
+helicopter 1000,13,360,unmet.median,1
+helicopter 1000,13,360,unmet.p75,2
+helicopter 1000,13,360,unmet.p90,3
+helicopter 1000,13,360,unmet.max,6
+helicopter 1000,13,360,unmet.mean,1.1159135559921414
+helicopter 1000,13,360,unmet.sd,1.2268773755712257
+helicopter 1000,13,360,unmet.gini,0.5736237167602867
+helicopter 1000,13,360,money.min,0
+helicopter 1000,13,360,money.p10,0
+helicopter 1000,13,360,money.p25,1
+helicopter 1000,13,360,money.median,3
+helicopter 1000,13,360,money.p75,4
+helicopter 1000,13,360,money.p90,182
+helicopter 1000,13,360,money.max,87703
+helicopter 1000,13,360,money.mean,744.1296660117878
+helicopter 1000,13,360,money.sd,6525.682193552007
+helicopter 1000,13,360,money.gini,0.9765654088505008
+helicopter 1000,14,360,bakeries,19
+helicopter 1000,14,360,unmet.min,0
+helicopter 1000,14,360,unmet.p10,0
+helicopter 1000,14,360,unmet.p25,0
+helicopter 1000,14,360,unmet.median,0
+helicopter 1000,14,360,unmet.p75,0
+helicopter 1000,14,360,unmet.p90,0
+helicopter 1000,14,360,unmet.max,4
+helicopter 1000,14,360,unmet.mean,0.04215686274509804
+helicopter 1000,14,360,unmet.sd,0.3418336582372824
+helicopter 1000,14,360,unmet.gini,0.9864797081623347
+helicopter 1000,14,360,money.min,0
+helicopter 1000,14,360,money.p10,10
+helicopter 1000,14,360,money.p25,12
+helicopter 1000,14,360,money.median,15
+helicopter 1000,14,360,money.p75,23
+helicopter 1000,14,360,money.p90,301
+helicopter 1000,14,360,money.max,62297
+helicopter 1000,14,360,money.mean,753.8676470588235
+helicopter 1000,14,360,money.sd,5264.273494475715
+helicopter 1000,14,360,money.gini,0.9598497827236936
+helicopter 1000,15,360,bakeries,13
+helicopter 1000,15,360,unmet.min,0
+helicopter 1000,15,360,unmet.p10,0
+helicopter 1000,15,360,unmet.p25,0
+helicopter 1000,15,360,unmet.median,0
+helicopter 1000,15,360,unmet.p75,2
+helicopter 1000,15,360,unmet.p90,3
+helicopter 1000,15,360,unmet.max,8
+helicopter 1000,15,360,unmet.mean,1.0127952755905512
+helicopter 1000,15,360,unmet.sd,1.4910605211636985
+helicopter 1000,15,360,unmet.gini,0.7108910493331191
+helicopter 1000,15,360,money.min,0
+helicopter 1000,15,360,money.p10,1
+helicopter 1000,15,360,money.p25,3
+helicopter 1000,15,360,money.median,6
+helicopter 1000,15,360,money.p75,11
+helicopter 1000,15,360,money.p90,707
+helicopter 1000,15,360,money.max,205476
+helicopter 1000,15,360,money.mean,742.0639763779527
+helicopter 1000,15,360,money.sd,7292.18387225751
+helicopter 1000,15,360,money.gini,0.9568262802279507
+helicopter 1000,16,360,bakeries,6
+helicopter 1000,16,360,unmet.min,0
+helicopter 1000,16,360,unmet.p10,0
+helicopter 1000,16,360,unmet.p25,0
+helicopter 1000,16,360,unmet.median,0
+helicopter 1000,16,360,unmet.p75,3
+helicopter 1000,16,360,unmet.p90,4
+helicopter 1000,16,360,unmet.max,9
+helicopter 1000,16,360,unmet.mean,1.5192118226600986
+helicopter 1000,16,360,unmet.sd,2.0111451458051737
+helicopter 1000,16,360,unmet.gini,0.6702459220639819
+helicopter 1000,16,360,money.min,0
+helicopter 1000,16,360,money.p10,7
+helicopter 1000,16,360,money.p25,17
+helicopter 1000,16,360,money.median,35
+helicopter 1000,16,360,money.p75,52
+helicopter 1000,16,360,money.p90,1889
+helicopter 1000,16,360,money.max,47406
+helicopter 1000,16,360,money.mean,623.8009852216749
+helicopter 1000,16,360,money.sd,2564.275250128713
+helicopter 1000,16,360,money.gini,0.8841601152418598
+helicopter 1000,17,360,bakeries,8
+helicopter 1000,17,360,unmet.min,0
+helicopter 1000,17,360,unmet.p10,0
+helicopter 1000,17,360,unmet.p25,0
+helicopter 1000,17,360,unmet.median,0
+helicopter 1000,17,360,unmet.p75,3
+helicopter 1000,17,360,unmet.p90,4
+helicopter 1000,17,360,unmet.max,9
+helicopter 1000,17,360,unmet.mean,1.479960899315738
+helicopter 1000,17,360,unmet.sd,2.007157086120467
+helicopter 1000,17,360,unmet.gini,0.6803777322377911
+helicopter 1000,17,360,money.min,0
+helicopter 1000,17,360,money.p10,4
+helicopter 1000,17,360,money.p25,8
+helicopter 1000,17,360,money.median,19
+helicopter 1000,17,360,money.p75,27
+helicopter 1000,17,360,money.p90,2058
+helicopter 1000,17,360,money.max,83062
+helicopter 1000,17,360,money.mean,703.0899315738026
+helicopter 1000,17,360,money.sd,4315.956594684507
+helicopter 1000,17,360,money.gini,0.8882681248473719
+helicopter 1000,18,360,bakeries,18
+helicopter 1000,18,360,unmet.min,0
+helicopter 1000,18,360,unmet.p10,0
+helicopter 1000,18,360,unmet.p25,0
+helicopter 1000,18,360,unmet.median,0
+helicopter 1000,18,360,unmet.p75,3
+helicopter 1000,18,360,unmet.p90,4
+helicopter 1000,18,360,unmet.max,7
+helicopter 1000,18,360,unmet.mean,1.2495088408644401
+helicopter 1000,18,360,unmet.sd,1.7530844987464327
+helicopter 1000,18,360,unmet.gini,0.6962566877957767
+helicopter 1000,18,360,money.min,0
+helicopter 1000,18,360,money.p10,1
+helicopter 1000,18,360,money.p25,3
+helicopter 1000,18,360,money.median,7
+helicopter 1000,18,360,money.p75,16
+helicopter 1000,18,360,money.p90,2437
+helicopter 1000,18,360,money.max,106664
+helicopter 1000,18,360,money.mean,760.1522593320236
+helicopter 1000,18,360,money.sd,4881.925234322675
+helicopter 1000,18,360,money.gini,0.9190958122319954
+helicopter 1000,19,360,bakeries,3
+helicopter 1000,19,360,unmet.min,0
+helicopter 1000,19,360,unmet.p10,0
+helicopter 1000,19,360,unmet.p25,0
+helicopter 1000,19,360,unmet.median,0
+helicopter 1000,19,360,unmet.p75,0
+helicopter 1000,19,360,unmet.p90,1
+helicopter 1000,19,360,unmet.max,8
+helicopter 1000,19,360,unmet.mean,0.4088669950738916
+helicopter 1000,19,360,unmet.sd,0.9922458960712726
+helicopter 1000,19,360,unmet.gini,0.8572520624369399
+helicopter 1000,19,360,money.min,0
+helicopter 1000,19,360,money.p10,0
+helicopter 1000,19,360,money.p25,0
+helicopter 1000,19,360,money.median,2
+helicopter 1000,19,360,money.p75,4
+helicopter 1000,19,360,money.p90,415
+helicopter 1000,19,360,money.max,374207
+helicopter 1000,19,360,money.mean,742.183251231527
+helicopter 1000,19,360,money.sd,12500.778015193222
+helicopter 1000,19,360,money.gini,0.9718623082491082
+helicopter 1000,20,360,bakeries,20
+helicopter 1000,20,360,unmet.min,0
+helicopter 1000,20,360,unmet.p10,0
+helicopter 1000,20,360,unmet.p25,0
+helicopter 1000,20,360,unmet.median,0
+helicopter 1000,20,360,unmet.p75,1
+helicopter 1000,20,360,unmet.p90,3
+helicopter 1000,20,360,unmet.max,7
+helicopter 1000,20,360,unmet.mean,0.7728155339805826
+helicopter 1000,20,360,unmet.sd,1.2443420825478315
+helicopter 1000,20,360,unmet.gini,0.740362004195736
+helicopter 1000,20,360,money.min,0
+helicopter 1000,20,360,money.p10,1
+helicopter 1000,20,360,money.p25,2
+helicopter 1000,20,360,money.median,4
+helicopter 1000,20,360,money.p75,7
+helicopter 1000,20,360,money.p90,1478
+helicopter 1000,20,360,money.max,135078
+helicopter 1000,20,360,money.mean,756.5679611650486
+helicopter 1000,20,360,money.sd,5866.394197489011
+helicopter 1000,20,360,money.gini,0.9213098464267331
+helicopter 1000,21,360,bakeries,5
+helicopter 1000,21,360,unmet.min,0
+helicopter 1000,21,360,unmet.p10,0
+helicopter 1000,21,360,unmet.p25,0
+helicopter 1000,21,360,unmet.median,0
+helicopter 1000,21,360,unmet.p75,3
+helicopter 1000,21,360,unmet.p90,4
+helicopter 1000,21,360,unmet.max,9
+helicopter 1000,21,360,unmet.mean,1.5769980506822612
+helicopter 1000,21,360,unmet.sd,2.017085199910987
+helicopter 1000,21,360,unmet.gini,0.6561104725830508
+helicopter 1000,21,360,money.min,0
+helicopter 1000,21,360,money.p10,5
+helicopter 1000,21,360,money.p25,13
+helicopter 1000,21,360,money.median,28
+helicopter 1000,21,360,money.p75,42
+helicopter 1000,21,360,money.p90,2108
+helicopter 1000,21,360,money.max,56737
+helicopter 1000,21,360,money.mean,649.4970760233919
+helicopter 1000,21,360,money.sd,3148.8374955812174
+helicopter 1000,21,360,money.gini,0.8963063935599922
+helicopter 1000,22,360,bakeries,4
+helicopter 1000,22,360,unmet.min,0
+helicopter 1000,22,360,unmet.p10,0
+helicopter 1000,22,360,unmet.p25,0
+helicopter 1000,22,360,unmet.median,0
+helicopter 1000,22,360,unmet.p75,0
+helicopter 1000,22,360,unmet.p90,0
+helicopter 1000,22,360,unmet.max,5
+helicopter 1000,22,360,unmet.mean,0.06293018682399214
+helicopter 1000,22,360,unmet.sd,0.460827851582096
+helicopter 1000,22,360,unmet.gini,0.9835299901671584
+helicopter 1000,22,360,money.min,0
+helicopter 1000,22,360,money.p10,6
+helicopter 1000,22,360,money.p25,9
+helicopter 1000,22,360,money.median,11
+helicopter 1000,22,360,money.p75,15
+helicopter 1000,22,360,money.p90,53
+helicopter 1000,22,360,money.max,318189
+helicopter 1000,22,360,money.mean,778.3903638151426
+helicopter 1000,22,360,money.sd,11544.488216246302
+helicopter 1000,22,360,money.gini,0.9817885548802157
+helicopter 1000,23,360,bakeries,5
+helicopter 1000,23,360,unmet.min,0
+helicopter 1000,23,360,unmet.p10,0
+helicopter 1000,23,360,unmet.p25,0
+helicopter 1000,23,360,unmet.median,0
+helicopter 1000,23,360,unmet.p75,2
+helicopter 1000,23,360,unmet.p90,3
+helicopter 1000,23,360,unmet.max,8
+helicopter 1000,23,360,unmet.mean,0.9922103213242454
+helicopter 1000,23,360,unmet.sd,1.4045196493965355
+helicopter 1000,23,360,unmet.gini,0.6877296316433719
+helicopter 1000,23,360,money.min,0
+helicopter 1000,23,360,money.p10,3
+helicopter 1000,23,360,money.p25,9
+helicopter 1000,23,360,money.median,21
+helicopter 1000,23,360,money.p75,27
+helicopter 1000,23,360,money.p90,30
+helicopter 1000,23,360,money.max,212894
+helicopter 1000,23,360,money.mean,780.6222005842259
+helicopter 1000,23,360,money.sd,10315.706275313069
+helicopter 1000,23,360,money.gini,0.9790776483040055
+helicopter 1000,24,360,bakeries,4
+helicopter 1000,24,360,unmet.min,0
+helicopter 1000,24,360,unmet.p10,0
+helicopter 1000,24,360,unmet.p25,0
+helicopter 1000,24,360,unmet.median,0
+helicopter 1000,24,360,unmet.p75,3
+helicopter 1000,24,360,unmet.p90,4
+helicopter 1000,24,360,unmet.max,8
+helicopter 1000,24,360,unmet.mean,1.4523107177974435
+helicopter 1000,24,360,unmet.sd,1.8698921431867572
+helicopter 1000,24,360,unmet.gini,0.6600333264763076
+helicopter 1000,24,360,money.min,0
+helicopter 1000,24,360,money.p10,4
+helicopter 1000,24,360,money.p25,10
+helicopter 1000,24,360,money.median,21
+helicopter 1000,24,360,money.p75,48
+helicopter 1000,24,360,money.p90,2069
+helicopter 1000,24,360,money.max,98009
+helicopter 1000,24,360,money.mean,701.0589970501475
+helicopter 1000,24,360,money.sd,4052.3580108187357
+helicopter 1000,24,360,money.gini,0.8902802022617068
+helicopter 3000,1,360,bakeries,5
+helicopter 3000,1,360,unmet.min,0
+helicopter 3000,1,360,unmet.p10,0
+helicopter 3000,1,360,unmet.p25,0
+helicopter 3000,1,360,unmet.median,0
+helicopter 3000,1,360,unmet.p75,3
+helicopter 3000,1,360,unmet.p90,4
+helicopter 3000,1,360,unmet.max,9
+helicopter 3000,1,360,unmet.mean,1.4495592556317336
+helicopter 3000,1,360,unmet.sd,1.9829469609686314
+helicopter 3000,1,360,unmet.gini,0.6832027424094026
+helicopter 3000,1,360,money.min,0
+helicopter 3000,1,360,money.p10,11
+helicopter 3000,1,360,money.p25,27
+helicopter 3000,1,360,money.median,49
+helicopter 3000,1,360,money.p75,71
+helicopter 3000,1,360,money.p90,6378
+helicopter 3000,1,360,money.max,53595
+helicopter 3000,1,360,money.mean,1271.9892262487758
+helicopter 3000,1,360,money.sd,3478.1035336621526
+helicopter 3000,1,360,money.gini,0.8559215692028033
+helicopter 3000,2,360,bakeries,4
+helicopter 3000,2,360,unmet.min,0
+helicopter 3000,2,360,unmet.p10,0
+helicopter 3000,2,360,unmet.p25,0
+helicopter 3000,2,360,unmet.median,0
+helicopter 3000,2,360,unmet.p75,3
+helicopter 3000,2,360,unmet.p90,4
+helicopter 3000,2,360,unmet.max,8
+helicopter 3000,2,360,unmet.mean,1.4755859375
+helicopter 3000,2,360,unmet.sd,1.996429833115165
+helicopter 3000,2,360,unmet.gini,0.6804753422816016
+helicopter 3000,2,360,money.min,0
+helicopter 3000,2,360,money.p10,9
+helicopter 3000,2,360,money.p25,24
+helicopter 3000,2,360,money.median,44
+helicopter 3000,2,360,money.p75,64
+helicopter 3000,2,360,money.p90,4904
+helicopter 3000,2,360,money.max,81020
+helicopter 3000,2,360,money.mean,1287.423828125
+helicopter 3000,2,360,money.sd,5087.537416944196
+helicopter 3000,2,360,money.gini,0.8862893304187065
+helicopter 3000,3,360,bakeries,6
+helicopter 3000,3,360,unmet.min,0
+helicopter 3000,3,360,unmet.p10,0
+helicopter 3000,3,360,unmet.p25,0
+helicopter 3000,3,360,unmet.median,0
+helicopter 3000,3,360,unmet.p75,0
+helicopter 3000,3,360,unmet.p90,1
+helicopter 3000,3,360,unmet.max,5
+helicopter 3000,3,360,unmet.mean,0.27794263105835804
+helicopter 3000,3,360,unmet.sd,0.8549027285281688
+helicopter 3000,3,360,unmet.gini,0.9128201878975398
+helicopter 3000,3,360,money.min,0
+helicopter 3000,3,360,money.p10,25
+helicopter 3000,3,360,money.p25,31
+helicopter 3000,3,360,money.median,41
+helicopter 3000,3,360,money.p75,70
+helicopter 3000,3,360,money.p90,282
+helicopter 3000,3,360,money.max,255280
+helicopter 3000,3,360,money.mean,1413.476755687438
+helicopter 3000,3,360,money.sd,15365.738218749055
+helicopter 3000,3,360,money.gini,0.9639623579750818
+helicopter 3000,4,360,bakeries,4
+helicopter 3000,4,360,unmet.min,0
+helicopter 3000,4,360,unmet.p10,0
+helicopter 3000,4,360,unmet.p25,0
+helicopter 3000,4,360,unmet.median,0
+helicopter 3000,4,360,unmet.p75,3
+helicopter 3000,4,360,unmet.p90,4
+helicopter 3000,4,360,unmet.max,8
+helicopter 3000,4,360,unmet.mean,1.3894324853228963
+helicopter 3000,4,360,unmet.sd,1.9657054501309847
+helicopter 3000,4,360,unmet.gini,0.6986411620407376
+helicopter 3000,4,360,money.min,0
+helicopter 3000,4,360,money.p10,7
+helicopter 3000,4,360,money.p25,15
+helicopter 3000,4,360,money.median,31
+helicopter 3000,4,360,money.p75,53
+helicopter 3000,4,360,money.p90,3010
+helicopter 3000,4,360,money.max,75382
+helicopter 3000,4,360,money.mean,1312.0352250489236
+helicopter 3000,4,360,money.sd,5024.7310820480825
+helicopter 3000,4,360,money.gini,0.908638073356403
+helicopter 3000,5,360,bakeries,3
+helicopter 3000,5,360,unmet.min,0
+helicopter 3000,5,360,unmet.p10,0
+helicopter 3000,5,360,unmet.p25,0
+helicopter 3000,5,360,unmet.median,0
+helicopter 3000,5,360,unmet.p75,3
+helicopter 3000,5,360,unmet.p90,4
+helicopter 3000,5,360,unmet.max,7
+helicopter 3000,5,360,unmet.mean,1.444770283479961
+helicopter 3000,5,360,unmet.sd,1.8792038623893335
+helicopter 3000,5,360,unmet.gini,0.6640171852533806
+helicopter 3000,5,360,money.min,0
+helicopter 3000,5,360,money.p10,9
+helicopter 3000,5,360,money.p25,19
+helicopter 3000,5,360,money.median,32
+helicopter 3000,5,360,money.p75,52
+helicopter 3000,5,360,money.p90,5412
+helicopter 3000,5,360,money.max,83476
+helicopter 3000,5,360,money.mean,1302.1251221896384
+helicopter 3000,5,360,money.sd,4752.3020738335035
+helicopter 3000,5,360,money.gini,0.8958586458223575
+helicopter 3000,6,360,bakeries,6
+helicopter 3000,6,360,unmet.min,0
+helicopter 3000,6,360,unmet.p10,0
+helicopter 3000,6,360,unmet.p25,0
+helicopter 3000,6,360,unmet.median,0
+helicopter 3000,6,360,unmet.p75,3
+helicopter 3000,6,360,unmet.p90,4
+helicopter 3000,6,360,unmet.max,9
+helicopter 3000,6,360,unmet.mean,1.455609756097561
+helicopter 3000,6,360,unmet.sd,1.8969115447709495
+helicopter 3000,6,360,unmet.gini,0.6635022559340875
+helicopter 3000,6,360,money.min,0
+helicopter 3000,6,360,money.p10,7
+helicopter 3000,6,360,money.p25,15
+helicopter 3000,6,360,money.median,34
+helicopter 3000,6,360,money.p75,57
+helicopter 3000,6,360,money.p90,6603
+helicopter 3000,6,360,money.max,63872
+helicopter 3000,6,360,money.mean,1311.8497560975609
+helicopter 3000,6,360,money.sd,3986.8519800821946
+helicopter 3000,6,360,money.gini,0.872074779097721
+helicopter 3000,7,360,bakeries,5
+helicopter 3000,7,360,unmet.min,0
+helicopter 3000,7,360,unmet.p10,0
+helicopter 3000,7,360,unmet.p25,0
+helicopter 3000,7,360,unmet.median,0
+helicopter 3000,7,360,unmet.p75,3
+helicopter 3000,7,360,unmet.p90,4
+helicopter 3000,7,360,unmet.max,9
+helicopter 3000,7,360,unmet.mean,1.4423828125
+helicopter 3000,7,360,unmet.sd,2.0263403612682125
+helicopter 3000,7,360,unmet.gini,0.6953065493821936
+helicopter 3000,7,360,money.min,0
+helicopter 3000,7,360,money.p10,2
+helicopter 3000,7,360,money.p25,10
+helicopter 3000,7,360,money.median,26
+helicopter 3000,7,360,money.p75,43
+helicopter 3000,7,360,money.p90,2935
+helicopter 3000,7,360,money.max,66164
+helicopter 3000,7,360,money.mean,1347.1669921875
+helicopter 3000,7,360,money.sd,4949.106092585638
+helicopter 3000,7,360,money.gini,0.9050600858706223
+helicopter 3000,8,360,bakeries,5
+helicopter 3000,8,360,unmet.min,0
+helicopter 3000,8,360,unmet.p10,0
+helicopter 3000,8,360,unmet.p25,0
+helicopter 3000,8,360,unmet.median,0
+helicopter 3000,8,360,unmet.p75,3
+helicopter 3000,8,360,unmet.p90,4
+helicopter 3000,8,360,unmet.max,9
+helicopter 3000,8,360,unmet.mean,1.4102060843964672
+helicopter 3000,8,360,unmet.sd,1.9509525256481643
+helicopter 3000,8,360,unmet.gini,0.6883179232713448
+helicopter 3000,8,360,money.min,0
+helicopter 3000,8,360,money.p10,8
+helicopter 3000,8,360,money.p25,19
+helicopter 3000,8,360,money.median,44
+helicopter 3000,8,360,money.p75,68
+helicopter 3000,8,360,money.p90,3449
+helicopter 3000,8,360,money.max,40360
+helicopter 3000,8,360,money.mean,1274.6810598626105
+helicopter 3000,8,360,money.sd,3842.630595742079
+helicopter 3000,8,360,money.gini,0.889869924661095
+helicopter 3000,9,360,bakeries,7
+helicopter 3000,9,360,unmet.min,0
+helicopter 3000,9,360,unmet.p10,0
+helicopter 3000,9,360,unmet.p25,0
+helicopter 3000,9,360,unmet.median,0
+helicopter 3000,9,360,unmet.p75,3
+helicopter 3000,9,360,unmet.p90,4
+helicopter 3000,9,360,unmet.max,8
+helicopter 3000,9,360,unmet.mean,1.4677734375
+helicopter 3000,9,360,unmet.sd,1.9943613197385859
+helicopter 3000,9,360,unmet.gini,0.6823403973303394
+helicopter 3000,9,360,money.min,0
+helicopter 3000,9,360,money.p10,7
+helicopter 3000,9,360,money.p25,25
+helicopter 3000,9,360,money.median,51
+helicopter 3000,9,360,money.p75,70
+helicopter 3000,9,360,money.p90,5042
+helicopter 3000,9,360,money.max,25584
+helicopter 3000,9,360,money.mean,1260.6884765625
+helicopter 3000,9,360,money.sd,3347.1818664211314
+helicopter 3000,9,360,money.gini,0.8713059681146854
+helicopter 3000,10,360,bakeries,10
+helicopter 3000,10,360,unmet.min,0
+helicopter 3000,10,360,unmet.p10,0
+helicopter 3000,10,360,unmet.p25,0
+helicopter 3000,10,360,unmet.median,0
+helicopter 3000,10,360,unmet.p75,0
+helicopter 3000,10,360,unmet.p90,0
+helicopter 3000,10,360,unmet.max,5
+helicopter 3000,10,360,unmet.mean,0.034550839091806514
+helicopter 3000,10,360,unmet.sd,0.3200917943238652
+helicopter 3000,10,360,unmet.gini,0.9895360315893386
+helicopter 3000,10,360,money.min,0
+helicopter 3000,10,360,money.p10,22
+helicopter 3000,10,360,money.p25,29
+helicopter 3000,10,360,money.median,51
+helicopter 3000,10,360,money.p75,83
+helicopter 3000,10,360,money.p90,1744
+helicopter 3000,10,360,money.max,209484
+helicopter 3000,10,360,money.mean,1446.7127344521225
+helicopter 3000,10,360,money.sd,9559.698994020375
+helicopter 3000,10,360,money.gini,0.9313943113130483
+helicopter 3000,11,360,bakeries,6
+helicopter 3000,11,360,unmet.min,0
+helicopter 3000,11,360,unmet.p10,0
+helicopter 3000,11,360,unmet.p25,0
+helicopter 3000,11,360,unmet.median,0
+helicopter 3000,11,360,unmet.p75,1
+helicopter 3000,11,360,unmet.p90,2
+helicopter 3000,11,360,unmet.max,6
+helicopter 3000,11,360,unmet.mean,0.7110675808031341
+helicopter 3000,11,360,unmet.sd,1.17004940432326
+helicopter 3000,11,360,unmet.gini,0.7481915585379213
+helicopter 3000,11,360,money.min,0
+helicopter 3000,11,360,money.p10,5
+helicopter 3000,11,360,money.p25,10
+helicopter 3000,11,360,money.median,24
+helicopter 3000,11,360,money.p75,37
+helicopter 3000,11,360,money.p90,4992
+helicopter 3000,11,360,money.max,83971
+helicopter 3000,11,360,money.mean,1339.4760039177277
+helicopter 3000,11,360,money.sd,4362.964459436011
+helicopter 3000,11,360,money.gini,0.874344909624728
+helicopter 3000,12,360,bakeries,5
+helicopter 3000,12,360,unmet.min,0
+helicopter 3000,12,360,unmet.p10,0
+helicopter 3000,12,360,unmet.p25,0
+helicopter 3000,12,360,unmet.median,0
+helicopter 3000,12,360,unmet.p75,3
+helicopter 3000,12,360,unmet.p90,4
+helicopter 3000,12,360,unmet.max,7
+helicopter 3000,12,360,unmet.mean,1.4289940828402368
+helicopter 3000,12,360,unmet.sd,1.8659165442915333
+helicopter 3000,12,360,unmet.gini,0.6658955438219653
+helicopter 3000,12,360,money.min,0
+helicopter 3000,12,360,money.p10,4
+helicopter 3000,12,360,money.p25,11
+helicopter 3000,12,360,money.median,22
+helicopter 3000,12,360,money.p75,35
+helicopter 3000,12,360,money.p90,5678
+helicopter 3000,12,360,money.max,105054
+helicopter 3000,12,360,money.mean,1390.7662721893491
+helicopter 3000,12,360,money.sd,5500.367974744972
+helicopter 3000,12,360,money.gini,0.8602688928757689
+helicopter 3000,13,360,bakeries,4
+helicopter 3000,13,360,unmet.min,0
+helicopter 3000,13,360,unmet.p10,0
+helicopter 3000,13,360,unmet.p25,0
+helicopter 3000,13,360,unmet.median,0
+helicopter 3000,13,360,unmet.p75,3
+helicopter 3000,13,360,unmet.p90,4
+helicopter 3000,13,360,unmet.max,9
+helicopter 3000,13,360,unmet.mean,1.4420432220039292
+helicopter 3000,13,360,unmet.sd,1.8739975840663876
+helicopter 3000,13,360,unmet.gini,0.6613451068772985
+helicopter 3000,13,360,money.min,0
+helicopter 3000,13,360,money.p10,5
+helicopter 3000,13,360,money.p25,14
+helicopter 3000,13,360,money.median,29
+helicopter 3000,13,360,money.p75,44
+helicopter 3000,13,360,money.p90,5509
+helicopter 3000,13,360,money.max,106450
+helicopter 3000,13,360,money.mean,1353.433202357564
+helicopter 3000,13,360,money.sd,6309.1693874461
+helicopter 3000,13,360,money.gini,0.8945629862401294
+helicopter 3000,14,360,bakeries,7
+helicopter 3000,14,360,unmet.min,0
+helicopter 3000,14,360,unmet.p10,0
+helicopter 3000,14,360,unmet.p25,0
+helicopter 3000,14,360,unmet.median,0
+helicopter 3000,14,360,unmet.p75,2
+helicopter 3000,14,360,unmet.p90,4
+helicopter 3000,14,360,unmet.max,8
+helicopter 3000,14,360,unmet.mean,1.2215686274509805
+helicopter 3000,14,360,unmet.sd,1.7098117916710418
+helicopter 3000,14,360,unmet.gini,0.692004217417304
+helicopter 3000,14,360,money.min,0
+helicopter 3000,14,360,money.p10,4
+helicopter 3000,14,360,money.p25,11
+helicopter 3000,14,360,money.median,27
+helicopter 3000,14,360,money.p75,56
+helicopter 3000,14,360,money.p90,4651
+helicopter 3000,14,360,money.max,99355
+helicopter 3000,14,360,money.mean,1321.3764705882354
+helicopter 3000,14,360,money.sd,5900.717475770056
+helicopter 3000,14,360,money.gini,0.889200237760759
+helicopter 3000,15,360,bakeries,4
+helicopter 3000,15,360,unmet.min,0
+helicopter 3000,15,360,unmet.p10,0
+helicopter 3000,15,360,unmet.p25,0
+helicopter 3000,15,360,unmet.median,0
+helicopter 3000,15,360,unmet.p75,3
+helicopter 3000,15,360,unmet.p90,4
+helicopter 3000,15,360,unmet.max,8
+helicopter 3000,15,360,unmet.mean,1.4163385826771653
+helicopter 3000,15,360,unmet.sd,1.862626833267318
+helicopter 3000,15,360,unmet.gini,0.6692044727035945
+helicopter 3000,15,360,money.min,0
+helicopter 3000,15,360,money.p10,8
+helicopter 3000,15,360,money.p25,24
+helicopter 3000,15,360,money.median,47
+helicopter 3000,15,360,money.p75,72
+helicopter 3000,15,360,money.p90,4630
+helicopter 3000,15,360,money.max,42097
+helicopter 3000,15,360,money.mean,1252.7460629921259
+helicopter 3000,15,360,money.sd,3700.208230797833
+helicopter 3000,15,360,money.gini,0.8844199143885839
+helicopter 3000,16,360,bakeries,5
+helicopter 3000,16,360,unmet.min,0
+helicopter 3000,16,360,unmet.p10,0
+helicopter 3000,16,360,unmet.p25,0
+helicopter 3000,16,360,unmet.median,0
+helicopter 3000,16,360,unmet.p75,3
+helicopter 3000,16,360,unmet.p90,4
+helicopter 3000,16,360,unmet.max,8
+helicopter 3000,16,360,unmet.mean,1.4689655172413794
+helicopter 3000,16,360,unmet.sd,1.9823786313970886
+helicopter 3000,16,360,unmet.gini,0.6792161838023213
+helicopter 3000,16,360,money.min,0
+helicopter 3000,16,360,money.p10,6
+helicopter 3000,16,360,money.p25,19
+helicopter 3000,16,360,money.median,40
+helicopter 3000,16,360,money.p75,64
+helicopter 3000,16,360,money.p90,1993
+helicopter 3000,16,360,money.max,46700
+helicopter 3000,16,360,money.mean,1285.4187192118227
+helicopter 3000,16,360,money.sd,4175.548779371483
+helicopter 3000,16,360,money.gini,0.9010965040752625
+helicopter 3000,17,360,bakeries,14
+helicopter 3000,17,360,unmet.min,0
+helicopter 3000,17,360,unmet.p10,0
+helicopter 3000,17,360,unmet.p25,0
+helicopter 3000,17,360,unmet.median,0
+helicopter 3000,17,360,unmet.p75,0
+helicopter 3000,17,360,unmet.p90,0
+helicopter 3000,17,360,unmet.max,5
+helicopter 3000,17,360,unmet.mean,0.19745845552297164
+helicopter 3000,17,360,unmet.sd,0.7212142145636894
+helicopter 3000,17,360,unmet.gini,0.9355322629037097
+helicopter 3000,17,360,money.min,0
+helicopter 3000,17,360,money.p10,1
+helicopter 3000,17,360,money.p25,2
+helicopter 3000,17,360,money.median,5
+helicopter 3000,17,360,money.p75,8
+helicopter 3000,17,360,money.p90,3163
+helicopter 3000,17,360,money.max,125614
+helicopter 3000,17,360,money.mean,1323.7536656891496
+helicopter 3000,17,360,money.sd,8025.743370004841
+helicopter 3000,17,360,money.gini,0.9170972867006711
+helicopter 3000,18,360,bakeries,5
+helicopter 3000,18,360,unmet.min,0
+helicopter 3000,18,360,unmet.p10,0
+helicopter 3000,18,360,unmet.p25,0
+helicopter 3000,18,360,unmet.median,0
+helicopter 3000,18,360,unmet.p75,3
+helicopter 3000,18,360,unmet.p90,4
+helicopter 3000,18,360,unmet.max,8
+helicopter 3000,18,360,unmet.mean,1.4724950884086443
+helicopter 3000,18,360,unmet.sd,2.0426998444928226
+helicopter 3000,18,360,unmet.gini,0.688763694460354
+helicopter 3000,18,360,money.min,0
+helicopter 3000,18,360,money.p10,6
+helicopter 3000,18,360,money.p25,16
+helicopter 3000,18,360,money.median,33
+helicopter 3000,18,360,money.p75,51
+helicopter 3000,18,360,money.p90,3393
+helicopter 3000,18,360,money.max,127769
+helicopter 3000,18,360,money.mean,1328.5825147347741
+helicopter 3000,18,360,money.sd,5757.230523622484
+helicopter 3000,18,360,money.gini,0.8945612650589598
+helicopter 3000,19,360,bakeries,5
+helicopter 3000,19,360,unmet.min,0
+helicopter 3000,19,360,unmet.p10,0
+helicopter 3000,19,360,unmet.p25,0
+helicopter 3000,19,360,unmet.median,0
+helicopter 3000,19,360,unmet.p75,0
+helicopter 3000,19,360,unmet.p90,0
+helicopter 3000,19,360,unmet.max,7
+helicopter 3000,19,360,unmet.mean,0.15270935960591134
+helicopter 3000,19,360,unmet.sd,0.6272388858813351
+helicopter 3000,19,360,unmet.gini,0.9452915938344192
+helicopter 3000,19,360,money.min,0
+helicopter 3000,19,360,money.p10,1
+helicopter 3000,19,360,money.p25,3
+helicopter 3000,19,360,money.median,4
+helicopter 3000,19,360,money.p75,13
+helicopter 3000,19,360,money.p90,355
+helicopter 3000,19,360,money.max,262803
+helicopter 3000,19,360,money.mean,1359.9852216748768
+helicopter 3000,19,360,money.sd,15266.847805233272
+helicopter 3000,19,360,money.gini,0.9805863121181424
+helicopter 3000,20,360,bakeries,7
+helicopter 3000,20,360,unmet.min,0
+helicopter 3000,20,360,unmet.p10,0
+helicopter 3000,20,360,unmet.p25,0
+helicopter 3000,20,360,unmet.median,0
+helicopter 3000,20,360,unmet.p75,2
+helicopter 3000,20,360,unmet.p90,4
+helicopter 3000,20,360,unmet.max,8
+helicopter 3000,20,360,unmet.mean,1.2349514563106796
+helicopter 3000,20,360,unmet.sd,1.68059794825024
+helicopter 3000,20,360,unmet.gini,0.681292361238322
+helicopter 3000,20,360,money.min,0
+helicopter 3000,20,360,money.p10,3
+helicopter 3000,20,360,money.p25,9
+helicopter 3000,20,360,money.median,19
+helicopter 3000,20,360,money.p75,29
+helicopter 3000,20,360,money.p90,4906
+helicopter 3000,20,360,money.max,162112
+helicopter 3000,20,360,money.mean,1389.4815533980582
+helicopter 3000,20,360,money.sd,6756.023985767196
+helicopter 3000,20,360,money.gini,0.8648409663224021
+helicopter 3000,21,360,bakeries,3
+helicopter 3000,21,360,unmet.min,0
+helicopter 3000,21,360,unmet.p10,0
+helicopter 3000,21,360,unmet.p25,0
+helicopter 3000,21,360,unmet.median,0
+helicopter 3000,21,360,unmet.p75,3
+helicopter 3000,21,360,unmet.p90,4
+helicopter 3000,21,360,unmet.max,9
+helicopter 3000,21,360,unmet.mean,1.496101364522417
+helicopter 3000,21,360,unmet.sd,1.9874078265085784
+helicopter 3000,21,360,unmet.gini,0.6728619413172816
+helicopter 3000,21,360,money.min,0
+helicopter 3000,21,360,money.p10,6
+helicopter 3000,21,360,money.p25,15
+helicopter 3000,21,360,money.median,37
+helicopter 3000,21,360,money.p75,55
+helicopter 3000,21,360,money.p90,4244
+helicopter 3000,21,360,money.max,76968
+helicopter 3000,21,360,money.mean,1307.0633528265107
+helicopter 3000,21,360,money.sd,4414.886716571327
+helicopter 3000,21,360,money.gini,0.8931545014584492
+helicopter 3000,22,360,bakeries,5
+helicopter 3000,22,360,unmet.min,0
+helicopter 3000,22,360,unmet.p10,0
+helicopter 3000,22,360,unmet.p25,0
+helicopter 3000,22,360,unmet.median,0
+helicopter 3000,22,360,unmet.p75,3
+helicopter 3000,22,360,unmet.p90,4
+helicopter 3000,22,360,unmet.max,9
+helicopter 3000,22,360,unmet.mean,1.4542772861356932
+helicopter 3000,22,360,unmet.sd,1.9335377508159068
+helicopter 3000,22,360,unmet.gini,0.6724254276355374
+helicopter 3000,22,360,money.min,0
+helicopter 3000,22,360,money.p10,9
+helicopter 3000,22,360,money.p25,20
+helicopter 3000,22,360,money.median,37
+helicopter 3000,22,360,money.p75,54
+helicopter 3000,22,360,money.p90,5580
+helicopter 3000,22,360,money.max,69290
+helicopter 3000,22,360,money.mean,1332.3736479842676
+helicopter 3000,22,360,money.sd,4535.590673889729
+helicopter 3000,22,360,money.gini,0.8866573958326767
+helicopter 3000,23,360,bakeries,8
+helicopter 3000,23,360,unmet.min,0
+helicopter 3000,23,360,unmet.p10,0
+helicopter 3000,23,360,unmet.p25,0
+helicopter 3000,23,360,unmet.median,0
+helicopter 3000,23,360,unmet.p75,2
+helicopter 3000,23,360,unmet.p90,4
+helicopter 3000,23,360,unmet.max,8
+helicopter 3000,23,360,unmet.mean,1.127555988315482
+helicopter 3000,23,360,unmet.sd,1.663600278490202
+helicopter 3000,23,360,unmet.gini,0.7134518265888371
+helicopter 3000,23,360,money.min,0
+helicopter 3000,23,360,money.p10,4
+helicopter 3000,23,360,money.p25,9
+helicopter 3000,23,360,money.median,21
+helicopter 3000,23,360,money.p75,30
+helicopter 3000,23,360,money.p90,5163
+helicopter 3000,23,360,money.max,67856
+helicopter 3000,23,360,money.mean,1381.4264849074975
+helicopter 3000,23,360,money.sd,4317.2874899508015
+helicopter 3000,23,360,money.gini,0.848344017763663
+helicopter 3000,24,360,bakeries,7
+helicopter 3000,24,360,unmet.min,0
+helicopter 3000,24,360,unmet.p10,0
+helicopter 3000,24,360,unmet.p25,0
+helicopter 3000,24,360,unmet.median,0
+helicopter 3000,24,360,unmet.p75,3
+helicopter 3000,24,360,unmet.p90,4
+helicopter 3000,24,360,unmet.max,8
+helicopter 3000,24,360,unmet.mean,1.4729596853490659
+helicopter 3000,24,360,unmet.sd,1.876078881042298
+helicopter 3000,24,360,unmet.gini,0.6547057827348953
+helicopter 3000,24,360,money.min,0
+helicopter 3000,24,360,money.p10,10
+helicopter 3000,24,360,money.p25,23
+helicopter 3000,24,360,money.median,46
+helicopter 3000,24,360,money.p75,68
+helicopter 3000,24,360,money.p90,6389
+helicopter 3000,24,360,money.max,57604
+helicopter 3000,24,360,money.mean,1280.511307767945
+helicopter 3000,24,360,money.sd,3596.988041899678
+helicopter 3000,24,360,money.gini,0.8688208221997701
+retain,1,360,bakeries,19
+retain,1,360,unmet.min,0
+retain,1,360,unmet.p10,0
+retain,1,360,unmet.p25,0
+retain,1,360,unmet.median,0
+retain,1,360,unmet.p75,0
+retain,1,360,unmet.p90,1
+retain,1,360,unmet.max,8
+retain,1,360,unmet.mean,0.31537708129285014
+retain,1,360,unmet.sd,0.9040384851262282
+retain,1,360,unmet.gini,0.8977254062209136
+retain,1,360,money.min,0
+retain,1,360,money.p10,0
+retain,1,360,money.p25,0
+retain,1,360,money.median,1
+retain,1,360,money.p75,3
+retain,1,360,money.p90,802
+retain,1,360,money.max,25764
+retain,1,360,money.mean,318.382957884427
+retain,1,360,money.sd,1248.0625263975019
+retain,1,360,money.gini,0.9221149880846965
+retain,2,360,bakeries,14
+retain,2,360,unmet.min,0
+retain,2,360,unmet.p10,0
+retain,2,360,unmet.p25,1
+retain,2,360,unmet.median,2
+retain,2,360,unmet.p75,3
+retain,2,360,unmet.p90,4
+retain,2,360,unmet.max,8
+retain,2,360,unmet.mean,2.244140625
+retain,2,360,unmet.sd,1.5229253445998623
+retain,2,360,unmet.gini,0.3791578274586597
+retain,2,360,money.min,0
+retain,2,360,money.p10,0
+retain,2,360,money.p25,0
+retain,2,360,money.median,0
+retain,2,360,money.p75,1
+retain,2,360,money.p90,5
+retain,2,360,money.max,17619
+retain,2,360,money.mean,86.0771484375
+retain,2,360,money.sd,861.821166797559
+retain,2,360,money.gini,0.9878128505489658
+retain,3,360,bakeries,17
+retain,3,360,unmet.min,0
+retain,3,360,unmet.p10,0
+retain,3,360,unmet.p25,0
+retain,3,360,unmet.median,0
+retain,3,360,unmet.p75,1
+retain,3,360,unmet.p90,3
+retain,3,360,unmet.max,6
+retain,3,360,unmet.mean,0.8170128585558852
+retain,3,360,unmet.sd,1.2005386933111848
+retain,3,360,unmet.gini,0.7001338784268926
+retain,3,360,money.min,0
+retain,3,360,money.p10,0
+retain,3,360,money.p25,0
+retain,3,360,money.median,0
+retain,3,360,money.p75,1
+retain,3,360,money.p90,996
+retain,3,360,money.max,19947
+retain,3,360,money.mean,337.9891196834817
+retain,3,360,money.sd,1311.5512243618018
+retain,3,360,money.gini,0.9263621328256778
+retain,4,360,bakeries,7
+retain,4,360,unmet.min,0
+retain,4,360,unmet.p10,0
+retain,4,360,unmet.p25,0
+retain,4,360,unmet.median,0
+retain,4,360,unmet.p75,0
+retain,4,360,unmet.p90,0
+retain,4,360,unmet.max,5
+retain,4,360,unmet.mean,0.07338551859099804
+retain,4,360,unmet.sd,0.5173090902155527
+retain,4,360,unmet.gini,0.981904761904762
+retain,4,360,money.min,0
+retain,4,360,money.p10,38
+retain,4,360,money.p25,47
+retain,4,360,money.median,116
+retain,4,360,money.p75,301
+retain,4,360,money.p90,901
+retain,4,360,money.max,13314
+retain,4,360,money.mean,319.4745596868884
+retain,4,360,money.sd,749.1291113540009
+retain,4,360,money.gini,0.6552291847871167
+retain,5,360,bakeries,12
+retain,5,360,unmet.min,0
+retain,5,360,unmet.p10,0
+retain,5,360,unmet.p25,0
+retain,5,360,unmet.median,0
+retain,5,360,unmet.p75,0
+retain,5,360,unmet.p90,1
+retain,5,360,unmet.max,6
+retain,5,360,unmet.mean,0.19941348973607037
+retain,5,360,unmet.sd,0.7111179969356896
+retain,5,360,unmet.gini,0.9274433135913212
+retain,5,360,money.min,0
+retain,5,360,money.p10,0
+retain,5,360,money.p25,0
+retain,5,360,money.median,0
+retain,5,360,money.p75,1
+retain,5,360,money.p90,147
+retain,5,360,money.max,25488
+retain,5,360,money.mean,151.4633431085044
+retain,5,360,money.sd,1095.602472829696
+retain,5,360,money.gini,0.953924717587506
+retain,6,360,bakeries,16
+retain,6,360,unmet.min,0
+retain,6,360,unmet.p10,0
+retain,6,360,unmet.p25,0
+retain,6,360,unmet.median,2
+retain,6,360,unmet.p75,3
+retain,6,360,unmet.p90,3
+retain,6,360,unmet.max,7
+retain,6,360,unmet.mean,1.6468292682926828
+retain,6,360,unmet.sd,1.3456894851201369
+retain,6,360,unmet.gini,0.4483701306207375
+retain,6,360,money.min,0
+retain,6,360,money.p10,0
+retain,6,360,money.p25,0
+retain,6,360,money.median,0
+retain,6,360,money.p75,1
+retain,6,360,money.p90,441
+retain,6,360,money.max,19969
+retain,6,360,money.mean,300.42439024390245
+retain,6,360,money.sd,1290.7999600891267
+retain,6,360,money.gini,0.9379208520011548
+retain,7,360,bakeries,12
+retain,7,360,unmet.min,0
+retain,7,360,unmet.p10,0
+retain,7,360,unmet.p25,0
+retain,7,360,unmet.median,0
+retain,7,360,unmet.p75,0
+retain,7,360,unmet.p90,1
+retain,7,360,unmet.max,8
+retain,7,360,unmet.mean,0.3994140625
+retain,7,360,unmet.sd,0.8714434687214346
+retain,7,360,unmet.gini,0.8266709008251834
+retain,7,360,money.min,0
+retain,7,360,money.p10,0
+retain,7,360,money.p25,0
+retain,7,360,money.median,0
+retain,7,360,money.p75,1
+retain,7,360,money.p90,1140
+retain,7,360,money.max,22849
+retain,7,360,money.mean,326.078125
+retain,7,360,money.sd,1202.7322409854403
+retain,7,360,money.gini,0.9070879034000042
+retain,8,360,bakeries,11
+retain,8,360,unmet.min,0
+retain,8,360,unmet.p10,0
+retain,8,360,unmet.p25,0
+retain,8,360,unmet.median,0
+retain,8,360,unmet.p75,1
+retain,8,360,unmet.p90,2
+retain,8,360,unmet.max,6
+retain,8,360,unmet.mean,0.5034347399411188
+retain,8,360,unmet.sd,0.9391380898075564
+retain,8,360,unmet.gini,0.7790384258541895
+retain,8,360,money.min,0
+retain,8,360,money.p10,0
+retain,8,360,money.p25,1
+retain,8,360,money.median,1
+retain,8,360,money.p75,1
+retain,8,360,money.p90,63
+retain,8,360,money.max,30997
+retain,8,360,money.mean,203.05789990186457
+retain,8,360,money.sd,1765.360206604231
+retain,8,360,money.gini,0.9702675684828446
+retain,9,360,bakeries,17
+retain,9,360,unmet.min,0
+retain,9,360,unmet.p10,0
+retain,9,360,unmet.p25,0
+retain,9,360,unmet.median,0
+retain,9,360,unmet.p75,0
+retain,9,360,unmet.p90,0
+retain,9,360,unmet.max,6
+retain,9,360,unmet.mean,0.1630859375
+retain,9,360,unmet.sd,0.5976554521542877
+retain,9,360,unmet.gini,0.9321844592065869
+retain,9,360,money.min,0
+retain,9,360,money.p10,0
+retain,9,360,money.p25,0
+retain,9,360,money.median,1
+retain,9,360,money.p75,2
+retain,9,360,money.p90,1834
+retain,9,360,money.max,20945
+retain,9,360,money.mean,409.833984375
+retain,9,360,money.sd,1354.8885360409033
+retain,9,360,money.gini,0.8953377895876522
+retain,10,360,bakeries,6
+retain,10,360,unmet.min,0
+retain,10,360,unmet.p10,0
+retain,10,360,unmet.p25,0
+retain,10,360,unmet.median,0
+retain,10,360,unmet.p75,1
+retain,10,360,unmet.p90,2
+retain,10,360,unmet.max,6
+retain,10,360,unmet.mean,0.721618953603159
+retain,10,360,unmet.sd,1.050312107478336
+retain,10,360,unmet.gini,0.688645420747789
+retain,10,360,money.min,0
+retain,10,360,money.p10,12
+retain,10,360,money.p25,15
+retain,10,360,money.median,21
+retain,10,360,money.p75,27
+retain,10,360,money.p90,1644
+retain,10,360,money.max,22516
+retain,10,360,money.mean,414.106614017769
+retain,10,360,money.sd,1286.8113235875012
+retain,10,360,money.gini,0.8516599188263603
+retain,11,360,bakeries,8
+retain,11,360,unmet.min,0
+retain,11,360,unmet.p10,0
+retain,11,360,unmet.p25,0
+retain,11,360,unmet.median,0
+retain,11,360,unmet.p75,0
+retain,11,360,unmet.p90,0
+retain,11,360,unmet.max,6
+retain,11,360,unmet.mean,0.10969637610186092
+retain,11,360,unmet.sd,0.5902521962001417
+retain,11,360,unmet.gini,0.9686931579683783
+retain,11,360,money.min,0
+retain,11,360,money.p10,0
+retain,11,360,money.p25,0
+retain,11,360,money.median,1
+retain,11,360,money.p75,1
+retain,11,360,money.p90,921
+retain,11,360,money.max,24944
+retain,11,360,money.mean,323.98824681684624
+retain,11,360,money.sd,1579.1777270755317
+retain,11,360,money.gini,0.9303372911156933
+retain,12,360,bakeries,14
+retain,12,360,unmet.min,0
+retain,12,360,unmet.p10,0
+retain,12,360,unmet.p25,0
+retain,12,360,unmet.median,0
+retain,12,360,unmet.p75,1
+retain,12,360,unmet.p90,2
+retain,12,360,unmet.max,6
+retain,12,360,unmet.mean,0.8372781065088757
+retain,12,360,unmet.sd,1.1156723269836932
+retain,12,360,unmet.gini,0.6522942642812173
+retain,12,360,money.min,0
+retain,12,360,money.p10,0
+retain,12,360,money.p25,0
+retain,12,360,money.median,0
+retain,12,360,money.p75,1
+retain,12,360,money.p90,852
+retain,12,360,money.max,24549
+retain,12,360,money.mean,364.02268244575936
+retain,12,360,money.sd,1671.3534165685153
+retain,12,360,money.gini,0.9349486551038396
+retain,13,360,bakeries,8
+retain,13,360,unmet.min,0
+retain,13,360,unmet.p10,0
+retain,13,360,unmet.p25,0
+retain,13,360,unmet.median,0
+retain,13,360,unmet.p75,0
+retain,13,360,unmet.p90,0
+retain,13,360,unmet.max,6
+retain,13,360,unmet.mean,0.10903732809430255
+retain,13,360,unmet.sd,0.616486699985387
+retain,13,360,unmet.gini,0.9726986318341918
+retain,13,360,money.min,0
+retain,13,360,money.p10,0
+retain,13,360,money.p25,1
+retain,13,360,money.median,7
+retain,13,360,money.p75,12
+retain,13,360,money.p90,537
+retain,13,360,money.max,29742
+retain,13,360,money.mean,262.828094302554
+retain,13,360,money.sd,1354.902471829413
+retain,13,360,money.gini,0.9283580337468633
+retain,14,360,bakeries,10
+retain,14,360,unmet.min,0
+retain,14,360,unmet.p10,0
+retain,14,360,unmet.p25,0
+retain,14,360,unmet.median,0
+retain,14,360,unmet.p75,0
+retain,14,360,unmet.p90,1
+retain,14,360,unmet.max,5
+retain,14,360,unmet.mean,0.25
+retain,14,360,unmet.sd,0.7079728032884303
+retain,14,360,unmet.gini,0.8928143021914648
+retain,14,360,money.min,0
+retain,14,360,money.p10,0
+retain,14,360,money.p25,0
+retain,14,360,money.median,0
+retain,14,360,money.p75,1
+retain,14,360,money.p90,1002
+retain,14,360,money.max,21950
+retain,14,360,money.mean,367.0676470588235
+retain,14,360,money.sd,1488.2024340255468
+retain,14,360,money.gini,0.9207352905826641
+retain,15,360,bakeries,11
+retain,15,360,unmet.min,0
+retain,15,360,unmet.p10,0
+retain,15,360,unmet.p25,0
+retain,15,360,unmet.median,0
+retain,15,360,unmet.p75,1
+retain,15,360,unmet.p90,2
+retain,15,360,unmet.max,6
+retain,15,360,unmet.mean,0.7795275590551181
+retain,15,360,unmet.sd,1.0825268327984687
+retain,15,360,unmet.gini,0.6737254434104828
+retain,15,360,money.min,0
+retain,15,360,money.p10,0
+retain,15,360,money.p25,0
+retain,15,360,money.median,0
+retain,15,360,money.p75,1
+retain,15,360,money.p90,46
+retain,15,360,money.max,20375
+retain,15,360,money.mean,179.00885826771653
+retain,15,360,money.sd,1451.7215957121268
+retain,15,360,money.gini,0.9728143721557714
+retain,16,360,bakeries,6
+retain,16,360,unmet.min,0
+retain,16,360,unmet.p10,0
+retain,16,360,unmet.p25,0
+retain,16,360,unmet.median,0
+retain,16,360,unmet.p75,0
+retain,16,360,unmet.p90,1
+retain,16,360,unmet.max,7
+retain,16,360,unmet.mean,0.3083743842364532
+retain,16,360,unmet.sd,0.925010354213913
+retain,16,360,unmet.gini,0.9027274587261367
+retain,16,360,money.min,0
+retain,16,360,money.p10,5
+retain,16,360,money.p25,9
+retain,16,360,money.median,16
+retain,16,360,money.p75,22
+retain,16,360,money.p90,32
+retain,16,360,money.max,22749
+retain,16,360,money.mean,141.39507389162563
+retain,16,360,money.sd,1116.5148858040536
+retain,16,360,money.gini,0.9063571909800276
+retain,17,360,bakeries,7
+retain,17,360,unmet.min,0
+retain,17,360,unmet.p10,0
+retain,17,360,unmet.p25,0
+retain,17,360,unmet.median,1
+retain,17,360,unmet.p75,2
+retain,17,360,unmet.p90,4
+retain,17,360,unmet.max,8
+retain,17,360,unmet.mean,1.4819159335288368
+retain,17,360,unmet.sd,1.691048089507418
+retain,17,360,unmet.gini,0.5903932507473234
+retain,17,360,money.min,0
+retain,17,360,money.p10,0
+retain,17,360,money.p25,1
+retain,17,360,money.median,3
+retain,17,360,money.p75,5
+retain,17,360,money.p90,1205
+retain,17,360,money.max,27217
+retain,17,360,money.mean,372.2453567937439
+retain,17,360,money.sd,1476.9435360287978
+retain,17,360,money.gini,0.8921295175781722
+retain,18,360,bakeries,12
+retain,18,360,unmet.min,0
+retain,18,360,unmet.p10,0
+retain,18,360,unmet.p25,0
+retain,18,360,unmet.median,0
+retain,18,360,unmet.p75,2
+retain,18,360,unmet.p90,3
+retain,18,360,unmet.max,6
+retain,18,360,unmet.mean,0.9322200392927309
+retain,18,360,unmet.sd,1.2435780743583245
+retain,18,360,unmet.gini,0.6658720481284197
+retain,18,360,money.min,0
+retain,18,360,money.p10,0
+retain,18,360,money.p25,0
+retain,18,360,money.median,2
+retain,18,360,money.p75,2
+retain,18,360,money.p90,655
+retain,18,360,money.max,28073
+retain,18,360,money.mean,309.55500982318273
+retain,18,360,money.sd,1750.4437993029435
+retain,18,360,money.gini,0.9398816461206213
+retain,19,360,bakeries,10
+retain,19,360,unmet.min,0
+retain,19,360,unmet.p10,0
+retain,19,360,unmet.p25,0
+retain,19,360,unmet.median,0
+retain,19,360,unmet.p75,3
+retain,19,360,unmet.p90,4
+retain,19,360,unmet.max,9
+retain,19,360,unmet.mean,1.3054187192118227
+retain,19,360,unmet.sd,1.723588934410411
+retain,19,360,unmet.gini,0.6682509526907705
+retain,19,360,money.min,0
+retain,19,360,money.p10,0
+retain,19,360,money.p25,2
+retain,19,360,money.median,5
+retain,19,360,money.p75,7
+retain,19,360,money.p90,1457
+retain,19,360,money.max,18262
+retain,19,360,money.mean,382.6729064039409
+retain,19,360,money.sd,1238.4286052296911
+retain,19,360,money.gini,0.8849844825804294
+retain,20,360,bakeries,9
+retain,20,360,unmet.min,0
+retain,20,360,unmet.p10,0
+retain,20,360,unmet.p25,0
+retain,20,360,unmet.median,3
+retain,20,360,unmet.p75,4
+retain,20,360,unmet.p90,4
+retain,20,360,unmet.max,8
+retain,20,360,unmet.mean,2.3436893203883495
+retain,20,360,unmet.sd,1.70559729041483
+retain,20,360,unmet.gini,0.4045712309263922
+retain,20,360,money.min,0
+retain,20,360,money.p10,0
+retain,20,360,money.p25,0
+retain,20,360,money.median,1
+retain,20,360,money.p75,2
+retain,20,360,money.p90,217
+retain,20,360,money.max,11217
+retain,20,360,money.mean,109.52815533980582
+retain,20,360,money.sd,510.2944521039332
+retain,20,360,money.gini,0.9163117020007673
+retain,21,360,bakeries,8
+retain,21,360,unmet.min,0
+retain,21,360,unmet.p10,0
+retain,21,360,unmet.p25,0
+retain,21,360,unmet.median,0
+retain,21,360,unmet.p75,3
+retain,21,360,unmet.p90,4
+retain,21,360,unmet.max,7
+retain,21,360,unmet.mean,1.202729044834308
+retain,21,360,unmet.sd,1.6927296544098704
+retain,21,360,unmet.gini,0.6976409148208176
+retain,21,360,money.min,0
+retain,21,360,money.p10,0
+retain,21,360,money.p25,0
+retain,21,360,money.median,2
+retain,21,360,money.p75,7
+retain,21,360,money.p90,1518
+retain,21,360,money.max,18312
+retain,21,360,money.mean,401.49415204678365
+retain,21,360,money.sd,1219.0076231297544
+retain,21,360,money.gini,0.8763417941473468
+retain,22,360,bakeries,13
+retain,22,360,unmet.min,0
+retain,22,360,unmet.p10,0
+retain,22,360,unmet.p25,0
+retain,22,360,unmet.median,0
+retain,22,360,unmet.p75,0
+retain,22,360,unmet.p90,0
+retain,22,360,unmet.max,6
+retain,22,360,unmet.mean,0.08652900688298919
+retain,22,360,unmet.sd,0.5919697361599654
+retain,22,360,unmet.gini,0.9812282113167069
+retain,22,360,money.min,0
+retain,22,360,money.p10,0
+retain,22,360,money.p25,1
+retain,22,360,money.median,7
+retain,22,360,money.p75,18
+retain,22,360,money.p90,64
+retain,22,360,money.max,19012
+retain,22,360,money.mean,223.28711897738447
+retain,22,360,money.sd,1236.632502037145
+retain,22,360,money.gini,0.94430811018029
+retain,23,360,bakeries,11
+retain,23,360,unmet.min,0
+retain,23,360,unmet.p10,0
+retain,23,360,unmet.p25,0
+retain,23,360,unmet.median,1
+retain,23,360,unmet.p75,2
+retain,23,360,unmet.p90,2
+retain,23,360,unmet.max,8
+retain,23,360,unmet.mean,0.9581304771178188
+retain,23,360,unmet.sd,1.1316460555534682
+retain,23,360,unmet.gini,0.6028253417879845
+retain,23,360,money.min,0
+retain,23,360,money.p10,0
+retain,23,360,money.p25,1
+retain,23,360,money.median,1
+retain,23,360,money.p75,1
+retain,23,360,money.p90,3
+retain,23,360,money.max,16659
+retain,23,360,money.mean,87.44790652385589
+retain,23,360,money.sd,849.406347456456
+retain,23,360,money.gini,0.976790742634458
+retain,24,360,bakeries,11
+retain,24,360,unmet.min,0
+retain,24,360,unmet.p10,0
+retain,24,360,unmet.p25,0
+retain,24,360,unmet.median,0
+retain,24,360,unmet.p75,2
+retain,24,360,unmet.p90,2
+retain,24,360,unmet.max,6
+retain,24,360,unmet.mean,0.7935103244837758
+retain,24,360,unmet.sd,1.1600686448264743
+retain,24,360,unmet.gini,0.7022062362392
+retain,24,360,money.min,0
+retain,24,360,money.p10,0
+retain,24,360,money.p25,0
+retain,24,360,money.median,1
+retain,24,360,money.p75,2
+retain,24,360,money.p90,1059
+retain,24,360,money.max,25648
+retain,24,360,money.mean,363.0275319567355
+retain,24,360,money.sd,1665.0502418825745
+retain,24,360,money.gini,0.9259625204244082
+founding=1000,1,360,bakeries,26
+founding=1000,1,360,unmet.min,0
+founding=1000,1,360,unmet.p10,0
+founding=1000,1,360,unmet.p25,0
+founding=1000,1,360,unmet.median,0
+founding=1000,1,360,unmet.p75,3
+founding=1000,1,360,unmet.p90,4
+founding=1000,1,360,unmet.max,8
+founding=1000,1,360,unmet.mean,1.4417238001958863
+founding=1000,1,360,unmet.sd,2.0028829774754606
+founding=1000,1,360,unmet.gini,0.6899645488225525
+founding=1000,1,360,money.min,0
+founding=1000,1,360,money.p10,1
+founding=1000,1,360,money.p25,5
+founding=1000,1,360,money.median,13
+founding=1000,1,360,money.p75,21
+founding=1000,1,360,money.p90,934
+founding=1000,1,360,money.max,57667
+founding=1000,1,360,money.mean,372.9686581782566
+founding=1000,1,360,money.sd,2401.066849683171
+founding=1000,1,360,money.gini,0.891194048127137
+founding=1000,2,360,bakeries,20
+founding=1000,2,360,unmet.min,0
+founding=1000,2,360,unmet.p10,0
+founding=1000,2,360,unmet.p25,0
+founding=1000,2,360,unmet.median,0
+founding=1000,2,360,unmet.p75,1
+founding=1000,2,360,unmet.p90,2
+founding=1000,2,360,unmet.max,6
+founding=1000,2,360,unmet.mean,0.8642578125
+founding=1000,2,360,unmet.sd,1.074442004499412
+founding=1000,2,360,unmet.gini,0.630176332980226
+founding=1000,2,360,money.min,0
+founding=1000,2,360,money.p10,0
+founding=1000,2,360,money.p25,0
+founding=1000,2,360,money.median,1
+founding=1000,2,360,money.p75,1
+founding=1000,2,360,money.p90,173
+founding=1000,2,360,money.max,77986
+founding=1000,2,360,money.mean,433.7783203125
+founding=1000,2,360,money.sd,4315.8285846122935
+founding=1000,2,360,money.gini,0.9737707130474021
+founding=1000,3,360,bakeries,9
+founding=1000,3,360,unmet.min,0
+founding=1000,3,360,unmet.p10,0
+founding=1000,3,360,unmet.p25,0
+founding=1000,3,360,unmet.median,0
+founding=1000,3,360,unmet.p75,1
+founding=1000,3,360,unmet.p90,2
+founding=1000,3,360,unmet.max,6
+founding=1000,3,360,unmet.mean,0.4826904055390702
+founding=1000,3,360,unmet.sd,0.9395408321983058
+founding=1000,3,360,unmet.gini,0.7949968380600282
+founding=1000,3,360,money.min,0
+founding=1000,3,360,money.p10,0
+founding=1000,3,360,money.p25,0
+founding=1000,3,360,money.median,1
+founding=1000,3,360,money.p75,1
+founding=1000,3,360,money.p90,29
+founding=1000,3,360,money.max,115279
+founding=1000,3,360,money.mean,439.87240356083083
+founding=1000,3,360,money.sd,6197.3656581192035
+founding=1000,3,360,money.gini,0.9928350026967468
+founding=1000,4,360,bakeries,31
+founding=1000,4,360,unmet.min,0
+founding=1000,4,360,unmet.p10,0
+founding=1000,4,360,unmet.p25,0
+founding=1000,4,360,unmet.median,0
+founding=1000,4,360,unmet.p75,0
+founding=1000,4,360,unmet.p90,0
+founding=1000,4,360,unmet.max,5
+founding=1000,4,360,unmet.mean,0.07240704500978473
+founding=1000,4,360,unmet.sd,0.5069399763267023
+founding=1000,4,360,unmet.gini,0.9818321256677421
+founding=1000,4,360,money.min,0
+founding=1000,4,360,money.p10,7
+founding=1000,4,360,money.p25,9
+founding=1000,4,360,money.median,12
+founding=1000,4,360,money.p75,18
+founding=1000,4,360,money.p90,510
+founding=1000,4,360,money.max,86657
+founding=1000,4,360,money.mean,417.05479452054794
+founding=1000,4,360,money.sd,3773.8708689552986
+founding=1000,4,360,money.gini,0.9439145912832543
+founding=1000,5,360,bakeries,20
+founding=1000,5,360,unmet.min,0
+founding=1000,5,360,unmet.p10,0
+founding=1000,5,360,unmet.p25,0
+founding=1000,5,360,unmet.median,0
+founding=1000,5,360,unmet.p75,0
+founding=1000,5,360,unmet.p90,1
+founding=1000,5,360,unmet.max,6
+founding=1000,5,360,unmet.mean,0.30498533724340177
+founding=1000,5,360,unmet.sd,0.7976288018573262
+founding=1000,5,360,unmet.gini,0.8689688447752963
+founding=1000,5,360,money.min,0
+founding=1000,5,360,money.p10,0
+founding=1000,5,360,money.p25,0
+founding=1000,5,360,money.median,1
+founding=1000,5,360,money.p75,1
+founding=1000,5,360,money.p90,25
+founding=1000,5,360,money.max,93064
+founding=1000,5,360,money.mean,434.26686217008796
+founding=1000,5,360,money.sd,4475.1863951030655
+founding=1000,5,360,money.gini,0.988304492062469
+founding=1000,6,360,bakeries,16
+founding=1000,6,360,unmet.min,0
+founding=1000,6,360,unmet.p10,0
+founding=1000,6,360,unmet.p25,0
+founding=1000,6,360,unmet.median,2
+founding=1000,6,360,unmet.p75,3
+founding=1000,6,360,unmet.p90,4
+founding=1000,6,360,unmet.max,6
+founding=1000,6,360,unmet.mean,1.7073170731707317
+founding=1000,6,360,unmet.sd,1.5097068434378667
+founding=1000,6,360,unmet.gini,0.4881973519163763
+founding=1000,6,360,money.min,0
+founding=1000,6,360,money.p10,0
+founding=1000,6,360,money.p25,0
+founding=1000,6,360,money.median,1
+founding=1000,6,360,money.p75,2
+founding=1000,6,360,money.p90,246
+founding=1000,6,360,money.max,62548
+founding=1000,6,360,money.mean,429.71902439024393
+founding=1000,6,360,money.sd,4166.2746132783695
+founding=1000,6,360,money.gini,0.9790357862603468
+founding=1000,7,360,bakeries,13
+founding=1000,7,360,unmet.min,0
+founding=1000,7,360,unmet.p10,0
+founding=1000,7,360,unmet.p25,0
+founding=1000,7,360,unmet.median,0
+founding=1000,7,360,unmet.p75,1
+founding=1000,7,360,unmet.p90,2
+founding=1000,7,360,unmet.max,8
+founding=1000,7,360,unmet.mean,0.7958984375
+founding=1000,7,360,unmet.sd,1.076353968118787
+founding=1000,7,360,unmet.gini,0.6601838094325153
+founding=1000,7,360,money.min,0
+founding=1000,7,360,money.p10,1
+founding=1000,7,360,money.p25,1
+founding=1000,7,360,money.median,1
+founding=1000,7,360,money.p75,2
+founding=1000,7,360,money.p90,145
+founding=1000,7,360,money.max,77768
+founding=1000,7,360,money.mean,435.708984375
+founding=1000,7,360,money.sd,4632.476785610064
+founding=1000,7,360,money.gini,0.9780322882206398
+founding=1000,8,360,bakeries,41
+founding=1000,8,360,unmet.min,0
+founding=1000,8,360,unmet.p10,0
+founding=1000,8,360,unmet.p25,0
+founding=1000,8,360,unmet.median,2
+founding=1000,8,360,unmet.p75,3
+founding=1000,8,360,unmet.p90,4
+founding=1000,8,360,unmet.max,8
+founding=1000,8,360,unmet.mean,1.944062806673209
+founding=1000,8,360,unmet.sd,1.6046459717892803
+founding=1000,8,360,unmet.gini,0.4587397746699633
+founding=1000,8,360,money.min,0
+founding=1000,8,360,money.p10,0
+founding=1000,8,360,money.p25,1
+founding=1000,8,360,money.median,2
+founding=1000,8,360,money.p75,2
+founding=1000,8,360,money.p90,411
+founding=1000,8,360,money.max,34788
+founding=1000,8,360,money.mean,425.071638861629
+founding=1000,8,360,money.sd,2783.5650399213578
+founding=1000,8,360,money.gini,0.9553509817117858
+founding=1000,9,360,bakeries,34
+founding=1000,9,360,unmet.min,0
+founding=1000,9,360,unmet.p10,0
+founding=1000,9,360,unmet.p25,0
+founding=1000,9,360,unmet.median,0
+founding=1000,9,360,unmet.p75,0
+founding=1000,9,360,unmet.p90,1
+founding=1000,9,360,unmet.max,6
+founding=1000,9,360,unmet.mean,0.1845703125
+founding=1000,9,360,unmet.sd,0.634395174354008
+founding=1000,9,360,unmet.gini,0.922913566468254
+founding=1000,9,360,money.min,0
+founding=1000,9,360,money.p10,0
+founding=1000,9,360,money.p25,0
+founding=1000,9,360,money.median,0
+founding=1000,9,360,money.p75,1
+founding=1000,9,360,money.p90,287
+founding=1000,9,360,money.max,85286
+founding=1000,9,360,money.mean,431.2421875
+founding=1000,9,360,money.sd,3971.7847017097793
+founding=1000,9,360,money.gini,0.9623856206988012
+founding=1000,10,360,bakeries,15
+founding=1000,10,360,unmet.min,0
+founding=1000,10,360,unmet.p10,0
+founding=1000,10,360,unmet.p25,0
+founding=1000,10,360,unmet.median,0
+founding=1000,10,360,unmet.p75,0
+founding=1000,10,360,unmet.p90,1
+founding=1000,10,360,unmet.max,6
+founding=1000,10,360,unmet.mean,0.175715695952616
+founding=1000,10,360,unmet.sd,0.6178670808800041
+founding=1000,10,360,unmet.gini,0.9256075512716705
+founding=1000,10,360,money.min,0
+founding=1000,10,360,money.p10,0
+founding=1000,10,360,money.p25,0
+founding=1000,10,360,money.median,0
+founding=1000,10,360,money.p75,0
+founding=1000,10,360,money.p90,70
+founding=1000,10,360,money.max,93377
+founding=1000,10,360,money.mean,428.92003948667326
+founding=1000,10,360,money.sd,4826.678267529959
+founding=1000,10,360,money.gini,0.987705086308393
+founding=1000,11,360,bakeries,19
+founding=1000,11,360,unmet.min,0
+founding=1000,11,360,unmet.p10,0
+founding=1000,11,360,unmet.p25,0
+founding=1000,11,360,unmet.median,0
+founding=1000,11,360,unmet.p75,3
+founding=1000,11,360,unmet.p90,4
+founding=1000,11,360,unmet.max,8
+founding=1000,11,360,unmet.mean,1.3496571988246817
+founding=1000,11,360,unmet.sd,1.9088361931198088
+founding=1000,11,360,unmet.gini,0.6979113507489314
+founding=1000,11,360,money.min,0
+founding=1000,11,360,money.p10,2
+founding=1000,11,360,money.p25,7
+founding=1000,11,360,money.median,14
+founding=1000,11,360,money.p75,22
+founding=1000,11,360,money.p90,774
+founding=1000,11,360,money.max,86057
+founding=1000,11,360,money.mean,367.04995102840354
+founding=1000,11,360,money.sd,3218.894292252221
+founding=1000,11,360,money.gini,0.9053941641550578
+founding=1000,12,360,bakeries,18
+founding=1000,12,360,unmet.min,0
+founding=1000,12,360,unmet.p10,0
+founding=1000,12,360,unmet.p25,0
+founding=1000,12,360,unmet.median,1
+founding=1000,12,360,unmet.p75,2
+founding=1000,12,360,unmet.p90,3
+founding=1000,12,360,unmet.max,6
+founding=1000,12,360,unmet.mean,1.4733727810650887
+founding=1000,12,360,unmet.sd,1.3655312543462377
+founding=1000,12,360,unmet.gini,0.5075713768948246
+founding=1000,12,360,money.min,0
+founding=1000,12,360,money.p10,0
+founding=1000,12,360,money.p25,0
+founding=1000,12,360,money.median,1
+founding=1000,12,360,money.p75,1
+founding=1000,12,360,money.p90,95
+founding=1000,12,360,money.max,125284
+founding=1000,12,360,money.mean,437.3944773175542
+founding=1000,12,360,money.sd,5713.657171581781
+founding=1000,12,360,money.gini,0.9867923725467275
+founding=1000,13,360,bakeries,16
+founding=1000,13,360,unmet.min,0
+founding=1000,13,360,unmet.p10,0
+founding=1000,13,360,unmet.p25,0
+founding=1000,13,360,unmet.median,0
+founding=1000,13,360,unmet.p75,0
+founding=1000,13,360,unmet.p90,1
+founding=1000,13,360,unmet.max,6
+founding=1000,13,360,unmet.mean,0.36836935166994106
+founding=1000,13,360,unmet.sd,0.8261810579970318
+founding=1000,13,360,unmet.gini,0.8345907007203668
+founding=1000,13,360,money.min,0
+founding=1000,13,360,money.p10,0
+founding=1000,13,360,money.p25,0
+founding=1000,13,360,money.median,0
+founding=1000,13,360,money.p75,1
+founding=1000,13,360,money.p90,102
+founding=1000,13,360,money.max,77217
+founding=1000,13,360,money.mean,437.26031434184677
+founding=1000,13,360,money.sd,4602.325928151531
+founding=1000,13,360,money.gini,0.9851989113785047
+founding=1000,14,360,bakeries,16
+founding=1000,14,360,unmet.min,0
+founding=1000,14,360,unmet.p10,0
+founding=1000,14,360,unmet.p25,0
+founding=1000,14,360,unmet.median,1
+founding=1000,14,360,unmet.p75,1
+founding=1000,14,360,unmet.p90,2
+founding=1000,14,360,unmet.max,5
+founding=1000,14,360,unmet.mean,0.8627450980392157
+founding=1000,14,360,unmet.sd,1.075932934770117
+founding=1000,14,360,unmet.gini,0.6288391265597147
+founding=1000,14,360,money.min,0
+founding=1000,14,360,money.p10,0
+founding=1000,14,360,money.p25,0
+founding=1000,14,360,money.median,1
+founding=1000,14,360,money.p75,1
+founding=1000,14,360,money.p90,65
+founding=1000,14,360,money.max,103034
+founding=1000,14,360,money.mean,433.6166666666667
+founding=1000,14,360,money.sd,4783.040123668647
+founding=1000,14,360,money.gini,0.9862335885519622
+founding=1000,15,360,bakeries,24
+founding=1000,15,360,unmet.min,0
+founding=1000,15,360,unmet.p10,0
+founding=1000,15,360,unmet.p25,0
+founding=1000,15,360,unmet.median,0
+founding=1000,15,360,unmet.p75,0
+founding=1000,15,360,unmet.p90,1
+founding=1000,15,360,unmet.max,6
+founding=1000,15,360,unmet.mean,0.29232283464566927
+founding=1000,15,360,unmet.sd,0.8569884772320453
+founding=1000,15,360,unmet.gini,0.9027844057371617
+founding=1000,15,360,money.min,0
+founding=1000,15,360,money.p10,0
+founding=1000,15,360,money.p25,0
+founding=1000,15,360,money.median,1
+founding=1000,15,360,money.p75,2
+founding=1000,15,360,money.p90,812
+founding=1000,15,360,money.max,37998
+founding=1000,15,360,money.mean,418.89074803149606
+founding=1000,15,360,money.sd,2460.0474838723185
+founding=1000,15,360,money.gini,0.9452814596200936
+founding=1000,16,360,bakeries,24
+founding=1000,16,360,unmet.min,0
+founding=1000,16,360,unmet.p10,0
+founding=1000,16,360,unmet.p25,0
+founding=1000,16,360,unmet.median,0
+founding=1000,16,360,unmet.p75,0
+founding=1000,16,360,unmet.p90,1
+founding=1000,16,360,unmet.max,6
+founding=1000,16,360,unmet.mean,0.31527093596059114
+founding=1000,16,360,unmet.sd,0.8521854261164823
+founding=1000,16,360,unmet.gini,0.8855541871921182
+founding=1000,16,360,money.min,0
+founding=1000,16,360,money.p10,0
+founding=1000,16,360,money.p25,0
+founding=1000,16,360,money.median,2
+founding=1000,16,360,money.p75,4
+founding=1000,16,360,money.p90,610
+founding=1000,16,360,money.max,53604
+founding=1000,16,360,money.mean,417.70344827586206
+founding=1000,16,360,money.sd,2961.0957577291065
+founding=1000,16,360,money.gini,0.9555218967759133
+founding=1000,17,360,bakeries,12
+founding=1000,17,360,unmet.min,0
+founding=1000,17,360,unmet.p10,0
+founding=1000,17,360,unmet.p25,0
+founding=1000,17,360,unmet.median,1
+founding=1000,17,360,unmet.p75,2
+founding=1000,17,360,unmet.p90,3
+founding=1000,17,360,unmet.max,6
+founding=1000,17,360,unmet.mean,1.176930596285435
+founding=1000,17,360,unmet.sd,1.1934062743885983
+founding=1000,17,360,unmet.gini,0.5420884441889693
+founding=1000,17,360,money.min,0
+founding=1000,17,360,money.p10,0
+founding=1000,17,360,money.p25,1
+founding=1000,17,360,money.median,1
+founding=1000,17,360,money.p75,1
+founding=1000,17,360,money.p90,79
+founding=1000,17,360,money.max,119987
+founding=1000,17,360,money.mean,437.65493646138805
+founding=1000,17,360,money.sd,6275.421715231619
+founding=1000,17,360,money.gini,0.9865746386102417
+founding=1000,18,360,bakeries,24
+founding=1000,18,360,unmet.min,0
+founding=1000,18,360,unmet.p10,0
+founding=1000,18,360,unmet.p25,0
+founding=1000,18,360,unmet.median,0
+founding=1000,18,360,unmet.p75,0
+founding=1000,18,360,unmet.p90,0
+founding=1000,18,360,unmet.max,6
+founding=1000,18,360,unmet.mean,0.17976424361493124
+founding=1000,18,360,unmet.sd,0.8015843492589432
+founding=1000,18,360,unmet.gini,0.9560640707698584
+founding=1000,18,360,money.min,0
+founding=1000,18,360,money.p10,1
+founding=1000,18,360,money.p25,4
+founding=1000,18,360,money.median,7
+founding=1000,18,360,money.p75,11
+founding=1000,18,360,money.p90,34
+founding=1000,18,360,money.max,95203
+founding=1000,18,360,money.mean,436.74950884086445
+founding=1000,18,360,money.sd,4846.324466044498
+founding=1000,18,360,money.gini,0.9802145160344776
+founding=1000,19,360,bakeries,12
+founding=1000,19,360,unmet.min,0
+founding=1000,19,360,unmet.p10,0
+founding=1000,19,360,unmet.p25,0
+founding=1000,19,360,unmet.median,2
+founding=1000,19,360,unmet.p75,2
+founding=1000,19,360,unmet.p90,3
+founding=1000,19,360,unmet.max,8
+founding=1000,19,360,unmet.mean,1.5320197044334976
+founding=1000,19,360,unmet.sd,1.4441010838921349
+founding=1000,19,360,unmet.gini,0.5104195903885448
+founding=1000,19,360,money.min,0
+founding=1000,19,360,money.p10,0
+founding=1000,19,360,money.p25,0
+founding=1000,19,360,money.median,1
+founding=1000,19,360,money.p75,1
+founding=1000,19,360,money.p90,222
+founding=1000,19,360,money.max,115769
+founding=1000,19,360,money.mean,440.27881773399014
+founding=1000,19,360,money.sd,5535.597330284135
+founding=1000,19,360,money.gini,0.9759314769344472
+founding=1000,20,360,bakeries,21
+founding=1000,20,360,unmet.min,0
+founding=1000,20,360,unmet.p10,0
+founding=1000,20,360,unmet.p25,0
+founding=1000,20,360,unmet.median,0
+founding=1000,20,360,unmet.p75,0
+founding=1000,20,360,unmet.p90,1
+founding=1000,20,360,unmet.max,6
+founding=1000,20,360,unmet.mean,0.42718446601941745
+founding=1000,20,360,unmet.sd,0.9654411109890766
+founding=1000,20,360,unmet.gini,0.8400706090026479
+founding=1000,20,360,money.min,0
+founding=1000,20,360,money.p10,0
+founding=1000,20,360,money.p25,0
+founding=1000,20,360,money.median,1
+founding=1000,20,360,money.p75,1
+founding=1000,20,360,money.p90,45
+founding=1000,20,360,money.max,102090
+founding=1000,20,360,money.mean,431.63495145631066
+founding=1000,20,360,money.sd,5386.064870304471
+founding=1000,20,360,money.gini,0.9901394719339681
+founding=1000,21,360,bakeries,12
+founding=1000,21,360,unmet.min,0
+founding=1000,21,360,unmet.p10,0
+founding=1000,21,360,unmet.p25,0
+founding=1000,21,360,unmet.median,1
+founding=1000,21,360,unmet.p75,2
+founding=1000,21,360,unmet.p90,3
+founding=1000,21,360,unmet.max,6
+founding=1000,21,360,unmet.mean,1.2309941520467835
+founding=1000,21,360,unmet.sd,1.2857952333214193
+founding=1000,21,360,unmet.gini,0.5594410721093223
+founding=1000,21,360,money.min,0
+founding=1000,21,360,money.p10,0
+founding=1000,21,360,money.p25,0
+founding=1000,21,360,money.median,0
+founding=1000,21,360,money.p75,1
+founding=1000,21,360,money.p90,11
+founding=1000,21,360,money.max,70613
+founding=1000,21,360,money.mean,432.03216374269005
+founding=1000,21,360,money.sd,4359.408980671447
+founding=1000,21,360,money.gini,0.9903688470295591
+founding=1000,22,360,bakeries,17
+founding=1000,22,360,unmet.min,0
+founding=1000,22,360,unmet.p10,0
+founding=1000,22,360,unmet.p25,0
+founding=1000,22,360,unmet.median,0
+founding=1000,22,360,unmet.p75,0
+founding=1000,22,360,unmet.p90,0
+founding=1000,22,360,unmet.max,6
+founding=1000,22,360,unmet.mean,0.127826941986234
+founding=1000,22,360,unmet.sd,0.6452172559048573
+founding=1000,22,360,unmet.gini,0.9650102110279102
+founding=1000,22,360,money.min,0
+founding=1000,22,360,money.p10,1
+founding=1000,22,360,money.p25,2
+founding=1000,22,360,money.median,4
+founding=1000,22,360,money.p75,12
+founding=1000,22,360,money.p90,104
+founding=1000,22,360,money.max,83556
+founding=1000,22,360,money.mean,434.0
+founding=1000,22,360,money.sd,4873.8906595510125
+founding=1000,22,360,money.gini,0.9773470867560468
+founding=1000,23,360,bakeries,19
+founding=1000,23,360,unmet.min,0
+founding=1000,23,360,unmet.p10,0
+founding=1000,23,360,unmet.p25,0
+founding=1000,23,360,unmet.median,2
+founding=1000,23,360,unmet.p75,2
+founding=1000,23,360,unmet.p90,3
+founding=1000,23,360,unmet.max,8
+founding=1000,23,360,unmet.mean,1.5647517039922103
+founding=1000,23,360,unmet.sd,1.331384331167366
+founding=1000,23,360,unmet.gini,0.46624886617639844
+founding=1000,23,360,money.min,0
+founding=1000,23,360,money.p10,0
+founding=1000,23,360,money.p25,0
+founding=1000,23,360,money.median,1
+founding=1000,23,360,money.p75,1
+founding=1000,23,360,money.p90,56
+founding=1000,23,360,money.max,94486
+founding=1000,23,360,money.mean,429.82765335929895
+founding=1000,23,360,money.sd,5000.263222915055
+founding=1000,23,360,money.gini,0.9878608746603308
+founding=1000,24,360,bakeries,35
+founding=1000,24,360,unmet.min,0
+founding=1000,24,360,unmet.p10,0
+founding=1000,24,360,unmet.p25,0
+founding=1000,24,360,unmet.median,0
+founding=1000,24,360,unmet.p75,0
+founding=1000,24,360,unmet.p90,0
+founding=1000,24,360,unmet.max,6
+founding=1000,24,360,unmet.mean,0.1160275319567355
+founding=1000,24,360,unmet.sd,0.6367233841121483
+founding=1000,24,360,unmet.gini,0.9710347815942536
+founding=1000,24,360,money.min,0
+founding=1000,24,360,money.p10,0
+founding=1000,24,360,money.p25,1
+founding=1000,24,360,money.median,2
+founding=1000,24,360,money.p75,6
+founding=1000,24,360,money.p90,419
+founding=1000,24,360,money.max,51940
+founding=1000,24,360,money.mean,419.99508357915437
+founding=1000,24,360,money.sd,3079.5273042906438
+founding=1000,24,360,money.gini,0.9606215909369117
+founding=10000,1,360,bakeries,183
+founding=10000,1,360,unmet.min,0
+founding=10000,1,360,unmet.p10,0
+founding=10000,1,360,unmet.p25,0
+founding=10000,1,360,unmet.median,0
+founding=10000,1,360,unmet.p75,2
+founding=10000,1,360,unmet.p90,3
+founding=10000,1,360,unmet.max,8
+founding=10000,1,360,unmet.mean,1.0078354554358473
+founding=10000,1,360,unmet.sd,1.543980544564803
+founding=10000,1,360,unmet.gini,0.7257733371787221
+founding=10000,1,360,money.min,0
+founding=10000,1,360,money.p10,3
+founding=10000,1,360,money.p25,8
+founding=10000,1,360,money.median,17
+founding=10000,1,360,money.p75,42
+founding=10000,1,360,money.p90,735
+founding=10000,1,360,money.max,32411
+founding=10000,1,360,money.mean,348.5572967678746
+founding=10000,1,360,money.sd,1873.5369986489989
+founding=10000,1,360,money.gini,0.8890309653889843
+founding=10000,2,360,bakeries,700
+founding=10000,2,360,unmet.min,0
+founding=10000,2,360,unmet.p10,0
+founding=10000,2,360,unmet.p25,0
+founding=10000,2,360,unmet.median,0
+founding=10000,2,360,unmet.p75,1
+founding=10000,2,360,unmet.p90,2
+founding=10000,2,360,unmet.max,6
+founding=10000,2,360,unmet.mean,0.7705078125
+founding=10000,2,360,unmet.sd,1.081209056277492
+founding=10000,2,360,unmet.gini,0.683862335630545
+founding=10000,2,360,money.min,0
+founding=10000,2,360,money.p10,5
+founding=10000,2,360,money.p25,15
+founding=10000,2,360,money.median,33
+founding=10000,2,360,money.p75,58
+founding=10000,2,360,money.p90,657
+founding=10000,2,360,money.max,59657
+founding=10000,2,360,money.mean,301.1669921875
+founding=10000,2,360,money.sd,2351.3948358925277
+founding=10000,2,360,money.gini,0.8566765943686263
+founding=10000,3,360,bakeries,26
+founding=10000,3,360,unmet.min,0
+founding=10000,3,360,unmet.p10,0
+founding=10000,3,360,unmet.p25,0
+founding=10000,3,360,unmet.median,0
+founding=10000,3,360,unmet.p75,0
+founding=10000,3,360,unmet.p90,1
+founding=10000,3,360,unmet.max,6
+founding=10000,3,360,unmet.mean,0.28486646884273
+founding=10000,3,360,unmet.sd,0.8817068561552592
+founding=10000,3,360,unmet.gini,0.9125934168589955
+founding=10000,3,360,money.min,0
+founding=10000,3,360,money.p10,2
+founding=10000,3,360,money.p25,3
+founding=10000,3,360,money.median,5
+founding=10000,3,360,money.p75,8
+founding=10000,3,360,money.p90,167
+founding=10000,3,360,money.max,163147
+founding=10000,3,360,money.mean,428.75964391691394
+founding=10000,3,360,money.sd,6371.1994043697005
+founding=10000,3,360,money.gini,0.9785034799636246
+founding=10000,4,360,bakeries,736
+founding=10000,4,360,unmet.min,0
+founding=10000,4,360,unmet.p10,0
+founding=10000,4,360,unmet.p25,0
+founding=10000,4,360,unmet.median,0
+founding=10000,4,360,unmet.p75,1
+founding=10000,4,360,unmet.p90,2
+founding=10000,4,360,unmet.max,5
+founding=10000,4,360,unmet.mean,0.49608610567514677
+founding=10000,4,360,unmet.sd,0.9536644457926403
+founding=10000,4,360,unmet.gini,0.7967882135426919
+founding=10000,4,360,money.min,0
+founding=10000,4,360,money.p10,3
+founding=10000,4,360,money.p25,8
+founding=10000,4,360,money.median,17
+founding=10000,4,360,money.p75,105
+founding=10000,4,360,money.p90,800
+founding=10000,4,360,money.max,63558
+founding=10000,4,360,money.mean,326.7250489236791
+founding=10000,4,360,money.sd,2317.1998338931558
+founding=10000,4,360,money.gini,0.8735270568004745
+founding=10000,5,360,bakeries,260
+founding=10000,5,360,unmet.min,0
+founding=10000,5,360,unmet.p10,0
+founding=10000,5,360,unmet.p25,0
+founding=10000,5,360,unmet.median,0
+founding=10000,5,360,unmet.p75,1
+founding=10000,5,360,unmet.p90,2
+founding=10000,5,360,unmet.max,6
+founding=10000,5,360,unmet.mean,0.6011730205278593
+founding=10000,5,360,unmet.sd,1.0727581103031933
+founding=10000,5,360,unmet.gini,0.7708334326745027
+founding=10000,5,360,money.min,0
+founding=10000,5,360,money.p10,2
+founding=10000,5,360,money.p25,7
+founding=10000,5,360,money.median,15
+founding=10000,5,360,money.p75,24
+founding=10000,5,360,money.p90,696
+founding=10000,5,360,money.max,62940
+founding=10000,5,360,money.mean,341.72727272727275
+founding=10000,5,360,money.sd,2848.980052938616
+founding=10000,5,360,money.gini,0.9070018863006847
+founding=10000,6,360,bakeries,713
+founding=10000,6,360,unmet.min,0
+founding=10000,6,360,unmet.p10,0
+founding=10000,6,360,unmet.p25,0
+founding=10000,6,360,unmet.median,0
+founding=10000,6,360,unmet.p75,0
+founding=10000,6,360,unmet.p90,1
+founding=10000,6,360,unmet.max,6
+founding=10000,6,360,unmet.mean,0.3229268292682927
+founding=10000,6,360,unmet.sd,0.8474416129321065
+founding=10000,6,360,unmet.gini,0.8780016211038243
+founding=10000,6,360,money.min,0
+founding=10000,6,360,money.p10,3
+founding=10000,6,360,money.p25,7
+founding=10000,6,360,money.median,16
+founding=10000,6,360,money.p75,70
+founding=10000,6,360,money.p90,793
+founding=10000,6,360,money.max,35683
+founding=10000,6,360,money.mean,326.3960975609756
+founding=10000,6,360,money.sd,1963.0486139338725
+founding=10000,6,360,money.gini,0.8823701919894412
+founding=10000,7,360,bakeries,36
+founding=10000,7,360,unmet.min,0
+founding=10000,7,360,unmet.p10,0
+founding=10000,7,360,unmet.p25,0
+founding=10000,7,360,unmet.median,0
+founding=10000,7,360,unmet.p75,0
+founding=10000,7,360,unmet.p90,0
+founding=10000,7,360,unmet.max,8
+founding=10000,7,360,unmet.mean,0.0859375
+founding=10000,7,360,unmet.sd,0.5899860134729891
+founding=10000,7,360,unmet.gini,0.9808904474431818
+founding=10000,7,360,money.min,0
+founding=10000,7,360,money.p10,0
+founding=10000,7,360,money.p25,2
+founding=10000,7,360,money.median,4
+founding=10000,7,360,money.p75,11
+founding=10000,7,360,money.p90,57
+founding=10000,7,360,money.max,94472
+founding=10000,7,360,money.mean,418.236328125
+founding=10000,7,360,money.sd,5180.116564318825
+founding=10000,7,360,money.gini,0.9843417770734973
+founding=10000,8,360,bakeries,315
+founding=10000,8,360,unmet.min,0
+founding=10000,8,360,unmet.p10,0
+founding=10000,8,360,unmet.p25,0
+founding=10000,8,360,unmet.median,1
+founding=10000,8,360,unmet.p75,2
+founding=10000,8,360,unmet.p90,3
+founding=10000,8,360,unmet.max,8
+founding=10000,8,360,unmet.mean,1.3562315996074583
+founding=10000,8,360,unmet.sd,1.4299776377611781
+founding=10000,8,360,unmet.gini,0.5679598482664399
+founding=10000,8,360,money.min,0
+founding=10000,8,360,money.p10,2
+founding=10000,8,360,money.p25,7
+founding=10000,8,360,money.median,14
+founding=10000,8,360,money.p75,24
+founding=10000,8,360,money.p90,466
+founding=10000,8,360,money.max,42808
+founding=10000,8,360,money.mean,340.0775269872424
+founding=10000,8,360,money.sd,2340.9006123738227
+founding=10000,8,360,money.gini,0.9206770958471124
+founding=10000,9,360,bakeries,211
+founding=10000,9,360,unmet.min,0
+founding=10000,9,360,unmet.p10,0
+founding=10000,9,360,unmet.p25,0
+founding=10000,9,360,unmet.median,0
+founding=10000,9,360,unmet.p75,0
+founding=10000,9,360,unmet.p90,0
+founding=10000,9,360,unmet.max,6
+founding=10000,9,360,unmet.mean,0.158203125
+founding=10000,9,360,unmet.sd,0.6126682595338478
+founding=10000,9,360,unmet.gini,0.9401403356481481
+founding=10000,9,360,money.min,0
+founding=10000,9,360,money.p10,1
+founding=10000,9,360,money.p25,2
+founding=10000,9,360,money.median,4
+founding=10000,9,360,money.p75,8
+founding=10000,9,360,money.p90,270
+founding=10000,9,360,money.max,56755
+founding=10000,9,360,money.mean,235.8896484375
+founding=10000,9,360,money.sd,2731.2924482775265
+founding=10000,9,360,money.gini,0.956626545254677
+founding=10000,10,360,bakeries,52
+founding=10000,10,360,unmet.min,0
+founding=10000,10,360,unmet.p10,0
+founding=10000,10,360,unmet.p25,0
+founding=10000,10,360,unmet.median,0
+founding=10000,10,360,unmet.p75,0
+founding=10000,10,360,unmet.p90,1
+founding=10000,10,360,unmet.max,6
+founding=10000,10,360,unmet.mean,0.26258637709772953
+founding=10000,10,360,unmet.sd,0.7541605714397421
+founding=10000,10,360,unmet.gini,0.8910850670605438
+founding=10000,10,360,money.min,0
+founding=10000,10,360,money.p10,1
+founding=10000,10,360,money.p25,2
+founding=10000,10,360,money.median,3
+founding=10000,10,360,money.p75,5
+founding=10000,10,360,money.p90,160
+founding=10000,10,360,money.max,99292
+founding=10000,10,360,money.mean,403.20829220138205
+founding=10000,10,360,money.sd,4563.419279583434
+founding=10000,10,360,money.gini,0.9774002141580436
+founding=10000,11,360,bakeries,1125
+founding=10000,11,360,unmet.min,0
+founding=10000,11,360,unmet.p10,0
+founding=10000,11,360,unmet.p25,0
+founding=10000,11,360,unmet.median,0
+founding=10000,11,360,unmet.p75,1
+founding=10000,11,360,unmet.p90,2
+founding=10000,11,360,unmet.max,6
+founding=10000,11,360,unmet.mean,0.5896180215475024
+founding=10000,11,360,unmet.sd,1.064542937622307
+founding=10000,11,360,unmet.gini,0.7743629625050029
+founding=10000,11,360,money.min,0
+founding=10000,11,360,money.p10,2
+founding=10000,11,360,money.p25,7
+founding=10000,11,360,money.median,15
+founding=10000,11,360,money.p75,25
+founding=10000,11,360,money.p90,804
+founding=10000,11,360,money.max,80471
+founding=10000,11,360,money.mean,322.39666993143976
+founding=10000,11,360,money.sd,2758.740066853519
+founding=10000,11,360,money.gini,0.8841922872732612
+founding=10000,12,360,bakeries,32
+founding=10000,12,360,unmet.min,0
+founding=10000,12,360,unmet.p10,0
+founding=10000,12,360,unmet.p25,0
+founding=10000,12,360,unmet.median,0
+founding=10000,12,360,unmet.p75,0
+founding=10000,12,360,unmet.p90,0
+founding=10000,12,360,unmet.max,6
+founding=10000,12,360,unmet.mean,0.15088757396449703
+founding=10000,12,360,unmet.sd,0.6511363161069164
+founding=10000,12,360,unmet.gini,0.9520374882365833
+founding=10000,12,360,money.min,0
+founding=10000,12,360,money.p10,0
+founding=10000,12,360,money.p25,0
+founding=10000,12,360,money.median,2
+founding=10000,12,360,money.p75,3
+founding=10000,12,360,money.p90,221
+founding=10000,12,360,money.max,137853
+founding=10000,12,360,money.mean,424.0019723865878
+founding=10000,12,360,money.sd,5663.588465252718
+founding=10000,12,360,money.gini,0.9753179677308272
+founding=10000,13,360,bakeries,69
+founding=10000,13,360,unmet.min,0
+founding=10000,13,360,unmet.p10,0
+founding=10000,13,360,unmet.p25,0
+founding=10000,13,360,unmet.median,0
+founding=10000,13,360,unmet.p75,2
+founding=10000,13,360,unmet.p90,3
+founding=10000,13,360,unmet.max,6
+founding=10000,13,360,unmet.mean,0.981335952848723
+founding=10000,13,360,unmet.sd,1.3113698738627426
+founding=10000,13,360,unmet.gini,0.6691554029471515
+founding=10000,13,360,money.min,0
+founding=10000,13,360,money.p10,0
+founding=10000,13,360,money.p25,1
+founding=10000,13,360,money.median,3
+founding=10000,13,360,money.p75,5
+founding=10000,13,360,money.p90,136
+founding=10000,13,360,money.max,59965
+founding=10000,13,360,money.mean,389.9106090373281
+founding=10000,13,360,money.sd,3960.4521830182334
+founding=10000,13,360,money.gini,0.9761454049714225
+founding=10000,14,360,bakeries,333
+founding=10000,14,360,unmet.min,0
+founding=10000,14,360,unmet.p10,0
+founding=10000,14,360,unmet.p25,0
+founding=10000,14,360,unmet.median,0
+founding=10000,14,360,unmet.p75,2
+founding=10000,14,360,unmet.p90,3
+founding=10000,14,360,unmet.max,7
+founding=10000,14,360,unmet.mean,0.9990196078431373
+founding=10000,14,360,unmet.sd,1.4187121402421399
+founding=10000,14,360,unmet.gini,0.6955771710057919
+founding=10000,14,360,money.min,0
+founding=10000,14,360,money.p10,2
+founding=10000,14,360,money.p25,7
+founding=10000,14,360,money.median,16
+founding=10000,14,360,money.p75,25
+founding=10000,14,360,money.p90,577
+founding=10000,14,360,money.max,68419
+founding=10000,14,360,money.mean,344.4647058823529
+founding=10000,14,360,money.sd,3195.302731021268
+founding=10000,14,360,money.gini,0.9182708194305347
+founding=10000,15,360,bakeries,43
+founding=10000,15,360,unmet.min,0
+founding=10000,15,360,unmet.p10,0
+founding=10000,15,360,unmet.p25,0
+founding=10000,15,360,unmet.median,0
+founding=10000,15,360,unmet.p75,3
+founding=10000,15,360,unmet.p90,4
+founding=10000,15,360,unmet.max,7
+founding=10000,15,360,unmet.mean,1.4281496062992125
+founding=10000,15,360,unmet.sd,1.945303986441498
+founding=10000,15,360,unmet.gini,0.6835436598164719
+founding=10000,15,360,money.min,0
+founding=10000,15,360,money.p10,3
+founding=10000,15,360,money.p25,9
+founding=10000,15,360,money.median,19
+founding=10000,15,360,money.p75,28
+founding=10000,15,360,money.p90,912
+founding=10000,15,360,money.max,39586
+founding=10000,15,360,money.mean,350.11515748031496
+founding=10000,15,360,money.sd,1975.7153372948794
+founding=10000,15,360,money.gini,0.8825922514622181
+founding=10000,16,360,bakeries,1323
+founding=10000,16,360,unmet.min,0
+founding=10000,16,360,unmet.p10,0
+founding=10000,16,360,unmet.p25,0
+founding=10000,16,360,unmet.median,0
+founding=10000,16,360,unmet.p75,1
+founding=10000,16,360,unmet.p90,2
+founding=10000,16,360,unmet.max,6
+founding=10000,16,360,unmet.mean,0.5064039408866995
+founding=10000,16,360,unmet.sd,0.9874624763759267
+founding=10000,16,360,unmet.gini,0.7929424392861935
+founding=10000,16,360,money.min,0
+founding=10000,16,360,money.p10,3
+founding=10000,16,360,money.p25,8
+founding=10000,16,360,money.median,16
+founding=10000,16,360,money.p75,25
+founding=10000,16,360,money.p90,752
+founding=10000,16,360,money.max,43937
+founding=10000,16,360,money.mean,326.5133004926108
+founding=10000,16,360,money.sd,2322.849249103254
+founding=10000,16,360,money.gini,0.8884285943043383
+founding=10000,17,360,bakeries,37
+founding=10000,17,360,unmet.min,0
+founding=10000,17,360,unmet.p10,0
+founding=10000,17,360,unmet.p25,0
+founding=10000,17,360,unmet.median,0
+founding=10000,17,360,unmet.p75,0
+founding=10000,17,360,unmet.p90,1
+founding=10000,17,360,unmet.max,6
+founding=10000,17,360,unmet.mean,0.21212121212121213
+founding=10000,17,360,unmet.sd,0.7574779995577271
+founding=10000,17,360,unmet.gini,0.9315963259771792
+founding=10000,17,360,money.min,0
+founding=10000,17,360,money.p10,2
+founding=10000,17,360,money.p25,3
+founding=10000,17,360,money.median,4
+founding=10000,17,360,money.p75,8
+founding=10000,17,360,money.p90,126
+founding=10000,17,360,money.max,114277
+founding=10000,17,360,money.mean,424.9384164222874
+founding=10000,17,360,money.sd,5824.086084743483
+founding=10000,17,360,money.gini,0.978932702033469
+founding=10000,18,360,bakeries,19
+founding=10000,18,360,unmet.min,0
+founding=10000,18,360,unmet.p10,0
+founding=10000,18,360,unmet.p25,0
+founding=10000,18,360,unmet.median,1
+founding=10000,18,360,unmet.p75,3
+founding=10000,18,360,unmet.p90,4
+founding=10000,18,360,unmet.max,9
+founding=10000,18,360,unmet.mean,1.362475442043222
+founding=10000,18,360,unmet.sd,1.7026636251239695
+founding=10000,18,360,unmet.gini,0.6436677653711208
+founding=10000,18,360,money.min,0
+founding=10000,18,360,money.p10,0
+founding=10000,18,360,money.p25,1
+founding=10000,18,360,money.median,3
+founding=10000,18,360,money.p75,4
+founding=10000,18,360,money.p90,302
+founding=10000,18,360,money.max,92045
+founding=10000,18,360,money.mean,426.5697445972495
+founding=10000,18,360,money.sd,4778.279458450832
+founding=10000,18,360,money.gini,0.9647545159838951
+founding=10000,19,360,bakeries,32
+founding=10000,19,360,unmet.min,0
+founding=10000,19,360,unmet.p10,0
+founding=10000,19,360,unmet.p25,0
+founding=10000,19,360,unmet.median,1
+founding=10000,19,360,unmet.p75,2
+founding=10000,19,360,unmet.p90,3
+founding=10000,19,360,unmet.max,8
+founding=10000,19,360,unmet.mean,1.3635467980295566
+founding=10000,19,360,unmet.sd,1.4124189611094755
+founding=10000,19,360,unmet.gini,0.5571770266807141
+founding=10000,19,360,money.min,0
+founding=10000,19,360,money.p10,0
+founding=10000,19,360,money.p25,0
+founding=10000,19,360,money.median,2
+founding=10000,19,360,money.p75,2
+founding=10000,19,360,money.p90,92
+founding=10000,19,360,money.max,92009
+founding=10000,19,360,money.mean,423.1004926108374
+founding=10000,19,360,money.sd,5280.754131447306
+founding=10000,19,360,money.gini,0.9872077598340154
+founding=10000,20,360,bakeries,843
+founding=10000,20,360,unmet.min,0
+founding=10000,20,360,unmet.p10,0
+founding=10000,20,360,unmet.p25,0
+founding=10000,20,360,unmet.median,0
+founding=10000,20,360,unmet.p75,0
+founding=10000,20,360,unmet.p90,0
+founding=10000,20,360,unmet.max,6
+founding=10000,20,360,unmet.mean,0.18640776699029127
+founding=10000,20,360,unmet.sd,0.7620932521602708
+founding=10000,20,360,unmet.gini,0.9485335760517799
+founding=10000,20,360,money.min,0
+founding=10000,20,360,money.p10,2
+founding=10000,20,360,money.p25,6
+founding=10000,20,360,money.median,12
+founding=10000,20,360,money.p75,17
+founding=10000,20,360,money.p90,724
+founding=10000,20,360,money.max,58281
+founding=10000,20,360,money.mean,319.32815533980585
+founding=10000,20,360,money.sd,2624.4874430859854
+founding=10000,20,360,money.gini,0.8961270073928661
+founding=10000,21,360,bakeries,918
+founding=10000,21,360,unmet.min,0
+founding=10000,21,360,unmet.p10,0
+founding=10000,21,360,unmet.p25,0
+founding=10000,21,360,unmet.median,0
+founding=10000,21,360,unmet.p75,1
+founding=10000,21,360,unmet.p90,2
+founding=10000,21,360,unmet.max,6
+founding=10000,21,360,unmet.mean,0.6257309941520468
+founding=10000,21,360,unmet.sd,1.0878922078500999
+founding=10000,21,360,unmet.gini,0.7587491574210709
+founding=10000,21,360,money.min,0
+founding=10000,21,360,money.p10,2
+founding=10000,21,360,money.p25,8
+founding=10000,21,360,money.median,15
+founding=10000,21,360,money.p75,23
+founding=10000,21,360,money.p90,689
+founding=10000,21,360,money.max,45463
+founding=10000,21,360,money.mean,331.85185185185185
+founding=10000,21,360,money.sd,2428.8895892818023
+founding=10000,21,360,money.gini,0.8950882780782365
+founding=10000,22,360,bakeries,814
+founding=10000,22,360,unmet.min,0
+founding=10000,22,360,unmet.p10,0
+founding=10000,22,360,unmet.p25,0
+founding=10000,22,360,unmet.median,0
+founding=10000,22,360,unmet.p75,0
+founding=10000,22,360,unmet.p90,1
+founding=10000,22,360,unmet.max,6
+founding=10000,22,360,unmet.mean,0.3913470993117011
+founding=10000,22,360,unmet.sd,0.8792616989133283
+founding=10000,22,360,unmet.gini,0.8336569771176433
+founding=10000,22,360,money.min,0
+founding=10000,22,360,money.p10,3
+founding=10000,22,360,money.p25,7
+founding=10000,22,360,money.median,14
+founding=10000,22,360,money.p75,44
+founding=10000,22,360,money.p90,711
+founding=10000,22,360,money.max,45562
+founding=10000,22,360,money.mean,340.13765978367746
+founding=10000,22,360,money.sd,2292.5421739198628
+founding=10000,22,360,money.gini,0.8955867675510767
+founding=10000,23,360,bakeries,56
+founding=10000,23,360,unmet.min,0
+founding=10000,23,360,unmet.p10,0
+founding=10000,23,360,unmet.p25,0
+founding=10000,23,360,unmet.median,0
+founding=10000,23,360,unmet.p75,0
+founding=10000,23,360,unmet.p90,1
+founding=10000,23,360,unmet.max,8
+founding=10000,23,360,unmet.mean,0.27069133398247325
+founding=10000,23,360,unmet.sd,0.8435261278046264
+founding=10000,23,360,unmet.gini,0.9125202272456621
+founding=10000,23,360,money.min,0
+founding=10000,23,360,money.p10,0
+founding=10000,23,360,money.p25,2
+founding=10000,23,360,money.median,5
+founding=10000,23,360,money.p75,12
+founding=10000,23,360,money.p90,71
+founding=10000,23,360,money.max,131905
+founding=10000,23,360,money.mean,409.56767283349564
+founding=10000,23,360,money.sd,5208.705885066306
+founding=10000,23,360,money.gini,0.9816209253578282
+founding=10000,24,360,bakeries,503
+founding=10000,24,360,unmet.min,0
+founding=10000,24,360,unmet.p10,0
+founding=10000,24,360,unmet.p25,0
+founding=10000,24,360,unmet.median,0
+founding=10000,24,360,unmet.p75,0
+founding=10000,24,360,unmet.p90,1
+founding=10000,24,360,unmet.max,6
+founding=10000,24,360,unmet.mean,0.32645034414945917
+founding=10000,24,360,unmet.sd,0.8493264644457088
+founding=10000,24,360,unmet.gini,0.8730082572176612
+founding=10000,24,360,money.min,0
+founding=10000,24,360,money.p10,3
+founding=10000,24,360,money.p25,9
+founding=10000,24,360,money.median,14
+founding=10000,24,360,money.p75,20
+founding=10000,24,360,money.p90,348
+founding=10000,24,360,money.max,51679
+founding=10000,24,360,money.mean,292.0619469026549
+founding=10000,24,360,money.sd,2463.3550378248233
+founding=10000,24,360,money.gini,0.913743728702805
