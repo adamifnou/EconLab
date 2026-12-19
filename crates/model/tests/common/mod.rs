@@ -45,6 +45,7 @@ pub fn bare_manifest() -> Manifest {
 /// A module with nothing declared but its id and install.
 pub fn module(id: &str, install: fn(&mut Setup<'_>) -> Installed) -> Module {
     Module {
+        description: Default::default(),
         id: id.to_string(),
         version: 1,
         categories: vec![],
