@@ -290,3 +290,34 @@ fn bad_stock_total_flow_and_where_metrics_are_refused_with_their_own_errors() {
         }
     }
 }
+
+#[test]
+fn a_where_with_no_bounds_or_with_at_least_above_at_most_is_refused_as_bad_where() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    ))
+    .expect("example manifest");
+    let prefix = &EXPERIMENT[..EXPERIMENT.find(r#""metrics""#).expect("metrics")];
+    for (what, filter) in [
+        ("no bounds", r#"{"property": "unmet"}"#),
+        (
+            "at_least above at_most",
+            r#"{"property": "unmet", "at_least": 3, "at_most": 2}"#,
+        ),
+    ] {
+        let text = format!(
+            r#"{prefix}"metrics": [{{"name": "m", "count": "household", "where": {filter}}}]}}"#
+        );
+        assert_eq!(
+            Experiment::from_text(&text, &manifest, &catalogue()).err(),
+            Some(ExperimentError::BadWhere("m".to_string())),
+            "{what}"
+        );
+    }
+    // Equal bounds are a valid single value.
+    let text = format!(
+        r#"{prefix}"metrics": [{{"name": "m", "count": "household", "where": {{"property": "unmet", "at_least": 2, "at_most": 2}}}}]}}"#
+    );
+    assert!(Experiment::from_text(&text, &manifest, &catalogue()).is_ok());
+}
