@@ -57,3 +57,78 @@ fn natural_order_run_records_one_row_per_scenario_seed_tick_and_metric_in_that_o
         }
     }
 }
+
+fn manifest_text(name: &str) -> String {
+    std::fs::read_to_string(format!(
+        "{}/../../examples/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("example manifest")
+}
+
+fn output_for(manifest: &str, order: &[usize]) -> Result<String, econlab_experiment::RunError> {
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(EXPERIMENT, manifest, &catalogue).expect("valid");
+    run_in_order(&experiment, &catalogue, order)
+}
+
+#[test]
+fn output_is_byte_identical_for_any_order_of_runs_and_bad_orders_are_refused() {
+    let manifest = manifest_text("varied-village");
+    let natural = output_for(&manifest, &[0, 1, 2, 3]).expect("natural");
+    assert_eq!(
+        natural,
+        output_for(&manifest, &[3, 2, 1, 0]).expect("reversed")
+    );
+    assert_eq!(
+        natural,
+        output_for(&manifest, &[2, 0, 3, 1]).expect("interleaved")
+    );
+    assert!(
+        output_for(&manifest, &[0, 1, 1, 3]).is_err(),
+        "repeated index"
+    );
+    assert!(output_for(&manifest, &[0, 1, 2]).is_err(), "missing index");
+}
+
+#[test]
+fn metadata_records_engine_modules_manifest_hash_prng_environment_and_seeds() {
+    let varied = manifest_text("varied-village");
+    let output: Value =
+        serde_json::from_str(&output_for(&varied, &[0, 1, 2, 3]).expect("runs")).expect("JSON");
+    let meta = &output["metadata"];
+    assert_eq!(meta["engine"], econlab_kernel::engine_version());
+    assert_eq!(
+        meta["modules"],
+        serde_json::json!([
+            {"id": "random_need", "version": 1},
+            {"id": "issued_money", "version": 1},
+            {"id": "recipe", "version": 1},
+            {"id": "adjusting_prices", "version": 1},
+            {"id": "business", "version": 1},
+            {"id": "population", "version": 1}
+        ])
+    );
+    assert_eq!(meta["prng"], "SipHash-2-4");
+    assert_eq!(meta["seeds"], serde_json::json!([1, 2]));
+    assert!(
+        !meta["environment"]
+            .as_str()
+            .expect("environment text")
+            .is_empty(),
+        "environment"
+    );
+
+    let hash = |text: &str| {
+        let value: Value =
+            serde_json::from_str(&output_for(text, &[0, 1, 2, 3]).expect("runs")).expect("JSON");
+        value["metadata"]["manifest_hash"]
+            .as_str()
+            .expect("hash text")
+            .to_string()
+    };
+    let varied_hash = hash(&varied);
+    assert!(!varied_hash.is_empty());
+    assert_eq!(varied_hash, hash(&varied));
+    assert_ne!(varied_hash, hash(&manifest_text("first-village")));
+}
