@@ -1,7 +1,7 @@
 //! Assigns labour to producers and shares out the good, by rule instead of by price.
 
 use econlab_kernel::Tick;
-use econlab_model::{Category, Description, Module};
+use econlab_model::{Category, Concept, Description, Module};
 
 use crate::{
     Failure, OVERFLOW, active, check, commit, daily, integer, interface,
@@ -32,6 +32,9 @@ pub(crate) fn module() -> Module {
             failure: "Refuses to install if a type or resource is missing, a household lacks wanted or urgent, or types or resources clash. Stops the run with an error if urgent is above wanted, or if the producers run out of the good.".to_string(),
             rule: "Each day every household's labour goes to the producers in turn. The good is then shared by rule: households get all they want if there is enough, else their urgent need first, and any shortage is shared in proportion to claims, with the leftover units given by chance.".to_string(),
             source: "Central allocation by rule is the idea behind material-balance planning; this module is EconLab's own design, with no published source.".to_string(),
+            concepts: vec![
+                (Concept::Stochasticity, "The units a shortage cannot share evenly are given by chance.".to_string()),
+            ],
         },
         install: |setup| {
             let household = text(setup, "household")?;

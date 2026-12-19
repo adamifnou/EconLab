@@ -43,3 +43,4 @@ Behaviours, in order:
 - Behaviour 2 done: `Manifest.purpose`, optional and left out of files when absent.
 - Behaviour 3 done: `describe_model` writes the seven ODD sections in order, with the purpose.
 - Behaviour 4 done: every example's description names its types, units, modules, parameters, phases, process order, groups and absent categories. `Model::processes` over a neutral kernel accessor.
+- Behaviour 5 done: `Concept` and `Description.concepts`; section 4 lists the ten ODD+D concepts, unsupplied ones "not modelled". Concept choices per module for review (Sensing and Learning left undeclared).

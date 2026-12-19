@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use econlab_kernel::{
     EntityId, Process, Status, Tick, Transaction, TransactionInfo, Value, ValueType, World,
 };
-use econlab_model::{Category, Description, Module, Parameter, Setup};
+use econlab_model::{Category, Concept, Description, Module, Parameter, Setup};
 
 use crate::{
     Failure, OVERFLOW, active, check, commit, integer, set_whole, share, text, text_parameter,
@@ -56,6 +56,11 @@ pub(crate) fn module() -> Module {
             failure: "Refuses to install if types clash or are missing a property, the year is not a whole number of periods, the age table is wrong, there is not exactly one recipient, or a person has no valid home. Stops the run with an error if an amount overflows or no age row applies.".to_string(),
             rule: "Each period new adults found households, people die with the chance of their age row, and each living person may give birth with the chance of theirs. A household left with no adult closes and its people, goods and money pass to heirs or the recipient.".to_string(),
             source: "Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.".to_string(),
+            concepts: vec![
+                (Concept::Stochasticity, "Births, deaths and the homes of orphans are drawn by chance.".to_string()),
+                (Concept::Heterogeneity, "People differ by age, and their chances follow their age row.".to_string()),
+                (Concept::Collectives, "People live in households, which close when no adult remains.".to_string()),
+            ],
         },
         install: |setup| {
             let config = configure(setup)?;

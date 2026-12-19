@@ -1,7 +1,7 @@
 //! Businesses that plan their hiring from the capital they hold.
 
 use econlab_kernel::{EntityId, Process, Status, Tick, Value, ValueType, World};
-use econlab_model::{Category, Description, Module, Parameter, Setup};
+use econlab_model::{Category, Concept, Description, Module, Parameter, Setup};
 
 use crate::{
     Failure, OVERFLOW, active, check, commit, daily, integer, interface, set_whole, text,
@@ -58,6 +58,10 @@ pub(crate) fn module() -> Module {
             failure: "Refuses to install if types or resources clash, a property is missing or not a valid minimum, or there is not exactly one recipient. Stops the run with an error if an amount overflows or no single active recipient exists when one is needed.".to_string(),
             rule: "A business hires according to the capital it holds and invests more when it sells out. Each period capital wears out by chance, a business short of money closes and passes everything on, it pays out what it holds above what tomorrow's hiring needs, and a rich household may found a new one.".to_string(),
             source: "EconLab design; no published source.".to_string(),
+            concepts: vec![
+                (Concept::DecisionMaking, "A business plans its hiring from its capital and invests when it sells out.".to_string()),
+                (Concept::Stochasticity, "Wear of capital and the founding of businesses are drawn by chance.".to_string()),
+            ],
         },
         install: |setup| {
             let every = text(setup, "every")?;

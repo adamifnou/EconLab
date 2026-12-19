@@ -4,6 +4,7 @@ use std::fmt::Write;
 
 use econlab_kernel::Value;
 
+use crate::module::Concept;
 use crate::{GroupValue, Model, Module};
 
 /// Writes one section's body.
@@ -14,7 +15,7 @@ const SECTIONS: [(&str, Body); 7] = [
     ("1. Purpose and patterns", purpose),
     ("2. Entities, state variables and scales", entities),
     ("3. Process overview and scheduling", processes),
-    ("4. Design concepts", nothing),
+    ("4. Design concepts", concepts),
     ("5. Initialization", initialization),
     ("6. Input data", input_data),
     ("7. Submodels", submodels),
@@ -172,7 +173,27 @@ fn show(value: &Value) -> String {
     }
 }
 
-/// Filled in by later behaviours.
-fn nothing(_: &Model, _: &[Module]) -> String {
-    String::new()
+fn concepts(model: &Model, catalogue: &[Module]) -> String {
+    let used: Vec<&Module> = model
+        .manifest()
+        .modules
+        .iter()
+        .filter_map(|u| catalogue.iter().find(|m| m.id == u.id))
+        .collect();
+    let mut lines = vec![];
+    for concept in Concept::ALL {
+        let supplied: Vec<String> = used
+            .iter()
+            .flat_map(|m| {
+                let own = m.description.concepts.iter().filter(|c| c.0 == concept);
+                own.map(|c| format!("{}: {}", m.id, c.1))
+            })
+            .collect();
+        let text = match supplied.is_empty() {
+            true => "not modelled".to_string(),
+            false => supplied.join(" "),
+        };
+        lines.push(format!("- {}: {text}", concept.label()));
+    }
+    lines.join("\n")
 }

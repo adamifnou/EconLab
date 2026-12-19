@@ -5,7 +5,7 @@
 //! need today is above `need`. The shock is per household, not per person. The reserve is added to
 //! `need_today`, so the day's shock goes into demand.
 
-use econlab_model::{Category, Description, Module};
+use econlab_model::{Category, Concept, Description, Module};
 
 use crate::{
     OVERFLOW, active, commit, daily, integer, interface, per_agent, set_whole, setting,
@@ -36,6 +36,10 @@ pub(crate) fn module() -> Module {
             failure: "As subsistence: refuses to install on a missing type, resource or property, or if labour and good are the same resource. Stops the run with an error on an overflow or an invalid draw range.".to_string(),
             rule: "Each day a household's need is its normal need plus a random whole number from minus to plus its variation, clipped at 0; it then works and eats as in subsistence, so demand moves with the shock.".to_string(),
             source: "EconLab design; no published source.".to_string(),
+            concepts: vec![
+                (Concept::Stochasticity, "Each household's need is shocked by an independent random draw every day.".to_string()),
+                (Concept::Heterogeneity, "Reserve and variation can be set per household.".to_string()),
+            ],
         },
         install: |setup| {
             let household = text(setup, "household")?;

@@ -1,7 +1,7 @@
 //! Households work, decide how much they want, and eat.
 
 use econlab_kernel::Tick;
-use econlab_model::{Category, Description, Module, Setup};
+use econlab_model::{Category, Concept, Description, Module, Setup};
 
 use crate::{
     Failure, OVERFLOW, Setting, active, check, commit, daily, integer, interface, per_agent,
@@ -31,6 +31,10 @@ pub(crate) fn module() -> Module {
             failure: "Refuses to install if a type or resource is missing, lacks a needed property, or labour and good are the same resource. Stops the run with an error if an amount overflows.".to_string(),
             rule: "Each day a household supplies its hours of labour, wants the need it lacks in stock plus a reserve (urgent is the need alone), and later eats as much of the good as it holds up to its need, recording what stays unmet.".to_string(),
             source: "EconLab design; no published source.".to_string(),
+            concepts: vec![
+                (Concept::DecisionMaking, "A household decides how much of the good to want: its need plus a reserve, less what it holds.".to_string()),
+                (Concept::Heterogeneity, "The reserve can be set per household.".to_string()),
+            ],
         },
         install: |setup| install(setup, "need"),
     }

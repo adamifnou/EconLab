@@ -1,6 +1,6 @@
 //! Hires labour and sells the good at prices the manifest posts.
 
-use econlab_model::{Category, Description, Module};
+use econlab_model::{Category, Concept, Description, Module};
 
 use crate::{
     interface,
@@ -35,6 +35,10 @@ pub(crate) fn module() -> Module {
             failure: "Refuses to install if a type or property is missing, a needed interface is not provided, or the money parameter names a property the module sets. Stops the run with an error if an amount overflows.".to_string(),
             rule: "Each day labour and the good trade at prices posted in the manifest. Buyers demand what they can afford, up to what they want; if demand and supply differ, the larger side is rationed by chance and the shorter side trades in full.".to_string(),
             source: "EconLab design; no published source.".to_string(),
+            concepts: vec![
+                (Concept::Interaction, "Buyers and sellers trade at the posted prices.".to_string()),
+                (Concept::Stochasticity, "The long side of a market is rationed by chance.".to_string()),
+            ],
         },
         install: |setup| {
             let (wage, price) = (whole(setup, "wage")?, whole(setup, "price")?);

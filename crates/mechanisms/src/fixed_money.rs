@@ -25,6 +25,7 @@ pub(crate) fn module() -> Module {
             failure: "Refuses to install if no type has the property, it is not a required mutable whole number starting at 0, or the total exceeds the largest whole number. A transaction that changes the supply or makes a debt is refused, which stops the run with an error.".to_string(),
             rule: "The money supply is fixed: money moves between holders but its total never changes, and no holder may go below zero.".to_string(),
             source: "SRS 6.2; a closed-money-stock constraint in the sense of stock-flow consistent accounting (Godley & Lavoie 2007, Monetary Economics), though this module is EconLab's own implementation.".to_string(),
+            ..Default::default()
         },
         install: |setup| {
             let property = text(setup, "property")?;

@@ -32,6 +32,7 @@ pub(crate) fn module() -> Module {
             failure: "Refuses to install if the producer type or a resource is missing, an input cannot be transformed, or any two of labour, material and good are the same resource. Stops the run with an error if an amount overflows.".to_string(),
             rule: "Each day a producer turns whole batches of labour and material into the good, as many as the scarcer input allows, with a fixed amount of each input and of output per batch (a Leontief technology).".to_string(),
             source: "Fixed-proportions (Leontief) production is textbook economics; this module is EconLab's own implementation, with no single published source.".to_string(),
+            ..Default::default()
         },
         install: |setup| {
             let producer = text(setup, "producer")?;

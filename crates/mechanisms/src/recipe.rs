@@ -30,6 +30,7 @@ pub(crate) fn module() -> Module {
             failure: "Refuses to install if the producer type or a resource is missing, labour cannot be transformed, or labour and good are the same resource. Stops the run with an error if an amount overflows.".to_string(),
             rule: "Each day a producer turns as many whole batches of labour into the good as its labour allows, using a fixed amount of labour for a fixed amount of good per batch; leftover labour stays unused.".to_string(),
             source: "EconLab design; no published source.".to_string(),
+            ..Default::default()
         },
         install: |setup| {
             let producer = text(setup, "producer")?;

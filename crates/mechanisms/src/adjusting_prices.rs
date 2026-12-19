@@ -1,7 +1,7 @@
 //! Hires labour and sells the good at prices each seller sets for itself.
 
 use econlab_kernel::ValueType;
-use econlab_model::{Category, Description, Module, Parameter};
+use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
     interface,
@@ -53,6 +53,12 @@ pub(crate) fn module() -> Module {
             failure: "Refuses to install if a type or property is missing, a needed interface is not provided, or the money parameter names a property the module sets. Stops the run with an error if an amount overflows.".to_string(),
             rule: "Each seller sets its own price. Markets clear from the cheapest price up, with chance rationing at a tie. After the market a seller that sold out raises its price by its percentage and one that did not lowers it, so prices drift toward what clears.".to_string(),
             source: "Price adjustment by excess demand is the tatonnement idea (Walras 1874; Arrow & Hurwicz 1958); the rule here is EconLab's own and follows no single published model.".to_string(),
+            concepts: vec![
+                (Concept::DecisionMaking, "Each seller sets its own wage or price and raises it after selling out, lowers it otherwise.".to_string()),
+                (Concept::Interaction, "Buyers and sellers trade, cheapest price first.".to_string()),
+                (Concept::Heterogeneity, "Price-change percentages can be set per agent.".to_string()),
+                (Concept::Stochasticity, "The long side of a market is rationed by chance.".to_string()),
+            ],
         },
         install: |setup| {
             let (household, producer) = (text(setup, "household")?, text(setup, "producer")?);
