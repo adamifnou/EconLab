@@ -59,7 +59,12 @@ fn every_example_is_described_in_full() {
         };
 
         for t in &m.entity_types {
-            need(text.contains(&t.name), format!("entity type {}", t.name));
+            need(
+                text.lines().any(|l| {
+                    l == format!("### {}", t.name) || l.starts_with(&format!("### {} ", t.name))
+                }),
+                format!("entity type heading ### {}", t.name),
+            );
             for p in &t.properties {
                 let mut parts = vec![p.name.as_str()];
                 parts.extend(p.unit.as_deref());
@@ -109,7 +114,33 @@ fn every_example_is_described_in_full() {
             need(text.contains(&group), format!("group {group}"));
         }
         for c in &m.absent {
-            need(text.contains(&format!("{c:?}")), format!("absent {c:?}"));
+            need(
+                text.lines().any(|l| {
+                    l.starts_with("Deliberately not modelled:") && l.contains(&format!("{c:?}"))
+                }),
+                format!("absent {c:?} on the `Deliberately not modelled:` line"),
+            );
+        }
+        let submodels = section(&text, "## 7. Submodels");
+        for r in &m.rules {
+            let heading = format!("### Rule {}", r.id);
+            match submodels.find(&heading) {
+                None => need(false, format!("rule heading {heading}")),
+                Some(from) => {
+                    let rest = &submodels[from + heading.len()..];
+                    let block = &rest[..rest.find("\n### ").unwrap_or(rest.len())];
+                    for (what, part) in [
+                        ("name", &r.name),
+                        ("description", &r.description),
+                        ("phase", &r.phase),
+                    ] {
+                        need(
+                            block.contains(part.as_str()),
+                            format!("rule {} {what}", r.id),
+                        );
+                    }
+                }
+            }
         }
 
         assert!(missing.is_empty(), "{file} lacks:\n{}", missing.join("\n"));
