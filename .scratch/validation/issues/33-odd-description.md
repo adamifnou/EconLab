@@ -42,3 +42,4 @@ Behaviours, in order:
 - Behaviour 1 done: `Description` on `Module`; all 12 catalogue modules declare it. Sources for fixed_money and adjusting_prices are loose: reviewer to check.
 - Behaviour 2 done: `Manifest.purpose`, optional and left out of files when absent.
 - Behaviour 3 done: `describe_model` writes the seven ODD sections in order, with the purpose.
+- Behaviour 4 done: every example's description names its types, units, modules, parameters, phases, process order, groups and absent categories. `Model::processes` over a neutral kernel accessor.
