@@ -46,3 +46,4 @@ Behaviours, in order:
 - Behaviour 5 done: `Concept` and `Description.concepts`; section 4 lists the ten ODD+D concepts, unsupplied ones "not modelled". Concept choices per module for review (Sensing and Learning left undeclared).
 - Behaviours 6 and 7 done: descriptions are deterministic (passed at once, kept as protection); `docs/models/` holds the four examples' descriptions, regenerated with `ECONLAB_WRITE_MODELS=1 cargo test -p econlab-bench --test description`.
 - Behaviour 8 done: wasm `describe`; the editor shows the description and saves it as `<name>.md`.
+- Review round 1: rules described (R1), sensing/background/observation consistent with section 7 and declarations corrected (R2), units, engine version and starting spreads/ranges in words (R3). Deferred: the editor starts the model twice per edit (check, then describe).

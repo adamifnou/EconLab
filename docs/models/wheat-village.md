@@ -1,5 +1,7 @@
 # wheat village v1
 
+Engine 0.1.0.
+
 ## 1. Purpose and patterns
 
 Not stated in the manifest.
@@ -120,15 +122,15 @@ Seed: 7.
 - money = 0
 - wage = 75
 - need = 3
-- need_swing = {"Between":{"low":0,"high":2}}
-- reserve_own = {"Between":{"low":0,"high":6}}
-- wage_change_own = {"Between":{"low":1,"high":10}}
+- need_swing = each drawn at random from 0 to 2, both included, every whole number equally likely
+- reserve_own = each drawn at random from 0 to 6, both included, every whole number equally likely
+- wage_change_own = each drawn at random from 1 to 10, both included, every whole number equally likely
 
 ### 10 bakery
 
 - price = 150
 - money = 4500
-- price_change_own = {"Between":{"low":1,"high":10}}
+- price_change_own = each drawn at random from 1 to 10, both included, every whole number equally likely
 - holds 2000 wheat
 
 ### 1 state
@@ -162,7 +164,7 @@ Seed: 7.
 ### 300 person
 
 - born = -9000
-- home = {"Spread":{"entity_type":"household","first":0,"over":300}}
+- home = the household numbered 0 onward, member i taking number 0 plus i modulo 300
 
 
 ## 6. Input data

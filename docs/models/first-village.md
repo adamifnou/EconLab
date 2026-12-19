@@ -1,5 +1,7 @@
 # village v1
 
+Engine 0.1.0.
+
 ## 1. Purpose and patterns
 
 Not stated in the manifest.

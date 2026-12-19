@@ -24,7 +24,10 @@ const SECTIONS: [(&str, Body); 7] = [
 /// The model's ODD+D description. The same model and catalogue always give the same text.
 pub fn describe_model(model: &Model, catalogue: &[Module]) -> String {
     let manifest = model.manifest();
-    let mut text = format!("# {} v{}\n", manifest.name, manifest.version);
+    let mut text = format!(
+        "# {} v{}\n\nEngine {}.\n",
+        manifest.name, manifest.version, manifest.engine
+    );
     for (heading, body) in SECTIONS {
         // Writing to a String cannot fail.
         let _ = write!(text, "\n## {heading}\n\n{}\n", body(model, catalogue));
@@ -125,7 +128,14 @@ fn initialization(model: &Model, _: &[Module]) -> String {
 fn group_value(value: &GroupValue) -> String {
     match value {
         GroupValue::Plain(value) => show(value),
-        other => serde_json::to_string(other).expect("plain data always serializes"),
+        GroupValue::Between(b) => format!(
+            "each drawn at random from {} to {}, both included, every whole number equally likely",
+            b.low, b.high
+        ),
+        GroupValue::Spread(s) => format!(
+            "the {} numbered {} onward, member i taking number {} plus i modulo {}",
+            s.entity_type, s.first, s.first, s.over
+        ),
     }
 }
 
