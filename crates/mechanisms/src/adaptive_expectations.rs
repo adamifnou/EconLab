@@ -6,7 +6,9 @@
 //!
 //! The update runs in the information phase, and x is whatever `observed` holds then. A value
 //! written by the previous day's later phases gives e_t = e_{t-1} + λ(x_{t-1} − e_{t-1}). The
-//! starting carry should be 0..99; a value outside that range affects only the first day.
+//! `expected` and `carry` must be mutable whole numbers from 0 with no maximum, even though carry
+//! always stays within 0..99: a maximum makes install fail. A starting carry outside 0..99 affects
+//! only the first day.
 
 use econlab_kernel::ValueType;
 use econlab_model::{Category, Concept, Description, Module, Parameter};
@@ -41,7 +43,7 @@ pub(crate) fn module() -> Module {
         description: Description {
             inputs: "Each agent's observed value, current expectation, carry and speed.".to_string(),
             outputs: "A new expectation and carry for each agent each day.".to_string(),
-            constraints: "Speed is a percentage from 0 to 100. The expectation is in hundredths of the observed unit and nothing is lost to rounding.".to_string(),
+            constraints: "Speed is a percentage from 0 to 100. The expected and carry properties must be mutable whole numbers from 0 with no maximum, even though carry always stays within 0 to 99. The expectation is in hundredths of the observed unit and nothing is lost to rounding.".to_string(),
             information: "Each agent sees only the value it observed and its own earlier expectation.".to_string(),
             randomness: "It uses no random streams.".to_string(),
             failure: "Refuses to install if the agent type, a property or the speed is missing or invalid. Stops the run with an error if an amount overflows.".to_string(),
