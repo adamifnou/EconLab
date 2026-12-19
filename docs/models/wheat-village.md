@@ -1,0 +1,299 @@
+# wheat village v1
+
+## 1. Purpose and patterns
+
+Not stated in the manifest.
+
+Deliberately not modelled: Information, Ownership, Institutions, ExternalSector.
+
+## 2. Entities, state variables and scales
+
+### household (version 1)
+
+- need: Integer, unit none, changes
+- hours: Integer, unit none, changes
+- wanted: Integer, unit none, changes
+- urgent: Integer, unit none, changes
+- unmet: Integer, unit none, changes
+- money: Integer, unit none, changes
+- wage: Integer, unit none, changes
+- need_today: Integer, unit none, changes
+- need_swing: Integer, unit none, changes
+- reserve_own: Integer, unit none, changes
+- wage_change_own: Integer, unit none, changes
+
+### bakery (version 1)
+
+- money: Integer, unit none, changes
+- price: Integer, unit none, changes
+- price_change_own: Integer, unit none, changes
+
+### state (version 1)
+
+- money: Integer, unit none, changes
+
+### ages (version 1)
+
+- from: Integer, unit none, fixed
+- births: Integer, unit none, fixed
+- deaths: Integer, unit none, fixed
+- need: Integer, unit none, fixed
+- hours: Integer, unit none, fixed
+
+### person (version 1)
+
+- born: Integer, unit none, fixed
+- home: Reference, unit none, changes
+- parent: Reference, unit none, changes
+
+### Resources
+
+- labour: unit hour, Renewable, transformable, transferable
+- bread: unit bread, Consumable, storable, transformable, transferable
+- wheat: unit wheat, Consumable, storable, transformable
+
+
+## 3. Process overview and scheduling
+
+One tick is one day. A month is 30 ticks. A year is 360 ticks.
+
+Each tick runs the phases in this order, and the processes of a phase in the order listed.
+
+### demographics
+
+- population/life
+
+### policy
+
+- rules:policy
+
+### information
+
+
+### planning
+
+- random_need/draw
+- random_need/work
+- adjusting_prices/labour
+
+### production
+
+- materials_recipe/produce
+
+### allocation
+
+- adjusting_prices/goods
+
+### settlement
+
+
+### insolvency
+
+
+### consumption
+
+- random_need/eat
+
+
+## 4. Design concepts
+
+- Background: not modelled
+- Decision-making: adjusting_prices: Each seller sets its own wage or price and raises it after selling out, lowers it otherwise.
+- Learning: not modelled
+- Sensing: not modelled
+- Prediction: not modelled
+- Interaction: adjusting_prices: Buyers and sellers trade, cheapest price first.
+- Collectives: population: People live in households, which close when no adult remains.
+- Heterogeneity: random_need: Reserve and variation can be set per household. adjusting_prices: Price-change percentages can be set per agent. population: People differ by age, and their chances follow their age row.
+- Stochasticity: random_need: Each household's need is shocked by an independent random draw every day. adjusting_prices: The long side of a market is rationed by chance. population: Births, deaths and the homes of orphans are drawn by chance.
+- Observation: not modelled
+
+## 5. Initialization
+
+Seed: 7.
+
+### 300 household
+
+- hours = 8
+- wanted = 0
+- unmet = 0
+- money = 0
+- wage = 75
+- need = 3
+- need_swing = {"Between":{"low":0,"high":2}}
+- reserve_own = {"Between":{"low":0,"high":6}}
+- wage_change_own = {"Between":{"low":1,"high":10}}
+
+### 10 bakery
+
+- price = 150
+- money = 4500
+- price_change_own = {"Between":{"low":1,"high":10}}
+- holds 2000 wheat
+
+### 1 state
+
+- money = 0
+
+### 1 ages
+
+- from = 0
+- births = 0
+- deaths = 200
+- need = 2
+- hours = 0
+
+### 1 ages
+
+- from = 20
+- births = 1500
+- deaths = 500
+- need = 3
+- hours = 8
+
+### 1 ages
+
+- from = 65
+- births = 0
+- deaths = 6000
+- need = 2
+- hours = 0
+
+### 300 person
+
+- born = -9000
+- home = {"Spread":{"entity_type":"household","first":0,"over":300}}
+
+
+## 6. Input data
+
+None beyond the manifest.
+
+## 7. Submodels
+
+### random_need v1
+
+- household = household
+- labour = labour
+- good = bread
+- reserve = reserve_own
+- variation = need_swing
+
+**Inputs.** As subsistence, plus each household's variation.
+
+**Outputs.** The household's need for today, then labour, wanted, urgent and unmet as in subsistence.
+
+**Constraints.** Today's need is never below 0. Clipping at 0 raises the mean when the variation exceeds the need.
+
+**Information.** Each household sees only its own need and its own random draw; the shocks are independent between households.
+
+**Randomness.** Uses one stream, `need`, with one draw for each household, so results do not depend on visiting order.
+
+**Failure.** As subsistence: refuses to install on a missing type, resource or property, or if labour and good are the same resource. Stops the run with an error on an overflow or an invalid draw range.
+
+**Rule.** Each day a household's need is its normal need plus a random whole number from minus to plus its variation, clipped at 0; it then works and eats as in subsistence, so demand moves with the shock.
+
+**Source.** EconLab design; no published source.
+
+### fixed_money v1
+
+- property = money
+
+**Inputs.** The named money property on every type that holds it.
+
+**Outputs.** No change to money; it adds a guard and a check on the supply.
+
+**Constraints.** No transaction may create or destroy money, create a debt, or end an entity that holds money; rules may read money but not change it.
+
+**Information.** The money property of every entity, checked after each transaction.
+
+**Randomness.** It uses no random streams.
+
+**Failure.** Refuses to install if no type has the property, it is not a required mutable whole number starting at 0, or the total exceeds the largest whole number. A transaction that changes the supply or makes a debt is refused, which stops the run with an error.
+
+**Rule.** The money supply is fixed: money moves between holders but its total never changes, and no holder may go below zero.
+
+**Source.** SRS 6.2; a closed-money-stock constraint in the sense of stock-flow consistent accounting (Godley & Lavoie 2007, Monetary Economics), though this module is EconLab's own implementation.
+
+### materials_recipe v1
+
+- producer = bakery
+- labour = labour
+- material = wheat
+- good = bread
+- labour_per_batch = 2
+- material_per_batch = 1
+- good_per_batch = 1
+
+**Inputs.** Each producer's stock of labour and of the material, and the labour, material and good per batch.
+
+**Outputs.** Whole batches of the good made, with the labour and material they used removed from the producer.
+
+**Constraints.** Only whole batches are made, limited by the scarcer of labour and material; the ratios are fixed.
+
+**Information.** Only the producer's own labour and material stock.
+
+**Randomness.** It uses no random streams.
+
+**Failure.** Refuses to install if the producer type or a resource is missing, an input cannot be transformed, or any two of labour, material and good are the same resource. Stops the run with an error if an amount overflows.
+
+**Rule.** Each day a producer turns whole batches of labour and material into the good, as many as the scarcer input allows, with a fixed amount of each input and of output per batch (a Leontief technology).
+
+**Source.** Fixed-proportions (Leontief) production is textbook economics; this module is EconLab's own implementation, with no single published source.
+
+### adjusting_prices v1
+
+- household = household
+- producer = bakery
+- labour = labour
+- good = bread
+- money = money
+- wage_change = wage_change_own
+- price_change = price_change_own
+- hiring = null
+
+**Inputs.** As posted_prices, plus each household's wage and each producer's price, and the percentage each moves by.
+
+**Outputs.** Labour and the good traded for money, and each seller's own wage or price moved after the market.
+
+**Constraints.** Money is conserved. A price never falls below 1. Each seller changes its price by a percentage from 0 to 100.
+
+**Information.** Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price.
+
+**Randomness.** Uses one stream, `rationing`, to decide by chance who is rationed on the long side of each price group.
+
+**Failure.** Refuses to install if a type or property is missing, a needed interface is not provided, or the money parameter names a property the module sets. Stops the run with an error if an amount overflows.
+
+**Rule.** Each seller sets its own price. Markets clear from the cheapest price up, with chance rationing at a tie. After the market a seller that sold out raises its price by its percentage and one that did not lowers it, so prices drift toward what clears.
+
+**Source.** Price adjustment by excess demand is the tatonnement idea (Walras 1874; Arrow & Hurwicz 1958); the rule here is EconLab's own and follows no single published model.
+
+### population v1
+
+- person = person
+- household = household
+- ages = ages
+- recipient = state
+- good = bread
+- money = money
+- year = year
+- every = day
+- adult_age = 20
+
+**Inputs.** The person, household, age table and recipient types, each person's born date and home, the age table's chances of birth and death, and the calendar's year and period.
+
+**Outputs.** New people, deaths, new households and closed households; household need and hours totals, and the goods and money of closed households passed to heirs or the recipient.
+
+**Constraints.** Every person lives in a household; a household with no adult closes. The age table must have a row starting at 0 and no two with the same start.
+
+**Information.** Each person's age and age row, and who lives in each household.
+
+**Randomness.** Uses the streams `death`, `birth` and `orphans`, each keyed by the person or household concerned, so results do not depend on visiting order.
+
+**Failure.** Refuses to install if types clash or are missing a property, the year is not a whole number of periods, the age table is wrong, there is not exactly one recipient, or a person has no valid home. Stops the run with an error if an amount overflows or no age row applies.
+
+**Rule.** Each period new adults found households, people die with the chance of their age row, and each living person may give birth with the chance of theirs. A household left with no adult closes and its people, goods and money pass to heirs or the recipient.
+
+**Source.** Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.
+
+
