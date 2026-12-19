@@ -132,3 +132,52 @@ fn metadata_records_engine_modules_manifest_hash_prng_environment_and_seeds() {
     assert_eq!(varied_hash, hash(&varied));
     assert_ne!(varied_hash, hash(&manifest_text("first-village")));
 }
+
+#[test]
+fn metadata_records_days_scenarios_with_their_own_hashes_and_the_metric_definitions() {
+    let manifest = manifest_text("varied-village");
+    let metadata_of = |experiment: &str| -> Value {
+        let catalogue = catalogue();
+        let experiment = Experiment::from_text(experiment, &manifest, &catalogue).expect("valid");
+        let text = run_in_order(&experiment, &catalogue, &[0, 1, 2, 3]).expect("runs");
+        let mut output: Value = serde_json::from_str(&text).expect("JSON");
+        output["metadata"].take()
+    };
+    let meta = metadata_of(EXPERIMENT);
+    assert_eq!(meta["days"], 3);
+
+    let scenarios = meta["scenarios"].as_array().expect("scenarios");
+    assert_eq!(scenarios.len(), 2);
+    assert_eq!(scenarios[0]["name"], "base");
+    assert_eq!(scenarios[0]["overrides"], serde_json::json!([]));
+    let base_hash = scenarios[0]["manifest_hash"].as_str().expect("hash text");
+    assert!(!base_hash.is_empty());
+    assert_eq!(
+        metadata_of(EXPERIMENT)["scenarios"][0]["manifest_hash"],
+        scenarios[0]["manifest_hash"],
+        "same experiment, same scenario hash"
+    );
+    assert_eq!(scenarios[1]["name"], "big batches");
+    assert_eq!(
+        scenarios[1]["overrides"],
+        serde_json::json!([{"module": "recipe", "parameter": "good_per_batch", "value": {"Integer": 6}}])
+    );
+    let big = scenarios[1]["manifest_hash"].as_str().expect("hash text");
+    assert!(!big.is_empty());
+    assert_ne!(scenarios[1]["manifest_hash"], scenarios[0]["manifest_hash"]);
+
+    assert_eq!(
+        meta["metrics"],
+        serde_json::json!([
+            {"name": "households", "count": "household"},
+            {"name": "unmet", "distribution": {"entity_type": "household", "property": "unmet"}}
+        ])
+    );
+
+    let other = metadata_of(&EXPERIMENT.replace(r#"{"Integer": 6}"#, r#"{"Integer": 2}"#));
+    assert_ne!(
+        other["scenarios"][1]["manifest_hash"], scenarios[1]["manifest_hash"],
+        "a different override value is a different scenario"
+    );
+    assert_ne!(other["scenarios"], meta["scenarios"]);
+}
