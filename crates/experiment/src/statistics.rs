@@ -1,4 +1,12 @@
+/// Nearest-rank percentile `p` (1..=100) of a non-empty ascending slice.
+fn nearest_rank<T: Copy>(sorted: &[T], p: usize) -> T {
+    let n = sorted.len();
+    sorted[(p * n).div_ceil(100).clamp(1, n) - 1]
+}
+
 /// Gini coefficient via the sorted-rank form, with exact i128 sums.
+/// This is the uncorrected form, bounded above by (n-1)/n, so populations of different size
+/// compare imperfectly.
 /// None for empty input, any negative value, or a zero total.
 pub fn gini(values: &[i64]) -> Option<f64> {
     if values.is_empty() || values.iter().any(|&v| v < 0) {
@@ -44,7 +52,6 @@ impl Distribution {
         let mut sorted = values.to_vec();
         sorted.sort_unstable();
         let n = sorted.len();
-        let nearest_rank = |p: usize| sorted[(p * n).div_ceil(100).clamp(1, n) - 1];
         let total: i128 = sorted.iter().map(|&v| i128::from(v)).sum();
         let mean = total as f64 / n as f64;
         let var = sorted
@@ -54,11 +61,11 @@ impl Distribution {
             / n as f64;
         Some(Distribution {
             min: sorted[0],
-            p10: nearest_rank(10),
-            p25: nearest_rank(25),
-            median: nearest_rank(50),
-            p75: nearest_rank(75),
-            p90: nearest_rank(90),
+            p10: nearest_rank(&sorted, 10),
+            p25: nearest_rank(&sorted, 25),
+            median: nearest_rank(&sorted, 50),
+            p75: nearest_rank(&sorted, 75),
+            p90: nearest_rank(&sorted, 90),
             max: sorted[n - 1],
             mean,
             sd: var.sqrt(),
@@ -109,7 +116,6 @@ impl Summary {
         let mut sorted = values.to_vec();
         sorted.sort_unstable_by(f64::total_cmp);
         let n = sorted.len();
-        let nearest_rank = |p: usize| sorted[(p * n).div_ceil(100).clamp(1, n) - 1];
         let mean = sorted.iter().sum::<f64>() / n as f64;
         let sd = if n < 2 {
             0.0
@@ -122,12 +128,12 @@ impl Summary {
         });
         Some(Summary {
             mean,
-            median: nearest_rank(50),
+            median: nearest_rank(&sorted, 50),
             sd,
-            p10: nearest_rank(10),
-            p25: nearest_rank(25),
-            p75: nearest_rank(75),
-            p90: nearest_rank(90),
+            p10: nearest_rank(&sorted, 10),
+            p25: nearest_rank(&sorted, 25),
+            p75: nearest_rank(&sorted, 75),
+            p90: nearest_rank(&sorted, 90),
             ci95,
         })
     }
