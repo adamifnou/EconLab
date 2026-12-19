@@ -82,3 +82,60 @@ fn a_missing_experiment_file_or_manifest_fails() {
     assert!(!result.status.success());
     assert!(result.stdout.is_empty());
 }
+
+/// The flagship study, seed 1, through the command-line tool: every value the probe recorded
+/// (ticks 30 to 360, 21 metrics) must come out of the runner unchanged. Expected values are the
+/// probe's own output, kept in tests/flagship-base-seed1.csv.
+#[test]
+fn flagship_base_seed_one_equals_the_probe_results_exactly() {
+    let expected = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/flagship-base-seed1.csv"
+    ))
+    .expect("expected values");
+    let mut lines = expected.lines().filter(|l| !l.starts_with('#'));
+    let header: Vec<&str> = lines.next().expect("header").split(',').collect();
+    let mut want = std::collections::BTreeMap::new();
+    for line in lines {
+        let cells: Vec<i64> = line.split(',').map(|c| c.parse().expect("whole")).collect();
+        for (name, value) in header.iter().zip(&cells).skip(1) {
+            want.insert((cells[0], name.to_string()), *value);
+        }
+    }
+    assert_eq!(want.len(), 12 * 21);
+
+    let result = run_cli(&PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/flagship-check.json"
+    )));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let output: serde_json::Value = serde_json::from_slice(&result.stdout).expect("JSON");
+    let mut got = std::collections::BTreeMap::new();
+    for row in output["rows"].as_array().expect("rows") {
+        let key = (
+            row["tick"].as_i64().expect("tick"),
+            row["metric"].as_str().expect("metric").to_string(),
+        );
+        got.insert(key, row["value"].as_i64().expect("whole value"));
+    }
+    let wrong: Vec<String> = want
+        .iter()
+        .filter(|(key, value)| got.get(*key) != Some(value))
+        .map(|((tick, metric), value)| {
+            format!(
+                "{metric} at {tick}: want {value}, got {:?}",
+                got.get(&(*tick, metric.clone()))
+            )
+        })
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "{} mismatches, first: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(8)]
+    );
+}

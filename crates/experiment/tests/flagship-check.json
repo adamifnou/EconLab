@@ -1,0 +1,189 @@
+{
+  "manifest": "../../../docs/research/2026-12-19-flagship/model.json",
+  "days": 360,
+  "every": 30,
+  "seeds": [
+    1
+  ],
+  "baseline": "base",
+  "scenarios": [
+    {
+      "name": "base",
+      "overrides": []
+    }
+  ],
+  "sweeps": [],
+  "metrics": [
+    {
+      "name": "labour_supplied",
+      "flow": {
+        "change": "added",
+        "resource": "labour",
+        "entity_type": "household"
+      }
+    },
+    {
+      "name": "labour_hired",
+      "flow": {
+        "change": "transferred",
+        "resource": "labour",
+        "event": "hire"
+      }
+    },
+    {
+      "name": "labour_unemployed",
+      "flow": {
+        "change": "expired",
+        "resource": "labour",
+        "entity_type": "household"
+      }
+    },
+    {
+      "name": "bread_made",
+      "flow": {
+        "change": "made",
+        "resource": "bread"
+      }
+    },
+    {
+      "name": "bread_sold",
+      "flow": {
+        "change": "transferred",
+        "resource": "bread",
+        "event": "sell"
+      }
+    },
+    {
+      "name": "bread_eaten",
+      "flow": {
+        "change": "removed",
+        "resource": "bread"
+      }
+    },
+    {
+      "name": "capital_built",
+      "flow": {
+        "change": "made",
+        "resource": "capital"
+      }
+    },
+    {
+      "name": "capital_worn",
+      "flow": {
+        "change": "removed",
+        "resource": "capital"
+      }
+    },
+    {
+      "name": "wage_bill",
+      "flow": {
+        "change": "increase",
+        "property": "money",
+        "entity_type": "household",
+        "event": "hire"
+      }
+    },
+    {
+      "name": "sales_revenue",
+      "flow": {
+        "change": "increase",
+        "property": "money",
+        "entity_type": "bakery",
+        "event": "sell"
+      }
+    },
+    {
+      "name": "dividends_hh",
+      "flow": {
+        "change": "increase",
+        "property": "money",
+        "entity_type": "household",
+        "event": "pay"
+      }
+    },
+    {
+      "name": "foundings",
+      "flow": {
+        "change": "events",
+        "event": "found"
+      }
+    },
+    {
+      "name": "closures",
+      "flow": {
+        "change": "events",
+        "event": "close"
+      }
+    },
+    {
+      "name": "capital_state",
+      "stock": {
+        "entity_type": "state",
+        "resource": "capital"
+      }
+    },
+    {
+      "name": "bread_bakery",
+      "stock": {
+        "entity_type": "bakery",
+        "resource": "bread"
+      }
+    },
+    {
+      "name": "money_hh",
+      "total": {
+        "entity_type": "household",
+        "property": "money",
+        "over": "end"
+      }
+    },
+    {
+      "name": "money_state",
+      "total": {
+        "entity_type": "state",
+        "property": "money",
+        "over": "end"
+      }
+    },
+    {
+      "name": "unmet",
+      "total": {
+        "entity_type": "household",
+        "property": "unmet",
+        "over": "sum"
+      }
+    },
+    {
+      "name": "need",
+      "total": {
+        "entity_type": "household",
+        "property": "need_today",
+        "over": "sum"
+      }
+    },
+    {
+      "name": "unmet_noworker",
+      "total": {
+        "entity_type": "household",
+        "property": "unmet",
+        "over": "sum"
+      },
+      "where": {
+        "property": "hours",
+        "at_most": 0
+      }
+    },
+    {
+      "name": "need_noworker",
+      "total": {
+        "entity_type": "household",
+        "property": "need_today",
+        "over": "sum"
+      },
+      "where": {
+        "property": "hours",
+        "at_most": 0
+      }
+    }
+  ]
+}
