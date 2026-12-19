@@ -75,8 +75,14 @@ fn summaries_match_the_rows_pair_against_the_baseline_and_carry_the_causality_no
     }
 
     let note = output["note"].as_str().expect("note");
-    assert!(
-        note.contains("variance") && note.contains("causal"),
-        "{note}"
-    );
+    for word in [
+        "variance",
+        "causal",
+        "non-null",
+        "unadjusted",
+        "independent",
+        "nearest rank",
+    ] {
+        assert!(note.contains(word), "note lacks {word:?}: {note}");
+    }
 }
