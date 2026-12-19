@@ -301,3 +301,53 @@ fn stock_metric_totals_the_resource_held_by_the_entity_type_at_the_rows_tick() {
         assert!(row["value"].is_i64(), "whole number: {row}");
     }
 }
+
+// Hand table for tests/where-village.json, property unmet (group A: 2 households, group B: 3 with 3).
+//   day:                          1   2   3   4   5   6
+//   unmet of each A household:    0   0   0   1   2   2
+//   unmet of each B household:    3   3   3   3   3   3
+//   daily total, all households:  9   9   9  11  13  13
+//   daily total, unmet >= 2:      9   9   9   9  13  13   (A joins on day 5)
+//   metric                       tick 3   tick 6
+//   end                             9       13
+//   sum                            27       37    (9+9+9; 11+13+13)
+//   sum, where unmet >= 2          27       35    (9+9+9; 9+13+13)
+#[test]
+fn total_metric_gives_the_end_of_window_sum_or_the_daily_sum_over_the_window() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/where-village.json"
+    ))
+    .expect("where-village manifest");
+    let experiment = r#"{
+      "manifest": "tests/where-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{"name": "base", "overrides": []}],
+      "sweeps": [],
+      "metrics": [
+        {"name": "end", "total": {"entity_type": "household", "property": "unmet", "over": "end"}},
+        {"name": "sum", "total": {"entity_type": "household", "property": "unmet", "over": "sum"}},
+        {"name": "sum_urgent", "total": {"entity_type": "household", "property": "unmet", "over": "sum"}, "where": {"property": "unmet", "at_least": 2}}
+      ]
+    }"#;
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(experiment, &manifest, &catalogue).expect("valid");
+    let text = run_in_order(&experiment, &catalogue, &[0]).expect("runs");
+    let output: Value = serde_json::from_str(&text).expect("JSON");
+    let value = |metric: &str, tick: i64| -> Value {
+        output["rows"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|r| r["metric"] == metric && r["tick"] == tick)
+            .unwrap_or_else(|| panic!("no row {metric} at {tick}"))["value"]
+            .clone()
+    };
+    for (metric, at3, at6) in [("end", 9, 13), ("sum", 27, 37), ("sum_urgent", 27, 35)] {
+        assert_eq!(value(metric, 3), at3, "{metric} at 3");
+        assert_eq!(value(metric, 6), at6, "{metric} at 6");
+        assert!(value(metric, 6).is_i64(), "{metric} is whole");
+    }
+}
