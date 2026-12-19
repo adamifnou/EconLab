@@ -1,6 +1,7 @@
 //! Runs a manifest over many seeds and scenarios and summarises the results.
 
 mod experiment;
+mod output;
 mod run;
 mod statistics;
 
