@@ -53,7 +53,7 @@ Needed by the docking tickets (36, 43), by the direction tests the smarter-agent
    - The `seed` in each run replaces the manifest's seed. Every scenario runs on every seed.
    - Each sweep value adds one scenario after the listed ones, named `<sweep name>=<value>`, the value written plainly: numbers and booleans as JSON, text bare (`batch=3`, `rule=fixed`).
    - `count` records the living entities of a type. `distribution` records `<name>.min`, `.p10`, `.p25`, `.median`, `.p75`, `.p90`, `.max`, `.mean`, `.sd`, `.gini` over a whole-number property of the living entities of a type; a statistic that is undefined (no living entities, or Gini of negative values or a zero total) is `null`.
-   - Refused before any run: unknown module or parameter, a value the module refuses, unknown entity type or property, a non-whole-number property, no seeds, a repeated seed or scenario name, an unknown baseline, `days` of 0, unknown fields.
+   - Refused before any run: unknown module or parameter, a value the module refuses, unknown entity type or property, a non-whole-number property, no seeds, a repeated seed or scenario name, an unknown baseline, `days` of 0, unknown fields, a metric setting both or neither of `count` and `distribution`, a repeated metric name, colliding row names, a distribution over an optional property.
    - Rows are recorded after every tick, in the order scenario, seed, tick, metric (as listed). Summaries are per scenario, metric and tick across seeds, over the non-null values; paired differences against the baseline use the seeds where both are non-null.
 
 ## Progress
