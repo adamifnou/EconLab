@@ -261,7 +261,7 @@ fn flow(world: &World, spec: &FlowSpec, events: &[Event]) -> Option<i64> {
                         amount,
                         ..
                     },
-                ) => (entity, resource, Some(*amount)),
+                ) => (entity, resource.as_str(), Some(*amount)),
                 (
                     FlowChange::Made,
                     Change::Transformed {
@@ -269,11 +269,24 @@ fn flow(world: &World, spec: &FlowSpec, events: &[Event]) -> Option<i64> {
                     },
                 ) => (
                     entity,
-                    &spec.resource,
+                    spec.target(),
                     outputs
                         .iter()
-                        .filter(|(name, _)| *name == spec.resource)
+                        .filter(|(name, _)| name == spec.target())
                         .try_fold(0_i64, |sum, (_, amount)| sum.checked_add(*amount)),
+                ),
+                (
+                    FlowChange::Increase,
+                    Change::Property {
+                        entity,
+                        name,
+                        before: Value::Integer(before),
+                        after: Value::Integer(after),
+                    },
+                ) => (
+                    entity,
+                    name.as_str(),
+                    after.checked_sub(*before).map(|d| d.max(0)),
                 ),
                 _ => return None,
             };
@@ -281,7 +294,7 @@ fn flow(world: &World, spec: &FlowSpec, events: &[Event]) -> Option<i64> {
                 .entity_type
                 .as_ref()
                 .is_none_or(|t| world.type_name(*holder).is_ok_and(|name| name == t));
-            (*resource == spec.resource && typed).then_some(amount)
+            (resource == spec.target() && typed).then_some(amount)
         })
         .try_fold(0_i64, |sum, amount| sum.checked_add(amount?))
 }

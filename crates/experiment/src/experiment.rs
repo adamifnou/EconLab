@@ -50,6 +50,11 @@ pub enum ExperimentError {
     },
     UnknownEntityType(String),
     UnknownResource(String),
+    /// A flow sets the wrong mix of resource, property and entity type.
+    BadFlow {
+        metric: String,
+        reason: &'static str,
+    },
     UnknownProperty {
         entity_type: String,
         property: String,
@@ -99,6 +104,7 @@ impl fmt::Display for ExperimentError {
                     "metric `{name}` must set exactly one of count, distribution, stock, total and flow"
                 )
             }
+            Self::BadFlow { metric, reason } => write!(f, "flow metric `{metric}`: {reason}"),
             Self::UnknownResource(name) => {
                 write!(f, "resource `{name}` is not in the manifest")
             }
@@ -205,6 +211,8 @@ pub enum FlowChange {
     Transferred,
     /// Transform outputs only, filtered by the transforming entity's type.
     Made,
+    /// Rises of a whole-number property; falls are ignored.
+    Increase,
 }
 
 /// The amounts of one change kind over the window, narrowed by event kind and holder type.
@@ -212,11 +220,26 @@ pub enum FlowChange {
 #[serde(deny_unknown_fields)]
 pub struct FlowSpec {
     pub change: FlowChange,
-    pub resource: String,
+    /// Every change kind but `increase` names a resource.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
+    /// Only `increase` names a property.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub property: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entity_type: Option<String>,
+}
+
+impl FlowSpec {
+    /// The resource or property the flow follows; validation guarantees exactly one.
+    pub(crate) fn target(&self) -> &str {
+        self.resource
+            .as_ref()
+            .or(self.property.as_ref())
+            .expect("validated flow")
+    }
 }
 
 /// The one kind a metric sets.
@@ -433,7 +456,7 @@ impl Experiment {
                 (&spec.entity_type[..], None)
             }
             Some(Kind::Total(spec)) => (&spec.entity_type[..], Some(&spec.property)),
-            Some(Kind::Flow(spec)) => return self.check_flow(spec),
+            Some(Kind::Flow(spec)) => return self.check_flow(&metric.name, spec),
             None => return Err(ExperimentError::BadMetric(metric.name.clone())),
         };
         let declared = self
@@ -451,20 +474,37 @@ impl Experiment {
         }
     }
 
-    fn check_flow(&self, spec: &FlowSpec) -> Result<(), ExperimentError> {
-        if !self
-            .manifest
-            .resources
-            .iter()
-            .any(|r| r.name == spec.resource)
-        {
-            return Err(ExperimentError::UnknownResource(spec.resource.clone()));
+    fn check_flow(&self, metric: &str, spec: &FlowSpec) -> Result<(), ExperimentError> {
+        let bad = |reason: &'static str| ExperimentError::BadFlow {
+            metric: metric.to_string(),
+            reason,
+        };
+        let declared = match &spec.entity_type {
+            Some(name) => Some(
+                self.manifest
+                    .entity_types
+                    .iter()
+                    .find(|t| t.name == *name)
+                    .ok_or_else(|| ExperimentError::UnknownEntityType(name.clone()))?,
+            ),
+            None => None,
+        };
+        if spec.change == FlowChange::Increase {
+            let (None, Some(property), Some(declared)) = (&spec.resource, &spec.property, declared)
+            else {
+                return Err(bad(
+                    "an increase needs a property and an entity_type, and no resource",
+                ));
+            };
+            return self.check_property(declared, property);
         }
-        match &spec.entity_type {
-            Some(name) if !self.manifest.entity_types.iter().any(|t| t.name == *name) => {
-                Err(ExperimentError::UnknownEntityType(name.clone()))
-            }
-            _ => Ok(()),
+        let (Some(resource), None) = (&spec.resource, &spec.property) else {
+            return Err(bad("this change needs a resource and no property"));
+        };
+        if self.manifest.resources.iter().any(|r| r.name == *resource) {
+            Ok(())
+        } else {
+            Err(ExperimentError::UnknownResource(resource.clone()))
         }
     }
 

@@ -42,3 +42,4 @@ Design, settled:
 - [x] B6 `flow` added/removed/expired from each tick's events, filtered by resource, holder type and event kind.
 - [x] B7 `flow` transferred, filtered by receiver type and event.
 - [x] B8 `flow` made: outputs of transformations only.
+- [x] B9 `flow` increase: positive property changes on a type, falls ignored.
