@@ -32,3 +32,45 @@ fn valid_experiment_parses_with_listed_scenarios_then_sweep_values_and_its_seeds
     );
     assert_eq!(experiment.seeds(), &[1, 2, 3]);
 }
+
+#[test]
+fn every_refusal_is_an_error_whose_text_names_the_offending_thing() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    ))
+    .expect("example manifest");
+    let override_target = r#""module": "recipe", "parameter": "good_per_batch", "value""#;
+    let sweep_target = r#""module": "recipe", "parameter": "good_per_batch", "values""#;
+    // (what is wrong, text to replace, replacement, word the error must contain)
+    let cases = [
+        ("unknown override module", override_target, r#""module": "no_such_module", "parameter": "good_per_batch", "value""#, "no_such_module"),
+        ("unknown override parameter", override_target, r#""module": "recipe", "parameter": "no_such_parameter", "value""#, "no_such_parameter"),
+        ("override value refused", r#"{"Integer": 6}"#, r#"{"String": "six"}"#, "good_per_batch"),
+        ("unknown sweep module", sweep_target, r#""module": "no_such_module", "parameter": "good_per_batch", "values""#, "no_such_module"),
+        ("unknown sweep parameter", sweep_target, r#""module": "recipe", "parameter": "no_such_parameter", "values""#, "no_such_parameter"),
+        ("sweep value refused", r#"[{"Integer": 3}, {"Integer": 5}]"#, r#"[{"String": "three"}, {"Integer": 5}]"#, "good_per_batch"),
+        ("unknown entity type in count", r#""count": "household""#, r#""count": "ghost""#, "ghost"),
+        ("unknown entity type in distribution", r#""entity_type": "household""#, r#""entity_type": "ghost""#, "ghost"),
+        ("unknown property", r#""property": "unmet""#, r#""property": "nonesuch""#, "nonesuch"),
+        ("non-whole-number property", r#""entity_type": "household", "property": "unmet""#, r#""entity_type": "bakery", "property": "owner""#, "owner"),
+        ("no seeds", "[1, 2, 3]", "[]", "seeds"),
+        ("repeated seed", "[1, 2, 3]", "[1, 2, 2]", "2"),
+        ("repeated scenario name", r#""big batches""#, r#""base""#, "base"),
+        ("scenario name repeated by a sweep", r#""big batches""#, r#""batch=3""#, "batch=3"),
+        ("unknown baseline", r#""baseline": "base""#, r#""baseline": "nobody""#, "nobody"),
+        ("zero days", r#""days": 30"#, r#""days": 0"#, "days"),
+        ("unknown field", r#""days": 30,"#, r#""days": 30, "colour": "red","#, "colour"),
+    ];
+    for (what, from, to, word) in cases {
+        assert!(EXPERIMENT.contains(from), "{what}: bad case, text not found");
+        let text = EXPERIMENT.replacen(from, to, 1);
+        match Experiment::from_text(&text, &manifest, &catalogue()) {
+            Ok(_) => panic!("{what}: accepted"),
+            Err(e) => {
+                let shown = e.to_string();
+                assert!(shown.contains(word), "{what}: {shown:?} lacks {word:?}");
+            }
+        }
+    }
+}
