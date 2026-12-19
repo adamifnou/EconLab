@@ -265,7 +265,7 @@ fn bad_stock_total_flow_and_where_metrics_are_refused_with_their_own_errors() {
         ("flow of an unknown type", r#""flow": {"change": "added", "resource": "bread", "entity_type": "nobody"}"#.to_string(), no_type),
         ("total of an unknown property", format!(r#""total": {{{hh}, "property": "nope", "over": "sum"}}"#), no_property),
         ("total of an optional property", r#""total": {"entity_type": "bakery", "property": "owner", "over": "end"}"#.to_string(), optional),
-        ("where on an unknown property", format!(r#""count": "household", "where": {{"property": "nope", "at_least": 1}}"#), no_property),
+        ("where on an unknown property", r#""count": "household", "where": {"property": "nope", "at_least": 1}"#.to_string(), no_property),
         ("where on an optional property", r#""count": "bakery", "where": {"property": "owner", "at_least": 1}"#.to_string(), optional),
         ("total where on an unknown property", format!(r#""total": {{{hh}, "property": "unmet", "over": "end"}}, "where": {{"property": "nope"}}"#), no_property),
         ("increase of an unknown property", format!(r#""flow": {{"change": "increase", {hh}, "property": "nope"}}"#), no_property),
