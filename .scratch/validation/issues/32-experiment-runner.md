@@ -1,6 +1,6 @@
 # 32: Run a manifest over many seeds and scenarios, with statistics
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 27
 **SRS:** 17.1 to 17.3, 2.4, 22 (Phase 5 items brought forward), AC-05
@@ -15,15 +15,15 @@ Needed by the docking tickets (36, 43), by the direction tests the smarter-agent
 
 ## Acceptance criteria
 
-- [ ] Every scenario runs on the same seed list.
-- [ ] The same experiment file gives byte-identical output, whatever order the runs execute in.
-- [ ] Each output records the SRS 17.1 metadata: engine and module versions, manifest hash, seed, SipHash-2-4, environment.
-- [ ] Hand-worked values: {0,0,0,10} has Gini 0.75; {1,2,3,4,5} has mean 3, sd 1.5811 and 95% CI [1.037, 4.963]; percentiles use nearest rank, as in the benchmark.
-- [ ] A scenario identical to the baseline gives a paired difference of exactly 0 with a zero-width CI.
-- [ ] Bad overrides or metrics are refused before any run.
-- [ ] Floats appear only in derived statistics; an ADR records this.
-- [ ] The output says paired seeds are a variance-reduction method, not proof of causality (SRS 17.3).
-- [ ] The economist reviewer passes it.
+- [x] Every scenario runs on the same seed list.
+- [x] The same experiment file gives byte-identical output, whatever order the runs execute in.
+- [x] Each output records the SRS 17.1 metadata: engine and module versions, manifest hash, seed, SipHash-2-4, environment.
+- [x] Hand-worked values: {0,0,0,10} has Gini 0.75; {1,2,3,4,5} has mean 3, sd 1.5811 and 95% CI [1.037, 4.963]; percentiles use nearest rank, as in the benchmark.
+- [x] A scenario identical to the baseline gives a paired difference of exactly 0 with a zero-width CI.
+- [x] Bad overrides or metrics are refused before any run.
+- [x] Floats appear only in derived statistics; an ADR records this.
+- [x] The output says paired seeds are a variance-reduction method, not proof of causality (SRS 17.3).
+- [x] The economist reviewer passes it.
 
 ## Decisions
 
