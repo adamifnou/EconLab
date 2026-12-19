@@ -1,4 +1,4 @@
-use econlab_experiment::Experiment;
+use econlab_experiment::{Experiment, ExperimentError};
 use econlab_mechanisms::catalogue;
 
 const EXPERIMENT: &str = r#"{
@@ -208,4 +208,116 @@ fn a_distribution_over_an_optional_property_is_refused() {
             );
         }
     }
+}
+
+#[test]
+fn sampling_interval_of_zero_or_not_dividing_the_days_is_refused_with_its_own_error() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    ))
+    .expect("example manifest");
+    let with = |days: u32, every: u32| {
+        let text = EXPERIMENT.replacen(
+            r#""days": 30,"#,
+            &format!(r#""days": {days}, "every": {every},"#),
+            1,
+        );
+        Experiment::from_text(&text, &manifest, &catalogue())
+    };
+    assert!(matches!(with(30, 0), Err(ExperimentError::ZeroEvery)));
+    assert!(matches!(
+        with(7, 3),
+        Err(ExperimentError::DaysNotMultiple { days: 7, every: 3 })
+    ));
+    assert!(with(6, 3).is_ok());
+}
+
+#[test]
+fn bad_stock_total_flow_and_where_metrics_are_refused_with_their_own_errors() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    ))
+    .expect("example manifest");
+    let prefix = &EXPERIMENT[..EXPERIMENT.find(r#""metrics""#).expect("metrics")];
+    let hh = r#""entity_type": "household""#;
+    type Expect = fn(&ExperimentError) -> bool;
+    let flow_bad: Expect =
+        |e| matches!(e, ExperimentError::BadFlow { metric, .. } if metric == "m");
+    let bad_metric: Expect = |e| *e == ExperimentError::BadMetric("m".to_string());
+    let where_not_allowed: Expect = |e| *e == ExperimentError::WhereNotAllowed("m".to_string());
+    let unreadable: Expect = |e| matches!(e, ExperimentError::Unreadable(_));
+    let resource: Expect = |e| *e == ExperimentError::UnknownResource("gold".to_string());
+    let no_type: Expect = |e| *e == ExperimentError::UnknownEntityType("nobody".to_string());
+    let no_property: Expect =
+        |e| matches!(e, ExperimentError::UnknownProperty { property, .. } if property == "nope");
+    let optional: Expect =
+        |e| matches!(e, ExperimentError::OptionalProperty { property, .. } if property == "owner");
+    // (what is wrong, the metric's JSON members after "name": "m", expected error)
+    let cases: Vec<(&str, String, Expect)> = vec![
+        ("count and stock", format!(r#""count": "household", "stock": {{{hh}, "resource": "bread"}}"#), bad_metric),
+        ("stock and flow", format!(r#""stock": {{{hh}, "resource": "bread"}}, "flow": {{"change": "events"}}"#), bad_metric),
+        ("stock of an unknown resource", format!(r#""stock": {{{hh}, "resource": "gold"}}"#), resource),
+        ("flow of an unknown resource", r#""flow": {"change": "added", "resource": "gold"}"#.to_string(), resource),
+        ("stock of an unknown type", r#""stock": {"entity_type": "nobody", "resource": "bread"}"#.to_string(), no_type),
+        ("total of an unknown type", r#""total": {"entity_type": "nobody", "property": "unmet", "over": "end"}"#.to_string(), no_type),
+        ("flow of an unknown type", r#""flow": {"change": "added", "resource": "bread", "entity_type": "nobody"}"#.to_string(), no_type),
+        ("total of an unknown property", format!(r#""total": {{{hh}, "property": "nope", "over": "sum"}}"#), no_property),
+        ("total of an optional property", r#""total": {"entity_type": "bakery", "property": "owner", "over": "end"}"#.to_string(), optional),
+        ("where on an unknown property", r#""count": "household", "where": {"property": "nope", "at_least": 1}"#.to_string(), no_property),
+        ("where on an optional property", r#""count": "bakery", "where": {"property": "owner", "at_least": 1}"#.to_string(), optional),
+        ("total where on an unknown property", format!(r#""total": {{{hh}, "property": "unmet", "over": "end"}}, "where": {{"property": "nope"}}"#), no_property),
+        ("increase of an unknown property", format!(r#""flow": {{"change": "increase", {hh}, "property": "nope"}}"#), no_property),
+        ("increase without property", format!(r#""flow": {{"change": "increase", {hh}}}"#), flow_bad),
+        ("increase with a resource", format!(r#""flow": {{"change": "increase", {hh}, "property": "money", "resource": "bread"}}"#), flow_bad),
+        ("increase without entity_type", r#""flow": {"change": "increase", "property": "money"}"#.to_string(), flow_bad),
+        ("added without resource", r#""flow": {"change": "added"}"#.to_string(), flow_bad),
+        ("added with a property", r#""flow": {"change": "added", "resource": "bread", "property": "money"}"#.to_string(), flow_bad),
+        ("events with a resource", r#""flow": {"change": "events", "resource": "bread"}"#.to_string(), flow_bad),
+        ("events with a property", r#""flow": {"change": "events", "property": "money"}"#.to_string(), flow_bad),
+        ("events with an entity_type", format!(r#""flow": {{"change": "events", {hh}}}"#), flow_bad),
+        ("bad over", format!(r#""total": {{{hh}, "property": "unmet", "over": "weekly"}}"#), unreadable),
+        ("bad change", r#""flow": {"change": "sideways", "resource": "bread"}"#.to_string(), unreadable),
+        ("where on a flow", r#""flow": {"change": "added", "resource": "bread"}, "where": {"property": "unmet", "at_least": 1}"#.to_string(), where_not_allowed),
+        ("where on a stock", format!(r#""stock": {{{hh}, "resource": "bread"}}, "where": {{"property": "unmet", "at_least": 1}}"#), where_not_allowed),
+    ];
+    for (what, members, expect) in cases {
+        let text = format!(r#"{prefix}"metrics": [{{"name": "m", {members}}}]}}"#);
+        match Experiment::from_text(&text, &manifest, &catalogue()) {
+            Ok(_) => panic!("{what}: accepted"),
+            Err(e) => assert!(expect(&e), "{what}: wrong error {e:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_where_with_no_bounds_or_with_at_least_above_at_most_is_refused_as_bad_where() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    ))
+    .expect("example manifest");
+    let prefix = &EXPERIMENT[..EXPERIMENT.find(r#""metrics""#).expect("metrics")];
+    for (what, filter) in [
+        ("no bounds", r#"{"property": "unmet"}"#),
+        (
+            "at_least above at_most",
+            r#"{"property": "unmet", "at_least": 3, "at_most": 2}"#,
+        ),
+    ] {
+        let text = format!(
+            r#"{prefix}"metrics": [{{"name": "m", "count": "household", "where": {filter}}}]}}"#
+        );
+        assert_eq!(
+            Experiment::from_text(&text, &manifest, &catalogue()).err(),
+            Some(ExperimentError::BadWhere("m".to_string())),
+            "{what}"
+        );
+    }
+    // Equal bounds are a valid single value.
+    let text = format!(
+        r#"{prefix}"metrics": [{{"name": "m", "count": "household", "where": {{"property": "unmet", "at_least": 2, "at_most": 2}}}}]}}"#
+    );
+    assert!(Experiment::from_text(&text, &manifest, &catalogue()).is_ok());
 }

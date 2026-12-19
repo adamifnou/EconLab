@@ -1,6 +1,6 @@
 # 48: The experiment runner measures stocks and flows, and samples by window
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (raised: it reads every transaction and money change, and every published figure and direction test rests on it, as with ticket 32)
 **Blocked by:** none
 **SRS:** 4.6, 16.4, 16.5, 17.1, 17.3
@@ -22,11 +22,11 @@ Design, settled:
 
 ## Acceptance criteria
 
-- [ ] Every kind equals a hand table on a tiny fixture world, over two 3-tick windows.
-- [ ] Flagship model, seed 1, 360 days, `every` 30: the runner equals `docs/research/2026-12-19-flagship/results/base.csv.gz` (seed 1, ticks 30–360) exactly, with the definitions from `probe/src/main.rs`, on: labour_supplied, labour_hired, labour_unemployed, bread_made, bread_sold, bread_eaten, capital_built, capital_worn, wage_bill, sales_revenue, dividends_hh, foundings, closures, capital_state, bread_bakery, money_hh, money_state, unmet, need, unmet_noworker, need_noworker.
-- [ ] Existing experiment files give identical rows and summaries. The metadata records `every`.
-- [ ] Bad metrics are refused before any run. Output is deterministic and does not depend on run order.
-- [ ] The economist reviewer passes the metric definitions.
+- [x] Every kind equals a hand table on a tiny fixture world, over two 3-tick windows.
+- [x] Flagship model, seed 1, 360 days, `every` 30: the runner equals `docs/research/2026-12-19-flagship/results/base.csv.gz` (seed 1, ticks 30–360) exactly, with the definitions from `probe/src/main.rs`, on: labour_supplied, labour_hired, labour_unemployed, bread_made, bread_sold, bread_eaten, capital_built, capital_worn, wage_bill, sales_revenue, dividends_hh, foundings, closures, capital_state, bread_bakery, money_hh, money_state, unmet, need, unmet_noworker, need_noworker.
+- [x] Existing experiment files give identical rows and summaries. The metadata records `every`.
+- [x] Bad metrics are refused before any run. Output is deterministic and does not depend on run order.
+- [x] The economist reviewer passes the metric definitions.
 
 ## Decisions
 
@@ -34,3 +34,17 @@ Design, settled:
 2. Triaged and approved by the economist on the user's delegation (2026-12-19). Period averages are needed because single-day snapshots are too noisy (report §4.6). Overrides are split off (ticket 51) to keep this ticket focused.
 
 ## Progress
+- [x] B1 sampling: `every` (default 1) writes rows at ticks n, 2n, …; metadata records it.
+- [x] B2 refusal: `every` 0 and `days` not a multiple of `every` are refused.
+- [x] B3 `where` filter on count and distribution (inclusive bounds, validated like a distribution property).
+- [x] B4 `stock`: checked sum of a resource over living entities of a type.
+- [x] B5 `total` over `end` or `sum` (daily sums with `where` applied each day), checked i64.
+- [x] B6 `flow` added/removed/expired from each tick's events, filtered by resource, holder type and event kind.
+- [x] B7 `flow` transferred, filtered by receiver type and event.
+- [x] B8 `flow` made: outputs of transformations only.
+- [x] B9 `flow` increase: positive property changes on a type, falls ignored.
+- [x] B10 `flow` events: count of events, optionally of one kind. Flows count only events of the current tick, so the tick-0 setup event (initial endowment, a stock) is outside every window.
+- [x] B12 flagship: CLI run of the flagship model, seed 1, 360 days, every 30, equals base.csv.gz on all 21 metrics (passed on first run; kept as protection).
+- [x] B11 refusals: bad stock, total, flow and where metrics are refused before any run (`where` only on count, distribution, total).
+- [x] Review fix: a `where` with no bounds or `at_least` above `at_most` is refused (BadWhere).
+- Reviews: reviewer and economist found nothing blocking; economist PASS on the metric definitions. Deferred findings (sent and used flows, event-name checks) filed as ticket 52. Fresh QA VERIFY: PASS.

@@ -1,9 +1,9 @@
-//! Runs every scenario on every seed and records the metrics after each tick.
+//! Runs every scenario on every seed and records the metrics after every `every`-th tick.
 
-use crate::experiment::STATISTICS;
+use crate::experiment::{FlowChange, FlowSpec, Kind, Metric, Over, STATISTICS, TotalSpec, Where};
 use crate::output;
 use crate::{Distribution, Experiment, ExperimentError};
-use econlab_kernel::{Value, World};
+use econlab_kernel::{Change, EntityId, Event, Value, World};
 use econlab_model::{ManifestError, Model, Module};
 use serde_json::{Value as Json, json};
 use std::fmt;
@@ -26,6 +26,12 @@ pub enum RunError {
         seed: u64,
         reason: String,
     },
+    /// A total no longer fits a whole number.
+    Overflow {
+        scenario: String,
+        seed: u64,
+        metric: String,
+    },
 }
 
 impl fmt::Display for RunError {
@@ -46,6 +52,16 @@ impl fmt::Display for RunError {
                 write!(
                     f,
                     "scenario `{scenario}` seed {seed} did not start: {reason}"
+                )
+            }
+            Self::Overflow {
+                scenario,
+                seed,
+                metric,
+            } => {
+                write!(
+                    f,
+                    "scenario `{scenario}` seed {seed}: metric `{metric}` overflows a whole number"
                 )
             }
             Self::Step {
@@ -113,27 +129,66 @@ fn run_one(
         seed,
         reason,
     })?;
+    let overflow = |metric: &Metric| RunError::Overflow {
+        scenario: scenario.to_string(),
+        seed,
+        metric: metric.name.clone(),
+    };
     let mut rows = vec![];
+    // Per metric: what it has accumulated since its last row.
+    let mut window = vec![0_i64; experiment.metrics.len()];
     for tick in 1..=experiment.days {
         model.step().map_err(|error| RunError::Step {
             scenario: scenario.to_string(),
             seed,
             reason: error.to_string(),
         })?;
-        model.take_events();
-        for metric in &experiment.metrics {
-            let values = match (&metric.count, &metric.distribution) {
-                (Some(entity_type), _) => {
-                    vec![(
-                        metric.name.clone(),
-                        json!(model.world().living(entity_type).count()),
-                    )]
+        let events = model.take_events();
+        for (metric, held) in experiment.metrics.iter().zip(&mut window) {
+            let daily = match metric.kind() {
+                Some(Kind::Total(spec)) if spec.over == Over::Sum => {
+                    total(model.world(), spec, metric.filter.as_ref())
                 }
-                (None, Some(spec)) => distribution(
-                    &metric.name,
-                    &whole_numbers(model.world(), &spec.entity_type, &spec.property),
-                ),
-                (None, None) => vec![],
+                Some(Kind::Flow(spec)) => flow(model.world(), spec, tick, &events),
+                _ => continue,
+            };
+            *held = daily
+                .and_then(|d| held.checked_add(d))
+                .ok_or_else(|| overflow(metric))?;
+        }
+        if !tick.is_multiple_of(experiment.every) {
+            continue;
+        }
+        for (metric, held) in experiment.metrics.iter().zip(&mut window) {
+            let world = model.world();
+            let values = match metric.kind() {
+                Some(Kind::Count(entity_type)) => {
+                    let kept = kept(world, entity_type, metric.filter.as_ref());
+                    vec![(metric.name.clone(), json!(kept.len()))]
+                }
+                Some(Kind::Distribution(spec)) => {
+                    let kept = kept(world, &spec.entity_type, metric.filter.as_ref());
+                    distribution(&metric.name, &whole_numbers(world, &kept, &spec.property))
+                }
+                Some(Kind::Stock(spec)) => {
+                    let kept = kept(world, &spec.entity_type, None);
+                    let total = kept.iter().try_fold(0_i64, |sum, &id| {
+                        sum.checked_add(world.stock(id, &spec.resource).unwrap_or(0))
+                    });
+                    let total = total.ok_or_else(|| overflow(metric))?;
+                    vec![(metric.name.clone(), json!(total))]
+                }
+                Some(Kind::Total(spec)) => {
+                    let value = if spec.over == Over::Sum {
+                        std::mem::take(held)
+                    } else {
+                        total(world, spec, metric.filter.as_ref())
+                            .ok_or_else(|| overflow(metric))?
+                    };
+                    vec![(metric.name.clone(), json!(value))]
+                }
+                Some(Kind::Flow(_)) => vec![(metric.name.clone(), json!(std::mem::take(held)))],
+                None => vec![],
             };
             for (name, value) in values {
                 rows.push(json!({
@@ -146,11 +201,123 @@ fn run_one(
     Ok(rows)
 }
 
-/// The property's whole-number values over the living entities of the type.
-fn whole_numbers(world: &World, entity_type: &str, property: &str) -> Vec<i64> {
+/// The living entities of the type that pass the filter (all of them when there is none).
+fn kept(world: &World, entity_type: &str, filter: Option<&Where>) -> Vec<EntityId> {
     world
         .living(entity_type)
-        .filter_map(|id| match world.property(id, property) {
+        .filter(|&id| {
+            filter.is_none_or(|f| match world.property(id, &f.property) {
+                Ok(Value::Integer(n)) => {
+                    f.at_least.is_none_or(|low| n >= low) && f.at_most.is_none_or(|high| n <= high)
+                }
+                _ => false,
+            })
+        })
+        .collect()
+}
+
+/// The amounts of the flow's change in this tick's events; `None` on overflow.
+fn flow(world: &World, spec: &FlowSpec, tick: u64, events: &[Event]) -> Option<i64> {
+    // Setup events (tick 0, drained by the first step) precede the window.
+    // shortcut: event names are matched as text, since the manifest lists none to check them
+    // against; a misspelt one counts nothing. Upgrade with ticket 52.
+    let events = events.iter().filter(|event| {
+        event.info.tick == tick
+            && spec
+                .event
+                .as_ref()
+                .is_none_or(|kind| *kind == event.info.kind)
+    });
+    if spec.change == FlowChange::Events {
+        return i64::try_from(events.count()).ok();
+    }
+    events
+        .flat_map(|event| &event.changes)
+        .filter_map(|change| {
+            // The holder whose type the metric filters on: the receiver of a transfer.
+            let (holder, resource, amount) = match (spec.change, change) {
+                (
+                    FlowChange::Added,
+                    Change::Added {
+                        entity,
+                        resource,
+                        amount,
+                    },
+                )
+                | (
+                    FlowChange::Removed,
+                    Change::Removed {
+                        entity,
+                        resource,
+                        amount,
+                    },
+                )
+                | (
+                    FlowChange::Expired,
+                    Change::Expired {
+                        entity,
+                        resource,
+                        amount,
+                    },
+                )
+                | (
+                    FlowChange::Transferred,
+                    Change::Transferred {
+                        to: entity,
+                        resource,
+                        amount,
+                        ..
+                    },
+                ) => (entity, resource.as_str(), Some(*amount)),
+                (
+                    FlowChange::Made,
+                    Change::Transformed {
+                        entity, outputs, ..
+                    },
+                ) => (
+                    entity,
+                    spec.target(),
+                    outputs
+                        .iter()
+                        .filter(|(name, _)| name == spec.target())
+                        .try_fold(0_i64, |sum, (_, amount)| sum.checked_add(*amount)),
+                ),
+                (
+                    FlowChange::Increase,
+                    Change::Property {
+                        entity,
+                        name,
+                        before: Value::Integer(before),
+                        after: Value::Integer(after),
+                    },
+                ) => (
+                    entity,
+                    name.as_str(),
+                    after.checked_sub(*before).map(|d| d.max(0)),
+                ),
+                _ => return None,
+            };
+            let typed = spec
+                .entity_type
+                .as_ref()
+                .is_none_or(|t| world.type_name(*holder).is_ok_and(|name| name == t));
+            (resource == spec.target() && typed).then_some(amount)
+        })
+        .try_fold(0_i64, |sum, amount| sum.checked_add(amount?))
+}
+
+/// The property summed over the kept entities now; `None` on overflow.
+fn total(world: &World, spec: &TotalSpec, filter: Option<&Where>) -> Option<i64> {
+    let kept = kept(world, &spec.entity_type, filter);
+    whole_numbers(world, &kept, &spec.property)
+        .into_iter()
+        .try_fold(0_i64, i64::checked_add)
+}
+
+/// The property's whole-number values over the entities.
+fn whole_numbers(world: &World, ids: &[EntityId], property: &str) -> Vec<i64> {
+    ids.iter()
+        .filter_map(|&id| match world.property(id, property) {
             Ok(Value::Integer(n)) => Some(n),
             _ => None,
         })

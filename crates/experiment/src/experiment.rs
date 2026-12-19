@@ -1,6 +1,6 @@
 //! The experiment file: scenarios, sweeps, seeds and metrics over one manifest.
 
-use econlab_kernel::{Value, ValueType};
+use econlab_kernel::{EntityType, Value, ValueType};
 use econlab_model::{Manifest, ManifestError, ManifestFileError, Model, Module};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -19,6 +19,12 @@ pub enum ExperimentError {
     NoSeeds,
     RepeatedSeed(u64),
     ZeroDays,
+    ZeroEvery,
+    /// The last tick would not be sampled.
+    DaysNotMultiple {
+        days: u64,
+        every: u64,
+    },
     RepeatedScenario(String),
     UnknownBaseline(String),
     UnknownScenario(String),
@@ -32,7 +38,7 @@ pub enum ExperimentError {
         scenario: String,
         reason: ManifestError,
     },
-    /// A metric must set exactly one of `count` and `distribution`.
+    /// A metric must set exactly one of `count`, `distribution`, `stock`, `total` and `flow`.
     BadMetric(String),
     RepeatedMetric(String),
     /// Two metrics would write rows under the same name.
@@ -43,6 +49,16 @@ pub enum ExperimentError {
         property: String,
     },
     UnknownEntityType(String),
+    UnknownResource(String),
+    /// Only count, distribution and total metrics take a `where`.
+    WhereNotAllowed(String),
+    /// A `where` needs at least one bound, and `at_least` may not exceed `at_most`.
+    BadWhere(String),
+    /// A flow sets the wrong mix of resource, property and entity type.
+    BadFlow {
+        metric: String,
+        reason: &'static str,
+    },
     UnknownProperty {
         entity_type: String,
         property: String,
@@ -61,6 +77,10 @@ impl fmt::Display for ExperimentError {
             Self::NoSeeds => write!(f, "the experiment lists no seeds"),
             Self::RepeatedSeed(seed) => write!(f, "seed {seed} is listed twice"),
             Self::ZeroDays => write!(f, "days must be at least 1"),
+            Self::ZeroEvery => write!(f, "every must be at least 1"),
+            Self::DaysNotMultiple { days, every } => {
+                write!(f, "days ({days}) must be a multiple of every ({every})")
+            }
             Self::RepeatedScenario(name) => write!(f, "scenario name `{name}` is used twice"),
             Self::UnknownBaseline(name) => write!(f, "baseline `{name}` is not a scenario"),
             Self::UnknownScenario(name) => write!(f, "there is no scenario `{name}`"),
@@ -85,8 +105,22 @@ impl fmt::Display for ExperimentError {
             Self::BadMetric(name) => {
                 write!(
                     f,
-                    "metric `{name}` must set exactly one of count and distribution"
+                    "metric `{name}` must set exactly one of count, distribution, stock, total and flow"
                 )
+            }
+            Self::BadFlow { metric, reason } => write!(f, "flow metric `{metric}`: {reason}"),
+            Self::BadWhere(name) => write!(
+                f,
+                "metric `{name}` has a where with no bounds, or at_least above at_most"
+            ),
+            Self::WhereNotAllowed(name) => {
+                write!(
+                    f,
+                    "metric `{name}` cannot have a where: only count, distribution and total take one"
+                )
+            }
+            Self::UnknownResource(name) => {
+                write!(f, "resource `{name}` is not in the manifest")
             }
             Self::UnknownEntityType(name) => {
                 write!(f, "entity type `{name}` is not in the manifest")
@@ -146,7 +180,97 @@ pub struct DistributionSpec {
     pub property: String,
 }
 
-/// Either `count` or `distribution` is set.
+/// Keeps entities whose whole-number property is within the inclusive bounds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Where {
+    pub property: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_least: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_most: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StockSpec {
+    pub entity_type: String,
+    pub resource: String,
+}
+
+/// What a total reports: the sum at the row's tick, or the daily sums added up over the window.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Over {
+    End,
+    Sum,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TotalSpec {
+    pub entity_type: String,
+    pub property: String,
+    pub over: Over,
+}
+
+/// Which kind of resource change a flow adds up.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FlowChange {
+    Added,
+    /// Every removal, not only consumption.
+    Removed,
+    Expired,
+    /// Gross volume moved, counted by the receiver's type.
+    Transferred,
+    /// Transformation outputs only (inputs are not counted), by the transforming entity's type.
+    Made,
+    /// The sum of positive per-write changes of a whole-number property, so it is gross if a
+    /// mechanism writes twice in one event, and starting values at creation are not counted.
+    /// For a level property it measures rises in the level, not a flow.
+    Increase,
+    /// Counts events; names no resource, property or entity type.
+    Events,
+}
+
+/// The amounts of one change kind over the window, narrowed by event kind and holder type.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlowSpec {
+    pub change: FlowChange,
+    /// Every change kind but `increase` names a resource.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
+    /// Only `increase` names a property.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub property: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity_type: Option<String>,
+}
+
+impl FlowSpec {
+    /// The resource or property the flow follows; validation guarantees exactly one.
+    pub(crate) fn target(&self) -> &str {
+        self.resource
+            .as_ref()
+            .or(self.property.as_ref())
+            .expect("validated flow")
+    }
+}
+
+/// The one kind a metric sets.
+pub(crate) enum Kind<'a> {
+    Count(&'a str),
+    Distribution(&'a DistributionSpec),
+    Stock(&'a StockSpec),
+    Total(&'a TotalSpec),
+    Flow(&'a FlowSpec),
+}
+
+/// Exactly one of `count`, `distribution`, `stock`, `total` and `flow` is set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metric {
@@ -155,6 +279,33 @@ pub struct Metric {
     pub count: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub distribution: Option<DistributionSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock: Option<StockSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<TotalSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<FlowSpec>,
+    #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
+    pub filter: Option<Where>,
+}
+
+impl Metric {
+    /// `None` unless exactly one kind is set.
+    pub(crate) fn kind(&self) -> Option<Kind<'_>> {
+        let mut kinds = [
+            self.count.as_deref().map(Kind::Count),
+            self.distribution.as_ref().map(Kind::Distribution),
+            self.stock.as_ref().map(Kind::Stock),
+            self.total.as_ref().map(Kind::Total),
+            self.flow.as_ref().map(Kind::Flow),
+        ]
+        .into_iter()
+        .flatten();
+        match (kinds.next(), kinds.next()) {
+            (Some(kind), None) => Some(kind),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -164,11 +315,17 @@ struct File {
     #[allow(dead_code)]
     manifest: String,
     days: u64,
+    #[serde(default = "one")]
+    every: u64,
     seeds: Vec<u64>,
     baseline: String,
     scenarios: Vec<Scenario>,
     sweeps: Vec<Sweep>,
     metrics: Vec<Metric>,
+}
+
+fn one() -> u64 {
+    1
 }
 
 /// The manifest path the experiment file names, relative to that file.
@@ -187,6 +344,8 @@ pub fn manifest_path(experiment: &str) -> Result<String, ExperimentError> {
 pub struct Experiment {
     pub manifest: Manifest,
     pub days: u64,
+    /// Rows are written at ticks that are multiples of this.
+    pub every: u64,
     pub baseline: String,
     pub metrics: Vec<Metric>,
     seeds: Vec<u64>,
@@ -220,6 +379,7 @@ impl Experiment {
         let experiment = Experiment {
             manifest,
             days: file.days,
+            every: file.every,
             baseline: file.baseline,
             metrics: file.metrics,
             seeds: file.seeds,
@@ -232,6 +392,15 @@ impl Experiment {
     fn validate(&self, catalogue: &[Module]) -> Result<(), ExperimentError> {
         if self.days == 0 {
             return Err(ExperimentError::ZeroDays);
+        }
+        if self.every == 0 {
+            return Err(ExperimentError::ZeroEvery);
+        }
+        if !self.days.is_multiple_of(self.every) {
+            return Err(ExperimentError::DaysNotMultiple {
+                days: self.days,
+                every: self.every,
+            });
         }
         let Some(first_seed) = self.seeds.first() else {
             return Err(ExperimentError::NoSeeds);
@@ -256,9 +425,11 @@ impl Experiment {
                 return Err(ExperimentError::RepeatedMetric(metric.name.clone()));
             }
             self.check_metric(metric)?;
-            let names = match metric.distribution {
-                Some(_) => STATISTICS.map(|s| format!("{}.{s}", metric.name)).to_vec(),
-                None => vec![metric.name.clone()],
+            let names = match metric.kind() {
+                Some(Kind::Distribution(_)) => {
+                    STATISTICS.map(|s| format!("{}.{s}", metric.name)).to_vec()
+                }
+                _ => vec![metric.name.clone()],
             };
             for name in names {
                 if rows.contains(&name) {
@@ -278,36 +449,111 @@ impl Experiment {
     }
 
     fn check_metric(&self, metric: &Metric) -> Result<(), ExperimentError> {
-        let (entity_type, property) = match (&metric.count, &metric.distribution) {
-            (Some(entity_type), None) => (entity_type, None),
-            (None, Some(spec)) => (&spec.entity_type, Some(&spec.property)),
-            _ => return Err(ExperimentError::BadMetric(metric.name.clone())),
+        if metric.filter.is_some() && matches!(metric.kind(), Some(Kind::Stock(_) | Kind::Flow(_)))
+        {
+            return Err(ExperimentError::WhereNotAllowed(metric.name.clone()));
+        }
+        let (entity_type, property) = match metric.kind() {
+            Some(Kind::Count(entity_type)) => (entity_type, None),
+            Some(Kind::Distribution(spec)) => (&spec.entity_type[..], Some(&spec.property)),
+            Some(Kind::Stock(spec)) => {
+                if !self
+                    .manifest
+                    .resources
+                    .iter()
+                    .any(|r| r.name == spec.resource)
+                {
+                    return Err(ExperimentError::UnknownResource(spec.resource.clone()));
+                }
+                (&spec.entity_type[..], None)
+            }
+            Some(Kind::Total(spec)) => (&spec.entity_type[..], Some(&spec.property)),
+            Some(Kind::Flow(spec)) => return self.check_flow(&metric.name, spec),
+            None => return Err(ExperimentError::BadMetric(metric.name.clone())),
         };
         let declared = self
             .manifest
             .entity_types
             .iter()
             .find(|t| t.name == *entity_type)
-            .ok_or_else(|| ExperimentError::UnknownEntityType(entity_type.clone()))?;
-        let Some(property) = property else {
+            .ok_or_else(|| ExperimentError::UnknownEntityType(entity_type.to_string()))?;
+        if let Some(property) = property {
+            self.check_property(declared, property)?;
+        }
+        let Some(filter) = &metric.filter else {
             return Ok(());
         };
-        let found = declared.properties.iter().find(|p| p.name == *property);
+        self.check_property(declared, &filter.property)?;
+        let bad = match (filter.at_least, filter.at_most) {
+            (None, None) => true,
+            (Some(low), Some(high)) => low > high,
+            _ => false,
+        };
+        if bad {
+            return Err(ExperimentError::BadWhere(metric.name.clone()));
+        }
+        Ok(())
+    }
+
+    fn check_flow(&self, metric: &str, spec: &FlowSpec) -> Result<(), ExperimentError> {
+        let bad = |reason: &'static str| ExperimentError::BadFlow {
+            metric: metric.to_string(),
+            reason,
+        };
+        if spec.change == FlowChange::Events {
+            return match (&spec.resource, &spec.property, &spec.entity_type) {
+                (None, None, None) => Ok(()),
+                _ => Err(bad("events take no resource, property or entity_type")),
+            };
+        }
+        let declared = match &spec.entity_type {
+            Some(name) => Some(
+                self.manifest
+                    .entity_types
+                    .iter()
+                    .find(|t| t.name == *name)
+                    .ok_or_else(|| ExperimentError::UnknownEntityType(name.clone()))?,
+            ),
+            None => None,
+        };
+        if spec.change == FlowChange::Increase {
+            let (None, Some(property), Some(declared)) = (&spec.resource, &spec.property, declared)
+            else {
+                return Err(bad(
+                    "an increase needs a property and an entity_type, and no resource",
+                ));
+            };
+            return self.check_property(declared, property);
+        }
+        let (Some(resource), None) = (&spec.resource, &spec.property) else {
+            return Err(bad("this change needs a resource and no property"));
+        };
+        if self.manifest.resources.iter().any(|r| r.name == *resource) {
+            Ok(())
+        } else {
+            Err(ExperimentError::UnknownResource(resource.clone()))
+        }
+    }
+
+    /// The property must be declared, whole-number and not optional.
+    fn check_property(&self, declared: &EntityType, property: &str) -> Result<(), ExperimentError> {
+        let entity_type = &declared.name;
+        let found = declared.properties.iter().find(|p| p.name == property);
         if found.is_some_and(|p| p.optional) {
             return Err(ExperimentError::OptionalProperty {
                 entity_type: entity_type.clone(),
-                property: property.clone(),
+                property: property.to_string(),
             });
         }
         match found.map(|p| &p.value_type) {
             None => Err(ExperimentError::UnknownProperty {
                 entity_type: entity_type.clone(),
-                property: property.clone(),
+                property: property.to_string(),
             }),
             Some(ValueType::Integer { .. }) => Ok(()),
             Some(_) => Err(ExperimentError::NotWholeNumber {
                 entity_type: entity_type.clone(),
-                property: property.clone(),
+                property: property.to_string(),
             }),
         }
     }
