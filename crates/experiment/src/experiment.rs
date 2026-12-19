@@ -5,6 +5,11 @@ use econlab_model::{Manifest, ManifestError, ManifestFileError, Model, Module};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
+/// The statistics a distribution metric records, in output order.
+pub(crate) const STATISTICS: [&str; 10] = [
+    "min", "p10", "p25", "median", "p75", "p90", "max", "mean", "sd", "gini",
+];
+
 /// Why an experiment could not be read.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExperimentError {
@@ -29,6 +34,14 @@ pub enum ExperimentError {
     },
     /// A metric must set exactly one of `count` and `distribution`.
     BadMetric(String),
+    RepeatedMetric(String),
+    /// Two metrics would write rows under the same name.
+    RepeatedRow(String),
+    /// A distribution needs a value on every entity, which an optional property does not give.
+    OptionalProperty {
+        entity_type: String,
+        property: String,
+    },
     UnknownEntityType(String),
     UnknownProperty {
         entity_type: String,
@@ -60,6 +73,15 @@ impl fmt::Display for ExperimentError {
             Self::Refused { scenario, reason } => {
                 write!(f, "scenario `{scenario}` is refused: {reason}")
             }
+            Self::RepeatedMetric(name) => write!(f, "metric name `{name}` is used twice"),
+            Self::RepeatedRow(name) => write!(f, "two metrics both record rows named `{name}`"),
+            Self::OptionalProperty {
+                entity_type,
+                property,
+            } => write!(
+                f,
+                "property `{property}` of `{entity_type}` is optional, so a distribution over it is undefined"
+            ),
             Self::BadMetric(name) => {
                 write!(
                     f,
@@ -228,8 +250,22 @@ impl Experiment {
         if !names.contains(&self.baseline.as_str()) {
             return Err(ExperimentError::UnknownBaseline(self.baseline.clone()));
         }
-        for metric in &self.metrics {
+        let mut rows: Vec<String> = vec![];
+        for (i, metric) in self.metrics.iter().enumerate() {
+            if self.metrics[..i].iter().any(|m| m.name == metric.name) {
+                return Err(ExperimentError::RepeatedMetric(metric.name.clone()));
+            }
             self.check_metric(metric)?;
+            let names = match metric.distribution {
+                Some(_) => STATISTICS.map(|s| format!("{}.{s}", metric.name)).to_vec(),
+                None => vec![metric.name.clone()],
+            };
+            for name in names {
+                if rows.contains(&name) {
+                    return Err(ExperimentError::RepeatedRow(name));
+                }
+                rows.push(name);
+            }
         }
         for name in names {
             let manifest = self.manifest_for(name, *first_seed)?;
@@ -257,6 +293,12 @@ impl Experiment {
             return Ok(());
         };
         let found = declared.properties.iter().find(|p| p.name == *property);
+        if found.is_some_and(|p| p.optional) {
+            return Err(ExperimentError::OptionalProperty {
+                entity_type: entity_type.clone(),
+                property: property.clone(),
+            });
+        }
         match found.map(|p| &p.value_type) {
             None => Err(ExperimentError::UnknownProperty {
                 entity_type: entity_type.clone(),

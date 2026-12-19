@@ -1,5 +1,6 @@
 //! Runs every scenario on every seed and records the metrics after each tick.
 
+use crate::experiment::STATISTICS;
 use crate::output;
 use crate::{Distribution, Experiment, ExperimentError};
 use econlab_kernel::{Value, World};
@@ -161,19 +162,20 @@ fn distribution(name: &str, values: &[i64]) -> Vec<(String, Json)> {
     let d = Distribution::of(values);
     let pick = |f: fn(&Distribution) -> Json| d.as_ref().map_or(Json::Null, f);
     let stats = [
-        ("min", pick(|d| json!(d.min))),
-        ("p10", pick(|d| json!(d.p10))),
-        ("p25", pick(|d| json!(d.p25))),
-        ("median", pick(|d| json!(d.median))),
-        ("p75", pick(|d| json!(d.p75))),
-        ("p90", pick(|d| json!(d.p90))),
-        ("max", pick(|d| json!(d.max))),
-        ("mean", pick(|d| json!(d.mean))),
-        ("sd", pick(|d| json!(d.sd))),
-        ("gini", pick(|d| json!(d.gini))),
+        pick(|d| json!(d.min)),
+        pick(|d| json!(d.p10)),
+        pick(|d| json!(d.p25)),
+        pick(|d| json!(d.median)),
+        pick(|d| json!(d.p75)),
+        pick(|d| json!(d.p90)),
+        pick(|d| json!(d.max)),
+        pick(|d| json!(d.mean)),
+        pick(|d| json!(d.sd)),
+        pick(|d| json!(d.gini)),
     ];
-    stats
+    STATISTICS
         .into_iter()
+        .zip(stats)
         .map(|(s, v)| (format!("{name}.{s}"), v))
         .collect()
 }
