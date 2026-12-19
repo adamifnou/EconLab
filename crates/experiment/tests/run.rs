@@ -753,3 +753,61 @@ fn flow_increase_sums_rises_of_a_property_ignoring_falls_by_type_and_event() {
         assert_eq!(value(name, 6), at6, "{name} at 6");
     }
 }
+
+// Hand table for tests/trade-village.json. Every day exactly five transactions change something,
+// one per process: "work", "assign", "produce", "allocate", "consume" (a transaction that changes
+// nothing records no event). All labour is moved or used up, so no "expire" event is recorded.
+//   flow (events)                row 3   row 6
+//   no event filter               15      15     (5 a day x 3 days)
+//   event work                     3       3
+//   event allocate                 3       3
+//   event expire                   0       0
+#[test]
+fn flow_events_counts_the_transactions_in_the_window_optionally_of_one_kind() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/trade-village.json"
+    ))
+    .expect("trade-village manifest");
+    let cases = [
+        ("all", "", 15),
+        ("work", r#", "event": "work""#, 3),
+        ("allocate", r#", "event": "allocate""#, 3),
+        ("expire", r#", "event": "expire""#, 0),
+    ];
+    let metrics: Vec<String> = cases
+        .iter()
+        .map(|(name, event, _)| {
+            format!(r#"{{"name": "{name}", "flow": {{"change": "events"{event}}}}}"#)
+        })
+        .collect();
+    let experiment = format!(
+        r#"{{
+      "manifest": "tests/trade-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{{"name": "base", "overrides": []}}],
+      "sweeps": [],
+      "metrics": [{}]
+    }}"#,
+        metrics.join(",")
+    );
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(&experiment, &manifest, &catalogue).expect("valid");
+    let text = run_in_order(&experiment, &catalogue, &[0]).expect("runs");
+    let output: Value = serde_json::from_str(&text).expect("JSON");
+    let value = |metric: &str, tick: i64| -> Value {
+        output["rows"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|r| r["metric"] == metric && r["tick"] == tick)
+            .unwrap_or_else(|| panic!("no row {metric} at {tick}"))["value"]
+            .clone()
+    };
+    for (name, _, expected) in cases {
+        assert_eq!(value(name, 3), expected, "{name} at 3");
+        assert_eq!(value(name, 6), expected, "{name} at 6");
+    }
+}
