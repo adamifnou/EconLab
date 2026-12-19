@@ -50,6 +50,8 @@ pub enum ExperimentError {
     },
     UnknownEntityType(String),
     UnknownResource(String),
+    /// Only count, distribution and total metrics take a `where`.
+    WhereNotAllowed(String),
     /// A flow sets the wrong mix of resource, property and entity type.
     BadFlow {
         metric: String,
@@ -105,6 +107,12 @@ impl fmt::Display for ExperimentError {
                 )
             }
             Self::BadFlow { metric, reason } => write!(f, "flow metric `{metric}`: {reason}"),
+            Self::WhereNotAllowed(name) => {
+                write!(
+                    f,
+                    "metric `{name}` cannot have a where: only count, distribution and total take one"
+                )
+            }
             Self::UnknownResource(name) => {
                 write!(f, "resource `{name}` is not in the manifest")
             }
@@ -443,6 +451,10 @@ impl Experiment {
     }
 
     fn check_metric(&self, metric: &Metric) -> Result<(), ExperimentError> {
+        if metric.filter.is_some() && matches!(metric.kind(), Some(Kind::Stock(_) | Kind::Flow(_)))
+        {
+            return Err(ExperimentError::WhereNotAllowed(metric.name.clone()));
+        }
         let (entity_type, property) = match metric.kind() {
             Some(Kind::Count(entity_type)) => (entity_type, None),
             Some(Kind::Distribution(spec)) => (&spec.entity_type[..], Some(&spec.property)),

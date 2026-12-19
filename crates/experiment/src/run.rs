@@ -171,7 +171,7 @@ fn run_one(
                     distribution(&metric.name, &whole_numbers(world, &kept, &spec.property))
                 }
                 Some(Kind::Stock(spec)) => {
-                    let kept = kept(world, &spec.entity_type, metric.filter.as_ref());
+                    let kept = kept(world, &spec.entity_type, None);
                     let total = kept.iter().try_fold(0_i64, |sum, &id| {
                         sum.checked_add(world.stock(id, &spec.resource).unwrap_or(0))
                     });
