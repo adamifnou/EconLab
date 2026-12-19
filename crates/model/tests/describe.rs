@@ -1,4 +1,7 @@
-use econlab_model::{Concept, Description, Model, describe_model};
+use econlab_kernel::{EntityType, Property, Value, ValueType, engine_version};
+use econlab_model::{
+    Between, Concept, Description, EntityGroup, GroupValue, Manifest, Model, Spread, describe_model,
+};
 
 mod common;
 use common::{bare_manifest, module, uses};
@@ -125,5 +128,99 @@ fn information_and_source_feed_the_sensing_and_background_lines_and_observation_
     assert!(
         observation.contains("event") && observation.contains("summary"),
         "{observation}"
+    );
+}
+
+#[test]
+fn units_engine_version_and_group_values_are_written_in_words() {
+    let property = |name: &str, value_type, unit: Option<&str>, default: Value| Property {
+        name: name.to_string(),
+        value_type,
+        optional: default == Value::Null,
+        default: default.into(),
+        unit: unit.map(String::from),
+        mutable: true,
+    };
+    let int = ValueType::Integer {
+        min: Some(0),
+        max: Some(10),
+    };
+    let manifest = Manifest {
+        entity_types: vec![
+            EntityType {
+                name: "household".to_string(),
+                version: 1,
+                properties: vec![property(
+                    "wealth",
+                    int.clone(),
+                    Some("pence"),
+                    Value::Integer(0),
+                )],
+            },
+            EntityType {
+                name: "person".to_string(),
+                version: 1,
+                properties: vec![
+                    property("home", ValueType::Reference, None, Value::Null),
+                    property("reserve", int, None, Value::Integer(0)),
+                ],
+            },
+        ],
+        initial: vec![
+            EntityGroup {
+                entity_type: "household".to_string(),
+                count: 3,
+                values: vec![],
+                stocks: vec![],
+            },
+            EntityGroup {
+                entity_type: "person".to_string(),
+                count: 6,
+                values: vec![
+                    (
+                        "home".to_string(),
+                        GroupValue::Spread(Spread {
+                            entity_type: "household".to_string(),
+                            first: 0,
+                            over: 3,
+                        }),
+                    ),
+                    (
+                        "reserve".to_string(),
+                        GroupValue::Between(Between { low: 0, high: 6 }),
+                    ),
+                ],
+                stocks: vec![],
+            },
+        ],
+        ..bare_manifest()
+    };
+    let model = Model::start(manifest, &[]).unwrap();
+    let text = describe_model(&model, &[]);
+
+    let at = |heading: &str| text.find(heading).unwrap_or_else(|| panic!("no {heading}"));
+    let section = |from: &str, to: &str| &text[at(from)..at(to)];
+    let two = section("## 2. ", "## 3. ");
+    assert!(
+        two.lines()
+            .any(|l| l.contains("wealth") && l.contains("pence")),
+        "{two}"
+    );
+    let version = format!("Engine {}", engine_version());
+    assert!(text[..at("## 2. ")].contains(&version), "no {version}");
+    let five = section("## 5. ", "## 6. ");
+    assert!(
+        !five.contains("{\"Spread\"") && !five.contains("{\"Between\""),
+        "{five}"
+    );
+    assert!(
+        five.lines()
+            .any(|l| l.contains("reserve") && l.contains("from 0 to 6")),
+        "{five}"
+    );
+    assert!(
+        five.lines()
+            .any(|l| l.contains("home") && l.contains("household") && !l.contains("Spread")),
+        "{five}"
     );
 }
