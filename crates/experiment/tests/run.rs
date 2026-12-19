@@ -181,3 +181,34 @@ fn metadata_records_days_scenarios_with_their_own_hashes_and_the_metric_definiti
     );
     assert_ne!(other["scenarios"], meta["scenarios"]);
 }
+
+#[test]
+fn every_three_records_only_ticks_three_and_six_and_the_metadata_records_every() {
+    let manifest = manifest_text("varied-village");
+    let catalogue = catalogue();
+    let run = |experiment: &str| -> Value {
+        let experiment = Experiment::from_text(experiment, &manifest, &catalogue).expect("valid");
+        let text = run_in_order(&experiment, &catalogue, &[0, 1, 2, 3]).expect("runs");
+        serde_json::from_str(&text).expect("JSON")
+    };
+    let sampled = run(&EXPERIMENT.replace(r#""days": 3,"#, r#""days": 6, "every": 3,"#));
+    let rows = sampled["rows"].as_array().expect("rows");
+    // 2 scenarios x 2 seeds x 2 sampled ticks x 11 metric rows.
+    assert_eq!(rows.len(), 2 * 2 * 2 * 11);
+    let mut expected = rows.iter();
+    for scenario in ["base", "big batches"] {
+        for seed in [1, 2] {
+            for tick in [3, 6] {
+                for _ in 0..11 {
+                    let row = expected.next().expect("row");
+                    assert_eq!(row["scenario"], scenario);
+                    assert_eq!(row["seed"], seed);
+                    assert_eq!(row["tick"], tick);
+                }
+            }
+        }
+    }
+    assert_eq!(sampled["metadata"]["every"], 3);
+    assert_eq!(sampled["metadata"]["days"], 6);
+    assert_eq!(run(EXPERIMENT)["metadata"]["every"], 1);
+}
