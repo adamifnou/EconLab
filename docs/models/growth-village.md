@@ -131,7 +131,7 @@ Seed: 18.
 
 - price = 150
 - money = 45000
-- owner = the household numbered 0 onward, member i taking number 0 plus i modulo 10
+- owner = the household numbered 0 onward, member i taking number 0 + (i mod 10)
 - holds 75 capital
 
 ### 1 bank
@@ -170,7 +170,7 @@ Seed: 18.
 ### 1000 person
 
 - born = -9000
-- home = the household numbered 0 onward, member i taking number 0 plus i modulo 1000
+- home = the household numbered 0 onward, member i taking number 0 + (i mod 1000)
 
 
 ## 6. Input data

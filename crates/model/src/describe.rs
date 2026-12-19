@@ -133,7 +133,7 @@ fn group_value(value: &GroupValue) -> String {
             b.low, b.high
         ),
         GroupValue::Spread(s) => format!(
-            "the {} numbered {} onward, member i taking number {} plus i modulo {}",
+            "the {} numbered {} onward, member i taking number {} + (i mod {})",
             s.entity_type, s.first, s.first, s.over
         ),
     }

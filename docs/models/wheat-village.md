@@ -164,7 +164,7 @@ Seed: 7.
 ### 300 person
 
 - born = -9000
-- home = the household numbered 0 onward, member i taking number 0 plus i modulo 300
+- home = the household numbered 0 onward, member i taking number 0 + (i mod 300)
 
 
 ## 6. Input data
