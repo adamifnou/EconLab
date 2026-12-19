@@ -675,3 +675,81 @@ fn flow_made_sums_transform_outputs_only_filtered_by_transformer_type_and_event(
         assert_eq!(value(name, 6), expected, "{name} at 6");
     }
 }
+
+// Hand table for tests/increase-village.json (subsistence only). Group A: 2 households, need 2,
+// bread 7, unmet starts at 5; group B: 3 households, need 3, no bread. A bakery holds an unmet
+// property that never changes. Per household, by day:
+//   day:                      1   2   3   4   5   6
+//   unmet of A ("consume"):   0   0   0   1   2   2   (day 1 falls 5 -> 0: a decrease of 5)
+//   unmet of B ("consume"):   3   3   3   3   3   3   (day 1 rises 0 -> 3)
+//   wanted of A ("work"):     0   0   0   1   2   2   (starts 0)
+//   wanted of B ("work"):     3   3   3   3   3   3
+// Window 1: B rises 3 x 3 = 9 (A's fall of 2 x 5 is ignored); window 2: A rises 2 x (1 + 1) = 4.
+//   flow (increase)                      row 3   row 6
+//   unmet, any event                       9       4
+//   unmet, event consume                   9       4
+//   unmet, event work                      0       0
+//   wanted, event work                     9       4
+//   wanted, event consume                  0       0
+//   unmet on bakery                        0       0
+#[test]
+fn flow_increase_sums_rises_of_a_property_ignoring_falls_by_type_and_event() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/increase-village.json"
+    ))
+    .expect("increase-village manifest");
+    let cases = [
+        ("unmet", "household", "unmet", None, 9, 4),
+        ("unmet_consume", "household", "unmet", Some("consume"), 9, 4),
+        ("unmet_work", "household", "unmet", Some("work"), 0, 0),
+        ("wanted_work", "household", "wanted", Some("work"), 9, 4),
+        (
+            "wanted_consume",
+            "household",
+            "wanted",
+            Some("consume"),
+            0,
+            0,
+        ),
+        ("unmet_bakery", "bakery", "unmet", None, 0, 0),
+    ];
+    let metrics: Vec<String> = cases
+        .iter()
+        .map(|(name, entity_type, property, event, _, _)| {
+            let event = event.map_or(String::new(), |e| format!(r#", "event": "{e}""#));
+            format!(
+                r#"{{"name": "{name}", "flow": {{"change": "increase", "entity_type": "{entity_type}", "property": "{property}"{event}}}}}"#
+            )
+        })
+        .collect();
+    let experiment = format!(
+        r#"{{
+      "manifest": "tests/increase-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{{"name": "base", "overrides": []}}],
+      "sweeps": [],
+      "metrics": [{}]
+    }}"#,
+        metrics.join(",")
+    );
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(&experiment, &manifest, &catalogue).expect("valid");
+    let text = run_in_order(&experiment, &catalogue, &[0]).expect("runs");
+    let output: Value = serde_json::from_str(&text).expect("JSON");
+    let value = |metric: &str, tick: i64| -> Value {
+        output["rows"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|r| r["metric"] == metric && r["tick"] == tick)
+            .unwrap_or_else(|| panic!("no row {metric} at {tick}"))["value"]
+            .clone()
+    };
+    for (name, _, _, _, at3, at6) in cases {
+        assert_eq!(value(name, 3), at3, "{name} at 3");
+        assert_eq!(value(name, 6), at6, "{name} at 6");
+    }
+}
