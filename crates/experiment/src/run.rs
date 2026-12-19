@@ -1,9 +1,9 @@
 //! Runs every scenario on every seed and records the metrics after each tick.
 
-use crate::experiment::{Kind, Metric, Over, STATISTICS, TotalSpec, Where};
+use crate::experiment::{FlowChange, FlowSpec, Kind, Metric, Over, STATISTICS, TotalSpec, Where};
 use crate::output;
 use crate::{Distribution, Experiment, ExperimentError};
-use econlab_kernel::{EntityId, Value, World};
+use econlab_kernel::{Change, EntityId, Event, Value, World};
 use econlab_model::{ManifestError, Model, Module};
 use serde_json::{Value as Json, json};
 use std::fmt;
@@ -143,14 +143,18 @@ fn run_one(
             seed,
             reason: error.to_string(),
         })?;
-        model.take_events();
+        let events = model.take_events();
         for (metric, held) in experiment.metrics.iter().zip(&mut window) {
-            if let Some(Kind::Total(spec)) = metric.kind().filter(is_summed) {
-                let daily = total(model.world(), spec, metric.filter.as_ref());
-                *held = daily
-                    .and_then(|d| held.checked_add(d))
-                    .ok_or_else(|| overflow(metric))?;
-            }
+            let daily = match metric.kind() {
+                Some(Kind::Total(spec)) if spec.over == Over::Sum => {
+                    total(model.world(), spec, metric.filter.as_ref())
+                }
+                Some(Kind::Flow(spec)) => flow(model.world(), spec, &events),
+                _ => continue,
+            };
+            *held = daily
+                .and_then(|d| held.checked_add(d))
+                .ok_or_else(|| overflow(metric))?;
         }
         if !tick.is_multiple_of(experiment.every) {
             continue;
@@ -183,6 +187,7 @@ fn run_one(
                     };
                     vec![(metric.name.clone(), json!(value))]
                 }
+                Some(Kind::Flow(_)) => vec![(metric.name.clone(), json!(std::mem::take(held)))],
                 None => vec![],
             };
             for (name, value) in values {
@@ -211,8 +216,51 @@ fn kept(world: &World, entity_type: &str, filter: Option<&Where>) -> Vec<EntityI
         .collect()
 }
 
-fn is_summed(kind: &Kind) -> bool {
-    matches!(kind, Kind::Total(spec) if spec.over == Over::Sum)
+/// The amounts of the flow's change in this tick's events; `None` on overflow.
+fn flow(world: &World, spec: &FlowSpec, events: &[Event]) -> Option<i64> {
+    events
+        .iter()
+        .filter(|event| {
+            spec.event
+                .as_ref()
+                .is_none_or(|kind| *kind == event.info.kind)
+        })
+        .flat_map(|event| &event.changes)
+        .filter_map(|change| match (spec.change, change) {
+            (
+                FlowChange::Added,
+                Change::Added {
+                    entity,
+                    resource,
+                    amount,
+                },
+            )
+            | (
+                FlowChange::Removed,
+                Change::Removed {
+                    entity,
+                    resource,
+                    amount,
+                },
+            )
+            | (
+                FlowChange::Expired,
+                Change::Expired {
+                    entity,
+                    resource,
+                    amount,
+                },
+            ) if *resource == spec.resource
+                && spec
+                    .entity_type
+                    .as_ref()
+                    .is_none_or(|t| world.type_name(*entity).is_ok_and(|name| name == t)) =>
+            {
+                Some(*amount)
+            }
+            _ => None,
+        })
+        .try_fold(0_i64, i64::checked_add)
 }
 
 /// The property summed over the kept entities now; `None` on overflow.

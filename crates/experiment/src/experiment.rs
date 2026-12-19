@@ -96,7 +96,7 @@ impl fmt::Display for ExperimentError {
             Self::BadMetric(name) => {
                 write!(
                     f,
-                    "metric `{name}` must set exactly one of count, distribution, stock and total"
+                    "metric `{name}` must set exactly one of count, distribution, stock, total and flow"
                 )
             }
             Self::UnknownResource(name) => {
@@ -194,12 +194,34 @@ pub struct TotalSpec {
     pub over: Over,
 }
 
+/// Which kind of resource change a flow adds up.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FlowChange {
+    Added,
+    Removed,
+    Expired,
+}
+
+/// The amounts of one change kind over the window, narrowed by event kind and holder type.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlowSpec {
+    pub change: FlowChange,
+    pub resource: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity_type: Option<String>,
+}
+
 /// The one kind a metric sets.
 pub(crate) enum Kind<'a> {
     Count(&'a str),
     Distribution(&'a DistributionSpec),
     Stock(&'a StockSpec),
     Total(&'a TotalSpec),
+    Flow(&'a FlowSpec),
 }
 
 /// Exactly one of `count`, `distribution` and `stock` is set.
@@ -215,6 +237,8 @@ pub struct Metric {
     pub stock: Option<StockSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<TotalSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<FlowSpec>,
     #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
     pub filter: Option<Where>,
 }
@@ -222,11 +246,28 @@ pub struct Metric {
 impl Metric {
     /// `None` unless exactly one kind is set.
     pub(crate) fn kind(&self) -> Option<Kind<'_>> {
-        match (&self.count, &self.distribution, &self.stock, &self.total) {
-            (Some(entity_type), None, None, None) => Some(Kind::Count(entity_type)),
-            (None, Some(spec), None, None) => Some(Kind::Distribution(spec)),
-            (None, None, Some(spec), None) => Some(Kind::Stock(spec)),
-            (None, None, None, Some(spec)) => Some(Kind::Total(spec)),
+        let set = &[
+            self.count.is_some(),
+            self.distribution.is_some(),
+            self.stock.is_some(),
+            self.total.is_some(),
+            self.flow.is_some(),
+        ];
+        if set.iter().filter(|&&on| on).count() != 1 {
+            return None;
+        }
+        match (
+            &self.count,
+            &self.distribution,
+            &self.stock,
+            &self.total,
+            &self.flow,
+        ) {
+            (Some(entity_type), ..) => Some(Kind::Count(entity_type)),
+            (_, Some(spec), ..) => Some(Kind::Distribution(spec)),
+            (_, _, Some(spec), ..) => Some(Kind::Stock(spec)),
+            (_, _, _, Some(spec), _) => Some(Kind::Total(spec)),
+            (_, _, _, _, Some(spec)) => Some(Kind::Flow(spec)),
             _ => None,
         }
     }
@@ -388,6 +429,7 @@ impl Experiment {
                 (&spec.entity_type[..], None)
             }
             Some(Kind::Total(spec)) => (&spec.entity_type[..], Some(&spec.property)),
+            Some(Kind::Flow(spec)) => return self.check_flow(spec),
             None => return Err(ExperimentError::BadMetric(metric.name.clone())),
         };
         let declared = self
@@ -402,6 +444,23 @@ impl Experiment {
         match &metric.filter {
             Some(filter) => self.check_property(declared, &filter.property),
             None => Ok(()),
+        }
+    }
+
+    fn check_flow(&self, spec: &FlowSpec) -> Result<(), ExperimentError> {
+        if !self
+            .manifest
+            .resources
+            .iter()
+            .any(|r| r.name == spec.resource)
+        {
+            return Err(ExperimentError::UnknownResource(spec.resource.clone()));
+        }
+        match &spec.entity_type {
+            Some(name) if !self.manifest.entity_types.iter().any(|t| t.name == *name) => {
+                Err(ExperimentError::UnknownEntityType(name.clone()))
+            }
+            _ => Ok(()),
         }
     }
 

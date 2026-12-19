@@ -39,3 +39,4 @@ Design, settled:
 - [x] B3 `where` filter on count and distribution (inclusive bounds, validated like a distribution property).
 - [x] B4 `stock`: checked sum of a resource over living entities of a type.
 - [x] B5 `total` over `end` or `sum` (daily sums with `where` applied each day), checked i64.
+- [x] B6 `flow` added/removed/expired from each tick's events, filtered by resource, holder type and event kind.
