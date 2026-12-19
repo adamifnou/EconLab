@@ -35,7 +35,26 @@ fn metadata(experiment: &Experiment) -> Json {
         "prng": "SipHash-2-4",
         "environment": format!("native {}-{}", std::env::consts::ARCH, std::env::consts::OS),
         "seeds": experiment.seeds(),
+        "days": experiment.days,
+        "metrics": experiment.metrics,
+        "scenarios": scenarios(experiment),
     })
+}
+
+/// Each scenario as defined, with the hash of the manifest its runs start from (seed 0).
+fn scenarios(experiment: &Experiment) -> Vec<Json> {
+    experiment
+        .definitions()
+        .iter()
+        .map(|scenario| {
+            let mut entry = json!(scenario);
+            let manifest = experiment
+                .manifest_for(&scenario.name, 0)
+                .expect("validated scenario");
+            entry["manifest_hash"] = json!(format!("{:016x}", hash_text(&manifest.to_text())));
+            entry
+        })
+        .collect()
 }
 
 /// Per scenario, then per tick and metric in row order, across seeds; null values are skipped.

@@ -2,7 +2,7 @@
 
 use econlab_kernel::{Value, ValueType};
 use econlab_model::{Manifest, ManifestError, ManifestFileError, Model, Module};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// Why an experiment could not be read.
@@ -93,7 +93,7 @@ impl fmt::Display for ExperimentError {
 
 impl std::error::Error for ExperimentError {}
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Override {
     pub module: String,
@@ -101,7 +101,7 @@ pub struct Override {
     pub value: Value,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scenario {
     pub name: String,
@@ -117,7 +117,7 @@ pub struct Sweep {
     pub values: Vec<Value>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DistributionSpec {
     pub entity_type: String,
@@ -125,11 +125,13 @@ pub struct DistributionSpec {
 }
 
 /// Either `count` or `distribution` is set.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metric {
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub distribution: Option<DistributionSpec>,
 }
 
@@ -299,6 +301,11 @@ impl Experiment {
             }
         }
         Ok(manifest)
+    }
+
+    /// Listed scenarios, then one per sweep value.
+    pub fn definitions(&self) -> &[Scenario] {
+        &self.scenarios
     }
 
     pub fn scenarios(&self) -> Vec<&str> {
