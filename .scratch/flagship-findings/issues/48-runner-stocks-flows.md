@@ -1,6 +1,6 @@
 # 48: The experiment runner measures stocks and flows, and samples by window
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (raised: it reads every transaction and money change, and every published figure and direction test rests on it, as with ticket 32)
 **Blocked by:** none
 **SRS:** 4.6, 16.4, 16.5, 17.1, 17.3
@@ -22,11 +22,11 @@ Design, settled:
 
 ## Acceptance criteria
 
-- [ ] Every kind equals a hand table on a tiny fixture world, over two 3-tick windows.
-- [ ] Flagship model, seed 1, 360 days, `every` 30: the runner equals `docs/research/2026-12-19-flagship/results/base.csv.gz` (seed 1, ticks 30–360) exactly, with the definitions from `probe/src/main.rs`, on: labour_supplied, labour_hired, labour_unemployed, bread_made, bread_sold, bread_eaten, capital_built, capital_worn, wage_bill, sales_revenue, dividends_hh, foundings, closures, capital_state, bread_bakery, money_hh, money_state, unmet, need, unmet_noworker, need_noworker.
-- [ ] Existing experiment files give identical rows and summaries. The metadata records `every`.
-- [ ] Bad metrics are refused before any run. Output is deterministic and does not depend on run order.
-- [ ] The economist reviewer passes the metric definitions.
+- [x] Every kind equals a hand table on a tiny fixture world, over two 3-tick windows.
+- [x] Flagship model, seed 1, 360 days, `every` 30: the runner equals `docs/research/2026-12-19-flagship/results/base.csv.gz` (seed 1, ticks 30–360) exactly, with the definitions from `probe/src/main.rs`, on: labour_supplied, labour_hired, labour_unemployed, bread_made, bread_sold, bread_eaten, capital_built, capital_worn, wage_bill, sales_revenue, dividends_hh, foundings, closures, capital_state, bread_bakery, money_hh, money_state, unmet, need, unmet_noworker, need_noworker.
+- [x] Existing experiment files give identical rows and summaries. The metadata records `every`.
+- [x] Bad metrics are refused before any run. Output is deterministic and does not depend on run order.
+- [x] The economist reviewer passes the metric definitions.
 
 ## Decisions
 
@@ -47,3 +47,4 @@ Design, settled:
 - [x] B12 flagship: CLI run of the flagship model, seed 1, 360 days, every 30, equals base.csv.gz on all 21 metrics (passed on first run; kept as protection).
 - [x] B11 refusals: bad stock, total, flow and where metrics are refused before any run (`where` only on count, distribution, total).
 - [x] Review fix: a `where` with no bounds or `at_least` above `at_most` is refused (BadWhere).
+- Reviews: reviewer and economist found nothing blocking; economist PASS on the metric definitions. Deferred findings (sent and used flows, event-name checks) filed as ticket 52. Fresh QA VERIFY: PASS.
