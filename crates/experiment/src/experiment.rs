@@ -213,6 +213,8 @@ pub enum FlowChange {
     Made,
     /// Rises of a whole-number property; falls are ignored.
     Increase,
+    /// Counts events; names no resource, property or entity type.
+    Events,
 }
 
 /// The amounts of one change kind over the window, narrowed by event kind and holder type.
@@ -479,6 +481,12 @@ impl Experiment {
             metric: metric.to_string(),
             reason,
         };
+        if spec.change == FlowChange::Events {
+            return match (&spec.resource, &spec.property, &spec.entity_type) {
+                (None, None, None) => Ok(()),
+                _ => Err(bad("events take no resource, property or entity_type")),
+            };
+        }
         let declared = match &spec.entity_type {
             Some(name) => Some(
                 self.manifest

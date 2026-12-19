@@ -149,7 +149,7 @@ fn run_one(
                 Some(Kind::Total(spec)) if spec.over == Over::Sum => {
                     total(model.world(), spec, metric.filter.as_ref())
                 }
-                Some(Kind::Flow(spec)) => flow(model.world(), spec, &events),
+                Some(Kind::Flow(spec)) => flow(model.world(), spec, tick, &events),
                 _ => continue,
             };
             *held = daily
@@ -217,14 +217,19 @@ fn kept(world: &World, entity_type: &str, filter: Option<&Where>) -> Vec<EntityI
 }
 
 /// The amounts of the flow's change in this tick's events; `None` on overflow.
-fn flow(world: &World, spec: &FlowSpec, events: &[Event]) -> Option<i64> {
-    events
-        .iter()
-        .filter(|event| {
-            spec.event
+fn flow(world: &World, spec: &FlowSpec, tick: u64, events: &[Event]) -> Option<i64> {
+    // Setup events (tick 0, drained by the first step) precede the window.
+    let events = events.iter().filter(|event| {
+        event.info.tick == tick
+            && spec
+                .event
                 .as_ref()
                 .is_none_or(|kind| *kind == event.info.kind)
-        })
+    });
+    if spec.change == FlowChange::Events {
+        return i64::try_from(events.count()).ok();
+    }
+    events
         .flat_map(|event| &event.changes)
         .filter_map(|change| {
             // The holder whose type the metric filters on: the receiver of a transfer.

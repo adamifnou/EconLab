@@ -43,3 +43,4 @@ Design, settled:
 - [x] B7 `flow` transferred, filtered by receiver type and event.
 - [x] B8 `flow` made: outputs of transformations only.
 - [x] B9 `flow` increase: positive property changes on a type, falls ignored.
+- [x] B10 `flow` events: count of events, optionally of one kind. Flows count only events of the current tick, so the tick-0 setup event (initial endowment, a stock) is outside every window.
