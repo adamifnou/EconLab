@@ -52,6 +52,8 @@ pub enum ExperimentError {
     UnknownResource(String),
     /// Only count, distribution and total metrics take a `where`.
     WhereNotAllowed(String),
+    /// A `where` needs at least one bound, and `at_least` may not exceed `at_most`.
+    BadWhere(String),
     /// A flow sets the wrong mix of resource, property and entity type.
     BadFlow {
         metric: String,
@@ -107,6 +109,10 @@ impl fmt::Display for ExperimentError {
                 )
             }
             Self::BadFlow { metric, reason } => write!(f, "flow metric `{metric}`: {reason}"),
+            Self::BadWhere(name) => write!(
+                f,
+                "metric `{name}` has a where with no bounds, or at_least above at_most"
+            ),
             Self::WhereNotAllowed(name) => {
                 write!(
                     f,
@@ -482,10 +488,19 @@ impl Experiment {
         if let Some(property) = property {
             self.check_property(declared, property)?;
         }
-        match &metric.filter {
-            Some(filter) => self.check_property(declared, &filter.property),
-            None => Ok(()),
+        let Some(filter) = &metric.filter else {
+            return Ok(());
+        };
+        self.check_property(declared, &filter.property)?;
+        let bad = match (filter.at_least, filter.at_most) {
+            (None, None) => true,
+            (Some(low), Some(high)) => low > high,
+            _ => false,
+        };
+        if bad {
+            return Err(ExperimentError::BadWhere(metric.name.clone()));
         }
+        Ok(())
     }
 
     fn check_flow(&self, metric: &str, spec: &FlowSpec) -> Result<(), ExperimentError> {

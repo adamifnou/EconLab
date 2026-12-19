@@ -46,3 +46,4 @@ Design, settled:
 - [x] B10 `flow` events: count of events, optionally of one kind. Flows count only events of the current tick, so the tick-0 setup event (initial endowment, a stock) is outside every window.
 - [x] B12 flagship: CLI run of the flagship model, seed 1, 360 days, every 30, equals base.csv.gz on all 21 metrics (passed on first run; kept as protection).
 - [x] B11 refusals: bad stock, total, flow and where metrics are refused before any run (`where` only on count, distribution, total).
+- [x] Review fix: a `where` with no bounds or `at_least` above `at_most` is refused (BadWhere).
