@@ -1,0 +1,183 @@
+use econlab_experiment::{Experiment, run_in_order};
+use econlab_mechanisms::catalogue;
+use serde_json::Value;
+
+const EXPERIMENT: &str = r#"{
+  "manifest": "../../examples/varied-village.json",
+  "days": 3,
+  "seeds": [1, 2],
+  "baseline": "base",
+  "scenarios": [
+    {"name": "base", "overrides": []},
+    {"name": "big batches", "overrides": [{"module": "recipe", "parameter": "good_per_batch", "value": {"Integer": 6}}]}
+  ],
+  "sweeps": [],
+  "metrics": [
+    {"name": "households", "count": "household"},
+    {"name": "unmet", "distribution": {"entity_type": "household", "property": "unmet"}}
+  ]
+}"#;
+
+const STATISTICS: [&str; 10] = [
+    "min", "p10", "p25", "median", "p75", "p90", "max", "mean", "sd", "gini",
+];
+
+#[test]
+fn natural_order_run_records_one_row_per_scenario_seed_tick_and_metric_in_that_order() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    ))
+    .expect("example manifest");
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(EXPERIMENT, &manifest, &catalogue).expect("valid");
+    let order: Vec<usize> = (0..4).collect();
+    let text = run_in_order(&experiment, &catalogue, &order).expect("runs");
+    let output: Value = serde_json::from_str(&text).expect("output is JSON");
+    let rows = output["rows"].as_array().expect("rows array");
+    assert_eq!(rows.len(), 2 * 2 * 3 * 11);
+
+    let mut metrics = vec!["households".to_string()];
+    metrics.extend(STATISTICS.iter().map(|s| format!("unmet.{s}")));
+    let mut expected = rows.iter();
+    for scenario in ["base", "big batches"] {
+        for seed in [1, 2] {
+            for tick in 1..=3 {
+                for metric in &metrics {
+                    let row = expected.next().expect("row");
+                    assert_eq!(row["scenario"], scenario);
+                    assert_eq!(row["seed"], seed);
+                    assert_eq!(row["tick"], tick);
+                    assert_eq!(row["metric"], metric.as_str());
+                    if metric == "households" {
+                        assert!(row["value"].is_i64(), "count is whole: {row}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn manifest_text(name: &str) -> String {
+    std::fs::read_to_string(format!(
+        "{}/../../examples/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("example manifest")
+}
+
+fn output_for(manifest: &str, order: &[usize]) -> Result<String, econlab_experiment::RunError> {
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(EXPERIMENT, manifest, &catalogue).expect("valid");
+    run_in_order(&experiment, &catalogue, order)
+}
+
+#[test]
+fn output_is_byte_identical_for_any_order_of_runs_and_bad_orders_are_refused() {
+    let manifest = manifest_text("varied-village");
+    let natural = output_for(&manifest, &[0, 1, 2, 3]).expect("natural");
+    assert_eq!(
+        natural,
+        output_for(&manifest, &[3, 2, 1, 0]).expect("reversed")
+    );
+    assert_eq!(
+        natural,
+        output_for(&manifest, &[2, 0, 3, 1]).expect("interleaved")
+    );
+    assert!(
+        output_for(&manifest, &[0, 1, 1, 3]).is_err(),
+        "repeated index"
+    );
+    assert!(output_for(&manifest, &[0, 1, 2]).is_err(), "missing index");
+}
+
+#[test]
+fn metadata_records_engine_modules_manifest_hash_prng_environment_and_seeds() {
+    let varied = manifest_text("varied-village");
+    let output: Value =
+        serde_json::from_str(&output_for(&varied, &[0, 1, 2, 3]).expect("runs")).expect("JSON");
+    let meta = &output["metadata"];
+    assert_eq!(meta["engine"], econlab_kernel::engine_version());
+    assert_eq!(
+        meta["modules"],
+        serde_json::json!([
+            {"id": "random_need", "version": 1},
+            {"id": "issued_money", "version": 1},
+            {"id": "recipe", "version": 1},
+            {"id": "adjusting_prices", "version": 1},
+            {"id": "business", "version": 1},
+            {"id": "population", "version": 1}
+        ])
+    );
+    assert_eq!(meta["prng"], "SipHash-2-4");
+    assert_eq!(meta["seeds"], serde_json::json!([1, 2]));
+    assert!(
+        !meta["environment"]
+            .as_str()
+            .expect("environment text")
+            .is_empty(),
+        "environment"
+    );
+
+    let hash = |text: &str| {
+        let value: Value =
+            serde_json::from_str(&output_for(text, &[0, 1, 2, 3]).expect("runs")).expect("JSON");
+        value["metadata"]["manifest_hash"]
+            .as_str()
+            .expect("hash text")
+            .to_string()
+    };
+    let varied_hash = hash(&varied);
+    assert!(!varied_hash.is_empty());
+    assert_eq!(varied_hash, hash(&varied));
+    assert_ne!(varied_hash, hash(&manifest_text("first-village")));
+}
+
+#[test]
+fn metadata_records_days_scenarios_with_their_own_hashes_and_the_metric_definitions() {
+    let manifest = manifest_text("varied-village");
+    let metadata_of = |experiment: &str| -> Value {
+        let catalogue = catalogue();
+        let experiment = Experiment::from_text(experiment, &manifest, &catalogue).expect("valid");
+        let text = run_in_order(&experiment, &catalogue, &[0, 1, 2, 3]).expect("runs");
+        let mut output: Value = serde_json::from_str(&text).expect("JSON");
+        output["metadata"].take()
+    };
+    let meta = metadata_of(EXPERIMENT);
+    assert_eq!(meta["days"], 3);
+
+    let scenarios = meta["scenarios"].as_array().expect("scenarios");
+    assert_eq!(scenarios.len(), 2);
+    assert_eq!(scenarios[0]["name"], "base");
+    assert_eq!(scenarios[0]["overrides"], serde_json::json!([]));
+    let base_hash = scenarios[0]["manifest_hash"].as_str().expect("hash text");
+    assert!(!base_hash.is_empty());
+    assert_eq!(
+        metadata_of(EXPERIMENT)["scenarios"][0]["manifest_hash"],
+        scenarios[0]["manifest_hash"],
+        "same experiment, same scenario hash"
+    );
+    assert_eq!(scenarios[1]["name"], "big batches");
+    assert_eq!(
+        scenarios[1]["overrides"],
+        serde_json::json!([{"module": "recipe", "parameter": "good_per_batch", "value": {"Integer": 6}}])
+    );
+    let big = scenarios[1]["manifest_hash"].as_str().expect("hash text");
+    assert!(!big.is_empty());
+    assert_ne!(scenarios[1]["manifest_hash"], scenarios[0]["manifest_hash"]);
+
+    assert_eq!(
+        meta["metrics"],
+        serde_json::json!([
+            {"name": "households", "count": "household"},
+            {"name": "unmet", "distribution": {"entity_type": "household", "property": "unmet"}}
+        ])
+    );
+
+    let other = metadata_of(&EXPERIMENT.replace(r#"{"Integer": 6}"#, r#"{"Integer": 2}"#));
+    assert_ne!(
+        other["scenarios"][1]["manifest_hash"], scenarios[1]["manifest_hash"],
+        "a different override value is a different scenario"
+    );
+    assert_ne!(other["scenarios"], meta["scenarios"]);
+}

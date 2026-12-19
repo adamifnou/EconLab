@@ -14,7 +14,7 @@ pub use error::{
     EntityError, RandomError, RegistrationError, ResourceError, RestoreError, ScheduleError,
     StepError, StockMismatch, TransactionError, ValueError,
 };
-pub use random::Random;
+pub use random::{Random, hash_text};
 pub use resource::{Resource, ResourceNature, StockFlow};
 pub use schema::{Between, DefaultValue, EntityId, EntityType, Property, Status, Value, ValueType};
 pub use simulation::{Calendar, Period, Process, Schedule, Simulation, Tick};

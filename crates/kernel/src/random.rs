@@ -96,6 +96,11 @@ fn push_text(message: &mut Vec<u8>, text: &str) {
     message.extend_from_slice(text.as_bytes());
 }
 
+/// SipHash-2-4 of the text's UTF-8 bytes under the fixed key (0, 0): a stable fingerprint, not a secret.
+pub fn hash_text(text: &str) -> u64 {
+    sip(0, 0, text.as_bytes())
+}
+
 /// SipHash-2-4 with 64-bit output. Written out, not taken from `std`, whose hasher may change.
 fn sip(k0: u64, k1: u64, message: &[u8]) -> u64 {
     let mut v = [

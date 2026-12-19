@@ -1,0 +1,372 @@
+//! The experiment file: scenarios, sweeps, seeds and metrics over one manifest.
+
+use econlab_kernel::{Value, ValueType};
+use econlab_model::{Manifest, ManifestError, ManifestFileError, Model, Module};
+use serde::{Deserialize, Serialize};
+use std::fmt;
+
+/// The statistics a distribution metric records, in output order.
+pub(crate) const STATISTICS: [&str; 10] = [
+    "min", "p10", "p25", "median", "p75", "p90", "max", "mean", "sd", "gini",
+];
+
+/// Why an experiment could not be read.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExperimentError {
+    /// The experiment text is not JSON of the expected shape.
+    Unreadable(String),
+    Manifest(ManifestFileError),
+    NoSeeds,
+    RepeatedSeed(u64),
+    ZeroDays,
+    RepeatedScenario(String),
+    UnknownBaseline(String),
+    UnknownScenario(String),
+    /// An override names a module the manifest does not use.
+    ModuleNotUsed {
+        scenario: String,
+        module: String,
+    },
+    /// The scenario's manifest does not start (unknown parameter, refused value, ...).
+    Refused {
+        scenario: String,
+        reason: ManifestError,
+    },
+    /// A metric must set exactly one of `count` and `distribution`.
+    BadMetric(String),
+    RepeatedMetric(String),
+    /// Two metrics would write rows under the same name.
+    RepeatedRow(String),
+    /// A distribution needs a value on every entity, which an optional property does not give.
+    OptionalProperty {
+        entity_type: String,
+        property: String,
+    },
+    UnknownEntityType(String),
+    UnknownProperty {
+        entity_type: String,
+        property: String,
+    },
+    NotWholeNumber {
+        entity_type: String,
+        property: String,
+    },
+}
+
+impl fmt::Display for ExperimentError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unreadable(reason) => write!(f, "the experiment cannot be read: {reason}"),
+            Self::Manifest(error) => write!(f, "the manifest cannot be read: {error}"),
+            Self::NoSeeds => write!(f, "the experiment lists no seeds"),
+            Self::RepeatedSeed(seed) => write!(f, "seed {seed} is listed twice"),
+            Self::ZeroDays => write!(f, "days must be at least 1"),
+            Self::RepeatedScenario(name) => write!(f, "scenario name `{name}` is used twice"),
+            Self::UnknownBaseline(name) => write!(f, "baseline `{name}` is not a scenario"),
+            Self::UnknownScenario(name) => write!(f, "there is no scenario `{name}`"),
+            Self::ModuleNotUsed { scenario, module } => {
+                write!(
+                    f,
+                    "scenario `{scenario}` overrides module `{module}`, which the manifest does not use"
+                )
+            }
+            Self::Refused { scenario, reason } => {
+                write!(f, "scenario `{scenario}` is refused: {reason}")
+            }
+            Self::RepeatedMetric(name) => write!(f, "metric name `{name}` is used twice"),
+            Self::RepeatedRow(name) => write!(f, "two metrics both record rows named `{name}`"),
+            Self::OptionalProperty {
+                entity_type,
+                property,
+            } => write!(
+                f,
+                "property `{property}` of `{entity_type}` is optional, so a distribution over it is undefined"
+            ),
+            Self::BadMetric(name) => {
+                write!(
+                    f,
+                    "metric `{name}` must set exactly one of count and distribution"
+                )
+            }
+            Self::UnknownEntityType(name) => {
+                write!(f, "entity type `{name}` is not in the manifest")
+            }
+            Self::UnknownProperty {
+                entity_type,
+                property,
+            } => {
+                write!(
+                    f,
+                    "entity type `{entity_type}` has no property `{property}`"
+                )
+            }
+            Self::NotWholeNumber {
+                entity_type,
+                property,
+            } => {
+                write!(
+                    f,
+                    "property `{property}` of `{entity_type}` is not a whole number"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for ExperimentError {}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Override {
+    pub module: String,
+    pub parameter: String,
+    pub value: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Scenario {
+    pub name: String,
+    pub overrides: Vec<Override>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sweep {
+    pub name: String,
+    pub module: String,
+    pub parameter: String,
+    pub values: Vec<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DistributionSpec {
+    pub entity_type: String,
+    pub property: String,
+}
+
+/// Either `count` or `distribution` is set.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Metric {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub count: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distribution: Option<DistributionSpec>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    /// Read by the command-line tool; the library takes the manifest text.
+    #[allow(dead_code)]
+    manifest: String,
+    days: u64,
+    seeds: Vec<u64>,
+    baseline: String,
+    scenarios: Vec<Scenario>,
+    sweeps: Vec<Sweep>,
+    metrics: Vec<Metric>,
+}
+
+/// The manifest path the experiment file names, relative to that file.
+pub fn manifest_path(experiment: &str) -> Result<String, ExperimentError> {
+    let file: serde_json::Value = serde_json::from_str(experiment)
+        .map_err(|error| ExperimentError::Unreadable(error.to_string()))?;
+    match &file["manifest"] {
+        serde_json::Value::String(path) => Ok(path.clone()),
+        _ => Err(ExperimentError::Unreadable(
+            "`manifest` must be a path".to_string(),
+        )),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Experiment {
+    pub manifest: Manifest,
+    pub days: u64,
+    pub baseline: String,
+    pub metrics: Vec<Metric>,
+    seeds: Vec<u64>,
+    /// Listed scenarios, then one per sweep value.
+    scenarios: Vec<Scenario>,
+}
+
+impl Experiment {
+    /// Parses, expands and refuses anything wrong before any run.
+    pub fn from_text(
+        experiment: &str,
+        manifest: &str,
+        catalogue: &[Module],
+    ) -> Result<Experiment, ExperimentError> {
+        let file: File = serde_json::from_str(experiment)
+            .map_err(|error| ExperimentError::Unreadable(error.to_string()))?;
+        let manifest = Manifest::from_text(manifest).map_err(ExperimentError::Manifest)?;
+        let mut scenarios = file.scenarios;
+        for sweep in &file.sweeps {
+            for value in &sweep.values {
+                scenarios.push(Scenario {
+                    name: format!("{}={}", sweep.name, plain(value)),
+                    overrides: vec![Override {
+                        module: sweep.module.clone(),
+                        parameter: sweep.parameter.clone(),
+                        value: value.clone(),
+                    }],
+                });
+            }
+        }
+        let experiment = Experiment {
+            manifest,
+            days: file.days,
+            baseline: file.baseline,
+            metrics: file.metrics,
+            seeds: file.seeds,
+            scenarios,
+        };
+        experiment.validate(catalogue)?;
+        Ok(experiment)
+    }
+
+    fn validate(&self, catalogue: &[Module]) -> Result<(), ExperimentError> {
+        if self.days == 0 {
+            return Err(ExperimentError::ZeroDays);
+        }
+        let Some(first_seed) = self.seeds.first() else {
+            return Err(ExperimentError::NoSeeds);
+        };
+        for (i, seed) in self.seeds.iter().enumerate() {
+            if self.seeds[..i].contains(seed) {
+                return Err(ExperimentError::RepeatedSeed(*seed));
+            }
+        }
+        let names = self.scenarios();
+        for (i, name) in names.iter().enumerate() {
+            if names[..i].contains(name) {
+                return Err(ExperimentError::RepeatedScenario((*name).to_string()));
+            }
+        }
+        if !names.contains(&self.baseline.as_str()) {
+            return Err(ExperimentError::UnknownBaseline(self.baseline.clone()));
+        }
+        let mut rows: Vec<String> = vec![];
+        for (i, metric) in self.metrics.iter().enumerate() {
+            if self.metrics[..i].iter().any(|m| m.name == metric.name) {
+                return Err(ExperimentError::RepeatedMetric(metric.name.clone()));
+            }
+            self.check_metric(metric)?;
+            let names = match metric.distribution {
+                Some(_) => STATISTICS.map(|s| format!("{}.{s}", metric.name)).to_vec(),
+                None => vec![metric.name.clone()],
+            };
+            for name in names {
+                if rows.contains(&name) {
+                    return Err(ExperimentError::RepeatedRow(name));
+                }
+                rows.push(name);
+            }
+        }
+        for name in names {
+            let manifest = self.manifest_for(name, *first_seed)?;
+            Model::start(manifest, catalogue).map_err(|reason| ExperimentError::Refused {
+                scenario: name.to_string(),
+                reason,
+            })?;
+        }
+        Ok(())
+    }
+
+    fn check_metric(&self, metric: &Metric) -> Result<(), ExperimentError> {
+        let (entity_type, property) = match (&metric.count, &metric.distribution) {
+            (Some(entity_type), None) => (entity_type, None),
+            (None, Some(spec)) => (&spec.entity_type, Some(&spec.property)),
+            _ => return Err(ExperimentError::BadMetric(metric.name.clone())),
+        };
+        let declared = self
+            .manifest
+            .entity_types
+            .iter()
+            .find(|t| t.name == *entity_type)
+            .ok_or_else(|| ExperimentError::UnknownEntityType(entity_type.clone()))?;
+        let Some(property) = property else {
+            return Ok(());
+        };
+        let found = declared.properties.iter().find(|p| p.name == *property);
+        if found.is_some_and(|p| p.optional) {
+            return Err(ExperimentError::OptionalProperty {
+                entity_type: entity_type.clone(),
+                property: property.clone(),
+            });
+        }
+        match found.map(|p| &p.value_type) {
+            None => Err(ExperimentError::UnknownProperty {
+                entity_type: entity_type.clone(),
+                property: property.clone(),
+            }),
+            Some(ValueType::Integer { .. }) => Ok(()),
+            Some(_) => Err(ExperimentError::NotWholeNumber {
+                entity_type: entity_type.clone(),
+                property: property.clone(),
+            }),
+        }
+    }
+
+    /// The manifest one run of `scenario` starts from: the overrides applied and `seed` set.
+    /// The runner passes it to `Model::start`.
+    pub fn manifest_for(&self, scenario: &str, seed: u64) -> Result<Manifest, ExperimentError> {
+        let scenario = self
+            .scenarios
+            .iter()
+            .find(|s| s.name == scenario)
+            .ok_or_else(|| ExperimentError::UnknownScenario(scenario.to_string()))?;
+        let mut manifest = self.manifest.clone();
+        manifest.seed = seed;
+        for over in &scenario.overrides {
+            let used = manifest
+                .modules
+                .iter_mut()
+                .find(|m| m.id == over.module)
+                .ok_or_else(|| ExperimentError::ModuleNotUsed {
+                    scenario: scenario.name.clone(),
+                    module: over.module.clone(),
+                })?;
+            match used
+                .parameters
+                .iter_mut()
+                .find(|(n, _)| *n == over.parameter)
+            {
+                Some(slot) => slot.1 = over.value.clone(),
+                None => used
+                    .parameters
+                    .push((over.parameter.clone(), over.value.clone())),
+            }
+        }
+        Ok(manifest)
+    }
+
+    /// Listed scenarios, then one per sweep value.
+    pub fn definitions(&self) -> &[Scenario] {
+        &self.scenarios
+    }
+
+    pub fn scenarios(&self) -> Vec<&str> {
+        self.scenarios.iter().map(|s| s.name.as_str()).collect()
+    }
+
+    pub fn seeds(&self) -> &[u64] {
+        &self.seeds
+    }
+}
+
+/// The value as plain JSON text: `3`, `0.5`, `true`, `null`, or a bare string.
+fn plain(value: &Value) -> String {
+    match value {
+        Value::Null => "null".to_string(),
+        Value::Boolean(b) => b.to_string(),
+        Value::Integer(i) => i.to_string(),
+        Value::Float(f) => f.to_string(),
+        Value::String(s) | Value::Enumeration(s) => s.clone(),
+        Value::Reference(id) => serde_json::to_string(id).unwrap_or_default(),
+    }
+}
