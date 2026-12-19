@@ -75,7 +75,9 @@ fn design_concepts_list_all_ten_labels_with_only_the_declared_one_modelled() {
     assert_eq!(lines.len(), labels.len(), "{body}");
     for (line, label) in lines.iter().zip(labels) {
         assert!(line.starts_with(&format!("- {label}: ")), "{label}: {line}");
-        if label == "Prediction" {
+        if label == "Observation" {
+            assert!(!line.ends_with("not modelled"), "{line}");
+        } else if label == "Prediction" {
             assert!(
                 line.contains("probe") && line.contains("some text"),
                 "{line}"
@@ -84,4 +86,44 @@ fn design_concepts_list_all_ten_labels_with_only_the_declared_one_modelled() {
             assert_eq!(*line, format!("- {label}: not modelled"));
         }
     }
+}
+
+#[test]
+fn information_and_source_feed_the_sensing_and_background_lines_and_observation_is_recorded() {
+    let mut probe = module("probe", |_| Ok(()));
+    probe.description = Description {
+        information: "sees its own stock".to_string(),
+        source: "Someone 1999".to_string(),
+        ..Default::default()
+    };
+    let mut manifest = bare_manifest();
+    manifest.modules = vec![uses("probe")];
+    let catalogue = [probe];
+    let model = Model::start(manifest, &catalogue).unwrap();
+    let text = describe_model(&model, &catalogue);
+
+    let from = text.find("## 4. Design concepts").unwrap();
+    let rest = &text[from + 1..];
+    let body = &text[from..from + 1 + rest.find("\n## ").unwrap_or(rest.len())];
+    let line = |label: &str| {
+        body.lines()
+            .find(|l| l.starts_with(&format!("- {label}: ")))
+            .unwrap_or_else(|| panic!("no {label} line in {body}"))
+    };
+    let sensing = line("Sensing");
+    assert!(
+        sensing.contains("probe") && sensing.contains("sees its own stock"),
+        "{sensing}"
+    );
+    assert!(
+        line("Background").contains("Someone 1999"),
+        "{}",
+        line("Background")
+    );
+    let observation = line("Observation");
+    assert!(!observation.ends_with("not modelled"), "{observation}");
+    assert!(
+        observation.contains("event") && observation.contains("summary"),
+        "{observation}"
+    );
 }
