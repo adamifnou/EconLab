@@ -60,3 +60,4 @@ Needed by the docking tickets (36, 43), by the direction tests the smarter-agent
 - Gini of non-negative whole numbers, exact sums (none for empty, negative or zero total).
 - Distribution of whole-number values: min, nearest-rank p10–p90, max, mean, population sd, Gini.
 - Summary across seeds (mean, median, sample sd, nearest-rank percentiles, 95% Student t CI) and paired differences.
+- An experiment file parses and expands sweeps into scenarios after the listed ones.
