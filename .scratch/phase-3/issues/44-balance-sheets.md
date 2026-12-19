@@ -26,3 +26,7 @@ An optional accounting module, outside the kernel. Every claim is one entity's a
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
 
 ## Progress
+
+## Comments
+
+**Master, 2026-12-19:** The flagship simulation (`docs/research/2026-12-19-flagship-simulation.md`, §4.3 and §8.5) found no endogenous business cycle in any scenario, and bakeries hire only 78% of the hours their capital could employ, because their cash runs out first. Credit that lets firms borrow through a cash shortfall is the report's candidate source of both cycles and recovery.
