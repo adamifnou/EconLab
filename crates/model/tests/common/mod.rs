@@ -39,6 +39,7 @@ pub fn bare_manifest() -> Manifest {
         phases: ["first", "second"].map(String::from).to_vec(),
         seed: 42,
         rules: vec![],
+        purpose: None,
     }
 }
 

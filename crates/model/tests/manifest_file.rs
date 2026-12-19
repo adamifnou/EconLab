@@ -271,3 +271,27 @@ fn a_manifest_with_rules_reads_and_writes_back_the_same_bytes() {
 
     assert_eq!(manifest.to_text(), text);
 }
+
+#[test]
+fn a_purpose_reads_and_writes_back_and_no_purpose_stays_out_of_the_text() {
+    let plain = bare_manifest().to_text();
+    assert!(!plain.contains("\"purpose\""), "{plain}");
+    let loaded = Manifest::from_text(&plain).unwrap();
+    assert_eq!(loaded.purpose, None);
+    assert_eq!(loaded.to_text(), plain);
+
+    let with_purpose = plain.replacen(
+        "\"name\": \"bare\",\n",
+        "\"name\": \"bare\",\n  \"purpose\": \"Show a bare model.\",\n",
+        1,
+    );
+    assert_ne!(with_purpose, plain);
+    let loaded = Manifest::from_text(&with_purpose).unwrap();
+    assert_eq!(loaded.purpose.as_deref(), Some("Show a bare model."));
+    let saved = loaded.to_text();
+    assert!(
+        saved.contains("\"purpose\": \"Show a bare model.\""),
+        "{saved}"
+    );
+    assert_eq!(Manifest::from_text(&saved).unwrap(), loaded);
+}
