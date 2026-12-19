@@ -1,4 +1,4 @@
-use econlab_experiment::Experiment;
+use econlab_experiment::{Experiment, ExperimentError};
 use econlab_mechanisms::catalogue;
 
 const EXPERIMENT: &str = r#"{
@@ -208,4 +208,27 @@ fn a_distribution_over_an_optional_property_is_refused() {
             );
         }
     }
+}
+
+#[test]
+fn sampling_interval_of_zero_or_not_dividing_the_days_is_refused_with_its_own_error() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    ))
+    .expect("example manifest");
+    let with = |days: u32, every: u32| {
+        let text = EXPERIMENT.replacen(
+            r#""days": 30,"#,
+            &format!(r#""days": {days}, "every": {every},"#),
+            1,
+        );
+        Experiment::from_text(&text, &manifest, &catalogue())
+    };
+    assert!(matches!(with(30, 0), Err(ExperimentError::ZeroEvery)));
+    assert!(matches!(
+        with(7, 3),
+        Err(ExperimentError::DaysNotMultiple { days: 7, every: 3 })
+    ));
+    assert!(with(6, 3).is_ok());
 }
