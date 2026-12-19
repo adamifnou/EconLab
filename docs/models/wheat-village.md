@@ -296,4 +296,15 @@ None beyond the manifest.
 
 **Source.** Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.
 
+### Rule hungry-hours
+
+Hungry households work longer: A household that went without food today works at least 10 hours the next day.
+
+- Status: active
+- Phase: policy
+- Priority: 0, policy priority
+- Applies to: household
+- When its unmet is above 0
+- Then raise to at least 10 on hours
+
 

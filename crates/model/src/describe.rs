@@ -5,7 +5,7 @@ use std::fmt::Write;
 use econlab_kernel::Value;
 
 use crate::module::Concept;
-use crate::{GroupValue, Model, Module};
+use crate::{Change, Compare, GroupValue, Model, Module, Rule};
 
 /// Writes one section's body.
 type Body = fn(&Model, &[Module]) -> String;
@@ -159,7 +159,44 @@ fn submodels(model: &Model, catalogue: &[Module]) -> String {
         }
         text.push('\n');
     }
+    for rule in &model.manifest().rules {
+        text.push_str(&rule_text(rule));
+    }
     text
+}
+
+fn rule_text(rule: &Rule) -> String {
+    let compare = match rule.when.compare {
+        Compare::Less => "is below",
+        Compare::LessOrEqual => "is at most",
+        Compare::Equal => "equals",
+        Compare::GreaterOrEqual => "is at least",
+        Compare::Greater => "is above",
+        Compare::NotEqual => "differs from",
+    };
+    let change = match rule.then.action {
+        Change::Set => "set to",
+        Change::Add => "add",
+        Change::AtLeast => "raise to at least",
+        Change::AtMost => "lower to at most",
+    };
+    let active = if rule.active { "active" } else { "not active" };
+    format!(
+        "### Rule {id}\n\n{name}: {description}\n\n\
+         - Status: {active}\n- Phase: {phase}\n- Priority: {priority}, policy {policy}\n\
+         - Applies to: {kind}\n- When its {cp} {compare} {cv}\n- Then {change} {av} on {ap}\n\n",
+        id = rule.id,
+        name = rule.name,
+        description = rule.description,
+        phase = rule.phase,
+        priority = rule.priority,
+        policy = rule.policy,
+        kind = rule.entity_type,
+        cp = rule.when.property,
+        cv = rule.when.value,
+        av = rule.then.value,
+        ap = rule.then.property,
+    )
 }
 
 fn show(value: &Value) -> String {
