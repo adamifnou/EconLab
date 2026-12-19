@@ -4,7 +4,12 @@ use crate::{Experiment, Summary, paired_differences};
 use econlab_kernel::{engine_version, hash_text};
 use serde_json::{Map, Value as Json, json};
 
-const NOTE: &str = "Paired seeds (common random numbers) are a variance-reduction method, not proof of causality (SRS 17.3).";
+const NOTE: &str = "Paired seeds (common random numbers) are a variance-reduction method, \
+not proof of causality (SRS 17.3). \
+Summaries cover only non-null values, so read n with each. \
+Each 95% CI is per scenario, metric and tick, unadjusted for multiple comparisons, \
+and assumes independent seeds. \
+Percentiles and the median are nearest rank: an even count gives the lower middle.";
 
 /// `runs[i]` holds run `i`'s rows (`i = scenario_index * seeds + seed_index`); every run has the
 /// same rows in the same layout.

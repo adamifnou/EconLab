@@ -68,3 +68,4 @@ Needed by the docking tickets (36, 43), by the direction tests the smarter-agent
 - Command-line tool econlab-experiment: reads the experiment and its manifest, prints the output JSON; errors go to stderr with exit 1.
 - Review fix: metadata records days, metric definitions and each scenario's overrides and manifest hash (SRS 17.1).
 - Review fix: refuse repeated metric names, colliding row names and distributions over optional properties.
+- Review fix: the note states summaries skip nulls, CIs are per cell, unadjusted and assume independent seeds, and medians are nearest rank.
