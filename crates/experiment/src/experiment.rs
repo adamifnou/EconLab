@@ -1,6 +1,6 @@
 //! The experiment file: scenarios, sweeps, seeds and metrics over one manifest.
 
-use econlab_kernel::{Value, ValueType};
+use econlab_kernel::{EntityType, Value, ValueType};
 use econlab_model::{Manifest, ManifestError, ManifestFileError, Model, Module};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -156,6 +156,17 @@ pub struct DistributionSpec {
     pub property: String,
 }
 
+/// Keeps entities whose whole-number property is within the inclusive bounds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Where {
+    pub property: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_least: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_most: Option<i64>,
+}
+
 /// Either `count` or `distribution` is set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -165,6 +176,8 @@ pub struct Metric {
     pub count: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub distribution: Option<DistributionSpec>,
+    #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
+    pub filter: Option<Where>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -317,9 +330,19 @@ impl Experiment {
             .iter()
             .find(|t| t.name == *entity_type)
             .ok_or_else(|| ExperimentError::UnknownEntityType(entity_type.clone()))?;
-        let Some(property) = property else {
-            return Ok(());
-        };
+        if let Some(property) = property {
+            self.check_property(declared, property)?;
+        }
+        match &metric.filter {
+            Some(filter) => self.check_property(declared, &filter.property),
+            None => Ok(()),
+        }
+    }
+
+    /// The property must be declared, whole-number and not optional.
+    fn check_property(&self, declared: &EntityType, property: &str) -> Result<(), ExperimentError> {
+        let entity_type = &declared.name;
+        let property = &property.to_string();
         let found = declared.properties.iter().find(|p| p.name == *property);
         if found.is_some_and(|p| p.optional) {
             return Err(ExperimentError::OptionalProperty {

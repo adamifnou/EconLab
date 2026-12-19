@@ -1,9 +1,9 @@
 //! Runs every scenario on every seed and records the metrics after each tick.
 
-use crate::experiment::STATISTICS;
+use crate::experiment::{STATISTICS, Where};
 use crate::output;
 use crate::{Distribution, Experiment, ExperimentError};
-use econlab_kernel::{Value, World};
+use econlab_kernel::{EntityId, Value, World};
 use econlab_model::{ManifestError, Model, Module};
 use serde_json::{Value as Json, json};
 use std::fmt;
@@ -127,15 +127,14 @@ fn run_one(
         for metric in &experiment.metrics {
             let values = match (&metric.count, &metric.distribution) {
                 (Some(entity_type), _) => {
-                    vec![(
-                        metric.name.clone(),
-                        json!(model.world().living(entity_type).count()),
-                    )]
+                    let kept = kept(model.world(), entity_type, metric.filter.as_ref());
+                    vec![(metric.name.clone(), json!(kept.len()))]
                 }
-                (None, Some(spec)) => distribution(
-                    &metric.name,
-                    &whole_numbers(model.world(), &spec.entity_type, &spec.property),
-                ),
+                (None, Some(spec)) => {
+                    let world = model.world();
+                    let kept = kept(world, &spec.entity_type, metric.filter.as_ref());
+                    distribution(&metric.name, &whole_numbers(world, &kept, &spec.property))
+                }
                 (None, None) => vec![],
             };
             for (name, value) in values {
@@ -149,11 +148,25 @@ fn run_one(
     Ok(rows)
 }
 
-/// The property's whole-number values over the living entities of the type.
-fn whole_numbers(world: &World, entity_type: &str, property: &str) -> Vec<i64> {
+/// The living entities of the type that pass the filter (all of them when there is none).
+fn kept(world: &World, entity_type: &str, filter: Option<&Where>) -> Vec<EntityId> {
     world
         .living(entity_type)
-        .filter_map(|id| match world.property(id, property) {
+        .filter(|&id| {
+            filter.is_none_or(|f| match world.property(id, &f.property) {
+                Ok(Value::Integer(n)) => {
+                    f.at_least.is_none_or(|low| n >= low) && f.at_most.is_none_or(|high| n <= high)
+                }
+                _ => false,
+            })
+        })
+        .collect()
+}
+
+/// The property's whole-number values over the entities.
+fn whole_numbers(world: &World, ids: &[EntityId], property: &str) -> Vec<i64> {
+    ids.iter()
+        .filter_map(|&id| match world.property(id, property) {
             Ok(Value::Integer(n)) => Some(n),
             _ => None,
         })
