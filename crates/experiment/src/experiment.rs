@@ -203,6 +203,8 @@ pub enum FlowChange {
     Expired,
     /// Filtered by the receiver's type.
     Transferred,
+    /// Transform outputs only, filtered by the transforming entity's type.
+    Made,
 }
 
 /// The amounts of one change kind over the window, narrowed by event kind and holder type.

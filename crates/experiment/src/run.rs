@@ -261,16 +261,29 @@ fn flow(world: &World, spec: &FlowSpec, events: &[Event]) -> Option<i64> {
                         amount,
                         ..
                     },
-                ) => (entity, resource, amount),
+                ) => (entity, resource, Some(*amount)),
+                (
+                    FlowChange::Made,
+                    Change::Transformed {
+                        entity, outputs, ..
+                    },
+                ) => (
+                    entity,
+                    &spec.resource,
+                    outputs
+                        .iter()
+                        .filter(|(name, _)| *name == spec.resource)
+                        .try_fold(0_i64, |sum, (_, amount)| sum.checked_add(*amount)),
+                ),
                 _ => return None,
             };
             let typed = spec
                 .entity_type
                 .as_ref()
                 .is_none_or(|t| world.type_name(*holder).is_ok_and(|name| name == t));
-            (*resource == spec.resource && typed).then_some(*amount)
+            (*resource == spec.resource && typed).then_some(amount)
         })
-        .try_fold(0_i64, i64::checked_add)
+        .try_fold(0_i64, |sum, amount| sum.checked_add(amount?))
 }
 
 /// The property summed over the kept entities now; `None` on overflow.
