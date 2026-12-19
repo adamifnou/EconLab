@@ -309,7 +309,7 @@ The editor checks the world after every change and shows the reason if it is ref
 
 Each module is one piece of an economy. This is all of them. A setting without a default must be given.
 
-Some settings can be `{"String": "<property>"}` instead of a number. Each agent then uses its own value of that property, instead of one number for all. A plain number still means the same for everyone. The settings that accept this are `reserve` in `subsistence` and `random_need`, `variation` in `random_need`, and `wage_change` and `price_change` in `adjusting_prices`. The property must be required and whole, and its bounds must keep every value inside the setting's own range. For `wage_change` and `price_change` that range is 0 to 100.
+Some settings can be `{"String": "<property>"}` instead of a number. Each agent then uses its own value of that property, instead of one number for all. A plain number still means the same for everyone. The settings that accept this are `reserve` in `subsistence` and `random_need`, `variation` in `random_need`, `wage_change` and `price_change` in `adjusting_prices`, and `speed` in `adaptive_expectations`. The property must be required and whole, and its bounds must keep every value inside the setting's own range. For `wage_change`, `price_change` and `speed` that range is 0 to 100.
 
 ### `subsistence` (version 2, category Behavior)
 
@@ -1089,6 +1089,102 @@ Save it as `crates/mechanisms/examples/business.rs` and run `cargo run -p econla
 days producing in the last 30: 0 without business, 30 with it
 ```
 
+### `adaptive_expectations` (version 1, category Information)
+
+Each agent keeps an expectation of a value it observes, and moves it a share of the way towards each new observation. The expectation is kept in hundredths of the observed unit: an observed 150 aims at an expectation of 15000. The `carry` holds the part left over from that division, 0 to 99, so nothing is lost to rounding.
+
+| Setting | Meaning |
+|---|---|
+| `agent` | the type whose members form expectations |
+| `observed` | the property holding what each one observed, in whole units |
+| `expected` | the property holding each one's expectation, in hundredths |
+| `carry` | the property holding the remainder, 0 to 99 |
+| `speed` | from 0 to 100: the percentage of the gap closed each day. 0 means expectations never move. May be `{"String": "<property>"}` to read each agent's own value. |
+
+The agent type needs these properties, all required whole numbers from 0:
+
+| Property | Meaning |
+|---|---|
+| `observed` | what the agent saw; you or another module set it |
+| `expected`, `carry` | set by the module each day, so they must be mutable and have **no maximum**, even though `carry` always stays within 0 to 99 |
+
+The module runs each day in the `information` phase, so it reads `observed` as the previous day's later phases left it. With `λ` the speed as a share, the expectation follows e_t = e_{t-1} + λ(x_{t-1} − e_{t-1}), where x is the observed value. The phases must include `information`, as the standard phases do.
+
+Only one instance is allowed. Listing it twice is refused with `module adaptive_expectations is listed more than once`.
+
+If the `expected` or `carry` property has a maximum, the world is refused with `module adaptive_expectations failed to install: property carry of type household has a maximum`. Remove the maximum from the property. The module writes these values, and a maximum could be broken in the middle of a run.
+
+Here is `village()` with households that observe 150 and start with no expectation. At a speed of 50%, each household's expectation moves half way to 150 each day:
+
+```rust
+use econlab_kernel::{Property, Value, ValueType};
+use econlab_mechanisms::{catalogue, village};
+use econlab_model::{Category, Model, ModuleUse};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 1. Take village() and give households the properties the module uses. Observed is 150.
+    let mut manifest = village();
+    let property = |name: &str, mutable: bool| Property {
+        name: name.to_string(),
+        value_type: ValueType::Integer { min: Some(0), max: None },
+        optional: false,
+        default: Value::Integer(0).into(),
+        unit: None,
+        mutable,
+    };
+    for entity_type in &mut manifest.entity_types {
+        if entity_type.name == "household" {
+            entity_type.properties.extend([
+                property("observed", false),
+                property("expected", true),
+                property("carry", true),
+            ]);
+        }
+    }
+    for group in &mut manifest.initial {
+        if group.entity_type == "household" {
+            group.values.push(("observed".to_string(), Value::Integer(150).into()));
+        }
+    }
+
+    // 2. Let the module run: information must not be absent, and the module is listed once.
+    manifest.absent.retain(|category| *category != Category::Information);
+    manifest.modules.push(ModuleUse {
+        id: "adaptive_expectations".to_string(),
+        version: 1,
+        parameters: vec![
+            ("agent".to_string(), Value::String("household".to_string())),
+            ("observed".to_string(), Value::String("observed".to_string())),
+            ("expected".to_string(), Value::String("expected".to_string())),
+            ("carry".to_string(), Value::String("carry".to_string())),
+            ("speed".to_string(), Value::Integer(50)),
+        ],
+    });
+
+    // 3. Run two days. Day 1 gives 7500 (0 + 50% of 15000); day 2 gives 11250 (7500 + 50% of 7500).
+    let mut model = Model::start(manifest, &catalogue())?;
+    model.step()?;
+    model.step()?;
+    let world = model.world();
+    for id in world.living("household") {
+        let Value::Integer(expected) = world.property(id, "expected")? else {
+            panic!("expected is a whole number");
+        };
+        println!("after two days a household expects {expected} hundredths");
+#       assert_eq!(expected, 11_250);
+    }
+    Ok(())
+}
+```
+
+Save it as `crates/mechanisms/examples/adaptive_expectations.rs` and run `cargo run -p econlab-mechanisms --example adaptive_expectations`. It prints one line for each household, all the same:
+
+```text
+after two days a household expects 11250 hundredths
+```
+
+That is 112.50 against an observed 150.
+
 ## Rules
 
 A rule changes a property without writing a module. Rules are a `rules` list in the manifest, beside `modules`. This one makes every household work 4 hours:
@@ -1188,6 +1284,7 @@ Ended entities cost nothing per tick, since modules find the living through `Wor
 | `module recipe is asked for at version 2 but the catalogue has version 1` | Use the version it has. |
 | `parameter price of module posted_prices has no default and is not set` | Add the setting. |
 | `module recipe failed to install: ...` | The rest of the message says what is missing: usually a type, resource or property the module needs. |
+| `module adaptive_expectations failed to install: property carry of type household has a maximum` | Remove the maximum from the named property. The module writes `expected` and `carry`, so they may not have one. |
 
 If a day fails, `step()` returns an error and the simulation stops at the last day that worked.
 
