@@ -35,3 +35,4 @@ Design, settled:
 
 ## Progress
 - [x] B1 sampling: `every` (default 1) writes rows at ticks n, 2n, …; metadata records it.
+- [x] B2 refusal: `every` 0 and `days` not a multiple of `every` are refused.

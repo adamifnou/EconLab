@@ -19,6 +19,12 @@ pub enum ExperimentError {
     NoSeeds,
     RepeatedSeed(u64),
     ZeroDays,
+    ZeroEvery,
+    /// The last tick would not be sampled.
+    DaysNotMultiple {
+        days: u64,
+        every: u64,
+    },
     RepeatedScenario(String),
     UnknownBaseline(String),
     UnknownScenario(String),
@@ -61,6 +67,10 @@ impl fmt::Display for ExperimentError {
             Self::NoSeeds => write!(f, "the experiment lists no seeds"),
             Self::RepeatedSeed(seed) => write!(f, "seed {seed} is listed twice"),
             Self::ZeroDays => write!(f, "days must be at least 1"),
+            Self::ZeroEvery => write!(f, "every must be at least 1"),
+            Self::DaysNotMultiple { days, every } => {
+                write!(f, "days ({days}) must be a multiple of every ({every})")
+            }
             Self::RepeatedScenario(name) => write!(f, "scenario name `{name}` is used twice"),
             Self::UnknownBaseline(name) => write!(f, "baseline `{name}` is not a scenario"),
             Self::UnknownScenario(name) => write!(f, "there is no scenario `{name}`"),
@@ -241,6 +251,15 @@ impl Experiment {
     fn validate(&self, catalogue: &[Module]) -> Result<(), ExperimentError> {
         if self.days == 0 {
             return Err(ExperimentError::ZeroDays);
+        }
+        if self.every == 0 {
+            return Err(ExperimentError::ZeroEvery);
+        }
+        if !self.days.is_multiple_of(self.every) {
+            return Err(ExperimentError::DaysNotMultiple {
+                days: self.days,
+                every: self.every,
+            });
         }
         let Some(first_seed) = self.seeds.first() else {
             return Err(ExperimentError::NoSeeds);

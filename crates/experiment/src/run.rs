@@ -121,7 +121,7 @@ fn run_one(
             reason: error.to_string(),
         })?;
         model.take_events();
-        if tick % experiment.every != 0 {
+        if !tick.is_multiple_of(experiment.every) {
             continue;
         }
         for metric in &experiment.metrics {
