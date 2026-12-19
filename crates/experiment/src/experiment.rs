@@ -96,7 +96,7 @@ impl fmt::Display for ExperimentError {
             Self::BadMetric(name) => {
                 write!(
                     f,
-                    "metric `{name}` must set exactly one of count, distribution and stock"
+                    "metric `{name}` must set exactly one of count, distribution, stock and total"
                 )
             }
             Self::UnknownResource(name) => {
@@ -178,11 +178,28 @@ pub struct StockSpec {
     pub resource: String,
 }
 
+/// What a total reports: the sum at the row's tick, or the daily sums added up over the window.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Over {
+    End,
+    Sum,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TotalSpec {
+    pub entity_type: String,
+    pub property: String,
+    pub over: Over,
+}
+
 /// The one kind a metric sets.
 pub(crate) enum Kind<'a> {
     Count(&'a str),
     Distribution(&'a DistributionSpec),
     Stock(&'a StockSpec),
+    Total(&'a TotalSpec),
 }
 
 /// Exactly one of `count`, `distribution` and `stock` is set.
@@ -196,6 +213,8 @@ pub struct Metric {
     pub distribution: Option<DistributionSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<TotalSpec>,
     #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
     pub filter: Option<Where>,
 }
@@ -203,10 +222,11 @@ pub struct Metric {
 impl Metric {
     /// `None` unless exactly one kind is set.
     pub(crate) fn kind(&self) -> Option<Kind<'_>> {
-        match (&self.count, &self.distribution, &self.stock) {
-            (Some(entity_type), None, None) => Some(Kind::Count(entity_type)),
-            (None, Some(spec), None) => Some(Kind::Distribution(spec)),
-            (None, None, Some(spec)) => Some(Kind::Stock(spec)),
+        match (&self.count, &self.distribution, &self.stock, &self.total) {
+            (Some(entity_type), None, None, None) => Some(Kind::Count(entity_type)),
+            (None, Some(spec), None, None) => Some(Kind::Distribution(spec)),
+            (None, None, Some(spec), None) => Some(Kind::Stock(spec)),
+            (None, None, None, Some(spec)) => Some(Kind::Total(spec)),
             _ => None,
         }
     }
@@ -367,6 +387,7 @@ impl Experiment {
                 }
                 (&spec.entity_type[..], None)
             }
+            Some(Kind::Total(spec)) => (&spec.entity_type[..], Some(&spec.property)),
             None => return Err(ExperimentError::BadMetric(metric.name.clone())),
         };
         let declared = self

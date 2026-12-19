@@ -1,6 +1,6 @@
 //! Runs every scenario on every seed and records the metrics after each tick.
 
-use crate::experiment::{Kind, STATISTICS, Where};
+use crate::experiment::{Kind, Metric, Over, STATISTICS, TotalSpec, Where};
 use crate::output;
 use crate::{Distribution, Experiment, ExperimentError};
 use econlab_kernel::{EntityId, Value, World};
@@ -129,7 +129,14 @@ fn run_one(
         seed,
         reason,
     })?;
+    let overflow = |metric: &Metric| RunError::Overflow {
+        scenario: scenario.to_string(),
+        seed,
+        metric: metric.name.clone(),
+    };
     let mut rows = vec![];
+    // Per metric: what it has accumulated since its last row.
+    let mut window = vec![0_i64; experiment.metrics.len()];
     for tick in 1..=experiment.days {
         model.step().map_err(|error| RunError::Step {
             scenario: scenario.to_string(),
@@ -137,10 +144,18 @@ fn run_one(
             reason: error.to_string(),
         })?;
         model.take_events();
+        for (metric, held) in experiment.metrics.iter().zip(&mut window) {
+            if let Some(Kind::Total(spec)) = metric.kind().filter(is_summed) {
+                let daily = total(model.world(), spec, metric.filter.as_ref());
+                *held = daily
+                    .and_then(|d| held.checked_add(d))
+                    .ok_or_else(|| overflow(metric))?;
+            }
+        }
         if !tick.is_multiple_of(experiment.every) {
             continue;
         }
-        for metric in &experiment.metrics {
+        for (metric, held) in experiment.metrics.iter().zip(&mut window) {
             let world = model.world();
             let values = match metric.kind() {
                 Some(Kind::Count(entity_type)) => {
@@ -156,12 +171,17 @@ fn run_one(
                     let total = kept.iter().try_fold(0_i64, |sum, &id| {
                         sum.checked_add(world.stock(id, &spec.resource).unwrap_or(0))
                     });
-                    let total = total.ok_or_else(|| RunError::Overflow {
-                        scenario: scenario.to_string(),
-                        seed,
-                        metric: metric.name.clone(),
-                    })?;
+                    let total = total.ok_or_else(|| overflow(metric))?;
                     vec![(metric.name.clone(), json!(total))]
+                }
+                Some(Kind::Total(spec)) => {
+                    let value = if spec.over == Over::Sum {
+                        std::mem::take(held)
+                    } else {
+                        total(world, spec, metric.filter.as_ref())
+                            .ok_or_else(|| overflow(metric))?
+                    };
+                    vec![(metric.name.clone(), json!(value))]
                 }
                 None => vec![],
             };
@@ -189,6 +209,18 @@ fn kept(world: &World, entity_type: &str, filter: Option<&Where>) -> Vec<EntityI
             })
         })
         .collect()
+}
+
+fn is_summed(kind: &Kind) -> bool {
+    matches!(kind, Kind::Total(spec) if spec.over == Over::Sum)
+}
+
+/// The property summed over the kept entities now; `None` on overflow.
+fn total(world: &World, spec: &TotalSpec, filter: Option<&Where>) -> Option<i64> {
+    let kept = kept(world, &spec.entity_type, filter);
+    whole_numbers(world, &kept, &spec.property)
+        .into_iter()
+        .try_fold(0_i64, i64::checked_add)
 }
 
 /// The property's whole-number values over the entities.
