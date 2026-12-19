@@ -23,3 +23,7 @@ Beside `adjusting_prices`, opt-in. A firm compares its inventory with its expect
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
 
 ## Progress
+
+## Comments
+
+**Master, 2026-12-19:** The flagship simulation (`docs/research/2026-12-19-flagship-simulation.md`, §5, §7 and §8.2) shows the cost of cost-blind pricing. Under `adjusting_prices`, wages and prices slide to the one-unit floor within a year. Under a minimum wage of 10, bakeries price at 0.74 of unit labour cost and bleed cash. This ticket's markup band over unit cost addresses both. Its direction tests could reuse the flagship model.
