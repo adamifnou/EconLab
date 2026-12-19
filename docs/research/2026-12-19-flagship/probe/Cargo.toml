@@ -1,0 +1,16 @@
+[package]
+name = "flagship-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Its own workspace, so it never joins the EconLab workspace.
+[workspace]
+
+[dependencies]
+econlab-kernel = { path = "../../../../crates/kernel" }
+econlab-mechanisms = { path = "../../../../crates/mechanisms" }
+econlab-model = { path = "../../../../crates/model" }
+
+[profile.dev]
+opt-level = 3
