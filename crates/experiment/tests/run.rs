@@ -268,3 +268,36 @@ fn where_keeps_only_entities_whose_property_is_in_range_at_the_rows_tick() {
         assert_eq!(value(metric, 6), at6, "{metric} at 6");
     }
 }
+
+// Hand table for tests/where-village.json: group A (2 households) starts with 7 bread each and
+// each eats 2 a day, so bread held is 2 x (7 - 6) = 2 after day 3 and 0 after day 6; group B holds none.
+//   stock bread of households:  tick 3 = 2, tick 6 = 0 (one whole-number row each)
+#[test]
+fn stock_metric_totals_the_resource_held_by_the_entity_type_at_the_rows_tick() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/where-village.json"
+    ))
+    .expect("where-village manifest");
+    let experiment = r#"{
+      "manifest": "tests/where-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{"name": "base", "overrides": []}],
+      "sweeps": [],
+      "metrics": [{"name": "bread", "stock": {"entity_type": "household", "resource": "bread"}}]
+    }"#;
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(experiment, &manifest, &catalogue).expect("valid");
+    let text = run_in_order(&experiment, &catalogue, &[0]).expect("runs");
+    let output: Value = serde_json::from_str(&text).expect("JSON");
+    let rows = output["rows"].as_array().expect("rows");
+    assert_eq!(rows.len(), 2);
+    for (row, (tick, bread)) in rows.iter().zip([(3, 2), (6, 0)]) {
+        assert_eq!(row["metric"], "bread");
+        assert_eq!(row["tick"], tick);
+        assert_eq!(row["value"], bread);
+        assert!(row["value"].is_i64(), "whole number: {row}");
+    }
+}
