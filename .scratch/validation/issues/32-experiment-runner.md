@@ -65,3 +65,4 @@ Needed by the docking tickets (36, 43), by the direction tests the smarter-agent
 - run_in_order runs every scenario on every seed and records tidy rows after each tick, in run-index order.
 - Output records SRS 17.1 metadata: engine, modules, manifest SipHash-2-4 fingerprint (new kernel hash_text), PRNG, environment, seeds. Byte-identical for any run order.
 - Output adds per scenario, metric and tick summaries across seeds, paired differences against the baseline, and the SRS 17.3 causality note.
+- Command-line tool econlab-experiment: reads the experiment and its manifest, prints the output JSON; errors go to stderr with exit 1.

@@ -147,6 +147,18 @@ struct File {
     metrics: Vec<Metric>,
 }
 
+/// The manifest path the experiment file names, relative to that file.
+pub fn manifest_path(experiment: &str) -> Result<String, ExperimentError> {
+    let file: serde_json::Value = serde_json::from_str(experiment)
+        .map_err(|error| ExperimentError::Unreadable(error.to_string()))?;
+    match &file["manifest"] {
+        serde_json::Value::String(path) => Ok(path.clone()),
+        _ => Err(ExperimentError::Unreadable(
+            "`manifest` must be a path".to_string(),
+        )),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Experiment {
     pub manifest: Manifest,

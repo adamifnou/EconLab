@@ -60,6 +60,12 @@ impl fmt::Display for RunError {
 
 impl std::error::Error for RunError {}
 
+/// Runs every scenario and seed in natural order.
+pub fn run(experiment: &Experiment, catalogue: &[Module]) -> Result<String, RunError> {
+    let runs = experiment.scenarios().len() * experiment.seeds().len();
+    run_in_order(experiment, catalogue, &(0..runs).collect::<Vec<_>>())
+}
+
 /// Runs in the given `order` of run indices (`scenario_index * seeds + seed_index`) and returns
 /// the JSON output. Rows are emitted in run-index order, so `order` cannot change the output.
 pub fn run_in_order(
