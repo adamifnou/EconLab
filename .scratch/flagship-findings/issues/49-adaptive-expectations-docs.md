@@ -1,11 +1,11 @@
 # 49: Document `adaptive_expectations`, including its unbounded carry property
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Light
 **Blocked by:** none
 **SRS:** 15.2
 **Test seams:** none
-**Test command:** none
+**Test command:** `cargo test` (the guide is a doctest)
 
 ## Goal
 
@@ -13,12 +13,13 @@ Building the flagship model, the economist hit: `module adaptive_expectations fa
 
 ## Acceptance criteria
 
-- [ ] The comment at `adaptive_expectations.rs:9` and the module's `description.constraints` say the carry property must have no maximum.
-- [ ] `docs/creating-worlds.md` has a section on `adaptive_expectations`: its parameters, the properties it needs and an example.
-- [ ] `docs/models/` is regenerated if the description text changed, and `cargo test` passes.
+- [ ] The comment at `adaptive_expectations.rs:9` and `description.constraints` say that `expected` and `carry` must be mutable with no maximum, even though carry stays within 0..99.
+- [ ] `docs/creating-worlds.md` gets a section on the module, with a doctested example like the other module sections. It covers the parameters and their units (hundredths), the information-phase timing, that only one instance is allowed, and the refusal message.
+- [ ] `docs/models` is unchanged (no example uses the module), and `cargo test` passes.
 
 ## Decisions
 
 1. Drafted by the Master from the flagship report (2026-12-19), on the user's request.
+2. Triaged and approved by the economist on the user's delegation (2026-12-19). Fix the documentation, not the check: the rule that a written property has no maximum is general and prevents refusals in the middle of a run.
 
 ## Progress
