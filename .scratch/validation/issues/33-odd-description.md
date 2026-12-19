@@ -39,3 +39,4 @@ Behaviours, in order:
 8. The browser editor shows and saves the description.
 
 ## Progress
+- Behaviour 1 done: `Description` on `Module`; all 12 catalogue modules declare it. Sources for fixed_money and adjusting_prices are loose: reviewer to check.

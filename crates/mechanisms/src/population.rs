@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use econlab_kernel::{
     EntityId, Process, Status, Tick, Transaction, TransactionInfo, Value, ValueType, World,
 };
-use econlab_model::{Category, Module, Parameter, Setup};
+use econlab_model::{Category, Description, Module, Parameter, Setup};
 
 use crate::{
     Failure, OVERFLOW, active, check, commit, integer, set_whole, share, text, text_parameter,
@@ -47,6 +47,16 @@ pub(crate) fn module() -> Module {
             text_parameter("every"),
             whole_parameter("adult_age", 1, None),
         ],
+        description: Description {
+            inputs: "The person, household, age table and recipient types, each person's born date and home, the age table's chances of birth and death, and the calendar's year and period.".to_string(),
+            outputs: "New people, deaths, new households and closed households; household need and hours totals, and the goods and money of closed households passed to heirs or the recipient.".to_string(),
+            constraints: "Every person lives in a household; a household with no adult closes. The age table must have a row starting at 0 and no two with the same start.".to_string(),
+            information: "Each person's age and age row, and who lives in each household.".to_string(),
+            randomness: "Uses the streams `death`, `birth` and `orphans`, each keyed by the person or household concerned, so results do not depend on visiting order.".to_string(),
+            failure: "Refuses to install if types clash or are missing a property, the year is not a whole number of periods, the age table is wrong, there is not exactly one recipient, or a person has no valid home. Stops the run with an error if an amount overflows or no age row applies.".to_string(),
+            rule: "Each period new adults found households, people die with the chance of their age row, and each living person may give birth with the chance of theirs. A household left with no adult closes and its people, goods and money pass to heirs or the recipient.".to_string(),
+            source: "Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.".to_string(),
+        },
         install: |setup| {
             let config = configure(setup)?;
             settle(setup.world(), &config)?;

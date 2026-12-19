@@ -1,7 +1,7 @@
 //! Businesses that plan their hiring from the capital they hold.
 
 use econlab_kernel::{EntityId, Process, Status, Tick, Value, ValueType, World};
-use econlab_model::{Category, Module, Parameter, Setup};
+use econlab_model::{Category, Description, Module, Parameter, Setup};
 
 use crate::{
     Failure, OVERFLOW, active, check, commit, daily, integer, interface, set_whole, text,
@@ -49,6 +49,16 @@ pub(crate) fn module() -> Module {
             bounded("founding", 100_000),
             text_parameter("every"),
         ],
+        description: Description {
+            inputs: "Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding.".to_string(),
+            outputs: "Hiring set for each producer, capital worn out or built, businesses closed and founded, and money paid to owners or the recipient.".to_string(),
+            constraints: "Money is conserved; a business closes when its money falls below a threshold, and all it holds goes to its owner or the recipient.".to_string(),
+            information: "A business sees its own capital, money and sales; a household sees only its own money.".to_string(),
+            randomness: "Uses the streams `wear` and `found`, each keyed by the business or household, so results do not depend on visiting order.".to_string(),
+            failure: "Refuses to install if types or resources clash, a property is missing or not a valid minimum, or there is not exactly one recipient. Stops the run with an error if an amount overflows or no single active recipient exists when one is needed.".to_string(),
+            rule: "A business hires according to the capital it holds and invests more when it sells out. Each period capital wears out by chance, a business short of money closes and passes everything on, it pays out what it holds above what tomorrow's hiring needs, and a rich household may found a new one.".to_string(),
+            source: "EconLab design; no published source.".to_string(),
+        },
         install: |setup| {
             let every = text(setup, "every")?;
             let config = Run {

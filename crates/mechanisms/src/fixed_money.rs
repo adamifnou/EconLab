@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use econlab_kernel::{Change, EntityId, Invariant, Status, Value, ValueType, World};
-use econlab_model::{Category, Module, Setup};
+use econlab_model::{Category, Description, Module, Setup};
 
 use crate::{Failure, check, interface, text, text_parameter};
 
@@ -16,6 +16,16 @@ pub(crate) fn module() -> Module {
         requires: vec![],
         conflicts: vec![],
         parameters: vec![text_parameter("property")],
+        description: Description {
+            inputs: "The named money property on every type that holds it.".to_string(),
+            outputs: "No change to money; it adds a guard and a check on the supply.".to_string(),
+            constraints: "No transaction may create or destroy money, create a debt, or end an entity that holds money; rules may read money but not change it.".to_string(),
+            information: "The money property of every entity, checked after each transaction.".to_string(),
+            randomness: "It uses no random streams.".to_string(),
+            failure: "Refuses to install if no type has the property, it is not a required mutable whole number starting at 0, or the total exceeds the largest whole number. A transaction that changes the supply or makes a debt is refused, which stops the run with an error.".to_string(),
+            rule: "The money supply is fixed: money moves between holders but its total never changes, and no holder may go below zero.".to_string(),
+            source: "SRS 6.2; a closed-money-stock constraint in the sense of stock-flow consistent accounting (Godley & Lavoie 2007, Monetary Economics), though this module is EconLab's own implementation.".to_string(),
+        },
         install: |setup| {
             let property = text(setup, "property")?;
             starting_money(setup.world(), &property)?;

@@ -9,7 +9,7 @@
 //! starting carry should be 0..99; a value outside that range affects only the first day.
 
 use econlab_kernel::ValueType;
-use econlab_model::{Category, Module, Parameter};
+use econlab_model::{Category, Description, Module, Parameter};
 
 use crate::{
     OVERFLOW, active, check, commit, daily, integer, per_agent, set_whole, setting, text,
@@ -38,6 +38,16 @@ pub(crate) fn module() -> Module {
             text_parameter("carry"),
             per_agent(speed),
         ],
+        description: Description {
+            inputs: "Each agent's observed value, current expectation, carry and speed.".to_string(),
+            outputs: "A new expectation and carry for each agent each day.".to_string(),
+            constraints: "Speed is a percentage from 0 to 100. The expectation is in hundredths of the observed unit and nothing is lost to rounding.".to_string(),
+            information: "Each agent sees only the value it observed and its own earlier expectation.".to_string(),
+            randomness: "It uses no random streams.".to_string(),
+            failure: "Refuses to install if the agent type, a property or the speed is missing or invalid. Stops the run with an error if an amount overflows.".to_string(),
+            rule: "Each day an agent moves its expectation a share, its speed, of the way from its old expectation to what it observed: new = old + speed x (observed - old), with the rounding remainder kept in carry.".to_string(),
+            source: "Adaptive expectations, Cagan 1956 (The Monetary Dynamics of Hyperinflation) and Nerlove 1958 (Adaptive Expectations and Cobweb Phenomena).".to_string(),
+        },
         install: |setup| {
             let agent = text(setup, "agent")?;
             let observed = text(setup, "observed")?;

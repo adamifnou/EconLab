@@ -1,7 +1,7 @@
 //! Hires labour and sells the good at prices each seller sets for itself.
 
 use econlab_kernel::ValueType;
-use econlab_model::{Category, Module, Parameter};
+use econlab_model::{Category, Description, Module, Parameter};
 
 use crate::{
     interface,
@@ -44,6 +44,16 @@ pub(crate) fn module() -> Module {
             per_agent(percentage("price_change")),
             optional_text_parameter("hiring"),
         ],
+        description: Description {
+            inputs: "As posted_prices, plus each household's wage and each producer's price, and the percentage each moves by.".to_string(),
+            outputs: "Labour and the good traded for money, and each seller's own wage or price moved after the market.".to_string(),
+            constraints: "Money is conserved. A price never falls below 1. Each seller changes its price by a percentage from 0 to 100.".to_string(),
+            information: "Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price.".to_string(),
+            randomness: "Uses one stream, `rationing`, to decide by chance who is rationed on the long side of each price group.".to_string(),
+            failure: "Refuses to install if a type or property is missing, a needed interface is not provided, or the money parameter names a property the module sets. Stops the run with an error if an amount overflows.".to_string(),
+            rule: "Each seller sets its own price. Markets clear from the cheapest price up, with chance rationing at a tie. After the market a seller that sold out raises its price by its percentage and one that did not lowers it, so prices drift toward what clears.".to_string(),
+            source: "Price adjustment by excess demand is the tatonnement idea (Walras 1874; Arrow & Hurwicz 1958); the rule here is EconLab's own and follows no single published model.".to_string(),
+        },
         install: |setup| {
             let (household, producer) = (text(setup, "household")?, text(setup, "producer")?);
             let wage_change = setting(setup, "wage_change", &household)?;
