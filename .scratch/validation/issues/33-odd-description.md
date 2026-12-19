@@ -1,6 +1,6 @@
 # 33: ODD+D description generated from the manifest
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** 26
 **SRS:** 2.2, 7.2, 15.1, 15.2, 16, 17.1
@@ -13,12 +13,12 @@ Every module declares SRS 7.2's fields (inputs, outputs, constraints, informatio
 
 ## Acceptance criteria
 
-- [ ] A catalogue test fails if any module lacks a declared field.
-- [ ] The description of each example mentions every type, property with unit, module with version and parameter values, phase, process order, starting group and declared-absent category; a test checks this against the manifest.
-- [ ] Any design concept no module supplies says "not modelled", for example "Prediction: not modelled".
-- [ ] The output is deterministic.
-- [ ] Generated descriptions live in `docs/models/`, and the check fails if they are stale.
-- [ ] The browser editor can show and save the description.
+- [x] A catalogue test fails if any module lacks a declared field.
+- [x] The description of each example mentions every type, property with unit, module with version and parameter values, phase, process order, starting group and declared-absent category; a test checks this against the manifest.
+- [x] Any design concept no module supplies says "not modelled", for example "Prediction: not modelled".
+- [x] The output is deterministic.
+- [x] Generated descriptions live in `docs/models/`, and the check fails if they are stale.
+- [x] The browser editor can show and save the description.
 
 ## Decisions
 
