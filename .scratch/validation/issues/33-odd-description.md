@@ -45,3 +45,4 @@ Behaviours, in order:
 - Behaviour 4 done: every example's description names its types, units, modules, parameters, phases, process order, groups and absent categories. `Model::processes` over a neutral kernel accessor.
 - Behaviour 5 done: `Concept` and `Description.concepts`; section 4 lists the ten ODD+D concepts, unsupplied ones "not modelled". Concept choices per module for review (Sensing and Learning left undeclared).
 - Behaviours 6 and 7 done: descriptions are deterministic (passed at once, kept as protection); `docs/models/` holds the four examples' descriptions, regenerated with `ECONLAB_WRITE_MODELS=1 cargo test -p econlab-bench --test description`.
+- Behaviour 8 done: wasm `describe`; the editor shows the description and saves it as `<name>.md`.
