@@ -22,6 +22,7 @@ The ticket agrees with the paper. These items are added or sharpened.
 | C2 | fn 5 values | Spearman rank correlation, average: ZI-C .74, ZI-U .42, human .52 (p.131) |
 | C3 | Order of units inside a trader | fn 5 says "higher-value/lower-cost units of a given trader must be traded first" (p.131). This pins ambiguity A8. |
 | C4 | Fig 6 is an average over the six periods | "averaged across the six periods of a market" (p.129). This pins ambiguity A12. |
+| C0 | Ticket A1 says the split "matters for Table 3 but not for efficiency" | Corrected: ZI-U efficiency is split-free, ZI-C efficiency is not (section 3.2). |
 | C5 | The schedules were drawn as steps of six units | Every step in Figs 1–4 is as wide as the number of traders on that side (section 3). |
 
 ## 2. Model transcription
@@ -48,7 +49,7 @@ The ticket agrees with the paper. These items are added or sharpened.
 
 - Five markets, chosen "to yield a broad range of equilibrium prices (from 69 in market 2 to 170 in market 4) and volumes (from 6 in market 3 to 24 in market 1)" (pp.123–124).
 - "In all cases a unique equilibrium price existed" (p.124).
-- Market 5 places "costs and redemption values of all the units of several buyers and sellers ... just beyond the equilibrium point" (p.125, fn 4, Plott's suggestion).
+- Market 5 places "costs and redemption values of all the units of several buyers and sellers ... just beyond the equilibrium point" (p.125, main text; fn 4 credits Plott for the design).
 - fn 3 (p.124): the human sessions had an extra buyer in markets 1 and 2 and an extra seller in markets 3 and 4. We use the machine-trader schedules, the top and middle left panels of Figs 1–5. The human panels (bottom left) are not used.
 - Schedules exist only as graphs (Figs 1 to 5 on pp.124, 125, 126, 127, 128). Section 3 digitises them.
 
@@ -66,7 +67,7 @@ The ticket agrees with the paper. These items are added or sharpened.
    - it reproduces the ZI-U row of Table 2 to 0.1 pp (check b below);
    - it stays closest to the reading.
 
-   Note the consequence. For markets 3, 4 and 5 check (b) was used to choose between pixel-equivalent integers, so for those three markets the Table 2 ZI-U row is not an independent test of the transcription. It is still a test of the structure (step counts, equal side totals, uniqueness). Markets 1 and 2 follow a design regularity described below and matched without adjustment.
+   Note the consequence. For markets 3, 4 and 5 check (b) was used to choose between pixel-equivalent integers, so for those three markets the Table 2 ZI-U row is not an independent test of the transcription. It is still a test of the structure (step counts, equal side totals, uniqueness). Markets 1 and 2 follow a design regularity described below and matched without adjustment. The match claims in 3.4(b) hold by construction in markets 3–5.
 6. Never was a value adjusted to fit a ZI-C result.
 
 **Drawing convention seen in every market.** After the last intramarginal step the two curves meet in a one-step "connector" at the equilibrium price (demand equals supply, so those units have zero surplus and make the equilibrium price unique). Then comes the "tail": extramarginal units with demand below and supply above the equilibrium price.
@@ -77,9 +78,9 @@ The ticket agrees with the paper. These items are added or sharpened.
 
 Every trader's units are listed in trading order: buyers from the highest value down, sellers from the lowest cost up (A8). "B1–B6" means six identical rows. Units are numbered left to right.
 
-**Split chosen for markets 1–4 (step = unit rank).** Each step is exactly six units wide, which equals the number of traders on a side. Each trader holds one unit at every step, so all six buyers are identical and all six sellers are identical. Why: it is the standard induced-value design (identical endowments), it needs no assumption beyond the figure, and it makes "trade unit i before i+1" bite. The alternative, one whole step per trader (a trader holding six units at one value), gives wildly unequal traders and is not supported by "one or more units" (p.122). The split cannot change efficiency (all totals are the same) and matters only for profit dispersion (Table 3) and for which traders can trade in ZI-C.
+**Split chosen for markets 1–4 (step = unit rank).** Each step is exactly six units wide, which equals the number of traders on a side. Each trader holds one unit at every step, so all six buyers are identical and all six sellers are identical. Why: it is the standard induced-value design (identical endowments), it needs no assumption beyond the figure, and it makes "trade unit i before i+1" bite. The alternative, one whole step per trader (a trader holding six units at one value), gives wildly unequal traders and is not supported by "one or more units" (p.122). The split cannot change ZI-U efficiency (all totals are the same), but it does change ZI-C efficiency and profit dispersion. Economist's pre-registration simulation (4,000 periods per row, s.e. at most 0.02 pp; Table 2 in brackets): market 1 rank split 99.9, step split 98.9 [99.9].
 
-**Split chosen for market 5.** The paper says several buyers and several sellers hold only extramarginal units (p.125, fn 4). So: three buyers and three sellers hold the units on the sloping part (17 units each side, dealt round-robin in value order), and the other three buyers and three sellers hold the tail units (19 each side, dealt 7, 6, 6). "Several" is not quantified; three of six is the simplest reading.
+**Split chosen for market 5.** The paper says "all the units of several buyers and sellers" lie just beyond the margin (p.125, main text). So: three buyers and three sellers hold the units on the sloping part (17 units each side, dealt round-robin in value order), and the other three buyers and three sellers hold the tail units (19 each side, dealt 7, 6, 6). "Several" is not quantified; three of six is the simplest reading. Same simulation, market 5 ZI-C efficiency: 3-and-3 97.3, 2-and-4 96.1 [97.1]. A 6-way round-robin (99.1) is excluded: it gives every trader some intramarginal units, which contradicts p.125.
 
 **Market 1** (6 units per trader; equilibrium price 82, volume 24)
 
@@ -153,7 +154,7 @@ The adjustments that are more than rounding, all within the ±1.4 raw error:
 
 - Market 1: connector and tail sit 1.0 to 1.4 below the left-panel reading, to follow the design regularity and the right-panel equilibrium line (81.7). A pure-rounding alternative (87, 83, 78 on demand; 70, 83, 95 on supply) also gives 90.0 exactly. It is recorded as deviation D2.
 - Market 3: demand step 1 is 133 where the reading is 134.0. The check needs demand minus supply at step 1 to be 43, not 44. Setting supply step 1 to 91 instead is equally close to the reading. This is deviation D3.
-- Market 4: supply step 2 is 140 where the reading is 141.0.
+- Market 4: supply step 2 is 140 where the reading is 141.0. Check (b) forces this: 141 gives 48.4%, not 48.8%. This is deviation D5.
 - Market 5: the tail gap is 4 (126 and 130) where the reading is 5.5. This is the largest adjustment and rests on the efficiency check (deviation D4). Without a one-unit connector the arithmetic cannot work: 16 + 20 units would need a gap of 3.8.
 
 ### 3.4 Checks (script kept outside the repo, exact integer arithmetic)
@@ -182,7 +183,7 @@ All stated values reproduce. Markets 2, 4 and 5 volumes are read from Figs 2, 4 
 
 (c) ZI-U trades per period against Fig 6 (p.130). Fig 6's ZI-U curves run to transaction number 36, 36, 18, 30 and 36 in markets 1–5. The schedules give 36, 36, 18, 30 and 36 units per side. All match. For information only, the ZI-C curves in Fig 6 reach 27, 27, 8, 17 and 19 (reported, not a check).
 
-**Independent check of the splits (not a gate).** A rough ZI-U simulation by the writer (A2 improvement rule, uniform trader choice) gave mean per-period profit RMS differences of 174, 234, 101, 385 and about 212 against Table 3's ZI-U row of 225.48, 253.12, 90.54, 363.80 and 156.28 (period-to-period standard deviation about 50, so a six-period mean has an error of about 20). Rank and step splits gave the same numbers, so Table 3 does not pick a split. Market 5 is two to three standard errors off. This hints that A2 or A4 differs from the original, or the split does. It is logged as open in section 10 (D5).
+**Independent check of the splits (not a gate).** A rough ZI-U simulation by the writer (A2 improvement rule, uniform trader choice) gave mean per-period profit RMS differences of 174, 234, 101, 385 and about 212 against Table 3's ZI-U row of 225.48, 253.12, 90.54, 363.80 and 156.28 (period-to-period standard deviation about 50, so a six-period mean has an error of about 20). Rank and step splits gave the same numbers, so Table 3 does not pick a split. Markets 1 and 5 are equally far off: the economist's run gives 174.2 against 225.48 (market 1, 2.9 s.e.) and 214.9 against 156.28 (market 5, 2.8 s.e.). This hints that A2 or A4 differs from the original, or the split does. It is logged as open in section 10 (D6).
 
 **Optional.** The authors could be asked for the original Market-2001 schedules (ticket 34, decision 3). If obtained, they replace section 3 and the change is logged.
 
@@ -241,10 +242,10 @@ All stated values reproduce. Markets 2, 4 and 5 volumes are read from Figs 2, 4 
 
 | # | Gap | Interpretation | Sens. |
 |---|---|---|---|
-| A1 | Schedules exist only as graphs (pp.124–128). Which trader holds which step is not shown. | Digitised in section 3; rank split in markets 1–4, three-and-three split in market 5. Efficiency does not depend on the split. | R1: market 5 split 6-way round-robin (Table 3 only) |
+| A1 | Schedules exist only as graphs (pp.124–128). Which trader holds which step is not shown. | Digitised in section 3; rank split in markets 1–4, three-and-three split in market 5. ZI-U efficiency does not depend on the split; ZI-C efficiency does (section 3.2). | R1: market 5 at 2-and-4 and 4-and-2; market 1 at the step split. Report ZI-C efficiency and S3 for each split. |
 | A2 | Improvement rule. The paper says only that buyers "can subsequently raise the bid" (p.122). | A bid not above the standing bid, or an ask not below the standing ask, is ignored. The trader's turn is used up. | |
 | A3 | Out-of-range ZI-C draws: first "ignored", then "the support ... was restricted" (p.123). These differ: wasted turns change how often each side submits. | Restricted support: bids on 1..value of the unit being traded, asks on cost..200. Alternative recorded: draw on 1..200 and ignore invalid orders. | R2: ignore invalid draws |
-| A4 | Who submits next. The asynchronous Market-2001 traders are not specified (p.121). | Each step picks one trader uniformly (keyed random) among traders with units left. Finished traders leave. | |
+| A4 | Who submits next. The paper says only that Market-2001 lets human and machine traders operate together (p.121); the machine traders' order of submission is not specified. | Each step picks one trader uniformly (keyed random) among traders with units left. Finished traders leave. | |
 | A5 | Period end. 30 seconds cannot be turned into steps (p.122). | Section 7. | R3: caps 100/300/1,000/3,000 |
 | A6 | Equilibrium price for RMSD and profits. | Unique integer prices: 82, 69, 95, 170, 128 (section 3). No flat overlap, so no midpoint rule is needed. | R4: market 1 at 83 (D2) |
 | A7 | Efficiency. | Realised surplus over maximum surplus (p.131), stored as an exact ratio of integers (section 8). Negative under ZI-U when extramarginal units trade at a loss (p.132). | |
@@ -255,7 +256,7 @@ All stated values reproduce. Markets 2, 4 and 5 volumes are read from Figs 2, 4 
 | A12 | Period structure and Fig 6. Fig 6 averages RMSD across the six periods (p.129). | Each period starts with fresh endowments and no standing orders. RMSD at sequence number n is the root of the mean squared deviation of the n-th trade price across the periods in which an n-th trade occurs. Sequence numbers with fewer than 2 periods are dropped. | |
 | A13 | Table 3 and fn 9. Is n 12 (pooled) or per side? Is "theoretical equilibrium profit" computed at the equilibrium price? | n = 12, buyers and sellers pooled. π_i is trader i's profit if it traded every unit with value above (buyer) or cost below (seller) the equilibrium price, at that price. | R1 |
 | A14 | Schedules of the machine sessions against fn 3 (p.124). | Machine sessions use the schedules in the top and middle left panels. Human-only differences (extra buyer or seller) are not modelled. | |
-| A15 | Digitisation error. | Up to ±1 price unit per plateau (section 3.3). Alternative readings in D2 to D4. | R4 and D2 to D4 in section 10 |
+| A15 | Digitisation error. | Up to ±1 price unit per plateau (section 3.3). Alternative readings in D2 to D5. | R4 and D2 to D5 in section 10 |
 
 ## 6. Mapping to EconLab (SRS 9.2)
 
@@ -289,14 +290,14 @@ Under SRS 2.2 the manifest declares each of these and the ambiguity choices abov
 - **Efficiency:** realised surplus over M, stored as two integers (numerator, denominator). Reports convert to a percentage only at the end, rounded to 0.1 pp. It can be negative (p.132).
 - **Profit:** a buyer's profit is the sum of (value − price) over its traded units, a seller's the sum of (price − cost). Profits are integers.
 - **Dispersion (fn 9, p.133):** [n⁻¹ Σ_i (a_i − π_i)²]^0.5 with n = 12 (A13). The sum of squares is an exact integer. Only the final division and square root use floats. The per-period value is averaged over periods, as in Table 3.
-- **RMSD of prices (Fig 6):** per sequence number, as in A12. For S2(b), RMSD over the last third of the trades of a period, against the equilibrium price of section 3.
+- **RMSD of prices (Fig 6):** per sequence number, as in A12. For S2(b), RMSD over the last ⌈n/3⌉ trades of a period (n = trades in that period), against the equilibrium price of section 3.
 
 ## 9. Pre-registered success criteria
 
 - **S1 (verification):** hand-worked micro-markets match exactly. ZI-C never trades at a loss.
 - **S2 (relational equivalence, Axtell et al. 1996):** common random numbers, 1,000 periods per cell, one-sided paired Wilcoxon signed-rank test, α = 0.01/5 within each relation. In every market:
   - (a) ZI-C efficiency beats ZI-U (Table 2);
-  - (b) ZI-C trade prices deviate less from the equilibrium price, measured as RMSD over the last third of trades (Figs 1–6);
+  - (b) ZI-C trade prices deviate less from the equilibrium price, measured as RMSD over the last ⌈n/3⌉ trades of a period, n = trades in that period (Figs 1–6);
   - (c) ZI-C profit dispersion is below ZI-U's, using fn 9's measure (Table 3).
 
   Reported but not a gate: the ZI-C RMSD regression slope is negative in each market (Table 1).
@@ -315,6 +316,7 @@ Entries are dated, with a reason. Any later change to this protocol is added her
 | D2 | 2026-12-20 | Market 1: connector and tail steps follow the design regularity and the right-panel equilibrium line (82), not the left-panel reading (83.4, 78.0, 95.0). | Right-panel equilibrium line read 81.7 twice; the left panel is off by 1.7 only in market 1. | Alternative set (87, 83, 78 / 70, 83, 95) gives the same efficiency. Sensitivity R4. |
 | D3 | 2026-12-20 | Market 3: demand step 1 is 133 (reading 134.0). | Table 2's 76.7 needs demand minus supply at step 1 to be 43, not 44. | Supply step 1 = 91 is an equal alternative. |
 | D4 | 2026-12-20 | Market 5: the tail is 126 and 130 (reading 125.1 and 130.6), 19 units each side after a one-unit connector. | Table 2's 86.0 and Fig 6's 36 ZI-U trades together need a tail loss of 76 over 19 units. | Largest adjustment. Market 5 is the cell to watch in S3 (section 9). |
-| D5 | 2026-12-20 | The writer's rough ZI-U profit-dispersion simulation does not reproduce Table 3's ZI-U row (market 5 about 212 against 156.28). | Original arrival process, improvement rule and split are unknown (A1, A2, A4). | Not a gate. If S2(c) and S3 hold anyway, it stays an open note. |
+| D5 | 2026-12-20 | Market 4: supply step 2 is 140 (reading 141.0). | Table 2's 48.8 needs it; 141 gives 48.4. | Forced by check (b). |
+| D6 | 2026-12-20 | ZI-U profit-dispersion simulations do not reproduce Table 3's ZI-U row: market 1 174.2 against 225.48 and market 5 214.9 against 156.28 (economist, about 2.8 s.e. each). | Original arrival process, improvement rule and split are unknown (A1, A2, A4). | Not a gate. If S2(c) and S3 hold anyway, it stays an open note. |
 
-No residual remains in check (b) or (c). The residuals in section 3.3 are digitisation choices, listed in D1 to D4.
+No residual remains in check (b) or (c). The residuals in section 3.3 are digitisation choices, listed in D1 to D5.
