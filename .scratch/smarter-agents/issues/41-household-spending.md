@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 **Level:** Critical
-**Blocked by:** 54, 55 (37 and 38 are resolved; 68 supplies P for the docking and is listed by 43)
+**Blocked by:** 54, 55 (37 and 38 are resolved; 68 and 71 supply P)
 **SRS:** 7.2, 7.4, 6.2
 **Test seams:** the module through `step_days` in `crates/mechanisms/tests/`; direction tests through `crates/experiment` (Master's proposal: confirm at delivery)
 **Test command:** `cargo test`
@@ -12,7 +12,8 @@
 Households plan spending from their money and the prices they know. Saving emerges as money not spent. The first rule is Lengnick's (eq 12, p.108), one parameterisation of a general rule:
 
 - **Plan.** Once a period (`every`, `at` from ticket 54), each household computes z = m / P, with P read from a named property (ticket 68 supplies the mean price of its known sellers). Its planned real consumption for the period is c = min(z^α, z), with α a ratio parameter (9/10 for Lengnick). z^α uses ticket 55's `pow_ratio`. For z < 1 the cap gives c = z, so no power is needed.
-- **Output.** c is written to a named planned-spending property, in milli-goods with 16 fraction bits (protocol §8.1–8.2). Ticket 63 reads it as its plan. The existing `market` and `posted_prices` cannot: they read the daily whole-number `wanted` and `household_demand` that `subsistence` writes.
+- **Output.** c is written to a named planned-spending property. Its scale (sub-units per good) and the scale of P are parameters, not hard-coded. The docking uses milli-goods with 16 fraction bits (protocol §8.1–8.2).
+- **Units.** α is not neutral to the size of the good unit, since the share spent is z^(α−1) with z in goods (protocol A11). The description says so. Ticket 63 reads it as its plan. The existing `market` and `posted_prices` cannot: they read the daily whole-number `wanted` and `household_demand` that `subsistence` writes.
 - **Need.** The plan is never capped by `need`. With this rule on, a household's demand comes from the plan alone, so `subsistence` is not required. A cap would reproduce the satiated-demand leak found in the flagship study.
 - **Later options**, not in this ticket: a buffer-stock rule (Deaton 1991; Carroll 1997), and cutting spending faster than raising it.
 

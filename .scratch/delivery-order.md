@@ -9,6 +9,7 @@ Decided 2026-12-20 by the economist on the user's delegation, after an audit of 
 | 1 | 34 Gode–Sunder protocol | A | Writing only. Both papers are on hand. |
 | 2 | 54 Start or end of a period | B | Touches every module's `offset`. Land it first to avoid conflicts with 59, 47 and 46. |
 | 3 | 55 Whole-number maths | B | Shared by 41, 61, 62, 64 and 65. |
+| 3b | 68 Mean price, full information | B | No blocker. 41 and 70 read it. |
 | 4 | 56 Employment | B | 39, 40, 57, 58 and 61–65 build on it. |
 | 5 | 35 Double auction | A | |
 | 6 | 52 Runner outflows and inputs | C | |
@@ -25,11 +26,12 @@ Decided 2026-12-20 by the economist on the user's delegation, after an audit of 
 | 17 | 63 Sequential purchases | B | |
 | 18 | 64 Seller search variants | B | |
 | 19 | 65 Job search variants | B | |
-| 20 | 68 Mean over known sellers | B | |
+| 20 | 71 Mean over known sellers | B | After 40. |
 | 21 | 67 Lengnick series | B | |
 | 22 | 51 Runner overrides | C | Touches runner code that 52 and 53 also change. |
 | 23 | 60 Branch from a checkpoint | C | |
 | 24 | 41 Household spending | B | Decided by the user (2026-12-20). Ready once 54 and 55 are resolved, so it may move up to any point after 55. |
+| 24b | 70 Village reads the plan | B | Straight after 41, so the existing models use the new spending rule. |
 | 25 | 42 Pattern report | | Blocked by 41. |
 | 26 | 43 Lengnick replication | | Needs everything above. |
 | 27 | 47 Zombie businesses | D | Not on the docking path: Lengnick has no firm exit. |
@@ -46,3 +48,5 @@ Streams A (Gode–Sunder), B (Lengnick building blocks) and C (runner) are indep
 | 31 Relative need variation | Deferred to Phase 5 by the economist. |
 | 44 Balance sheets | Needs the user's approval of the Phase 3 accounting ADR. After the docking. |
 | 43 | Also needs-info: the clean-room reference. The economist recommends `qa` writes it, as in 36. |
+
+69 (two shortcuts, `.scratch/maintenance/`) has no blockers and no deadline. Deliver it in any gap. Part A may go alone.

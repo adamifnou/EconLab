@@ -1,0 +1,25 @@
+# 71: The mean price an agent sees, over its known sellers
+
+**Status:** ready-for-agent
+**Level:** Standard
+**Blocked by:** 40, 68
+**SRS:** 7.3
+**Test seams:** ticket 68's module through `step_days` in `crates/mechanisms/tests/`
+**Test command:** `cargo test`
+
+## Goal
+
+Lengnick's P_h is the mean price of a household's 7 known sellers (eq 11, p.108), a limited-information view. Add a known-sellers mode to ticket 68's rule: the mean is taken over the sellers the agent knows (ticket 40), with 68's rounding (nearest, ties to even). An agent with no known sellers keeps its last value.
+
+## Acceptance criteria
+
+- [ ] Seven known sellers at 10, 10, 10, 10, 10, 10, 11 give 10. Six at 10, 10, 10, 11, 11, 11 give 10. At 11, 11, 11, 12, 12, 12 they give 12.
+- [ ] An agent with no known sellers keeps its value.
+- [ ] Reading only known sellers: changing an unknown seller's price changes nothing.
+- [ ] Runs are deterministic. 68's full-information mode is unchanged.
+
+## Decisions
+
+1. Split from 68 at the economist's triage of 70 (2026-12-20), with 68's approved criteria for this mode. Drafted by the Master, on the user's request.
+
+## Progress
