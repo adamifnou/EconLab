@@ -30,6 +30,7 @@ Decided 2026-12-20 by the economist on the user's delegation, after an audit of 
 | 22 | 51 Runner overrides | C | Touches runner code that 52 and 53 also change. |
 | 23 | 60 Branch from a checkpoint | C | |
 | 24 | 41 Household spending | B | Decided by the user (2026-12-20). Ready once 54 and 55 are resolved, so it may move up to any point after 55. |
+| 24b | 70 Village reads the plan | B | Straight after 41, so the existing models use the new spending rule. |
 | 25 | 42 Pattern report | | Blocked by 41. |
 | 26 | 43 Lengnick replication | | Needs everything above. |
 | 27 | 47 Zombie businesses | D | Not on the docking path: Lengnick has no firm exit. |
@@ -46,3 +47,5 @@ Streams A (Gode–Sunder), B (Lengnick building blocks) and C (runner) are indep
 | 31 Relative need variation | Deferred to Phase 5 by the economist. |
 | 44 Balance sheets | Needs the user's approval of the Phase 3 accounting ADR. After the docking. |
 | 43 | Also needs-info: the clean-room reference. The economist recommends `qa` writes it, as in 36. |
+
+69 (two shortcuts, `.scratch/maintenance/`) has no blockers and no deadline. Deliver it in any gap. Part A may go alone.

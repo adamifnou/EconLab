@@ -1,0 +1,36 @@
+# 70: Existing village models spend from the plan, not from need
+
+**Status:** needs-triage
+**Level:** Critical (it changes demand, and so transactions)
+**Blocked by:** 41
+**SRS:** 7.2, 7.4, 9.2
+**Test seams:** `subsistence` through `step_days` in `crates/mechanisms/tests/`; a reported run through `crates/experiment`
+**Test command:** `cargo test`
+
+## Goal
+
+The flagship study found the root leak: demand is capped at need plus reserve (`subsistence.rs`), so income above need is never spent, money concentrates, and the economy sinks into a demand trap (`docs/research/2026-12-19-flagship-simulation.md` §5, §8.1). Ticket 41 adds a spending plan from money and prices. Only ticket 63 reads it, so the existing village models would not use it until 63 lands, about 17 tickets later.
+
+Give `subsistence` an optional `plan` parameter, the name of 41's planned-spending property, and a `plan_scale`, the plan's sub-units per whole good. When `plan` is set:
+
+- **Want.** Each tick's `wanted` is that tick's share of the period's plan. It is split over the period's ticks by cumulative rounding with one keyed phase draw per household per period (protocol §8.3, `share::split`), and converted to whole goods by `plan_scale`. Held stock is not subtracted. `need` does not cap it. `reserve` must be 0: loading with both is refused.
+- **Urgent.** urgent = min(need − held, wanted), never below 0, so allocation rules that read it stay meaningful.
+- **Eating.** The household eats everything it holds at eating time, so purchases do not pile up. `unmet` is still need minus eaten, never below 0, so hunger stays measurable.
+
+Without `plan`, `subsistence` is unchanged.
+
+## Acceptance criteria
+
+- [ ] A plan of 42 goods over a 21-tick month gives `wanted` 2 on each tick. A plan of 43 gives 2 or 3 per tick, summing to 43, with the extra unit's tick set by the keyed draw, never always the first.
+- [ ] A household with need 1 and a plan of 63 goods a month wants 3 on each tick, not 1.
+- [ ] It eats everything it bought. `unmet` is 0 when it ate at least its need, and need minus eaten otherwise.
+- [ ] Loading with `plan` set and `reserve` above 0 is refused, naming both.
+- [ ] Without `plan`, every existing fixture is unchanged.
+- [ ] Goods and money are conserved and runs are deterministic. The description states the new rule.
+- [ ] Reported, not pass/fail: the flagship model with and without the plan over 20 seeds. Report the top-10% share of household money, hunger, and output at year 30. Patterns are observations here, never targets.
+
+## Decisions
+
+1. Drafted by the Master (2026-12-20), on the user's request, so the existing models can use ticket 41 before 63 lands.
+
+## Progress
