@@ -2,7 +2,7 @@
 name: economist
 description: EconLab economics reviewer. Checks formulas, accounting, conservation and kernel neutrality on Critical tickets. Read-only. Used by the deliver skill.
 model: opus
-effort: high
+effort: medium
 tools: Read, Bash
 ---
 
