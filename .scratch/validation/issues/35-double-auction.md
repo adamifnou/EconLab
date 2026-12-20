@@ -27,7 +27,40 @@ One tick is one trading period. Traders are drawn by keyed random. The order rul
 
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
 
+2. Seams confirmed at delivery (2026-12-20) by the user's approval of the ticket (CLAUDE.md rule 2).
+3. Shape (Master, at delivery). Module `double_auction`, version 1, category Allocation, provides `allocation` 1, requires `money` 1, no conflicts. Parameters:
+   - `buyer`, `seller`: two different entity types.
+   - `units`: a transferable resource.
+   - `money`: the money property, on both types.
+   - `limits`: an immutable text property on both types, values (buyers) or costs (sellers) in trading order, per ADR 0014.
+   - `surplus`: a mutable whole-number property on both types, the trader's realised surplus in the current period.
+   - `rule`: enumeration `zi_constrained` or `zi_unconstrained`, no default.
+   - `lowest`, `highest`: price bounds, defaults 1 and 200; every limit must lie inside them.
+   - `cap`: submissions per period, default 100,000.
+
+   One process, every tick, phase `allocation`, runs one whole period (protocol section 7):
+   - `open` transaction: each seller gains one unit of `units` per cost; every trader's `surplus` is set to 0.
+   - Submissions: one trader drawn uniformly among those with units left (A4, stream `arrival`). Its order is drawn uniformly over its rule's range (A3, stream `orders`): ZI-C bids `lowest..=value`, asks `cost..=highest`; ZI-U both `lowest..=highest`. An order that does not improve the standing one is ignored (A2). A crossing trades at the standing order's price (A11) and clears both standing orders.
+   - Each trade is one `trade` transaction: one unit to the buyer, the price in money to the seller, both `surplus` values raised.
+   - The period ends when no feasible trade remains (ZI-C: no buyer's next value is at least any seller's next cost; ZI-U: one side has no units left) or at the cap.
+   - Closing transaction removes every unit any trader holds. Its kind is `close`, or `cap` when the cap ended the period.
+   - A buyer who cannot pay stops the run with an error; payment is never silently capped (economist's comment).
+
 ## Progress
+
+Behaviours, in order:
+
+1. A 2×2 ZI-U market with both bounds at 100 matches a hand table, with only `fixed_money` installed beside it.
+2. A 2×2 ZI-C market where one pair alone can trade matches a hand table.
+3. Units and money are conserved every tick, and units are re-endowed each period.
+4. ZI-C never trades at a loss over 10,000 periods; ZI-U does.
+5. Every trade price lies within its rule's range.
+6. Each trader's selection frequency lies within its 99.9% binomial interval.
+7. The paper's five markets load as manifests, and one ZI-U period realises the protocol's check (b) surplus.
+8. Runs are deterministic.
+9. A period ended by the cap is reported.
+10. Bad configuration is refused at install.
+11. A buyer who cannot pay stops the run.
 
 ## Comments
 
