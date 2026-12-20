@@ -1,6 +1,6 @@
 # 35: `double_auction` module with zero-intelligence order rules
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 34
 **SRS:** 9.1, 9.2, 3.2, 5.2, 16.3, 17.2, AC-08
@@ -13,15 +13,15 @@ One tick is one trading period. Traders are drawn by keyed random. The order rul
 
 ## Acceptance criteria
 
-- [ ] A worked 2×2 market matches a hand table.
-- [ ] ZI-C never trades at a loss over 10,000 periods, while ZI-U can.
-- [ ] Every order lies within its rule's range.
-- [ ] Units and money are conserved every tick.
-- [ ] Each trader's selection frequency lies within its 99.9% binomial interval.
-- [ ] Runs are deterministic.
-- [ ] It runs with no household or production modules; the kernel is unchanged.
-- [ ] The manifest can express the paper's schedules; an ADR decides how values per unit are represented.
-- [ ] The module's descriptor (ticket 33) is complete.
+- [x] A worked 2×2 market matches a hand table.
+- [x] ZI-C never trades at a loss over 10,000 periods, while ZI-U can.
+- [x] Every order lies within its rule's range.
+- [x] Units and money are conserved every tick.
+- [x] Each trader's selection frequency lies within its 99.9% binomial interval.
+- [x] Runs are deterministic.
+- [x] It runs with no household or production modules; the kernel is unchanged.
+- [x] The manifest can express the paper's schedules; an ADR decides how values per unit are represented.
+- [x] The module's descriptor (ticket 33) is complete.
 
 ## Decisions
 
@@ -67,6 +67,7 @@ Done:
 
 - Behaviour 1: the module is in the catalogue and a 2×2 ZI-U market at a fixed price of 100 matches the hand table.
 - Behaviours 2–12: tests written after the module existed, so they passed at once. Master mutation-tested them: breaking the ZI-C range, the arrival draw, the close, the crossing price or the improvement rule each fails at least one test.
+- Review: reviewer's one blocking finding (no test covered unsold seller units at close) fixed in tests; descriptor wording, checked arithmetic and a `shortcut:` note fixed in a refactor. Economist: nothing blocking; three notes carried to ticket 36. Fresh qa VERIFY passed every criterion. "Every order lies within its rule's range" is proven through trade prices, since orders that never trade are not events.
 
 ## Comments
 
