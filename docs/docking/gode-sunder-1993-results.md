@@ -204,7 +204,7 @@ Implementation note: the engine's event records omit changes of zero, so a zero-
 - `npm run check` runs everything. The comparison alone: `node tools/docking/gode-sunder/compare.ts` (add `--report` to rewrite `results.json`, `--update-fingerprint` to rewrite the fingerprint).
 - Commit: `acc4418` (`results.json` was generated there).
 - Apple Silicon: native aarch64-macos, engine 0.1.0, SipHash-2-4. Fingerprint `1aa14d2be67497d3`.
-- Linux x86_64 (GitHub Actions ubuntu-24.04, run 50662422560 at commit abda8d6): fingerprint 1aa14d2be67497d3, identical to Apple Silicon; `npm run check` passed.
+- Linux x86_64 (GitHub Actions ubuntu-24.04, runs 50662422560 at commit abda8d6 and 50664469645 at commit 684dac2, the latter after the last engine change): fingerprint 1aa14d2be67497d3 both times, identical to Apple Silicon; `npm run check` passed.
 - Scope: the fingerprint covers the five primary runs (S2, S4 and the transcription check). The sensitivity and variant runs are not fingerprinted.
 
 ## 10. ODD description

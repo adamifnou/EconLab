@@ -42,6 +42,8 @@ A clean-room TypeScript reference in `tools/docking/gode-sunder/`, written by `q
 - `metrics.ts`: engine output to period records; efficiency, last-third RMSD (with and without zero-surplus trades), fn 9 dispersion, Fig 6 curve.
 - `gates.ts`: S2 (a–c), S4 TOST with KS diagnostic, ZI-U transcription check, schedule equality.
 - `compare.ts`: `npm run check` reruns the five markets in the engine and the reference, gates S2, S4 and the transcription check, and compares the fingerprint. All pass on Apple Silicon; `--report` wrote `docs/docking/gode-sunder-1993/results.json`.
+- Review: `reviewer` (two blocking: Linux run pending, results commit; nine non-blocking, all fixed) and `economist` (FAIL: R4/R1 lacked price-dependent measures; fixed), then both passed the fixes. Fresh `qa` VERIFY passed.
+- Linux x86_64 CI (run 50664469645, commit 684dac2) gave the same fingerprint as Apple Silicon.
 
 ## Comments
 
