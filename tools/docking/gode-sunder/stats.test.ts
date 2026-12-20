@@ -85,6 +85,17 @@ describe("predictiveInterval", () => {
     expect(a[1]).toBeLessThanOrEqual(9);
   });
 
+  it("is symmetric: reflecting the values reflects the interval (lower = sorted[floor(tail*draws)], upper = sorted[draws - 1 - floor(tail*draws)])", () => {
+    // Same seed, same indices drawn: the means of the negated values are the negated means, so their sorted
+    // order is reversed. With draws = 10,000 and level 0.999 the tail is 5 draws, so the interval must be
+    // sorted[5] and sorted[9994]; a rule that takes sorted[9995] above breaks the reflection.
+    const values = Array.from({ length: 100_000 }, (_, i) => i + i * i * 1e-7);
+    const [lo, hi] = predictiveInterval(values, 1, 10_000, 0.999, 1);
+    const [rlo, rhi] = predictiveInterval(values.map((v) => -v), 1, 10_000, 0.999, 1);
+    expect(rlo).toBeCloseTo(-hi, 9);
+    expect(rhi).toBeCloseTo(-lo, 9);
+  });
+
   it("collapses to the value when every value is equal", () => {
     expect(predictiveInterval([5, 5, 5], 4, 500, 0.9, 1)).toEqual([5, 5]);
   });
