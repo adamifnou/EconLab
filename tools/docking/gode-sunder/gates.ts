@@ -1,15 +1,9 @@
 // The pre-registered gates of protocol 9 over period records.
 
-import { dispersion, efficiency, rmsdLastThird, type Period, type Schedules } from "./metrics.ts";
-import { ksTwoSample, tost, wilcoxonGreater } from "./stats.ts";
+import { dispersion, percent, efficiency, rmsdLastThird, type Period, type Schedules } from "./metrics.ts";
+import { ksTwoSample, mean, tost, wilcoxonGreater } from "./stats.ts";
 
 type Gate = { p: number; pass: boolean };
-
-const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
-const percent = (period: Period, schedules: Schedules): number => {
-  const { realised, max } = efficiency(period, schedules);
-  return (100 * realised) / max;
-};
 
 /** S2: ZI-C beats ZI-U on efficiency (a), price RMSD (b) and profit dispersion (c), over the first 1,000 periods. */
 export function s2(
@@ -24,7 +18,9 @@ export function s2(
     const { p } = wilcoxonGreater(better, worse);
     return { p, pass: p < 0.002 }; // alpha 0.01 over the five markets
   };
-  const a = gate(c.map((x) => percent(x, schedules)), u.map((x) => percent(x, schedules)));
+  // Realised surplus, as exact integers: the maximum is the same in both, so the ranks are the same as efficiency's.
+  const realised = (periods: Period[]) => periods.map((x) => efficiency(x, schedules).realised);
+  const a = gate(realised(c), realised(u));
   // Pairs where either period has no trades are dropped.
   const pairs = c
     .map((x, i) => [rmsdLastThird(x, equilibrium), rmsdLastThird(u[i], equilibrium)])

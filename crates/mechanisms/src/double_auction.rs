@@ -18,6 +18,33 @@ const CONSTRAINED: &str = "zi_constrained";
 const IGNORE: &str = "zi_constrained_ignore";
 const UNCONSTRAINED: &str = "zi_unconstrained";
 
+/// How orders are drawn.
+#[derive(Clone, Copy, PartialEq)]
+enum Rule {
+    /// Orders are drawn up to the trader's limit.
+    Constrained,
+    /// Orders are drawn over the whole range; one beyond the trader's limit is ignored.
+    Ignore,
+    /// Orders are drawn over the whole range and every one counts.
+    Unconstrained,
+}
+
+impl Rule {
+    fn named(name: &str) -> Option<Rule> {
+        match name {
+            CONSTRAINED => Some(Rule::Constrained),
+            IGNORE => Some(Rule::Ignore),
+            UNCONSTRAINED => Some(Rule::Unconstrained),
+            _ => None,
+        }
+    }
+
+    /// Limits lie within the price bounds and no trade is at a loss.
+    fn no_loss(self) -> bool {
+        self != Rule::Unconstrained
+    }
+}
+
 /// What the manifest set.
 struct Auction {
     buyer: String,
@@ -25,10 +52,7 @@ struct Auction {
     units: String,
     money: String,
     surplus: String,
-    /// Limits lie within the bounds and no trade is at a loss (zi_constrained and its ignore variant).
-    constrained: bool,
-    /// Orders are drawn over the whole range; one beyond the trader's limit is ignored.
-    ignore: bool,
+    rule: Rule,
     lowest: i64,
     highest: i64,
     cap: i64,
@@ -97,17 +121,17 @@ pub(crate) fn module() -> Module {
         },
         install: |setup| {
             let rule = match setup.parameter("rule") {
-                Some(Value::Enumeration(rule)) => rule.clone(),
-                _ => return Err("parameter rule must be an enumeration".into()),
-            };
+                Some(Value::Enumeration(name)) => Rule::named(name),
+                _ => None,
+            }
+            .ok_or("parameter rule must be an enumeration")?;
             let auction = Auction {
                 buyer: text(setup, "buyer")?,
                 seller: text(setup, "seller")?,
                 units: text(setup, "units")?,
                 money: text(setup, "money")?,
                 surplus: text(setup, "surplus")?,
-                constrained: rule != UNCONSTRAINED,
-                ignore: rule == IGNORE,
+                rule,
                 lowest: whole(setup, "lowest")?,
                 highest: whole(setup, "highest")?,
                 cap: whole(setup, "cap")?,
@@ -152,7 +176,8 @@ fn parse(limits: Value, auction: &Auction) -> Result<Vec<i64>, Failure> {
             let value = number.parse::<i64>().ok().filter(|_| digits);
             match value {
                 Some(v)
-                    if !auction.constrained || (auction.lowest..=auction.highest).contains(&v) =>
+                    if !auction.rule.no_loss()
+                        || (auction.lowest..=auction.highest).contains(&v) =>
                 {
                     Ok(v)
                 }
@@ -188,7 +213,7 @@ fn traders<'a>(
 fn feasible(auction: &Auction, buyers: &[Trader], sellers: &[Trader]) -> bool {
     let values = buyers.iter().filter_map(Trader::next);
     let costs = sellers.iter().filter_map(Trader::next);
-    if auction.constrained {
+    if auction.rule.no_loss() {
         values.max().zip(costs.min()).is_some_and(|(v, c)| v >= c)
     } else {
         values.count() > 0 && costs.count() > 0
@@ -245,14 +270,14 @@ fn period(
             let value = buyers[i].limits[buyers[i].done];
             let order = orders.between(
                 lowest,
-                if auction.constrained && !auction.ignore {
+                if auction.rule == Rule::Constrained {
                     value
                 } else {
                     highest
                 },
             )?;
             match (ask, bid) {
-                _ if auction.ignore && order > value => None,
+                _ if auction.rule == Rule::Ignore && order > value => None,
                 (Some((j, price)), _) if order >= price => Some((i, j, price)),
                 (_, held) if held.is_none_or(|(_, price)| order > price) => {
                     bid = Some((i, order));
@@ -263,7 +288,7 @@ fn period(
         } else {
             let cost = sellers[i].limits[sellers[i].done];
             let order = orders.between(
-                if auction.constrained && !auction.ignore {
+                if auction.rule == Rule::Constrained {
                     cost
                 } else {
                     lowest
@@ -271,7 +296,7 @@ fn period(
                 highest,
             )?;
             match (bid, ask) {
-                _ if auction.ignore && order < cost => None,
+                _ if auction.rule == Rule::Ignore && order < cost => None,
                 (Some((j, price)), _) if order <= price => Some((j, i, price)),
                 (_, held) if held.is_none_or(|(_, price)| order < price) => {
                     ask = Some((i, order));

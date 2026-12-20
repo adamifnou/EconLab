@@ -1,7 +1,7 @@
 // Statistics for the Gode-Sunder comparison: pure functions, no dependencies.
 
-const sum = (v: number[]): number => v.reduce((a, b) => a + b, 0);
-const mean = (v: number[]): number => sum(v) / v.length;
+export const sum = (v: number[]): number => v.reduce((a, b) => a + b, 0);
+export const mean = (v: number[]): number => sum(v) / v.length;
 const variance = (v: number[]): number => {
   const m = mean(v);
   return sum(v.map((x) => (x - m) ** 2)) / (v.length - 1);

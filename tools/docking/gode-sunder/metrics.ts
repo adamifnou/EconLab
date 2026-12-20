@@ -1,15 +1,15 @@
 // Period records and the protocol's efficiency, dispersion and price measures (protocol 5 and 8).
 // Everything is an integer until the final division and square root.
 
+import { sum } from "./stats.ts";
+
 export type Trade = { buyer: number; seller: number; price: number; value: number; cost: number };
 export type Period = { trades: Trade[]; capped: boolean };
 export type Schedules = { buyers: number[][]; sellers: number[][] };
 
 type Group = { entity_type: string; count: number; values: [string, { String?: string }][] };
 type Change = [number, string, number];
-type EventRecord = { scenario: string; tick: number; kind: string; related: number[]; changes: Change[] };
-
-const sum = (v: number[]): number => v.reduce((a, b) => a + b, 0);
+export type EventRecord = { scenario: string; tick: number; kind: string; related: number[]; changes: Change[] };
 
 /** Each side's traders' limits, in manifest order with groups expanded by count. */
 export function schedulesOf(manifest: { initial: Group[] }): Schedules {
@@ -64,6 +64,12 @@ export function efficiency(period: Period, schedules: Schedules): { realised: nu
   const costs = schedules.sellers.flat().sort((a, b) => a - b);
   const max = sum(values.map((v, r) => (r < costs.length && v > costs[r] ? v - costs[r] : 0)));
   return { realised: sum(period.trades.map((t) => t.value - t.cost)), max };
+}
+
+/** Efficiency in percent: realised surplus over the maximum. */
+export function percent(period: Period, schedules: Schedules): number {
+  const { realised, max } = efficiency(period, schedules);
+  return (100 * realised) / max;
 }
 
 /** RMS deviation from the equilibrium price over the last ceil(n/3) trades; null with no trades. */
