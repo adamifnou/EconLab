@@ -172,6 +172,7 @@ impl Price {
 /// prices `hire` and `sell`. Own prices live in the `wage` of households and the `price` of
 /// producers, which must be required, mutable whole numbers with a minimum of exactly 1.
 pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result<(), Failure> {
+    setup.declare_events(&["hire", "sell", "reprice"]);
     let household = text(setup, "household")?;
     let producer = text(setup, "producer")?;
     let labour = text(setup, "labour")?;

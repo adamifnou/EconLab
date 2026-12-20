@@ -36,7 +36,10 @@ pub(crate) fn module() -> Module {
                 (Concept::Heterogeneity, "The reserve can be set per household.".to_string()),
             ],
         },
-        install: |setup| install(setup, "need"),
+        install: |setup| {
+            setup.declare_events(&["work", "consume"]);
+            install(setup, "need")
+        },
     }
 }
 

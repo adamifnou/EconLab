@@ -43,6 +43,7 @@ pub(crate) fn module() -> Module {
             ],
         },
         install: |setup| {
+            setup.declare_events(&["draw need"]);
             let household = text(setup, "household")?;
             let variation = setting(setup, "variation", &household)?;
             setup.add_process(daily("draw", "planning", move |tick| {

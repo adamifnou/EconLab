@@ -33,6 +33,7 @@ pub(crate) fn module() -> Module {
             ..Default::default()
         },
         install: |setup| {
+            setup.declare_events(&["produce"]);
             let producer = text(setup, "producer")?;
             let labour = text(setup, "labour")?;
             let good = text(setup, "good")?;

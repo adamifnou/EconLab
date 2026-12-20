@@ -120,6 +120,7 @@ pub(crate) fn module() -> Module {
             ],
         },
         install: |setup| {
+            setup.declare_events(&["open", "close", "cap", "trade"]);
             let rule = match setup.parameter("rule") {
                 Some(Value::Enumeration(name)) => Rule::named(name),
                 _ => None,
