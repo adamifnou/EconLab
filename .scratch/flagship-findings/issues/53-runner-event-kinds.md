@@ -58,3 +58,4 @@ Kinds recorded today, read from the `begin` calls (2026-12-20):
 - [x] 1. `Setup::declare_events` and `Model::event_kinds` (sorted, unique, with `setup`, `rules`, `expire`).
 - [x] 2. Each catalogue module declares its row; `posted_prices` and `adjusting_prices` through `market.rs`.
 - [x] 2b. `random_need` declares `work` and `consume` too, through the shared `subsistence::install`.
+- [x] 3. Coverage: examples (60 days) and the flagship (360 days, seed 1) record only listed kinds. Passed at once; seen failing with `work` undeclared.

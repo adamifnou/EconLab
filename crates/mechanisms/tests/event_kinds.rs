@@ -225,3 +225,47 @@ fn each_catalogue_module_declares_exactly_the_kinds_of_its_row_and_trade_village
         ]
     );
 }
+
+/// Runs the manifest in `path` for `days` days and returns the file name and every kind it
+/// recorded (tick 0 included) that its `event_kinds()` does not list.
+fn stray_kinds(path: &std::path::Path, days: u64, seed: Option<u64>) -> Vec<String> {
+    let text = std::fs::read_to_string(path).unwrap();
+    let mut manifest = Manifest::from_text(&text).unwrap();
+    if let Some(seed) = seed {
+        manifest.seed = seed;
+    }
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let listed = model.event_kinds();
+    let mut recorded = BTreeSet::new();
+    recorded.extend(model.take_events().into_iter().map(|e| e.info.kind));
+    for _ in 0..days {
+        model
+            .step()
+            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        recorded.extend(model.take_events().into_iter().map(|e| e.info.kind));
+    }
+    recorded
+        .into_iter()
+        .filter(|kind| !listed.contains(kind))
+        .map(|kind| format!("{}: stray kind {kind:?}", path.display()))
+        .collect()
+}
+
+#[test]
+fn examples_for_60_days_and_the_flagship_for_360_record_only_listed_kinds() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut strays = vec![];
+    let mut examples: Vec<_> = std::fs::read_dir(root.join("examples"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .collect();
+    examples.sort();
+    assert!(!examples.is_empty());
+    for path in &examples {
+        strays.extend(stray_kinds(path, 60, None));
+    }
+    let flagship = root.join("docs/research/2026-12-19-flagship/model.json");
+    strays.extend(stray_kinds(&flagship, 360, Some(1)));
+    assert!(strays.is_empty(), "{strays:#?}");
+}
