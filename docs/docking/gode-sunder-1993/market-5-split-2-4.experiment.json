@@ -1,0 +1,28 @@
+{
+  "manifest": "market-5-split-2-4.json",
+  "days": 1000,
+  "seeds": [
+    1
+  ],
+  "baseline": "zi_c",
+  "scenarios": [
+    {
+      "name": "zi_c",
+      "overrides": [
+        {
+          "module": "double_auction",
+          "parameter": "rule",
+          "value": {
+            "Enumeration": "zi_constrained"
+          }
+        }
+      ]
+    }
+  ],
+  "sweeps": [],
+  "metrics": [],
+  "events": [
+    "trade",
+    "cap"
+  ]
+}
