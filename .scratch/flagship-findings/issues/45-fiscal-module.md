@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 **Level:** Critical (money)
-**Blocked by:** 48 (filtered, window-summed metrics for the direction test). Not 41: the helicopter scenarios show transfers to households with no worker cut hunger even under satiated demand (report §4.5).
+**Blocked by:** none (48, resolved, supplied the filtered, window-summed metrics for the direction test). Not 41: the helicopter scenarios show transfers to households with no worker cut hunger even under satiated demand (report §4.5).
 **SRS:** 10.1, 10.2, 10.3, 2.3, 3.2, 7.3, 15.2, 17.2
 **Test seams:** module `fiscal` through `step_days` in `crates/mechanisms/tests/`; direction tests through `Experiment::from_text` and `run` in `crates/experiment/tests/`, on a fixture copy of `docs/research/2026-12-19-flagship/model.json`; `check:kernel-deps` (economist, 2026-12-19)
 **Test command:** `cargo test`
