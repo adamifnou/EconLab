@@ -35,6 +35,8 @@ A clean-room TypeScript reference in `tools/docking/gode-sunder/`, written by `q
 
 - Clean-room reference (`tools/docking/gode-sunder/reference.ts`, 9 tests): a fresh `qa` given only `docs/docking/gode-sunder-1993.md`, the Decisions section above, `package.json` and `vite.config.ts`, and told not to open `crates/`, `ui/`, `docs/docking/gode-sunder-1993/`, other tickets or any Rust file. It reported reading nothing else. Its own choices: trader drawn uniformly over both sides pooled; every step counts as a submission; xoshiro128** generator; a period ending on the cap's last submission is not marked capped.
 
+- `double_auction` rule `zi_constrained_ignore` (R2): whole-range draws, out-of-limit orders ignored, never a loss.
+
 ## Comments
 
 **Economist, re-triage of ticket 34 against the paper (2026-12-19):** The schedules exist only as graphs and are digitised. S3 now covers the 5 ZI-C cells (each a mean over n = 6 periods); the ZI-U row of Table 2 becomes a transcription check, not part of S3.

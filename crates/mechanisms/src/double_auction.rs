@@ -15,6 +15,7 @@ use crate::{
 };
 
 const CONSTRAINED: &str = "zi_constrained";
+const IGNORE: &str = "zi_constrained_ignore";
 const UNCONSTRAINED: &str = "zi_unconstrained";
 
 /// What the manifest set.
@@ -24,7 +25,10 @@ struct Auction {
     units: String,
     money: String,
     surplus: String,
+    /// Limits lie within the bounds and no trade is at a loss (zi_constrained and its ignore variant).
     constrained: bool,
+    /// Orders are drawn over the whole range; one beyond the trader's limit is ignored.
+    ignore: bool,
     lowest: i64,
     highest: i64,
     cap: i64,
@@ -61,7 +65,11 @@ pub(crate) fn module() -> Module {
             Parameter {
                 name: "rule".to_string(),
                 value_type: ValueType::Enumeration {
-                    allowed: vec![CONSTRAINED.to_string(), UNCONSTRAINED.to_string()],
+                    allowed: vec![
+                        CONSTRAINED.to_string(),
+                        IGNORE.to_string(),
+                        UNCONSTRAINED.to_string(),
+                    ],
                 },
                 default: None,
                 unit: None,
@@ -74,11 +82,11 @@ pub(crate) fn module() -> Module {
         description: Description {
             inputs: "Each trader's limits text (whole numbers separated by spaces, in trading order: a buyer's values, a seller's costs) and its money; the units resource; the rule and the price bounds.".to_string(),
             outputs: "Units moving from sellers to buyers and money the other way, one `trade` event per unit; each trader's realised surplus for the period; `open` and `close` (or `cap`) events that deal and remove units.".to_string(),
-            constraints: "Units and money are conserved by every trade. Every order lies within the rule's range. Under zi_constrained no trade is at a loss. A trader trades its units in the order of its limits. Under zi_constrained every limit lies within the price bounds.".to_string(),
+            constraints: "Units and money are conserved by every trade. Every order lies within the rule's range. Under zi_constrained and zi_constrained_ignore no trade is at a loss. A trader trades its units in the order of its limits. Under zi_constrained and zi_constrained_ignore every limit lies within the price bounds.".to_string(),
             information: "Each trader uses only its own next limit; it observes nothing and does not learn. The market ignores orders that do not improve the standing bid or ask.".to_string(),
             randomness: "Uses two streams: `arrival` draws which trader with units left submits next, and `orders` draws the order's price.".to_string(),
-            failure: "Refuses to install if the types are the same or lack a property, the units are not transferable, the limits are not valid whole numbers (or, under zi_constrained, not within the price bounds), lowest is above highest, or the cap is below 1. Stops the run with an error if a buyer cannot pay or an amount overflows. The `cap` event reports a period ended by the cap.".to_string(),
-            rule: "Each tick is one period. Sellers get one unit per cost. A random trader with units left submits a random order: under zi_constrained a buyer bids from the lowest bound to its value and a seller asks from its cost to the highest bound, under zi_unconstrained both draw over the whole range. An order that does not improve the standing bid or ask is ignored; one that crosses trades at the standing order's price, and both standing orders are cleared. The period ends when no feasible trade remains or at the cap, and leftover units are removed.".to_string(),
+            failure: "Refuses to install if the types are the same or lack a property, the units are not transferable, the limits are not valid whole numbers (or, under zi_constrained and zi_constrained_ignore, not within the price bounds), lowest is above highest, or the cap is below 1. Stops the run with an error if a buyer cannot pay or an amount overflows. The `cap` event reports a period ended by the cap.".to_string(),
+            rule: "Each tick is one period. Sellers get one unit per cost. A random trader with units left submits a random order: under zi_constrained a buyer bids from the lowest bound to its value and a seller asks from its cost to the highest bound, under zi_constrained_ignore and zi_unconstrained both draw over the whole range, but under zi_constrained_ignore a bid above the unit's value or an ask below its cost is ignored. An order that does not improve the standing bid or ask is ignored; one that crosses trades at the standing order's price, and both standing orders are cleared. The period ends when no feasible trade remains or at the cap, and leftover units are removed.".to_string(),
             source: "Gode & Sunder 1993, Allocative efficiency of markets with zero-intelligence traders, Journal of Political Economy 101(1); gaps filled in docs/docking/gode-sunder-1993.md.".to_string(),
             concepts: vec![
                 (Concept::Interaction, "Buyers and sellers trade through standing bids and asks.".to_string()),
@@ -98,7 +106,8 @@ pub(crate) fn module() -> Module {
                 units: text(setup, "units")?,
                 money: text(setup, "money")?,
                 surplus: text(setup, "surplus")?,
-                constrained: rule == CONSTRAINED,
+                constrained: rule != UNCONSTRAINED,
+                ignore: rule == IGNORE,
                 lowest: whole(setup, "lowest")?,
                 highest: whole(setup, "highest")?,
                 cap: whole(setup, "cap")?,
@@ -127,7 +136,7 @@ pub(crate) fn module() -> Module {
     }
 }
 
-/// A trader's limits: whole numbers separated by single spaces. Under zi_constrained each must lie
+/// A trader's limits: whole numbers separated by single spaces. Under zi_constrained and zi_constrained_ignore each must lie
 /// within the price bounds, or a trader's order range could be empty; zi_unconstrained never reads them.
 fn parse(limits: Value, auction: &Auction) -> Result<Vec<i64>, Failure> {
     let Value::String(limits) = limits else {
@@ -234,9 +243,16 @@ fn period(
         let (lowest, highest) = (auction.lowest, auction.highest);
         let matched = if is_buyer {
             let value = buyers[i].limits[buyers[i].done];
-            let order =
-                orders.between(lowest, if auction.constrained { value } else { highest })?;
+            let order = orders.between(
+                lowest,
+                if auction.constrained && !auction.ignore {
+                    value
+                } else {
+                    highest
+                },
+            )?;
             match (ask, bid) {
+                _ if auction.ignore && order > value => None,
                 (Some((j, price)), _) if order >= price => Some((i, j, price)),
                 (_, held) if held.is_none_or(|(_, price)| order > price) => {
                     bid = Some((i, order));
@@ -246,8 +262,16 @@ fn period(
             }
         } else {
             let cost = sellers[i].limits[sellers[i].done];
-            let order = orders.between(if auction.constrained { cost } else { lowest }, highest)?;
+            let order = orders.between(
+                if auction.constrained && !auction.ignore {
+                    cost
+                } else {
+                    lowest
+                },
+                highest,
+            )?;
             match (bid, ask) {
+                _ if auction.ignore && order < cost => None,
                 (Some((j, price)), _) if order <= price => Some((j, i, price)),
                 (_, held) if held.is_none_or(|(_, price)| order < price) => {
                     ask = Some((i, order));
