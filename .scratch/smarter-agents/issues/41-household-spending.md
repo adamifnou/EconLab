@@ -1,8 +1,8 @@
 # 41: Households plan spending from their money and the prices they know
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
-**Blocked by:** 54, 55, 68 (37 and 38 are resolved)
+**Blocked by:** 54, 55 (37 and 38 are resolved; 68 supplies P for the docking and is listed by 43)
 **SRS:** 7.2, 7.4, 6.2
 **Test seams:** the module through `step_days` in `crates/mechanisms/tests/`; direction tests through `crates/experiment` (Master's proposal: confirm at delivery)
 **Test command:** `cargo test`
@@ -12,17 +12,19 @@
 Households plan spending from their money and the prices they know. Saving emerges as money not spent. The first rule is Lengnick's (eq 12, p.108), one parameterisation of a general rule:
 
 - **Plan.** Once a period (`every`, `at` from ticket 54), each household computes z = m / P, with P read from a named property (ticket 68 supplies the mean price of its known sellers). Its planned real consumption for the period is c = min(z^α, z), with α a ratio parameter (9/10 for Lengnick). z^α uses ticket 55's `pow_ratio`. For z < 1 the cap gives c = z, so no power is needed.
-- **Output.** c is written to a named planned-spending property, in milli-goods with 16 fraction bits (protocol §8.1–8.2). Markets read it as demand: ticket 63 reads it as its plan, and the existing market reads it in place of `need`.
+- **Output.** c is written to a named planned-spending property, in milli-goods with 16 fraction bits (protocol §8.1–8.2). Ticket 63 reads it as its plan. The existing `market` and `posted_prices` cannot: they read the daily whole-number `wanted` and `household_demand` that `subsistence` writes.
 - **Need.** The plan is never capped by `need`. With this rule on, a household's demand comes from the plan alone, so `subsistence` is not required. A cap would reproduce the satiated-demand leak found in the flagship study.
 - **Later options**, not in this ticket: a buffer-stock rule (Deaton 1991; Carroll 1997), and cutting spending faster than raising it.
 
 ## Acceptance criteria
 
-- [ ] m = 100,000, P = 1,000 per good (z = 100 goods), α = 9/10: c is 63.096 goods, within one milli-good (100^0.9 = 63.0957).
+- [ ] In §8.1 units, m = 10¹¹ nanos and P = 10⁶ nanos per milli-good (z = 100 goods), α = 9/10: c = 63,095.7 milli-goods (100^0.9 = 63.0957), within 10⁻⁹ relative plus 1 Q16 unit (§8.2).
 - [ ] z = 0.5 goods gives c = 0.5 goods. z = 1 good gives c = 1 good.
 - [ ] The plan is never capped by `need`: a household with need 1 and z = 100 still plans 63.096 goods. A manifest without `subsistence` runs.
 - [ ] Spending never exceeds money held: the planned cost c·P is at most m.
-- [ ] Direction test: a higher α raises the share of household money spent per period. Paired one-sided test, p < 0.01, 50 seeds.
+- [ ] For z > 1, a higher α gives a higher plan: α = 9/10 plans more than α = 8/10 at z = 100.
+- [ ] z above 2²⁰ goods stops the run with an error, not a wrong value or a panic.
+- [ ] P ≤ 0 gives a plan of 0, and each such case is counted.
 - [ ] Money is conserved and runs are deterministic. Without the rule, existing fixtures are unchanged. The description is complete.
 
 ## Decisions
@@ -30,6 +32,7 @@ Households plan spending from their money and the prices they know. Saving emerg
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
 
 2. **The user's decision (2026-12-20):** follow the economist's recommendation. The first rule is Lengnick's, c = min((m/P)^α, m/P), with a buffer-stock rule as a later option. The rule writes a planned-spending property that the market reads in place of `need`, never capped by it. P comes from ticket 68.
+3. Triaged and approved by the economist on the user's delegation (2026-12-20), with its changes applied: only ticket 63 reads the plan, the example is in §8.1 units, a fixed direction check replaces the 50-seed test, and eating bought goods goes to 63.
 
 ## Progress
 
