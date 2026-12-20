@@ -419,3 +419,24 @@ fn a_crossing_trades_at_the_standing_price_and_an_order_must_improve_the_standin
         "{at_two} not in {low}..={high}"
     );
 }
+
+#[test]
+fn zi_constrained_ignore_draws_over_the_whole_range_yet_never_trades_at_a_loss() {
+    let prices = |rule: &str, periods: u32| {
+        let mut model = start(&paper_market(1), rule, 1, 200, 11);
+        let limits = limits_of(&model);
+        let events = run_ticks(&mut model, periods);
+        let rows = rows(&limits, &trades(&events));
+        let losses = rows
+            .iter()
+            .filter(|row| row.price > row.value || row.price < row.cost)
+            .count();
+        (losses, rows.iter().map(|row| row.price).collect::<Vec<_>>())
+    };
+    let (losses, ignoring) = prices("zi_constrained_ignore", 2_000);
+    assert_eq!(losses, 0);
+    assert!(!ignoring.is_empty());
+    // Out-of-range orders are drawn and ignored, so the random stream differs from zi_constrained's.
+    let (_, constrained) = prices("zi_constrained", 2_000);
+    assert_ne!(ignoring, constrained);
+}
