@@ -39,6 +39,7 @@ A clean-room TypeScript reference in `tools/docking/gode-sunder/`, written by `q
 - Experiment files list event kinds to record; the output's `events` array holds one record per event with summed changes.
 - Engine inputs in `docs/docking/gode-sunder-1993/` (five markets, sensitivity runs, R1 and R4 variants).
 - `stats.ts`: one-sided paired Wilcoxon, TOST, two-sample KS, bootstrap predictive interval, OLS.
+- `metrics.ts`: engine output to period records; efficiency, last-third RMSD (with and without zero-surplus trades), fn 9 dispersion, Fig 6 curve.
 
 ## Comments
 
