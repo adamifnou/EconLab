@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 **Level:** Standard
-**Blocked by:** none
+**Blocked by:** 39, 41
 **SRS:** 4.3, 8.5, 17.2
 **Test seams:** `examples/varied-village.json` through `crates/bench/tests/varied_village.rs` (economist, 2026-12-19)
 **Test command:** `cargo test`
@@ -27,4 +27,8 @@ In `examples/varied-village.json`, every household created during a run asks a w
    - Starting groups stay fixed because wage and price are state, not traits, and must stay out of the 30-year stationarity test.
    - Known limitation: the ranges lag a market that has drifted. In the deflated flagship, a newcomer asking 75 would sell nothing for about 76 days. Anchoring newcomers on the market is a later imitation behaviour (ticket 30, decision 4); tickets 39 and 41 should stop the collapse that makes it bite.
 
+3. Paused by the user (2026-12-20) until 39 and 41 land. With the new ranges, seed 18 collapses to wage 1 by day 180, so `the_varied_village_runs_a_year_with_agents_that_differ` fails on "all wages equal". Seeds 1–6 collapse about as often with the old defaults (3 of 7 runs each way), so the cause is the known deflation fragility, not this change. Keep seed 18 and the test as they are.
+
 ## Progress
+
+- Branch `feature/50-varied-village-newcomer-defaults` holds the RED test `households_and_bakeries_created_during_a_year_start_with_a_wage_and_price_like_the_others` (crates/bench/tests/varied_village.rs). GREEN only needs the two defaults in `examples/varied-village.json` (`docs/models/varied-village.md` does not change), followed by regenerating `tests/fixtures/varied-village-day-20.json`.
