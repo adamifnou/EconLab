@@ -489,4 +489,6 @@ Still open, for the user and ticket 43: whether to ask the author for the Java s
 
 ## Amendments
 
-None.
+**2026-12-20 (Master, after economist triage of tickets 54–65).**
+- N14: "demand-constrained" in quantity search (p.107) means at least one seller supplied less than the household requested of it, after the affordability cap. Shortfall = requested − supplied at that seller. A plan left unmet only for lack of money does not count, because the paper ties the rule to being restricted by a firm.
+- The section 5 rules with no ticket now have tickets 54–65 (`.scratch/docking-gaps/`). Ticket 56 (lasting employment) covers a gap section 5 missed: labour was a daily spot market. Ticket 64 also covers the price-search fit marked "Check fit".

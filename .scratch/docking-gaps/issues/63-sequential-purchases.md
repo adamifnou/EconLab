@@ -1,0 +1,35 @@
+# 63: Sequential daily purchases with a stop threshold
+
+**Status:** needs-triage
+**Level:** Critical (transactions)
+**Blocked by:** 40, 54
+**SRS:** 9.1, 9.2, 7.3
+**Test seams:** the market module through `step_days` in `crates/mechanisms/tests/`
+**Test command:** `cargo test`
+
+## Goal
+
+`market.rs` pools buyers by price and rations. Lengnick's buyers instead shop around in person (pp.108–109). Each day a household visits its known sellers, from ticket 40, one at a time in random order. At each it buys what it can afford of what is in stock. It stops after n sellers, or once it has bought at least 95% of the day's plan. Unmet demand lapses. Shortages then arise from where people shop, not from a central auctioneer.
+
+Build an opt-in market mode:
+
+- **Daily plan.** The period's planned quantity is split over the period's ticks by cumulative rounding with one keyed phase draw (protocol §8.3, `share::split`).
+- **Plan source.** The period's planned quantity is read from a named property. Ticket 41 supplies it for the docking.
+- **Visits.** Buyers are served in keyed random order. Each visits its known sellers in a keyed shuffle, fresh per buyer per day, without replacement (protocol N4), at most n. An option allows visits with replacement (sensitivity run S7). It buys min(remaining, ⌊m / p⌋, stock), and the payment is p·q exactly.
+- **Stop.** Stop when 100·bought ≥ s·planned (s = 95 for Lengnick), or after n visits.
+- **Records.** Per seller and period: units requested after the buyer's affordability cap, including those it could not supply (protocol A2). Per buyer and seller: the shortfall. Tickets 39 (d_old) and 64 read these.
+
+## Acceptance criteria
+
+- [ ] Plan 10, sellers with stock 4, 4 and 10 visited in that order, s = 95: the buyer gets 4, 4, 2 and stops.
+- [ ] With s = 95 and plan 20, a buyer who gets 19 from the first seller stops there; one who gets 18 visits the next.
+- [ ] A buyer with money for 3 units requests 3, and the record says 3.
+- [ ] Unmet demand lapses at the end of the tick.
+- [ ] Every buyer's mean position in the order is uniform within a binomial interval.
+- [ ] Goods and money are conserved and runs are deterministic. Existing market fixtures are unchanged.
+
+## Decisions
+
+1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 8 (2026-12-20), on the user's request.
+
+## Progress

@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 **Level:** Critical
-**Blocked by:** 32, 37, 38
+**Blocked by:** 32, 37, 38, 54, 56
 **SRS:** 7.2, 7.3, 8.4, 8.5, 9.2, 9.3
 **Test seams:** the module through `step_days` in `crates/mechanisms/tests/`; direction tests through `crates/experiment` (Master's proposal: confirm at delivery)
 **Test command:** `cargo test`
@@ -29,3 +29,5 @@ Beside `adjusting_prices`, opt-in. A firm compares its inventory with its expect
 **Master, 2026-12-19:** The flagship simulation (`docs/research/2026-12-19-flagship-simulation.md`, §5, §7 and §8.2) shows the cost of cost-blind pricing. Under `adjusting_prices`, wages and prices slide to the one-unit floor within a year. Under a minimum wage of 10, bakeries price at 0.74 of unit labour cost and bleed cash. This ticket's markup band over unit cost addresses both. Its direction tests could reuse the flagship model.
 
 **Economist, re-triage of ticket 37 against the paper (2026-12-19):** Lengnick (p.107) applies price steps with probability θ = 0.75 only inside the band conditions, draws the step fresh each time (ν ~ U[0, 0.02]), and bounds price by 1.025–1.15 × marginal cost. His wages follow unfilled vacancies, not demand.
+
+**Master, 2026-12-20 (economist triage of 54–65):** Add 54 (start-of-period processes) and 56 (lasting employment, since hiring writes `employer`) as blockers. Also add an option to read demand as units requested rather than sales (protocol A2, S1), using ticket 63's record. Lengnick's extras (employment target, firing lag, θ) are ticket 62. Vacancy-driven wages are ticket 61, so wages leave this ticket's scope.

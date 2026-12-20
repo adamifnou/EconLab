@@ -1,0 +1,41 @@
+# 56: Employment: one employer per worker, daily labour, wages paid each period
+
+**Status:** needs-triage
+**Level:** Critical (it moves money and replaces the labour market)
+**Blocked by:** none (`at: end` is today's offset 0)
+**SRS:** 9.3, 6.1, 8.1, 12.1
+**Test seams:** the module through `step_days` in `crates/mechanisms/tests/`
+**Test command:** `cargo test`
+
+## Goal
+
+Labour today is sold daily at a posted price (`posted_prices`). There is no lasting job. Tickets 39 (hire and fire) and 40 (job search) assume one. SRS 9.3 requires employment contracts, job termination and unemployment, and labour as "a service over time". Lengnick needs a worker linked to one firm, working for it each day and paid at the end of each month (pp.105, 109). The protocol's mapping did not list this gap. The Master found it.
+
+Build an opt-in `employment` module:
+
+- **Link.** A worker's property `employer` holds the firm's id, or none. A firm's properties are `wage` (posted wage per period), `employees` (kept equal to its linked workers) and `vacancies` (written by hiring rules). Together these are the shared contract that tickets 39, 40, 58 and 61–65 read and write.
+- **Labour.** Each tick, the module creates each employed worker's labour from its `hours` property and delivers it straight to the employer, by transfer, not by trade. It needs no `subsistence`, which Lengnick's households lack. Loading is refused alongside another module that supplies or trades the same labour resource for the worker type, such as `posted_prices` or `subsistence` labour.
+- **Pay.** At the end of each period (`every`), each firm pays each worker ⌊w · ticks linked / ticks in period⌋. For a worker linked all period, as in Lengnick, that is the full wage. The remainder stays in the firm.
+- **Records.** Per worker and period: the wage income received, and whether it had no employer on at least one working tick. Ticket 58 reads both.
+- **Can't pay** (protocol A8). If the firm's money is below the wage bill, it pays ⌊m_f / l_f⌋ per worker, which may be 0. Its posted wage falls to the larger of that and 1. An option says whether the cut lasts (the default, A8) or holds for this period only (sensitivity run S4). The remainder, fewer than l_f units, stays in the firm. Each cut is an event carrying the old and the new wage.
+- **Operations.** Other modules hire, fire and quit by writing `employer`, following ADR 0005. This module only checks that the link points to an active firm of the right type. A link to a closed firm is cut at the next tick.
+
+Who hires, fires or searches is decided by tickets 39, 40, 62 and 65, not here.
+
+## Acceptance criteria
+
+- [ ] Two workers employed by a firm with wage 60 over a 21-tick month: the firm's labour rises by each worker's daily labour on each tick, and each worker gets 60 on tick 21 only.
+- [ ] A firm with money 50, 2 workers and wage 60 pays 25 each. Its posted wage becomes 25, and a cut event is recorded. With money 1 and 2 workers, it pays 0 each and posts 1.
+- [ ] A worker without an employer gets no wage and supplies no labour.
+- [ ] A worker linked for 7 of 21 ticks at wage 60 gets 20.
+- [ ] With the this-period-only option, the posted wage returns to 60 after the cut period.
+- [ ] Loading with `posted_prices` trading the same labour resource is refused, naming both modules.
+- [ ] A link to a closed firm is cut on the next tick.
+- [ ] Money and labour are conserved and runs are deterministic. Checkpoint mid-month, then resume, matches an uninterrupted run.
+- [ ] Without the module, existing fixtures are unchanged. The description states the rule, the information used and the constraints.
+
+## Decisions
+
+1. Drafted by the Master (2026-12-20), on the user's request. It came from checking `docs/docking/lengnick-2013.md` §5 against the code. The emergency wage cut (protocol item 2) is folded in, because it is the "can't pay" branch of paying wages.
+
+## Progress

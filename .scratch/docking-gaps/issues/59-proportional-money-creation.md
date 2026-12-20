@@ -1,0 +1,33 @@
+# 59: Money creation in proportion to holdings
+
+**Status:** needs-triage
+**Level:** Critical (money)
+**Blocked by:** none
+**SRS:** 6.2, 6.1, 17.3
+**Test seams:** `issued_money` through `step_days` in `crates/mechanisms/tests/`
+**Test command:** `cargo test`
+
+## Goal
+
+Lengnick's neutrality and impulse experiments (pp.113–114; P6, P7) multiply every money balance, of households and firms alike, by 1 + x, once. Protocol A12 requires this to go through an authorised money-creation mechanism, never a direct write. `issued_money` creates money only in equal shares, and destroys it in proportion (`issued_money.rs`).
+
+Add to `issued_money`:
+
+- **Proportional creation.** A creation option that gives each holder ⌊m · x_ppm / 10⁶⌋, with x a parameter in parts per million. Truncated remainders are not created. The running total records the exact amount created, so the realised x is known (protocol §8.5).
+- **Once.** An option to issue once, on a given tick, instead of every period.
+- **Holders.** Holders may span several types, for example households and firms.
+
+## Acceptance criteria
+
+- [ ] x = 500,000 ppm on balances 100, 7 and 0: the new balances are 150, 10 and 0, and the total records 53.
+- [ ] Issuing once on tick 22 changes balances on tick 22 only.
+- [ ] Holders of two types are both scaled.
+- [ ] The change in supply equals the recorded total, and runs are deterministic.
+- [ ] `issued_money` with no issue reproduces a `fixed_money` run exactly. The burn-in and the unshocked copies in P6 and P7 run under it.
+- [ ] Existing equal-share and destroy behaviour is unchanged. The description is updated.
+
+## Decisions
+
+1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 10 and A12 (2026-12-20), on the user's request.
+
+## Progress
