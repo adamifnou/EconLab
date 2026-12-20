@@ -27,7 +27,7 @@ The paper agrees with the ticket on every rule and parameter. These details diff
 | C6 | Fig 7 holds the GDP–price correlation | Correct. The text on p.112 calls it "Fig. 6", a typo. |
 | C7 | θ ≤ 0.25 fails | The text says "as long as θ > 0.25" the economy is stable (p.117). Fig 14 shows the break near 0.25. The exact value 0.25 is not tested. |
 | C8 | Table 1's φ = 0.25 is an orphan | Confirmed from the page image: it sits under Households, with the same glyph and value as the firm's lower inventory factor. No household rule uses it. |
-| C9 | Unsatisfied demand "0.0002" | No unit given. Fig 4 gives 0.03% for the 95th percentile, so 0.0002 is read as a fraction (0.02%). The axis of Figs 13–14 prints "×10³", read as ×10⁻³ for the same reason. |
+| C9 | Unsatisfied demand "0.0002" | No unit given. Fig 4 gives 0.03% for the 95th percentile, so 0.0002 is read as a fraction (0.02%). The unsatisfied-demand axes of Figs 13–14 print "×10³". The minus sign was lost in the PDF text: read as ×10⁻³. Fig 6 shows the same loss: its density peaks at 1.4×10³ over a 0–5,000 range, which is impossible as ×10³. |
 
 ## 2. Model transcription
 
@@ -73,7 +73,7 @@ Order in the text: firms decide, then households search, then households plan co
 
 **Households: search for sellers (p.107).** Households are processed in random order.
 - Price search: with probability ψ_Price = 0.25, pick one random connected firm and one random unconnected firm. The unconnected firm is drawn with probability proportional to its employees. If its price is at least ξ = 1% lower, drop the old link and take the new one.
-- Quantity search: a household that was demand-constrained last month picks one of the constraining firms, with probability proportional to the size of the shortfall. With probability ψ_Quant = 0.25 it drops that link and connects to a new firm.
+- Quantity search: a household that was demand-constrained last month picks one of the constraining firms, with probability proportional to the size of the shortfall. With probability ψ_Quant = 0.25 it drops that link and connects to a new firm. The paper does not say how the new firm is chosen (N13).
 
 **Households: search for work (p.107).**
 - Unemployed: visit a random firm. If it has a vacancy and pays more than the household's current wage, take it. Repeat until β = 5 firms have been visited.
@@ -145,7 +145,7 @@ Table 2 restates five rules and cites the sources of each.
 |---|---|---|
 | Unsatisfied demand, share of planned demand | below 0.03% in 95% of periods | 111, Fig 4 |
 | Employment in a 50-year window | between 957 and 1,000 (unemployment 0–4.3%) | 111, fn 28 |
-| Cycles with no shock | endogenous, about 5 years long, always below full employment | 111, Fig 4 |
+| Cycles with no shock | endogenous, recurring dips below full employment, no peaks above it (Fig 4 shows a 50-year window) | 111, Fig 4 |
 | Mean unemployed (baseline, θ > 0.25) | about 8 households | 117 |
 | Mean unsatisfied demand (same) | about 0.0002 | 117 |
 | Phillips curve | negative scatter of ΔP against unemployment, no slope given | 112, Fig 5 |
@@ -177,8 +177,8 @@ Table 2 restates five rules and cites the sources of each.
 | A4 | Fig 3 labels the cut branch p > upper bound. | Follow the text (p.107): cut while p > lower bound. | |
 | A5 | Household φ = 0.25 has no rule. | Unused. Recorded, not implemented. | |
 | A6 | Initial conditions are not given (p.109). | Pinned in section 6.1 (IC-1). Post-burn-in statistics must agree under IC-2. | S2: IC-2 |
-| A7 | Price index, units, timing of unemployment and vacancies. Fig 5's ΔP axis is ×10³ and Fig 10's price index reaches 12×10³, so the paper's price index is not a mean price near 1. Absolute scale of ΔP cannot be docked. | Price index = unweighted mean of posted prices at month end. ΔP_t = relative change from month t−1. Unemployment U_t^end at month end. Vacancies V_t = open positions after the month's hiring decisions, before household search; paired with U_t^start (unemployed at that moment). Only signs and rank correlations are tested. | S3: sales-weighted index; ΔP over 3 and 12 months; V and U both at month end |
-| A8 | Emergency wage cut: "sufficient to keep the firm operating", only rarely (p.109, fn 24). | When money after the buffer is gone is below the wage bill, set w_f to ⌊m_f / l_f⌋ and keep it (a lasting cut; floor of 1 nano). The paper says households then search harder because w_f < ω_h (p.109), which needs a lowered w_f. The ticket proposed "this month only". Check the frequency of cuts of 5% or more against fn 24 (about 1% of the denominator, unknown). | S4: this month only |
+| A7 | Price index, units, timing of unemployment and vacancies. Fig 5's ΔP axis prints ×10³; the minus sign is lost (C9), so it is ×10⁻³ and ΔP runs from about −0.004 to +0.006 per month. The scale can be docked. Fig 10's price-index axis is read the same way, so its "12" is 0.012. | Price index = unweighted mean of posted prices at month end. ΔP_t = relative change from month t−1. Unemployment U_t^end at month end. Vacancies V_t = open positions after the month's hiring decisions, before household search; paired with U_t^start (unemployed at that moment). P2 and P3 test rank correlations. The 1st–99th percentile range of ΔP_t is reported against −0.004 to +0.006 (section 7.10). | S3: sales-weighted index; ΔP over 3 and 12 months; V and U both at month end |
+| A8 | Emergency wage cut: "sufficient to keep the firm operating", only rarely (p.109, fn 24). | When money after the buffer is gone is below the wage bill, pay ⌊m_f / l_f⌋ per worker (possibly 0) and set the posted w_f to the larger of that and 1 nano. The cut is lasting because the paper gives no restoration rule. The ticket proposed "this month only". Report cuts of 5% or more and of 10% or more against fn 24 (0.01 and 0.006), both per cut and per firm-month, since the denominator is unknown. | S4: this month only |
 | A9 | Profit shares: "current liquidity" (p.109). | Households' money after all wages are paid. | |
 | A10 | Order within a month. | §2.2 → 21 × §2.3 → §2.4, as the text. Households served in keyed random order (p.108). Within §2.2: firms first, then households do price search, quantity search, labour search, then plan consumption. | |
 | A11 | (m/P)^α is not neutral to the goods unit: the consumption share is (m/P)^(α−1). | Keep the paper's unit: one good, λ = 3 per worker-day. Integer subunits (milli-goods) are for representation only. | |
@@ -194,7 +194,8 @@ Table 2 restates five rules and cites the sources of each.
 | N9 | When the money shock hits in Fig 8, and what it is compared with. | The first day of the month after burn-in. Each shocked run is compared with the unshocked run on the same seed. | |
 | N10 | Fig 14 varies k; does n move with it? | n stays at 7. A household asks min(k, n) sellers. | S9 at k = 10: n = k |
 | N11 | Initial seed and generator. | The paper's RNG is not reproducible. Docking is on distributions, never on paths. | |
-| N12 | Fig 5's vacancy axis shows 20–85 open positions with 100 firms. This requires carry-over of unfilled positions. | Supports N1. | |
+| N12 | Fig 5's vacancy axis shows 20–85 open positions with 100 firms. This is consistent with one new vacancy per firm and does not need carry-over. | No action. N1 stays as written; S5 tests it. | |
+| N13 | Quantity search (p.107) does not say how the replacement firm is chosen. | Draw ∝ employees, as in price search, from firms the household is not linked to. | S10: uniform draw |
 
 ## 5. Mapping to EconLab
 
@@ -202,7 +203,7 @@ Existing modules are in `crates/mechanisms/src/`. Ticket goals were read for 38�
 
 | Lengnick rule | EconLab | Parameter or note |
 |---|---|---|
-| 21-day month, daily and monthly cadences | Kernel `Calendar` with periods (`simulation.rs`). `issued_money` has an `every` parameter. | Month = 21 ticks. Check that modules can act monthly, not only daily. |
+| 21-day month, daily and monthly cadences | Kernel `Calendar` with periods (`simulation.rs`). `issued_money` has an `every` parameter. | Month = 21 ticks. Not established: see no-ticket item 13. |
 | 1,000 households, 100 firms | Manifest entity groups, as in `village.rs` | H, F |
 | Fixed money stock | `fixed_money` (exists) | none |
 | Helicopter drop, proportional to holdings (A12) | `issued_money` creates equal shares or destroys in proportion. It does not create in proportion. | **No ticket**: proportional creation |
@@ -241,6 +242,7 @@ Existing modules are in `crates/mechanisms/src/`. Ticket goals were read for 38�
 10. Proportional money creation for the helicopter drop.
 11. Fixed-point power function and the shared integer helpers of section 8.
 12. Reseeding a continuation from a snapshot (P7), if the kernel cannot do it.
+13. Prerequisite for ticket 39: a test showing modules can trigger monthly inside a daily calendar (cadence is not established).
 
 ## 6. Design of the runs
 
@@ -294,9 +296,9 @@ All of P1–P5 come from the same 100 `main` runs of 1,000 + 6,000 months. P1–
 |---|---|
 | Statistics, per run | (a) mean unemployed households U over months; (b) maximum U; (c) 95th percentile of monthly relative unsatisfied demand (N7). Also reported: minimum employment, cycle length. |
 | Test | Median-in-band check on the 100 run values, α = 0.05 (TOST). |
-| Bands | (a) 3 to 20 households (paper: about 8, p.117). (b) 30 to 90 (paper: about 43 in 50 years, 0–4.3%, p.111; a longer run reaches further). (c) at most 0.001 (paper: 0.0003; about 3 times). |
+| Bands | (a) 4 to 16 households (paper: about 8, p.117). (b) 30 to 90 (paper: about 43 in 50 years, 0–4.3%, p.111; a longer run reaches further). (c) at most 0.001 (paper: 0.0003; about 3 times). |
 | Seeds, burn-in, length | 100 `main`; 1,000; 6,000 months |
-| Pass | All three bands pass. The bands are factors of about 2.5 to 3.3 around the paper because initial values, the price index and N1–N7 are ours. |
+| Pass | All three bands pass. Band (a) is a factor of 2 around the paper, (b) about 2 to 2.1 and (c) about 3.3, because initial values, the price index and N1–N7 are ours. |
 | Initial-condition check | 20 `ic2` runs against the first 20 `main` runs: Mann–Whitney two-sided, α = 0.01, on (a), (b), (c). Pass if none rejects. |
 
 ### 7.2 P2: Phillips curve (p.112, Fig 5)
@@ -358,7 +360,7 @@ Per regime the paper had 2,500 continuations (p.114). We split them over 20 hist
 
 All three sweeps: 50 runs per grid point from `p8`, burn-in 1,000, 1,000 measured months. The shared baseline (κ = 10%, θ = 0.75, k = 7) is run once. 17 distinct configurations.
 
-Definition. A configuration **self-organises** if the median over its 50 runs of mean U is at most 25 households and the median of mean relative unsatisfied demand is at most 0.008. These are the tops of the plot axes in Figs 13–14, so a point above them is off the paper's chart. It fails otherwise.
+Definition. A configuration **self-organises** if the median over its 50 runs of mean U is at most 25 households and the median of mean relative unsatisfied demand is at most 0.008. The unemployment limit is the top of the axis in Figs 13–14. The unsatisfied-demand limit is the top of the axes of Fig 13 and of the θ panel of Fig 14. The k panel's axis tops at 0.5, so for P8c the same 0.008 is our choice, far below the 0.1–0.5 the plot shows for k < 5. It fails otherwise.
 
 | Part | Design | Test | Pass |
 |---|---|---|---|
@@ -370,7 +372,7 @@ A "non-increasing" claim cannot be proved by tests. P8a rejects only increases t
 
 ### 7.9 Sensitivity runs
 
-Each uses 20 runs (`sens-<name>/0` to `/19`), burn-in 1,000, 1,000 measured months. For each, recompute P1(a–c), P2, P3 on the 20 runs and report them next to the primary values from the first 20 `main` runs. Nothing is graded. The result is a verdict of "same pass/fail on P1–P3" or "differs", with the numbers.
+Each uses 20 runs (`sens-<name>/0` to `/19`), burn-in 1,000, 1,000 measured months. For each, recompute P1(a–c), P2, P3 on the 20 runs and report them next to the same statistics computed on the first 1,000 post-burn-in months of `main/0` to `main/19`, not the full 6,000-month runs. Nothing is graded. The result is a verdict of "same pass/fail on P1–P3" or "differs", with the numbers.
 
 | Run | Change |
 |---|---|
@@ -383,18 +385,20 @@ Each uses 20 runs (`sens-<name>/0` to `/19`), burn-in 1,000, 1,000 measured mont
 | S7 (N4) | visits with replacement |
 | S8 (N5) | size-proportional weight = employees + 1 |
 | S9 (N10) | k = 10 with n = 10 (reported against the k = 10 point of P8c) |
+| S10 (N13) | replacement firm in quantity search drawn uniformly |
 
 Also report the count and size of emergency wage cuts per run against fn 24 (A8).
 
 ### 7.10 Reported only
 
+- ΔP_t: its 1st and 99th percentiles over all months and `main` runs, against about −0.004 and +0.006 (Fig 5, p.112).
 - Fig 7 (p.113): the correlation of output with price index at lags of −8 to +8 quarters, from the monthly series of the 100 `main` runs.
 - Butterfly effect (pp.114–116, Figs 10–12): a 5% cut in one household's demand on one day. Report the mean absolute output difference after 120 years against the benchmark, as in fn 37. Not graded.
 - Money circulation (p.113): households' and firms' money over a month. Not graded.
 
 ### 7.11 Compute budget
 
-About 3.5 million simulated months in total. P1–P5: 700k. IC-2: 140k. P6: 110k. P7: 640k. P8: 1.7M. Sensitivity: 180k.
+About 3.7 million simulated months in total. P1–P5: 700k. IC-2: 140k. P6: 110k. P7: 640k. P8: 1.7M. Sensitivity: 360k (10 runs × 20 seeds × 2,000 months, counting S2).
 
 ## 8. Fixed-point plan
 
@@ -425,7 +429,7 @@ Needed once per household per month: c = z^0.9 in goods when z = m/P ≥ 1 good.
 
 **Error bound.** The relative error of z^0.9, before the final rounding to 2⁻¹⁶ milli-goods, is below 2⁻³⁶ (about 1.5×10⁻¹¹). The sources are: 40 bits of log (2⁻⁴⁰), the division by 10 (2⁻⁴⁰), 40 multiplications (about 40·2⁻⁶²) and the table (2·2⁻⁶²). The domain is z up to 2²⁰ goods. Outside it the function returns an error, not a wrong value.
 
-**Oracle for the test.** The test may use `f64::powf` as an independent check, because a test is not state. It must agree within 10⁻⁹ relative over a grid from 1 to 2²⁰ goods. A second check has no float: for small integer z, the 10th power of c must agree with the 9th power of z to a relative error of 10⁻⁹ (c^10 = z^9 exactly when c = z^0.9).
+**Oracle for the test.** The test may use `f64::powf` as an independent check, because a test is not state. The comparison is made on r (the Q.62 value before the final rounding to Q.16) and must agree within 2⁻³⁴ relative over a grid from 1 to 2²⁰ goods. Compared after the final rounding, the tolerance is 10⁻⁹ relative plus 1 Q.16 unit. No exact c^10 = z^9 check is used: it needs about 370-bit integers.
 
 ### 8.3 Daily demand c/21
 
@@ -440,12 +444,12 @@ c_q16 is split over the 21 days by cumulative rounding with one keyed phase draw
 ### 8.5 Proportional shares
 
 - **Profit pool** (pro rata to money): `share::split(wants = m_h, available = pool, u)`. Each household gets its exact share rounded up or down, with probability equal to the remainder. The shares sum to the pool. The remainder is spread by the keyed draw, never to the lowest index. If total money is 0, nothing is paid and profit stays in the firms.
-- **Emergency wage:** w_f = ⌊m_f / l_f⌋. The remainder (fewer than l_f nanos) stays in the firm. Floor of 1 nano.
+- **Emergency wage:** w_f = ⌊m_f / l_f⌋. The remainder (fewer than l_f nanos) stays in the firm. The floor of 1 nano applies only to the posted wage, never to the amount paid.
 - **Money creation** (A12): each balance gets ⌊m·x_ppm / 10⁶⌋ new nanos. The truncated remainders are not created. The realised Δm is the sum from the issue record, so no bias enters the statistic.
 
 ### 8.6 Proportional selection
 
-Selection by employees (price search) or by shortfall (quantity search) uses exact integer weights. Draw u from `between(0, W − 1)`, W the sum of weights. Walk the cumulative sum in firm-id order and take the first firm where it exceeds u. No rounding exists, so no remainder exists. If W = 0, fall back to a uniform draw among the eligible firms. Count these events (N5).
+Selection by employees (price search) or by shortfall (quantity search) uses exact integer weights. Draw u from `between(0, W − 1)`, W the sum of weights. Walk the cumulative sum in firm-id order and take the first firm where it exceeds u. No rounding exists, so no remainder exists. If W = 0, fall back to a uniform draw among the eligible firms. Count these events (N5). N13's draw uses the same method.
 
 ### 8.7 Threshold comparisons (all exact, by cross-multiplication)
 
@@ -460,7 +464,7 @@ Selection by employees (price search) or by shortfall (quantity search) uses exa
 | Buffer (χ = 0.1) | buffer = ⌊w_f·l_f / 10⌋ |
 | Reservation-wage cut κ | ω_new = ⌊ω·(100 − κ) / 100⌋. κ = 10 is the paper's. The bias is below 1 nano. |
 | Reservation raise | ω = income, exact |
-| Mean price P_h | ⌊(sum of 7 prices + 3) / 7⌋ (nearest; ties cannot happen for 7) |
+| Mean price P_h | Sum of k prices divided by k, rounded to nearest, ties to even (k is 7, but varies in P8c and S9) |
 | Affordability | q = ⌊m / p⌋ milli-goods; payment = p·q exact |
 | Marginal cost | mc per milli-good = w / (21·3·1000) = w / 63,000, never divided; always cross-multiplied as above |
 
@@ -473,13 +477,15 @@ Only reported summaries: means, skewness, Spearman ρ, OLS slopes, t statistics 
 - Orders ("random order" of households and firms) come from sorting by each entity's own keyed draw, ties broken by entity id (ADR 0004). The order is independent of container iteration.
 - Never iterate an unordered map in a state transition (ADR 0002).
 
-## 9. Open points for the economist
+## 9. Resolved by the economist (2026-12-20)
 
-1. A8: lasting wage cut (our reading) against "this month only" (ticket). S4 measures the difference.
-2. P1 bands are factors of 2.5–3.3 around the paper. Say if they should be tighter.
-3. P8b/P8c thresholds use the plot axes as limits. The paper gives no numeric definition of "breakdown".
-4. Whether to ask the author for the Java source (ticket 43).
-5. Cadence: confirm that modules can run monthly inside a daily calendar.
+1. A8: the lasting wage cut stays. The reason is that the paper gives no restoration rule. S4 is its sensitivity run. Frequencies are reported per cut and per firm-month.
+2. P1: band (a) is tightened to 4–16 households. (b) and (c) stay.
+3. P8 thresholds are accepted.
+4. Cadence is not established. Prerequisite before ticket 39: a test must show modules triggering monthly inside a daily calendar. Add it to the "no ticket" list as item 13.
+5. The Δ-P scale can be docked (A7), the oracle and tolerance of 8.2 were corrected, and quantity search has a stated rule (N13).
+
+Still open, for the user and ticket 43: whether to ask the author for the Java source.
 
 ## Amendments
 
