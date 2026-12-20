@@ -16,6 +16,7 @@ use crate::module::{Module, Setup};
 pub struct Model {
     simulation: Simulation,
     manifest: Manifest,
+    event_kinds: Vec<String>,
 }
 
 impl Model {
@@ -74,6 +75,7 @@ impl Model {
             .map_err(ManifestError::Initial)?;
         let mut processes = vec![];
         let mut guarded = vec![];
+        let mut event_kinds = vec![];
         for (module, used) in modules.into_iter().zip(&manifest.modules) {
             let mut setup = Setup {
                 world: &mut world,
@@ -84,6 +86,7 @@ impl Model {
                 parameters: &used.parameters,
                 processes: &mut processes,
                 guarded: &mut guarded,
+                event_kinds: &mut event_kinds,
             };
             (module.install)(&mut setup).map_err(|reason| ManifestError::Install {
                 module: module.id.clone(),
@@ -108,15 +111,26 @@ impl Model {
         };
         let simulation =
             Simulation::start(world, schedule, manifest.seed).map_err(ManifestError::Schedule)?;
+        // The model's own kinds: the setup transaction, declarative rules, and the kernel's expiry.
+        event_kinds.extend(["setup", "rules", "expire"].map(String::from));
+        event_kinds.sort();
+        event_kinds.dedup();
         Ok(Model {
             simulation,
             manifest,
+            event_kinds,
         })
     }
 
     /// The manifest this model started from, with every parameter filled in.
     pub fn manifest(&self) -> &Manifest {
         &self.manifest
+    }
+
+    /// Every event kind the model can commit, sorted and without repeats: those its modules
+    /// declare, plus `setup`, `rules` and the kernel's `expire`.
+    pub fn event_kinds(&self) -> Vec<String> {
+        self.event_kinds.clone()
     }
 
     /// The (phase, process name) of every process, in the order they run within a tick.

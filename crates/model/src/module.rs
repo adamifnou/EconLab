@@ -134,6 +134,8 @@ pub struct Setup<'a> {
     pub(crate) processes: &'a mut Vec<Process>,
     /// (entity type, property) pairs no rule may change.
     pub(crate) guarded: &'a mut Vec<(String, String)>,
+    /// The event kinds modules declare they commit.
+    pub(crate) event_kinds: &'a mut Vec<String>,
 }
 
 /// The catalogue as JSON, in the vocabulary manifest files use.
@@ -254,6 +256,11 @@ impl Setup<'_> {
     pub fn guard(&mut self, entity_type: &str, property: &str) {
         self.guarded
             .push((entity_type.to_string(), property.to_string()));
+    }
+
+    /// Declares event kinds this module's processes commit, so that `Model::event_kinds` lists them.
+    pub fn declare_events(&mut self, kinds: &[&str]) {
+        self.event_kinds.extend(kinds.iter().map(|k| k.to_string()));
     }
 
     /// Adds a process, which the kernel sees as `<module id>/<process name>`.

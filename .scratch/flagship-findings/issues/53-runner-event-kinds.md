@@ -55,3 +55,4 @@ Kinds recorded today, read from the `begin` calls (2026-12-20):
 5. Delivered before 52 at the user's request (2026-12-21). `double_auction` is in the catalogue but missed the table; it declares the kinds its `begin` calls record.
 
 ## Progress
+- [x] 1. `Setup::declare_events` and `Model::event_kinds` (sorted, unique, with `setup`, `rules`, `expire`).
