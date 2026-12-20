@@ -1,6 +1,6 @@
 # Gode and Sunder (1993) docking: results
 
-Ticket 36. Protocol: `docs/docking/gode-sunder-1993.md` (pre-registered). Every number here comes from `docs/docking/gode-sunder-1993/results.json` and from `node tools/docking/gode-sunder/compare.ts`. Nothing was tuned after seeing results.
+Ticket 36. Protocol: `docs/docking/gode-sunder-1993.md` (pre-registered). Every number here comes from `docs/docking/gode-sunder-1993/results.json` (generated at commit `acc4418`) and from `node tools/docking/gode-sunder/compare.ts`. Nothing was tuned after seeing results.
 
 ## 1. Summary
 
@@ -10,18 +10,19 @@ Ticket 36. Protocol: `docs/docking/gode-sunder-1993.md` (pre-registered). Every 
 | S2 relational equivalence | pass: (a), (b) and (c) pass in all five markets |
 | S3 against the paper (reported per market) | markets 1, 3, 5 pass; markets 2, 4 fail |
 | S4 distributional equivalence | pass in all five markets (TOST); KS is a diagnostic only |
-| ZI-U transcription check (Table 2) | pass in all five markets |
+| ZI-U transcription check (Table 2) | matches in all five markets; by construction in markets 3 to 5 (protocol 3.1), so independent evidence only in markets 1 and 2 |
+| 100,000 safety cap | never hit: 0 cap events in the ten primary runs |
 
 ## 2. S1: verification
 
-- Rust: the `double_auction` tests in `crates/mechanisms/tests/double_auction.rs`, including that `zi_constrained` and `zi_constrained_ignore` never trade at a loss and that the experiment crate's event records sum correctly. `npm run check` runs them through `cargo test`.
+- Rust: the `double_auction` tests in `crates/mechanisms/tests/double_auction.rs`, including that `zi_constrained` and `zi_constrained_ignore` never trade at a loss, and that an invalid `zi_constrained_ignore` order uses up the turn (so a small cap is hit more often). The event-record tests are in `crates/experiment/tests/run.rs`. `npm run check` runs them through `cargo test`.
 - Reference: the clean-room reference's own tests (`tools/docking/gode-sunder/reference.test.ts`), plus the tests of the statistics, metrics, gates and comparison code. `npm run check` runs them through `npm run test:docking`.
 - The reference was written by a fresh `qa` agent that was given only the protocol, the ticket's Decisions section, `package.json` and `vite.config.ts`, and told not to open the Rust code (see the ticket's Progress).
 - `npm run check` also reruns the engine and checks that the reference's schedules equal the manifests' and that the engine's output matches the committed fingerprint.
 
 ## 3. S2: relational equivalence
 
-One-sided paired Wilcoxon test, 1,000 periods per cell, common random numbers (one seed), pass at p < 0.002 (0.01 over five markets).
+One-sided paired Wilcoxon test, 1,000 periods per cell, common random numbers (one seed), pass at p < 0.002 (0.01 over five markets). Efficiency (a) is tested on realised surplus as integers; the maximum surplus is the same in both rules, so the ranks are the same as efficiency's.
 
 | Market | (a) efficiency p | (b) RMSD p | (c) dispersion p | Result |
 |---|---|---|---|---|
@@ -41,7 +42,7 @@ Table 2's ZI-C value against the engine's 99.9% predictive interval for a mean o
 | 2 | 99.78 | 99.35 to 100.00 | 99.2 | fail |
 | 3 | 99.61 | 98.39 to 100.00 | 99 | pass |
 | 4 | 99.48 | 98.33 to 100.00 | 98.2 | fail |
-| 5 | 97.39 | 96.02 to 98.65 | 97.1 | pass |
+| 5 | 97.39 | 96.02 to 98.59 | 97.1 | pass |
 
 Markets 2 and 4 fail. In market 2 the interval is 99.35 to 100.00 and the published value is 99.2. In market 4 the interval is 98.33 to 100.00 and the published value is 98.2. In both, the published value lies just below the interval, so the engine's ZI-C efficiency is higher than the paper's. The protocol states that the digitised schedules are good to about one price unit and that ZI-C results depend on the individual integers (D1). This document does not test that as the cause. The failures are reported as found and no input was adjusted.
 
@@ -61,7 +62,7 @@ The engine and the reference use different random generators, so their draws dif
 
 ## 6. Against the paper
 
-**Table 2, mean efficiency (%).** ZI-U matches to 0.1 pp in all five markets (transcription check). ZI-C is compared in section 4.
+**Table 2, mean efficiency (%).** ZI-U matches to 0.1 pp in all five markets. In markets 3 to 5 this holds by construction (protocol 3.1), so only markets 1 and 2 are independent evidence. ZI-C is compared in section 4.
 
 | Market | ZI-U engine | ZI-U Table 2 | ZI-C engine | ZI-C Table 2 |
 |---|---|---|---|---|
@@ -91,7 +92,7 @@ The engine and the reference use different random generators, so their draws dif
 | 4 | 64.33 | 60.47 | 384.93 | 363.8 |
 | 5 | 19.63 | 19.07 | 215.43 | 156.28 |
 
-**Trades per period against Fig 6.** Fig 6's ZI-C counts are read from the figure.
+**Trades per period against Fig 6.** Fig 6's counts are read from the figure.
 
 | Market | ZI-C trades per period | Fig 6 ZI-C | ZI-U trades per period | Fig 6 ZI-U |
 |---|---|---|---|---|
@@ -101,7 +102,9 @@ The engine and the reference use different random generators, so their draws dif
 | 4 | 18.00 | 17 | 30 | 30 |
 | 5 | 20.27 | 19 | 36 | 36 |
 
-**RMSD over the last third of trades, with and without zero-surplus trades** (economist note 1; mean over periods, equilibrium prices 82, 69, 95, 170, 128).
+ZI-C trades more units per period than Fig 6 shows in every market. Under ZI-C the period runs until the zero-surplus connector units have traded, and they can only trade at exactly the equilibrium price (economist note 1; protocol 7 and A9). This suggests that the paper's 30 seconds cut only zero-surplus trades. That is not tested here.
+
+**RMSD over the last third of trades, with and without zero-surplus trades** (mean over periods; equilibrium prices 82, 69, 95, 170, 128).
 
 | Market | ZI-C with | ZI-C without | ZI-U with | ZI-U without |
 |---|---|---|---|---|
@@ -111,20 +114,24 @@ The engine and the reference use different random generators, so their draws dif
 | 4 | 1.67 | 12.06 | 89.23 | 89.21 |
 | 5 | 4.17 | 4.52 | 63.48 | 63.57 |
 
+The connector trades happen at the equilibrium price, so they pull the RMSD toward 0: in market 3 it is 0.28 with them and 6.86 without. They plausibly also steepen the Table 1 slopes (market 3: -2.00 against the published -1.23). The slopes were not refitted without these trades.
+
 ## 7. Sensitivity
 
-**R1: splits.** Mean ZI-C efficiency and the S3 test for the alternative splits (1,000 periods, seed 1). Compare with the primary splits in section 4.
+**R1 and R4: splits and the price-83 set.** ZI-C, 1,000 periods and seed 1 for the variants, 2,000 periods for the primary rows. RMSD is the mean over the last third of trades, with and without zero-surplus trades, at each run's own equilibrium price.
 
-| Run | ZI-C mean (%) | 99.9% interval | Published | Inside? |
-|---|---|---|---|---|
-| R1 market 1, step split | 98.93 | 97.50 to 99.84 | 99.9 | fail |
-| R1 market 5, 2-and-4 | 96.07 | 94.49 to 97.61 | 97.1 | pass |
-| R1 market 5, 4-and-2 | 98.27 | 97.24 to 99.33 | 97.1 | fail |
-| R4 market 1, D2 set (price 83) | 99.84 | 99.40 to 100.00 | 99.9 | pass |
+| Run | ZI-C efficiency (%) | 99.9% interval | Published | S3 | Trades per period | RMSD with | RMSD without | Dispersion |
+|---|---|---|---|---|---|---|---|---|
+| Market 1, primary (2,000 periods, price 82) | 99.86 | 99.48 to 100.00 | 99.9 | pass | 30.00 | 4.15 | 6.36 | 32.77 |
+| R1 market 1, step split (price 82) | 98.93 | 97.50 to 99.84 | 99.9 | fail | 30.15 | 6.85 | 8.22 | 33.07 |
+| R4 market 1, D2 set (price 83) | 99.84 | 99.40 to 100.00 | 99.9 | pass | 30.00 | 4.23 | 6.49 | 35.22 |
+| Market 5, primary 3-and-3 (2,000 periods, price 128) | 97.39 | 96.02 to 98.59 | 97.1 | pass | 20.27 | 4.17 | 4.52 | 19.63 |
+| R1 market 5, 2-and-4 (price 128) | 96.07 | 94.49 to 97.61 | 97.1 | pass | 22.02 | 3.81 | 4.13 | 21.57 |
+| R1 market 5, 4-and-2 (price 128) | 98.27 | 97.24 to 99.33 | 97.1 | fail | 19.09 | 4.66 | 4.97 | 19.36 |
 
 **R2: ignore invalid ZI-C orders.** Draws over 1..200, invalid orders ignored (protocol A3).
 
-| Market | ZI-C (primary rule, 2,000 periods) | R2 ZI-C ignore (1,000 periods) |
+| Market | ZI-C primary rule (2,000 periods) | R2 ZI-C ignore (1,000 periods) |
 |---|---|---|
 | 1 | 99.86 | 99.85 |
 | 2 | 99.78 | 99.85 |
@@ -167,7 +174,9 @@ The engine and the reference use different random generators, so their draws dif
 | 4 | 99.48 | 99.48 | +0.00 | yes | 48.80 | 48.80 | +0.00 | yes |
 | 5 | 97.39 | 97.37 | -0.02 | yes | 86.03 | 86.03 | +0.00 | yes |
 
-**R4: equilibrium price 83 (D2).** The market 1 D2 row in the R1 table above is this run (its S3 interval is for price-83 schedules).
+**Why many periods hit the cap.** The economist's check of the capped periods found that in every capped period at the 3,000 cap, the only trades left were zero-surplus connector units. These trade only at exactly the equilibrium price and add nothing to efficiency, which is why efficiency barely moves at 3,000. At the 1,000 cap, 92 of market 1's 997 capped periods still had a positive-surplus trade left. At 300 and 100 the cap cuts positive-surplus trades and efficiency falls (market 1: 92.56 and 58.11). The 100,000 safety cap was never hit in the ten primary runs.
+
+**R4: equilibrium price 83 (D2).** Market 1 with the D2 set is in the table above, next to the primary market 1 at 82.
 
 ## 8. Deviations (2026-12-20)
 
@@ -187,14 +196,16 @@ New in this ticket:
 - D9: S3 uses one seed and 2,000 periods as the sample for the resampling, and n = 6 for the predictive mean.
 - D10: sensitivity runs (R1 to R4) use 1,000 periods and one seed.
 - D11: buyers' money is sized at 200 × units × 3,000 so no run stops for lack of money (economist note 3). Money is not re-endowed each period.
-- D12: the engine's event records omit changes of zero, so a zero-surplus trade has no surplus change in its record; the comparison reads a missing change as 0.
+
+Implementation note: the engine's event records omit changes of zero, so a zero-surplus trade has no surplus change in its record. The comparison reads a missing change as 0.
 
 ## 9. Reproduction
 
 - `npm run check` runs everything. The comparison alone: `node tools/docking/gode-sunder/compare.ts` (add `--report` to rewrite `results.json`, `--update-fingerprint` to rewrite the fingerprint).
-- Commit: `<commit>`.
-- Apple Silicon: native aarch64-macos, engine 0.1.0, SipHash-2-4, results generated at commit `f3c50bb61096c83e46c41e84ccb35adf848f5fe4`.
-- Linux x86_64 (GitHub Actions ubuntu-24.04): <pending>
+- Commit: `acc4418` (`results.json` was generated there).
+- Apple Silicon: native aarch64-macos, engine 0.1.0, SipHash-2-4. Fingerprint `1aa14d2be67497d3`.
+- Linux x86_64 (GitHub Actions ubuntu-24.04, run 50662422560 at commit abda8d6): fingerprint 1aa14d2be67497d3, identical to Apple Silicon; `npm run check` passed.
+- Scope: the fingerprint covers the five primary runs (S2, S4 and the transcription check). The sensitivity and variant runs are not fingerprinted.
 
 ## 10. ODD description
 
