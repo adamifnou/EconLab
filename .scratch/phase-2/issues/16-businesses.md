@@ -155,22 +155,22 @@ Debts, loans and bankruptcy (Phase 3); several owners or shares; selling a busin
 
 ## Acceptance criteria
 
-- [ ] With `hiring` null, `posted_prices` and `adjusting_prices` match ticket 14's results exactly. With it set, no producer hires more hours than its `hiring`.
-- [ ] Every row of Scope 3's example gives the result shown.
-- [ ] Each step of Scope 4 behaves as described, each in its own transaction with the event kind shown. Each wear and founding draw gives the result of its rule.
-- [ ] Over a year, the capital worn out among 10,000 units is within 4 standard deviations of `wear` / 100,000 of them.
-- [ ] Every row of *What the village shows* holds.
-- [ ] The totals of money never change except as `fixed_money` or `issued_money` allows. No capital or good appears except by a transformation.
-- [ ] A closed business holds nothing, and its owner or the recipient received what it had.
-- [ ] Inactive entities take no part. With no businesses or households, the day still completes.
-- [ ] It works with `population`: a 20-year run with births, deaths, `issued_money`, `adjusting_prices` and `business` completes without errors, and money paid to the recipient is accounted for.
-- [ ] Amounts near the `i64` limit work, and passing it stops the simulation with an error, not a panic.
-- [ ] Each reason to refuse returns `ManifestError::Install` with a message naming the cause.
-- [ ] A run saved and loaded midway matches an uninterrupted one on every later day, events included, with a founding and a closing before and after.
-- [ ] Two runs with the same seed are identical, and another seed differs.
-- [ ] `econlab-kernel` is unchanged, and all of tickets 02 to 15's behaviours still hold.
-- [ ] The guide's new example runs in `cargo test`.
-- [ ] `npm run check` passes.
+- [x] With `hiring` null, `posted_prices` and `adjusting_prices` match ticket 14's results exactly. With it set, no producer hires more hours than its `hiring`.
+- [x] Every row of Scope 3's example gives the result shown.
+- [x] Each step of Scope 4 behaves as described, each in its own transaction with the event kind shown. Each wear and founding draw gives the result of its rule.
+- [x] Over a year, the capital worn out among 10,000 units is within 4 standard deviations of `wear` / 100,000 of them.
+- [x] Every row of *What the village shows* holds.
+- [x] The totals of money never change except as `fixed_money` or `issued_money` allows. No capital or good appears except by a transformation.
+- [x] A closed business holds nothing, and its owner or the recipient received what it had.
+- [x] Inactive entities take no part. With no businesses or households, the day still completes.
+- [x] It works with `population`: a 20-year run with births, deaths, `issued_money`, `adjusting_prices` and `business` completes without errors, and money paid to the recipient is accounted for.
+- [x] Amounts near the `i64` limit work, and passing it stops the simulation with an error, not a panic.
+- [x] Each reason to refuse returns `ManifestError::Install` with a message naming the cause.
+- [x] A run saved and loaded midway matches an uninterrupted one on every later day, events included, with a founding and a closing before and after.
+- [x] Two runs with the same seed are identical, and another seed differs.
+- [x] `econlab-kernel` is unchanged, and all of tickets 02 to 15's behaviours still hold.
+- [x] The guide's new example runs in `cargo test`.
+- [x] `npm run check` passes.
 
 ## Progress
 
@@ -190,3 +190,5 @@ Debts, loans and bankruptcy (Phase 3); several owners or shares; selling a busin
 - Ruling (not in the ticket): installing also refuses a producer whose `money` default is not 0, since a founding would otherwise create money.
 - Ruling (by the user): Close sends capital to the recipient, not the owner. Otherwise a household holding capital cannot be closed by `population`, which passes on only money and its good.
 - Ruling (by the user): capacity caps hiring, not production: hours above capacity short of a whole unit of capital are left for `recipe`. Documented in the guide.
+
+**Master, 2026-12-20:** The boxes had never been ticked. `qa` checked all 16 in VERIFY mode, and each has a passing test (`hiring.rs`, `business.rs`, `business_run.rs`, `business_edges.rs`, `business_village.rs`, `business_world.rs`, `business_installing.rs`). The Master confirmed the two it left open. 14: the ticket 16 merge (6f0f042) changes nothing in `crates/kernel`. 15: the guide's `business` section has the stalled-village example, and `cargo test --doc` passes. `npm run check` passes.
