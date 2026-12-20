@@ -878,3 +878,11 @@ fn listed_event_kinds_become_records_with_summed_changes_in_run_order() {
         .collect();
     assert_eq!(output["events"], Value::Array(expected));
 }
+
+#[test]
+fn metadata_records_the_listed_event_kinds_and_has_no_events_key_without_them() {
+    let with = trade_output(&trade_experiment(r#", "events": ["trade"]"#));
+    assert_eq!(with["metadata"]["events"], serde_json::json!(["trade"]));
+    let without = trade_output(&trade_experiment(""));
+    assert!(without["metadata"].get("events").is_none());
+}
