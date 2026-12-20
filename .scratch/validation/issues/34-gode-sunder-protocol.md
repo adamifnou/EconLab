@@ -1,6 +1,6 @@
 # 34: Docking protocol: Gode and Sunder 1993, pre-registered
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Light
 **Blocked by:** none
 **SRS:** 9.1, 9.2, 17.3, 2.2
@@ -83,14 +83,14 @@ Delivery note: digitising the figures and checking them needs judgement. The Mas
 
 ## Acceptance criteria
 
-- [ ] Every value cites a journal page and figure or table. The digitised schedules are listed per trader and unit as integers. They pass the A1 checks, and especially reproduce the ZI-U row of Table 2 to 0.1 pp, or the residual is logged as a deviation.
-- [ ] Ambiguities A1–A7, and any new ones found, are each stated with the interpretation chosen and its page reference.
-- [ ] The period-ending rule is pinned as in A5, with its sensitivity runs listed.
-- [ ] Efficiency is defined as an exact integer ratio. Profit dispersion follows fn 9, p.133.
-- [ ] S1–S4 are fixed with tests, α, margins, N and corrections.
-- [ ] The protocol copies no text or figures beyond short quotes, and the PDF stays out of git.
-- [ ] The economist reviewer confirms the transcription.
-- [ ] Any later change to the protocol is logged as a deviation, with its reason.
+- [x] Every value cites a journal page and figure or table. The digitised schedules are listed per trader and unit as integers. They pass the A1 checks, and especially reproduce the ZI-U row of Table 2 to 0.1 pp, or the residual is logged as a deviation.
+- [x] Ambiguities A1–A7, and any new ones found, are each stated with the interpretation chosen and its page reference.
+- [x] The period-ending rule is pinned as in A5, with its sensitivity runs listed.
+- [x] Efficiency is defined as an exact integer ratio. Profit dispersion follows fn 9, p.133.
+- [x] S1–S4 are fixed with tests, α, margins, N and corrections.
+- [x] The protocol copies no text or figures beyond short quotes, and the PDF stays out of git.
+- [x] The economist reviewer confirms the transcription.
+- [x] Any later change to the protocol is logged as a deviation, with its reason.
 
 ## Decisions
 
@@ -99,3 +99,6 @@ Delivery note: digitising the figures and checking them needs judgement. The Mas
 3. Re-triaged and approved by the economist on the user's delegation (2026-12-19). The paper is now at `docs/docking/sources/gode-sunder-1993.pdf`, it is the right paper, and it is readable. Recall is checked above with page references. The one material surprise is that the schedules exist only as graphs. Digitising them is standard docking practice and can be checked against the paper itself: the ZI-U row of Table 2 is fixed by the schedules (p.131). So the ZI-U row becomes a transcription check, and S3 tests the five ZI-C cells. The improvement rule (A2) and the period end (A5) are pinned from the text, with A5's sensitivity reported. Nothing needs the user. Optional: the user may ask the authors for the original Market-2001 schedules. If obtained, they replace the digitised values and the change is logged.
 
 ## Progress
+
+- 2026-12-20: `dev` wrote `docs/docking/gode-sunder-1993.md`. All five markets reproduce the ZI-U row of Table 2 to 0.1 pp (by construction in markets 3–5, where it broke pixel ties) and Fig 6's ZI-U trade counts. Digitisation choices are logged as D1–D5. The ZI-U profit-dispersion mismatch in markets 1 and 5 is logged as D6, open and not a gate. New ambiguities A8–A15 were added.
+- 2026-12-20: The economist found one blocking error, now fixed: the trader split changes ZI-C efficiency, not only Table 3. This corrects this ticket's A1 (protocol C6), and R1 now reports ZI-C efficiency and S3 for each split. The economist approved the fixes and confirmed the transcription.
