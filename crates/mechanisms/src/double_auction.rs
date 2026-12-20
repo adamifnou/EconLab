@@ -74,10 +74,10 @@ pub(crate) fn module() -> Module {
         description: Description {
             inputs: "Each trader's limits text (whole numbers separated by spaces, in trading order: a buyer's values, a seller's costs) and its money; the units resource; the rule and the price bounds.".to_string(),
             outputs: "Units moving from sellers to buyers and money the other way, one `trade` event per unit; each trader's realised surplus for the period; `open` and `close` (or `cap`) events that deal and remove units.".to_string(),
-            constraints: "Units and money are conserved by every trade. Every order lies within the rule's range. Under zi_constrained no trade is at a loss. A trader trades its units in the order of its limits. Every limit lies within the price bounds.".to_string(),
-            information: "A trader sees only its own next limit and the standing best bid and ask, never other traders' limits.".to_string(),
+            constraints: "Units and money are conserved by every trade. Every order lies within the rule's range. Under zi_constrained no trade is at a loss. A trader trades its units in the order of its limits. Under zi_constrained every limit lies within the price bounds.".to_string(),
+            information: "Each trader uses only its own next limit; it observes nothing and does not learn. The market ignores orders that do not improve the standing bid or ask.".to_string(),
             randomness: "Uses two streams: `arrival` draws which trader with units left submits next, and `orders` draws the order's price.".to_string(),
-            failure: "Refuses to install if the types are the same or lack a property, the units are not transferable, the limits are not valid whole numbers within the price bounds, lowest is above highest, or the cap is below 1. Stops the run with an error if a buyer cannot pay or an amount overflows. The `cap` event reports a period ended by the cap.".to_string(),
+            failure: "Refuses to install if the types are the same or lack a property, the units are not transferable, the limits are not valid whole numbers (or, under zi_constrained, not within the price bounds), lowest is above highest, or the cap is below 1. Stops the run with an error if a buyer cannot pay or an amount overflows. The `cap` event reports a period ended by the cap.".to_string(),
             rule: "Each tick is one period. Sellers get one unit per cost. A random trader with units left submits a random order: under zi_constrained a buyer bids from the lowest bound to its value and a seller asks from its cost to the highest bound, under zi_unconstrained both draw over the whole range. An order that does not improve the standing bid or ask is ignored; one that crosses trades at the standing order's price, and both standing orders are cleared. The period ends when no feasible trade remains or at the cap, and leftover units are removed.".to_string(),
             source: "Gode & Sunder 1993, Allocative efficiency of markets with zero-intelligence traders, Journal of Political Economy 101(1); gaps filled in docs/docking/gode-sunder-1993.md.".to_string(),
             concepts: vec![
@@ -156,6 +156,8 @@ fn parse(limits: Value, auction: &Auction) -> Result<Vec<i64>, Failure> {
         .collect()
 }
 
+// shortcut: entities not active at install have no parsed limits and never trade, upgrade when
+// a module can create traders after install.
 fn traders<'a>(
     tick: &Tick<'_>,
     type_name: &str,
@@ -231,7 +233,7 @@ fn period(
         let (is_buyer, i) = live[arrival.between(0, i64::try_from(live.len())? - 1)? as usize];
         let (lowest, highest) = (auction.lowest, auction.highest);
         let matched = if is_buyer {
-            let value = buyers[i].next().unwrap_or(highest);
+            let value = buyers[i].limits[buyers[i].done];
             let order =
                 orders.between(lowest, if auction.constrained { value } else { highest })?;
             match (ask, bid) {
@@ -243,7 +245,7 @@ fn period(
                 _ => None,
             }
         } else {
-            let cost = sellers[i].next().unwrap_or(lowest);
+            let cost = sellers[i].limits[sellers[i].done];
             let order = orders.between(if auction.constrained { cost } else { lowest }, highest)?;
             match (bid, ask) {
                 (Some((j, price)), _) if order <= price => Some((j, i, price)),
@@ -284,8 +286,8 @@ fn trade(
     let mut tx = tick.begin("trade", None, &[buyer.id, seller.id], &[])?;
     tx.transfer(seller.id, buyer.id, &auction.units, 1)?;
     for (id, money_change, gain) in [
-        (buyer.id, price.checked_neg(), value - price),
-        (seller.id, Some(price), price - cost),
+        (buyer.id, price.checked_neg(), value.checked_sub(price)),
+        (seller.id, Some(price), price.checked_sub(cost)),
     ] {
         let money = integer(&tx, id, &auction.money)?;
         let money = money
@@ -293,7 +295,7 @@ fn trade(
             .ok_or(OVERFLOW)?;
         set_whole(&mut tx, id, &auction.money, money)?;
         let surplus = integer(&tx, id, &auction.surplus)?;
-        let surplus = surplus.checked_add(gain).ok_or(OVERFLOW)?;
+        let surplus = surplus.checked_add(gain.ok_or(OVERFLOW)?).ok_or(OVERFLOW)?;
         set_whole(&mut tx, id, &auction.surplus, surplus)?;
     }
     commit(tx)
