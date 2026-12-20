@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod business;
+pub mod double_auction;
 pub mod expectations;
 pub mod population;
 

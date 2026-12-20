@@ -178,3 +178,27 @@ pub(crate) fn transformable(world: &World, name: &str) -> Result<(), Failure> {
         false => Err(format!("resource {name} is not transformable").into()),
     }
 }
+
+/// A required text that no one may change.
+pub(crate) fn fixed_text(world: &World, name: &str, property: &str) -> Result<(), Failure> {
+    property_ok(world, name, property, |found| match found.value_type {
+        _ if found.optional => Some("is optional"),
+        ValueType::String if found.mutable => Some("is mutable"),
+        ValueType::String => None,
+        _ => Some("is not text"),
+    })
+}
+
+/// A required whole number with no bounds, which the module writes to.
+pub(crate) fn unbounded_whole(world: &World, name: &str, property: &str) -> Result<(), Failure> {
+    property_ok(world, name, property, |found| match found.value_type {
+        _ if found.optional => Some("is optional"),
+        ValueType::Integer { .. } if !found.mutable => Some("is immutable"),
+        ValueType::Integer {
+            min: None,
+            max: None,
+        } => None,
+        ValueType::Integer { .. } => Some("has a bound, but a loss is possible"),
+        _ => Some("is not a whole number"),
+    })
+}
