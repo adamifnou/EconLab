@@ -1,0 +1,30 @@
+# 66: Expectations observe a period total
+
+**Status:** ready-for-agent
+**Level:** Standard
+**Blocked by:** 54
+**SRS:** 7.3, 12.1
+**Test seams:** `adaptive_expectations` through `step_days` in `crates/mechanisms/tests/`
+**Test command:** `cargo test`
+
+## Goal
+
+Lengnick's firms set hiring and prices from last month's demand, d_old (eqs 6–7, p.107; protocol A2). Ticket 39 reads it through `adaptive_expectations` (ticket 38) with speed 100%. That module updates every day (`adaptive_expectations.rs:65`), from one observed value. It cannot form a monthly figure. Ticket 54 adds `at` only to modules that already take `every`. The protocol marks this "Check" (§5), and no ticket covers it. Found by the economist's ordering review (2026-12-20).
+
+Give `adaptive_expectations` an optional `every` and `at`, as in ticket 54. Add an optional accumulating mode: the observed property is summed each tick into a named property (`sum`), so a checkpoint keeps it. The expectation updates once per period from the sum, and the sum resets. The default stays daily and unchanged.
+
+## Acceptance criteria
+
+- [ ] With `every: month` (21 ticks), speed 100% and the sum option, observed values of 2 per day give an expectation of 42 on tick 21, unchanged on ticks 22–41.
+- [ ] Speed 50% from 0 gives 21 after the first month.
+- [ ] With `at: start`, the update on tick 22 uses exactly ticks 1–21.
+- [ ] If the sum overflows, the run stops with an error, not a panic.
+- [ ] Omitting the new parameters leaves every existing fixture unchanged.
+- [ ] Checkpoint mid-period, then resume, matches an uninterrupted run, including the partial sum.
+
+## Decisions
+
+1. Drafted by the Master from the economist's ordering review (2026-12-20), on the user's request.
+2. Triaged and approved by the economist on the user's delegation (2026-12-20). It does not block 39, whose general rule works without it. 43 lists it.
+
+## Progress

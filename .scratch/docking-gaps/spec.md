@@ -18,9 +18,14 @@ The Master found one gap the protocol does not list: EconLab's labour is a daily
 | 63 | 8 | Sequential daily purchases with a stop threshold |
 | 64 | 7 + price-search fit | Seller search variants: price search and quantity search |
 | 65 | 9 | On-the-job search, and first-acceptable job acceptance |
+| 66 | §5 "Check" (d_old) | Expectations observe a period total |
+| 67 | P1–P5 series | Runner series for the Lengnick statistics |
+| 68 | eq 11 (P_h) | The mean of a property over an agent's known sellers |
 
 Out of scope: the consumption rule c = min((m/P)^α, m/P) stays with ticket 41, which waits for the user's decision. Docking series and statistics stay with ticket 43.
 
 ## Suggested order (Master)
 
 54, 55, 56, 59 and 60 have no blockers. Then 57 and 58. Then 39 (after 54 and 56) and 40 (labour side after 56). Then 61, 62, 63 → 64, 65. Then 43.
+
+66–68 were added after the economist's ordering review (2026-12-20). The full delivery order is in `.scratch/delivery-order.md`.
