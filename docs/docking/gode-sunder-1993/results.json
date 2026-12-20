@@ -4,6 +4,10 @@
     "days": 2000,
     "engine": "0.1.0",
     "environment": "native aarch64-macos",
+    "events": [
+      "trade",
+      "cap"
+    ],
     "every": 1,
     "manifest_hash": "bbc5fc9e80e98bc4",
     "metrics": [],
@@ -50,7 +54,7 @@
       1
     ]
   },
-  "commit": "f3c50bb61096c83e46c41e84ccb35adf848f5fe4",
+  "commit": "acc4418f902548a04b6c8afdafec6c6394b5474e",
   "markets": [
     {
       "market": 1,
@@ -513,7 +517,7 @@
       },
       "s3": {
         "low": 96.0172,
-        "high": 98.652,
+        "high": 98.5907,
         "published": 97.1,
         "inside": true
       },
@@ -606,6 +610,10 @@
   "variants": {
     "r1_market_1_step_split": {
       "mean_efficiency": 98.9316,
+      "trades_per_period": 30.154,
+      "rmsd_last_third": 6.84924,
+      "rmsd_last_third_without_zero_surplus": 8.2172,
+      "dispersion": 33.0696,
       "s3": {
         "low": 97.5,
         "high": 99.8366,
@@ -615,6 +623,10 @@
     },
     "r1_market_5_split_2_4": {
       "mean_efficiency": 96.0706,
+      "trades_per_period": 22.015,
+      "rmsd_last_third": 3.80878,
+      "rmsd_last_third_without_zero_surplus": 4.13462,
+      "dispersion": 21.5732,
       "s3": {
         "low": 94.4853,
         "high": 97.6103,
@@ -624,6 +636,10 @@
     },
     "r1_market_5_split_4_2": {
       "mean_efficiency": 98.2695,
+      "trades_per_period": 19.092,
+      "rmsd_last_third": 4.66188,
+      "rmsd_last_third_without_zero_surplus": 4.97315,
+      "dispersion": 19.3559,
       "s3": {
         "low": 97.2426,
         "high": 99.326,
@@ -633,6 +649,10 @@
     },
     "r4_market_1_d2_equilibrium_83": {
       "mean_efficiency": 99.8424,
+      "trades_per_period": 30.002,
+      "rmsd_last_third": 4.23053,
+      "rmsd_last_third_without_zero_surplus": 6.49485,
+      "dispersion": 35.2182,
       "s3": {
         "low": 99.3954,
         "high": 100,
