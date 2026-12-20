@@ -1,6 +1,6 @@
 # 63: Sequential daily purchases with a stop threshold
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical (transactions)
 **Blocked by:** 40, 54
 **SRS:** 9.1, 9.2, 7.3
@@ -31,5 +31,6 @@ Build an opt-in market mode:
 ## Decisions
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 8 (2026-12-20), on the user's request.
+2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress

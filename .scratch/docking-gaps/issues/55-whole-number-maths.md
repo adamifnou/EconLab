@@ -1,6 +1,6 @@
 # 55: Whole-number maths helpers: x^α, random percentage steps, exact ratios
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical (raised at triage: the shared random helpers live here)
 **Blocked by:** none
 **SRS:** 17.1, 6.1
@@ -30,5 +30,6 @@ Exact ratio comparisons are cross-multiplications at each call site and need no 
 ## Decisions
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §8 and §5 item 11 (2026-12-20), on the user's request.
+2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress

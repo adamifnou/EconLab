@@ -1,6 +1,6 @@
 # 54: Processes run at the start or the end of a period
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Standard (raise to Critical if the kernel must change)
 **Blocked by:** none
 **SRS:** 12.1, 12.2
@@ -26,5 +26,6 @@ This is the protocol's prerequisite for ticket 39 (item 13).
 ## Decisions
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 13 (2026-12-20), on the user's request.
+2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress

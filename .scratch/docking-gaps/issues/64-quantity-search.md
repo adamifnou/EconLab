@@ -1,6 +1,6 @@
 # 64: Seller search variants: price search and quantity search
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical (randomness)
 **Blocked by:** 40, 55, 63
 **SRS:** 7.3, 9.2
@@ -33,5 +33,6 @@ Ticket 40 samples k sellers and switches on a price gap. Lengnick rewires one li
 ## Decisions
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 7 and N13 (2026-12-20), on the user's request.
+2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress

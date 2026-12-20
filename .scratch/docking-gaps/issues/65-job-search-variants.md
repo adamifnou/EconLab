@@ -1,6 +1,6 @@
 # 65: On-the-job search, and first-acceptable job acceptance
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical (randomness, labour matching)
 **Blocked by:** 40, 55, 56 (58 is needed for the docking only)
 **SRS:** 9.3, 7.3
@@ -12,18 +12,19 @@
 Ticket 40 lets the unemployed sample m vacancies and take the best wage at or above their reservation wage. Lengnick differs in two ways (p.107; protocol A3):
 
 - **First acceptable.** The unemployed visit up to β random firms without replacement, and take the first vacancy whose wage is at least ω. A firm without a vacancy is a wasted visit. An option allows visits with replacement (sensitivity run S7). Add this as an acceptance option beside ticket 40's best-of-m. Neither is hard-coded.
-- **On-the-job search.** An employed worker visits one random firm, with probability π if its wage is at least ω (satisfied) and with probability 1 if it is below ω. A satisfied worker moves only for a strictly higher wage. An unsatisfied worker moves for any wage at least ω. Moving cuts the old link and leaves a vacancy there (ticket 62).
+- **On-the-job search.** An employed worker visits one random firm, with probability π if its wage is at least ω (satisfied) and with probability 1 if it is below ω. A satisfied worker moves only for a strictly higher wage. An unsatisfied worker moves for any wage at least ω. Moving cuts the old link and leaves a vacancy there (ticket 62), unless the worker was marked to be fired.
 
 ## Acceptance criteria
 
 - [ ] First acceptable: vacancies paying 50, 70 and 90 met in that order, with ω = 60, give the job paying 70. Best-of-m gives 90.
 - [ ] A satisfied worker with π = 1/10 searches in 10% of periods, within a binomial interval. An unsatisfied one searches every period.
 - [ ] A satisfied worker earning 60 refuses 60 and accepts 61. An unsatisfied worker earning 70 with ω = 80 refuses 75 and accepts 80 (A3).
-- [ ] Every move leaves one vacancy at the old firm.
+- [ ] Every move leaves one vacancy at the old firm, except a move by a worker marked to be fired (ticket 62).
 - [ ] Runs are deterministic. Without the options, ticket 40's fixtures are unchanged.
 
 ## Decisions
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 9 and the mismatch on job acceptance (2026-12-20), on the user's request.
+2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress

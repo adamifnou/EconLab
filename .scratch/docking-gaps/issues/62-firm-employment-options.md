@@ -1,6 +1,6 @@
 # 62: Options on ticket 39: employment target, firing lag, price-adoption probability
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical (randomness, and it extends ticket 39's Critical module)
 **Blocked by:** 39, 55, 56
 **SRS:** 7.2, 8.4, 9.3
@@ -17,7 +17,7 @@ Ticket 39 hires and fires on inventory bands, and lets infrequent repricing emer
 
 - **One vacancy** (sensitivity run S5): at most one open vacancy per firm; no carry-over beyond it.
 
-L* starts at the firm's employees at the start of the run. If the marked worker quits before the cut, the fire is complete: L* still falls by 1 at the next period's start, and the quit leaves no vacancy.
+L* starts at the firm's employees at the start of the run. If the marked worker quits before the cut, L* falls by 1 at once, so the quit opens no vacancy, and nothing more happens at the next period's start.
 
 All options. Defaults reproduce ticket 39 exactly.
 
@@ -28,12 +28,13 @@ All options. Defaults reproduce ticket 39 exactly.
 - [ ] Inventory above the band: one worker is marked, paid at this period's end, and unlinked at the next period's start.
 - [ ] Never more than one decision per firm per period.
 - [ ] With the one-vacancy option, a second hire decision while one vacancy is open adds none.
-- [ ] A marked worker who quits: L* falls by 1 next period, and no vacancy opens.
+- [ ] A marked worker who quits: L* falls by 1 at once, vacancies stay at 0, and nothing changes at the next period's start.
 - [ ] With θ = 3/4, the share of called-for price changes adopted is 0.75 within a binomial interval. With θ = 1, the result matches ticket 39.
 - [ ] Defaults leave ticket 39's fixtures unchanged. Runs are deterministic, and checkpoint-then-resume holds across a pending fire.
 
 ## Decisions
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 items 4 and 6 (2026-12-20), on the user's request. Kept apart from ticket 39, so that 39 stays the general rule.
+2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress

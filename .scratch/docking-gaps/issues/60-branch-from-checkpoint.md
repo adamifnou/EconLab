@@ -1,6 +1,6 @@
 # 60: Branch continuations from a checkpoint under a new seed
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical (randomness)
 **Blocked by:** none
 **SRS:** 17.1, 17.2, 17.3
@@ -27,5 +27,6 @@ P7 (protocol §7.7, after Lengnick p.114) runs 20 histories. From a recession mo
 ## Decisions
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 12 and §7.7 (2026-12-20), on the user's request.
+2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress

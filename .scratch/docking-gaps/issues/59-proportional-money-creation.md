@@ -1,6 +1,6 @@
 # 59: Money creation in proportion to holdings
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical (money)
 **Blocked by:** none
 **SRS:** 6.2, 6.1, 17.3
@@ -29,5 +29,6 @@ Add to `issued_money`:
 ## Decisions
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 10 and A12 (2026-12-20), on the user's request.
+2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress

@@ -1,6 +1,6 @@
 # 61: Wages driven by vacancies
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical (randomness, and it sets wages)
 **Blocked by:** 55, 56 (62 is needed for the docking only)
 **SRS:** 7.2, 9.3
@@ -23,7 +23,7 @@ Build an opt-in rule, run at the start of the period:
 ## Acceptance criteria
 
 - [ ] An unfilled vacancy raises the wage by a step in [0, δ]. γ = 3 full periods lower it in the 4th period and in each one after, until a vacancy opens.
-- [ ] A raise resets the full-period count. With the reset option, γ = 3 gives cuts in periods 4, 8, 12.
+- [ ] A raise resets the full-period count. With the reset option, γ = 3 gives cuts in periods 4, 7, 10.
 - [ ] No cut happens in the first γ periods.
 - [ ] Direction test: a permanent rise in labour demand raises the mean wage against a paired baseline, with a one-sided paired test at p < 0.01 over 50 seeds.
 - [ ] The rule reads only the firm's own state. Runs are deterministic.
@@ -32,5 +32,6 @@ Build an opt-in rule, run at the start of the period:
 ## Decisions
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 5 (2026-12-20), on the user's request. A separate ticket, because ticket 39 does not take wages.
+2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress

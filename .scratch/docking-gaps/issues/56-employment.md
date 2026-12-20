@@ -1,6 +1,6 @@
 # 56: Employment: one employer per worker, daily labour, wages paid each period
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical (it moves money and replaces the labour market)
 **Blocked by:** none (`at: end` is today's offset 0)
 **SRS:** 9.3, 6.1, 8.1, 12.1
@@ -37,5 +37,6 @@ Who hires, fires or searches is decided by tickets 39, 40, 62 and 65, not here.
 ## Decisions
 
 1. Drafted by the Master (2026-12-20), on the user's request. It came from checking `docs/docking/lengnick-2013.md` §5 against the code. The emergency wage cut (protocol item 2) is folded in, because it is the "can't pay" branch of paying wages.
+2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress
