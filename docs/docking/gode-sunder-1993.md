@@ -14,7 +14,7 @@ Page numbers are journal pages (PDF page = journal page − 117; PDF page 1 is t
 
 ### Checks of the ticket's recall
 
-The ticket agrees with the paper. These items are added or sharpened.
+The ticket agrees with the paper except C6. These items are added, sharpened or corrected.
 
 | # | Item | Paper |
 |---|---|---|
@@ -22,8 +22,8 @@ The ticket agrees with the paper. These items are added or sharpened.
 | C2 | fn 5 values | Spearman rank correlation, average: ZI-C .74, ZI-U .42, human .52 (p.131) |
 | C3 | Order of units inside a trader | fn 5 says "higher-value/lower-cost units of a given trader must be traded first" (p.131). This pins ambiguity A8. |
 | C4 | Fig 6 is an average over the six periods | "averaged across the six periods of a market" (p.129). This pins ambiguity A12. |
-| C0 | Ticket A1 says the split "matters for Table 3 but not for efficiency" | Corrected: ZI-U efficiency is split-free, ZI-C efficiency is not (section 3.2). |
 | C5 | The schedules were drawn as steps of six units | Every step in Figs 1–4 is as wide as the number of traders on that side (section 3). |
+| C6 | Ticket A1 says the split "matters for Table 3 but not for efficiency" | Corrected: ZI-U efficiency is split-free, ZI-C efficiency is not (section 3.2). |
 
 ## 2. Model transcription
 
@@ -312,11 +312,11 @@ Entries are dated, with a reason. Any later change to this protocol is added her
 
 | # | Date | Deviation | Reason | Effect |
 |---|---|---|---|---|
-| D1 | 2026-12-20 | Schedules are digitised from low-resolution figures and are good to about ±1 price unit per plateau. | The paper gives no table (p.123 and Figs 1–5). | ZI-U efficiency (check b) matches Table 2 to 0.1 pp in all five markets. The ZI-C means and the Table 3 values depend on the individual integers. |
+| D1 | 2026-12-20 | Schedules are digitised from low-resolution figures and are good to about ±1 price unit per plateau. | The paper gives no table (p.123 and Figs 1–5). | ZI-U efficiency (check b) matches Table 2 to 0.1 pp in all five markets (by construction in markets 3–5, section 3.1). The ZI-C means and the Table 3 values depend on the individual integers. |
 | D2 | 2026-12-20 | Market 1: connector and tail steps follow the design regularity and the right-panel equilibrium line (82), not the left-panel reading (83.4, 78.0, 95.0). | Right-panel equilibrium line read 81.7 twice; the left panel is off by 1.7 only in market 1. | Alternative set (87, 83, 78 / 70, 83, 95) gives the same efficiency. Sensitivity R4. |
 | D3 | 2026-12-20 | Market 3: demand step 1 is 133 (reading 134.0). | Table 2's 76.7 needs demand minus supply at step 1 to be 43, not 44. | Supply step 1 = 91 is an equal alternative. |
 | D4 | 2026-12-20 | Market 5: the tail is 126 and 130 (reading 125.1 and 130.6), 19 units each side after a one-unit connector. | Table 2's 86.0 and Fig 6's 36 ZI-U trades together need a tail loss of 76 over 19 units. | Largest adjustment. Market 5 is the cell to watch in S3 (section 9). |
 | D5 | 2026-12-20 | Market 4: supply step 2 is 140 (reading 141.0). | Table 2's 48.8 needs it; 141 gives 48.4. | Forced by check (b). |
 | D6 | 2026-12-20 | ZI-U profit-dispersion simulations do not reproduce Table 3's ZI-U row: market 1 174.2 against 225.48 and market 5 214.9 against 156.28 (economist, about 2.8 s.e. each). | Original arrival process, improvement rule and split are unknown (A1, A2, A4). | Not a gate. If S2(c) and S3 hold anyway, it stays an open note. |
 
-No residual remains in check (b) or (c). The residuals in section 3.3 are digitisation choices, listed in D1 to D5.
+No residual remains in check (b) or (c); in markets 3–5 check (b) holds by construction (section 3.1). The residuals in section 3.3 are digitisation choices, listed in D1 to D5.
