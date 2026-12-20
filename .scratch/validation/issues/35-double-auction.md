@@ -61,10 +61,12 @@ Behaviours, in order:
 9. A period ended by the cap is reported.
 10. Bad configuration is refused at install.
 11. A buyer who cannot pay stops the run.
+12. A crossing trades at the standing price and an order must improve the standing one (A2, A11), from a hand-computed chain: P(price 2) = 1/3.
 
 Done:
 
 - Behaviour 1: the module is in the catalogue and a 2×2 ZI-U market at a fixed price of 100 matches the hand table.
+- Behaviours 2–12: tests written after the module existed, so they passed at once. Master mutation-tested them: breaking the ZI-C range, the arrival draw, the close, the crossing price or the improvement rule each fails at least one test.
 
 ## Comments
 
