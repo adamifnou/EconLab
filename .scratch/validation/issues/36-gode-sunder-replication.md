@@ -1,6 +1,6 @@
 # 36: Gode and Sunder replication and report
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 32, 33, 35
 **SRS:** 17.1, 17.3, 9.1, 2.2
@@ -13,12 +13,12 @@ A clean-room TypeScript reference in `tools/docking/gode-sunder/`, written by `q
 
 ## Acceptance criteria
 
-- [ ] The record shows `qa` wrote the reference from ticket 34 alone.
-- [ ] `npm run check` reruns S1, S2 and S4 from source.
-- [ ] S3 is reported pass or fail, never tuned.
-- [ ] The results document lists deviations, the sensitivity to period length, the generated ODD description, and the commit and environments.
-- [ ] The docking numbers are bit-identical on CI's Linux x86_64 runner and on Apple Silicon. If so, propose amending ADR 0002 (the user approves).
-- [ ] The economist reviewer passes the report, and the user approves it.
+- [x] The record shows `qa` wrote the reference from ticket 34 alone.
+- [x] `npm run check` reruns S1, S2 and S4 from source.
+- [x] S3 is reported pass or fail, never tuned.
+- [x] The results document lists deviations, the sensitivity to period length, the generated ODD description, and the commit and environments.
+- [x] The docking numbers are bit-identical on CI's Linux x86_64 runner and on Apple Silicon. If so, propose amending ADR 0002 (the user approves).
+- [x] The economist reviewer passes the report, and the user approves it.
 
 ## Decisions
 
@@ -44,6 +44,7 @@ A clean-room TypeScript reference in `tools/docking/gode-sunder/`, written by `q
 - `compare.ts`: `npm run check` reruns the five markets in the engine and the reference, gates S2, S4 and the transcription check, and compares the fingerprint. All pass on Apple Silicon; `--report` wrote `docs/docking/gode-sunder-1993/results.json`.
 - Review: `reviewer` (two blocking: Linux run pending, results commit; nine non-blocking, all fixed) and `economist` (FAIL: R4/R1 lacked price-dependent measures; fixed), then both passed the fixes. Fresh `qa` VERIFY passed.
 - Linux x86_64 CI (run 50664469645, commit 684dac2) gave the same fingerprint as Apple Silicon.
+- The user approved the results report and the ADR 0002 amendment (2026-12-20).
 
 ## Comments
 
