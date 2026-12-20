@@ -35,7 +35,7 @@ One tick is one trading period. Traders are drawn by keyed random. The order rul
    - `limits`: an immutable text property on both types, values (buyers) or costs (sellers) in trading order, per ADR 0014.
    - `surplus`: a mutable whole-number property on both types, the trader's realised surplus in the current period.
    - `rule`: enumeration `zi_constrained` or `zi_unconstrained`, no default.
-   - `lowest`, `highest`: price bounds, defaults 1 and 200; every limit must lie inside them.
+   - `lowest`, `highest`: price bounds, defaults 1 and 200; under `zi_constrained` every limit must lie inside them (under `zi_unconstrained` limits only score surplus).
    - `cap`: submissions per period, default 100,000.
 
    One process, every tick, phase `allocation`, runs one whole period (protocol section 7):
@@ -61,6 +61,10 @@ Behaviours, in order:
 9. A period ended by the cap is reported.
 10. Bad configuration is refused at install.
 11. A buyer who cannot pay stops the run.
+
+Done:
+
+- Behaviour 1: the module is in the catalogue and a 2×2 ZI-U market at a fixed price of 100 matches the hand table.
 
 ## Comments
 

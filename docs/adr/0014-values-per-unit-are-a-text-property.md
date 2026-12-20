@@ -4,7 +4,7 @@ In an induced-value market (Smith 1962) each trader holds several units, each wi
 
 Each trader keeps its list in one ordinary, immutable text property that the module names, such as `limits`. The text is whole numbers separated by single spaces, in trading order: `"102 97 92 87 82 77"`. The number of numbers is the number of units the trader may trade in a period. An empty text means none. A starting group gives every member the same list, so traders with different lists are separate groups (market 5 of the paper needs twelve).
 
-The module parses the text once, at install, and refuses to install if any trader's text is not such a list, or if a value lies outside the market's price bounds. After install the text is never read again.
+The module parses the text once, at install, and refuses to install if any trader's text is not such a list, or, under a rule whose order range depends on the value (`zi_constrained`), if a value lies outside the market's price bounds. After install the text is never read again.
 
 Rejected:
 

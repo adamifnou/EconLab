@@ -5,6 +5,7 @@ mod adjusting_prices;
 mod administrative_allocation;
 mod business;
 mod check;
+mod double_auction;
 mod fixed_money;
 mod issued_money;
 mod market;
@@ -45,6 +46,7 @@ pub fn catalogue() -> Vec<Module> {
         business::module(),
         random_need::module(),
         adaptive_expectations::module(),
+        double_auction::module(),
     ]
 }
 
