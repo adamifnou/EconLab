@@ -23,6 +23,13 @@ A clean-room TypeScript reference in `tools/docking/gode-sunder/`, written by `q
 ## Decisions
 
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
+2. Seams confirmed by the user at delivery (2026-12-20), and the feature branch may be pushed so CI's Linux runner checks the fingerprint before the merge.
+3. Design (Master, 2026-12-20):
+   - **R2 rule.** `double_auction` gets a third rule value, `zi_constrained_ignore`: orders are drawn over the whole range lowest..highest; a bid above the unit's value or an ask below its cost is ignored and the turn is used up (protocol A3). The period-end rule is ZI-C's.
+   - **Event records.** An experiment file may list `"events": ["trade", ...]`. The output then holds an `events` array, one record per event of a listed kind, in run order: `{"scenario", "seed", "tick", "kind", "related": [entity ids], "changes": [[entity, name, signed amount], ...]}`, the changes being resource amounts and whole-number property changes, per entity and name, summed within the event. A trade gives the price (money), both traders' gains (surplus) and the unit.
+   - **Engine inputs** in `docs/docking/gode-sunder-1993/`: one manifest per market (`market-N.json`, protocol 3.2, buyers' money sized per the economist's note 3) and one experiment file per market (`market-N.experiment.json`) with scenarios `zi_c`, `zi_u`, `zi_c_ignore` and the R3 caps. R1 and R4 use extra manifests there.
+   - **Clean-room reference** in `tools/docking/gode-sunder/`, written by a fresh `qa` given only the protocol and this Decisions section: `reference.ts` exports `SCHEDULES` and `simulate({ market, rule: "zi_c" | "zi_u", periods, seed, cap? })`, returning one record per period: `{ trades: [{ buyer, seller, price, value, cost }], capped }`, buyer and seller being the trader's index 0–5 on its side as in protocol 3.2. Its own seeded generator, no dependencies, with vitest tests (`reference.test.ts`).
+   - **Comparison** in `tools/docking/gode-sunder/compare.ts`, run with Node by `npm run check`: runs the engine's experiment files (release build) and the reference, turns both into the same period records, checks the reference's schedules against the manifests, gates S2 (a–c) and S4 (TOST) and the ZI-U transcription check, and compares a SHA-256 fingerprint of the engine's records with the committed `fingerprint.txt`. Statistics live in `stats.ts`, tested in `stats.test.ts`. `--report` also runs S3, R1–R4 and the RMSD with and without zero-surplus trades, and writes the numbers the results document quotes.
 
 ## Progress
 
