@@ -85,7 +85,7 @@ export function predictiveInterval(
     return total / n;
   }).sort((p, q) => p - q);
   const tail = (1 - level) / 2;
-  return [means[Math.floor(tail * draws)], means[Math.min(draws - 1, Math.floor((1 - tail) * draws))]];
+  return [means[Math.floor(tail * draws)], means[draws - 1 - Math.floor(tail * draws)]];
 }
 
 /** Least-squares line of y on x: slope, its standard error and r squared. */
