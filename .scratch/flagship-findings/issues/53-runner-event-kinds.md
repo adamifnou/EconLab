@@ -57,3 +57,4 @@ Kinds recorded today, read from the `begin` calls (2026-12-20):
 ## Progress
 - [x] 1. `Setup::declare_events` and `Model::event_kinds` (sorted, unique, with `setup`, `rules`, `expire`).
 - [x] 2. Each catalogue module declares its row; `posted_prices` and `adjusting_prices` through `market.rs`.
+- [x] 2b. `random_need` declares `work` and `consume` too, through the shared `subsistence::install`.

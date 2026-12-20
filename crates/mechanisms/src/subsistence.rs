@@ -36,16 +36,14 @@ pub(crate) fn module() -> Module {
                 (Concept::Heterogeneity, "The reserve can be set per household.".to_string()),
             ],
         },
-        install: |setup| {
-            setup.declare_events(&["work", "consume"]);
-            install(setup, "need")
-        },
+        install: |setup| install(setup, "need"),
     }
 }
 
 /// Installs working and eating on the whole-number property `need`, which holds the need each
 /// household is to meet today: its own `need`, or one another module sets earlier in the day.
 pub(crate) fn install(setup: &mut Setup<'_>, today: &'static str) -> Result<(), Failure> {
+    setup.declare_events(&["work", "consume"]);
     let household = text(setup, "household")?;
     let labour = text(setup, "labour")?;
     let good = text(setup, "good")?;
