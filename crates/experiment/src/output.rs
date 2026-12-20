@@ -36,7 +36,7 @@ fn metadata(experiment: &Experiment) -> Json {
         .iter()
         .map(|m| json!({"id": m.id, "version": m.version}))
         .collect();
-    json!({
+    let mut metadata = json!({
         "engine": engine_version(),
         "modules": modules,
         "manifest_hash": format!("{:016x}", hash_text(&experiment.manifest.to_text())),
@@ -47,7 +47,11 @@ fn metadata(experiment: &Experiment) -> Json {
         "every": experiment.every,
         "metrics": experiment.metrics,
         "scenarios": scenarios(experiment),
-    })
+    });
+    if !experiment.events.is_empty() {
+        metadata["events"] = json!(experiment.events);
+    }
+    metadata
 }
 
 /// Each scenario as defined, with the hash of the manifest its runs start from (seed 0).
