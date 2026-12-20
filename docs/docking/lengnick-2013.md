@@ -1,6 +1,6 @@
 # Docking protocol: Lengnick (2013), pre-registered
 
-Ticket 37. Status: draft for economist review. Once approved, this file is frozen. Later changes are dated amendments at the end, never silent edits.
+Ticket 37. Status: approved by the economist reviewer (2026-12-20), frozen. Later changes are dated amendments at the end, never silent edits.
 
 Page numbers are journal pages of the paper (PDF page = journal page − 101). Quotes are short. Equations and tables are described in words, not copied.
 
@@ -298,7 +298,7 @@ All of P1–P5 come from the same 100 `main` runs of 1,000 + 6,000 months. P1–
 | Test | Median-in-band check on the 100 run values, α = 0.05 (TOST). |
 | Bands | (a) 4 to 16 households (paper: about 8, p.117). (b) 30 to 90 (paper: about 43 in 50 years, 0–4.3%, p.111; a longer run reaches further). (c) at most 0.001 (paper: 0.0003; about 3 times). |
 | Seeds, burn-in, length | 100 `main`; 1,000; 6,000 months |
-| Pass | All three bands pass. Band (a) is a factor of 2 around the paper, (b) about 2 to 2.1 and (c) about 3.3, because initial values, the price index and N1–N7 are ours. |
+| Pass | All three bands pass. Band (a) is a factor of 2 around the paper, (b) 0.70× to 2.1× and (c) about 3.3, because initial values, the price index and N1–N7 are ours. |
 | Initial-condition check | 20 `ic2` runs against the first 20 `main` runs: Mann–Whitney two-sided, α = 0.01, on (a), (b), (c). Pass if none rejects. |
 
 ### 7.2 P2: Phillips curve (p.112, Fig 5)
@@ -398,7 +398,7 @@ Also report the count and size of emergency wage cuts per run against fn 24 (A8)
 
 ### 7.11 Compute budget
 
-About 3.7 million simulated months in total. P1–P5: 700k. IC-2: 140k. P6: 110k. P7: 640k. P8: 1.7M. Sensitivity: 360k (10 runs × 20 seeds × 2,000 months, counting S2).
+About 3.7 million simulated months in total. P1–P5: 700k. IC-2: 140k. P6: 110k. P7: 640k. P8: 1.7M. Sensitivity: 400k (10 runs × 20 seeds × 2,000 months, counting S2).
 
 ## 8. Fixed-point plan
 
@@ -429,7 +429,7 @@ Needed once per household per month: c = z^0.9 in goods when z = m/P ≥ 1 good.
 
 **Error bound.** The relative error of z^0.9, before the final rounding to 2⁻¹⁶ milli-goods, is below 2⁻³⁶ (about 1.5×10⁻¹¹). The sources are: 40 bits of log (2⁻⁴⁰), the division by 10 (2⁻⁴⁰), 40 multiplications (about 40·2⁻⁶²) and the table (2·2⁻⁶²). The domain is z up to 2²⁰ goods. Outside it the function returns an error, not a wrong value.
 
-**Oracle for the test.** The test may use `f64::powf` as an independent check, because a test is not state. The comparison is made on r (the Q.62 value before the final rounding to Q.16) and must agree within 2⁻³⁴ relative over a grid from 1 to 2²⁰ goods. Compared after the final rounding, the tolerance is 10⁻⁹ relative plus 1 Q.16 unit. No exact c^10 = z^9 check is used: it needs about 370-bit integers.
+**Oracle for the test.** The test may use `f64::powf` as an independent check, because a test is not state. The comparison is made on r (the Q.62 value before the final rounding to Q.16) and must agree within 2⁻³⁴ relative over a grid from 1 to 2²⁰ goods. `powf` takes z_q32 / 2³² as its input (exact in f64), not the exact m/P: rounding z to z_q32 alone costs up to 0.9·2⁻³². Compared after the final rounding, the tolerance is 10⁻⁹ relative plus 1 Q.16 unit. No exact c^10 = z^9 check is used: it needs about 370-bit integers.
 
 ### 8.3 Daily demand c/21
 
