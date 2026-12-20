@@ -847,8 +847,9 @@ fn trade_experiment(events: &str) -> String {
 }
 
 fn trade_output(experiment: &str) -> Value {
-    let manifest = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/one-trade.json"))
-        .expect("fixture manifest");
+    let manifest =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/one-trade.json"))
+            .expect("fixture manifest");
     let catalogue = catalogue();
     let experiment = Experiment::from_text(experiment, &manifest, &catalogue).expect("valid");
     let text = run_in_order(&experiment, &catalogue, &[0, 1]).expect("runs");
@@ -860,8 +861,12 @@ fn listed_event_kinds_become_records_with_summed_changes_in_run_order() {
     let output = trade_output(&trade_experiment(r#", "events": ["trade"]"#));
     // Changes are ordered by entity id, then by name; the unit moves from seller 1 to buyer 0.
     let changes = serde_json::json!([
-        [0, "money", -7], [0, "surplus", 3], [0, "units", 1],
-        [1, "money", 7], [1, "surplus", 3], [1, "units", -1]
+        [0, "money", -7],
+        [0, "surplus", 3],
+        [0, "units", 1],
+        [1, "money", 7],
+        [1, "surplus", 3],
+        [1, "units", -1]
     ]);
     let expected: Vec<Value> = [5, 6]
         .into_iter()
