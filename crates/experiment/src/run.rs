@@ -6,6 +6,7 @@ use crate::{Distribution, Experiment, ExperimentError};
 use econlab_kernel::{Change, EntityId, Event, Value, World};
 use econlab_model::{ManifestError, Model, Module};
 use serde_json::{Value as Json, json};
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// Why an experiment could not be run.
@@ -93,7 +94,7 @@ pub fn run_in_order(
     let scenarios = experiment.scenarios();
     let seeds = experiment.seeds();
     let runs = scenarios.len() * seeds.len();
-    let mut slots: Vec<Option<Vec<Json>>> = vec![None; runs];
+    let mut slots: Vec<Option<(Vec<Json>, Vec<Json>)>> = vec![None; runs];
     if order.len() != runs || order.iter().any(|&i| i >= runs) {
         return Err(RunError::BadOrder { runs });
     }
@@ -109,9 +110,11 @@ pub fn run_in_order(
             seeds[index % seeds.len()],
         )?);
     }
+    let (rows, events): (Vec<_>, Vec<_>) = slots.into_iter().flatten().unzip();
     Ok(output::build(
         experiment,
-        slots.into_iter().flatten().collect(),
+        rows,
+        events.into_iter().flatten().collect(),
     ))
 }
 
@@ -120,7 +123,7 @@ fn run_one(
     catalogue: &[Module],
     scenario: &str,
     seed: u64,
-) -> Result<Vec<Json>, RunError> {
+) -> Result<(Vec<Json>, Vec<Json>), RunError> {
     let manifest = experiment
         .manifest_for(scenario, seed)
         .map_err(RunError::Experiment)?;
@@ -134,7 +137,7 @@ fn run_one(
         seed,
         metric: metric.name.clone(),
     };
-    let mut rows = vec![];
+    let (mut rows, mut records) = (vec![], vec![]);
     // Per metric: what it has accumulated since its last row.
     let mut window = vec![0_i64; experiment.metrics.len()];
     for tick in 1..=experiment.days {
@@ -144,6 +147,20 @@ fn run_one(
             reason: error.to_string(),
         })?;
         let events = model.take_events();
+        for event in &events {
+            if experiment.events.contains(&event.info.kind) {
+                let changes = summed(event).ok_or_else(|| RunError::Overflow {
+                    scenario: scenario.to_string(),
+                    seed,
+                    metric: format!("event {}", event.info.kind),
+                })?;
+                records.push(json!({
+                    "scenario": scenario, "seed": seed, "tick": event.info.tick,
+                    "kind": event.info.kind, "related": event.info.related,
+                    "changes": changes,
+                }));
+            }
+        }
         for (metric, held) in experiment.metrics.iter().zip(&mut window) {
             let daily = match metric.kind() {
                 Some(Kind::Total(spec)) if spec.over == Over::Sum => {
@@ -198,7 +215,70 @@ fn run_one(
             }
         }
     }
-    Ok(rows)
+    Ok((rows, records))
+}
+
+/// The event's resource amounts and whole-number property changes as `[entity, name, amount]`,
+/// summed per entity and name, in that order; `None` on overflow.
+fn summed(event: &Event) -> Option<Vec<Json>> {
+    let mut sums: BTreeMap<(EntityId, String), i64> = BTreeMap::new();
+    let mut add = |entity: EntityId, name: &str, amount: i64| {
+        let sum = sums.entry((entity, name.to_string())).or_insert(0);
+        *sum = sum.checked_add(amount)?;
+        Some(())
+    };
+    for change in &event.changes {
+        match change {
+            Change::Added {
+                entity,
+                resource,
+                amount,
+            } => add(*entity, resource, *amount)?,
+            Change::Removed {
+                entity,
+                resource,
+                amount,
+            }
+            | Change::Expired {
+                entity,
+                resource,
+                amount,
+            } => add(*entity, resource, amount.checked_neg()?)?,
+            Change::Transferred {
+                from,
+                to,
+                resource,
+                amount,
+            } => {
+                add(*to, resource, *amount)?;
+                add(*from, resource, amount.checked_neg()?)?;
+            }
+            Change::Transformed {
+                entity,
+                inputs,
+                outputs,
+            } => {
+                for (name, amount) in inputs {
+                    add(*entity, name, amount.checked_neg()?)?;
+                }
+                for (name, amount) in outputs {
+                    add(*entity, name, *amount)?;
+                }
+            }
+            Change::Property {
+                entity,
+                name,
+                before: Value::Integer(before),
+                after: Value::Integer(after),
+            } => add(*entity, name, after.checked_sub(*before)?)?,
+            _ => {}
+        }
+    }
+    Some(
+        sums.into_iter()
+            .map(|((entity, name), amount)| json!([entity, name, amount]))
+            .collect(),
+    )
 }
 
 /// The living entities of the type that pass the filter (all of them when there is none).

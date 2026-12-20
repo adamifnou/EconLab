@@ -322,6 +322,8 @@ struct File {
     scenarios: Vec<Scenario>,
     sweeps: Vec<Sweep>,
     metrics: Vec<Metric>,
+    #[serde(default)]
+    events: Vec<String>,
 }
 
 fn one() -> u64 {
@@ -348,6 +350,8 @@ pub struct Experiment {
     pub every: u64,
     pub baseline: String,
     pub metrics: Vec<Metric>,
+    /// Event kinds whose records go into the output.
+    pub events: Vec<String>,
     seeds: Vec<u64>,
     /// Listed scenarios, then one per sweep value.
     scenarios: Vec<Scenario>,
@@ -382,6 +386,7 @@ impl Experiment {
             every: file.every,
             baseline: file.baseline,
             metrics: file.metrics,
+            events: file.events,
             seeds: file.seeds,
             scenarios,
         };

@@ -13,16 +13,19 @@ Percentiles and the median are nearest rank: an even count gives the lower middl
 
 /// `runs[i]` holds run `i`'s rows (`i = scenario_index * seeds + seed_index`); every run has the
 /// same rows in the same layout.
-pub(crate) fn build(experiment: &Experiment, runs: Vec<Vec<Json>>) -> String {
+pub(crate) fn build(experiment: &Experiment, runs: Vec<Vec<Json>>, events: Vec<Json>) -> String {
     let summaries = summaries(experiment, &runs);
     let rows: Vec<Json> = runs.into_iter().flatten().collect();
-    json!({
+    let mut output = json!({
         "metadata": metadata(experiment),
         "note": NOTE,
         "rows": rows,
         "summaries": summaries,
-    })
-    .to_string()
+    });
+    if !experiment.events.is_empty() {
+        output["events"] = Json::Array(events);
+    }
+    output.to_string()
 }
 
 /// What a reader needs to reproduce the run; nothing that changes between identical reruns.

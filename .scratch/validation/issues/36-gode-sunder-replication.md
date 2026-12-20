@@ -36,6 +36,7 @@ A clean-room TypeScript reference in `tools/docking/gode-sunder/`, written by `q
 - Clean-room reference (`tools/docking/gode-sunder/reference.ts`, 9 tests): a fresh `qa` given only `docs/docking/gode-sunder-1993.md`, the Decisions section above, `package.json` and `vite.config.ts`, and told not to open `crates/`, `ui/`, `docs/docking/gode-sunder-1993/`, other tickets or any Rust file. It reported reading nothing else. Its own choices: trader drawn uniformly over both sides pooled; every step counts as a submission; xoshiro128** generator; a period ending on the cap's last submission is not marked capped.
 
 - `double_auction` rule `zi_constrained_ignore` (R2): whole-range draws, out-of-limit orders ignored, never a loss.
+- Experiment files list event kinds to record; the output's `events` array holds one record per event with summed changes.
 
 ## Comments
 
