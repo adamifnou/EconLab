@@ -29,7 +29,7 @@ Decided 2026-12-20 by the economist on the user's delegation, after an audit of 
 | 21 | 67 Lengnick series | B | |
 | 22 | 51 Runner overrides | C | Touches runner code that 52 and 53 also change. |
 | 23 | 60 Branch from a checkpoint | C | |
-| 24 | 41 Household spending | B | Waits on the user's decision. It may move up to any point after 55 once decided. |
+| 24 | 41 Household spending | B | Decided by the user (2026-12-20). Ready once 54 and 55 are resolved, so it may move up to any point after 55. |
 | 25 | 42 Pattern report | | Blocked by 41. |
 | 26 | 43 Lengnick replication | | Needs everything above. |
 | 27 | 47 Zombie businesses | D | Not on the docking path: Lengnick has no firm exit. |

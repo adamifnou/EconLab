@@ -17,6 +17,7 @@ Build an opt-in market mode:
 - **Plan source.** The period's planned quantity is read from a named property. Ticket 41 supplies it for the docking.
 - **Visits.** Buyers are served in keyed random order. Each visits its known sellers in a keyed shuffle, fresh per buyer per day, without replacement (protocol N4), at most n. An option allows visits with replacement (sensitivity run S7). It buys min(remaining, ⌊m / p⌋, stock), and the payment is p·q exactly.
 - **Stop.** Stop when 100·bought ≥ s·planned (s = 95 for Lengnick), or after n visits.
+- **Eating** (option). Goods bought are consumed at the end of the tick: removed from the buyer and recorded as consumption. Lengnick's households hold no goods (p.108). Without it, purchases pile up when `subsistence` is off. Added on the economist's triage of 41 (2026-12-20).
 - **Records.** Per seller and period: units requested after the buyer's affordability cap, including those it could not supply (protocol A2). Per buyer and seller: the shortfall. Tickets 39 (d_old) and 64 read these.
 
 ## Acceptance criteria
@@ -25,6 +26,7 @@ Build an opt-in market mode:
 - [ ] With s = 95 and plan 20, a buyer who gets 19 from the first seller stops there; one who gets 18 visits the next.
 - [ ] A buyer with money for 3 units requests 3, and the record says 3.
 - [ ] Unmet demand lapses at the end of the tick.
+- [ ] With the eating option, a buyer holds no goods after the tick, and goods are conserved once consumption is counted.
 - [ ] Every buyer's mean position in the order is uniform within a binomial interval.
 - [ ] Goods and money are conserved and runs are deterministic. Existing market fixtures are unchanged.
 
