@@ -193,7 +193,12 @@ fn each_catalogue_module_declares_exactly_the_kinds_of_its_row_and_trade_village
         &real,
         &["birth", "count", "death", "leave", "settle"],
     );
-    check("random_need", with_random_need(), &real, &["draw need"]);
+    check(
+        "random_need",
+        with_random_need(),
+        &real,
+        &["consume", "draw need", "work"],
+    );
     check(
         "adaptive_expectations",
         manifest_of(&[(10, 1000, 50)]),
