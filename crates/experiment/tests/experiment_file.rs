@@ -342,9 +342,8 @@ fn a_flow_on_an_event_kind_the_model_never_records_is_refused_naming_the_known_k
     }}"#
         )
     };
-    let error = Experiment::from_text(&with_event("consme"), &manifest, &catalogue())
-        .err()
-        .expect("refused");
+    let error =
+        Experiment::from_text(&with_event("consme"), &manifest, &catalogue()).expect_err("refused");
     assert_eq!(
         error,
         ExperimentError::UnknownEvent {
