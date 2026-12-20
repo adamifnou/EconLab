@@ -41,6 +41,7 @@ A clean-room TypeScript reference in `tools/docking/gode-sunder/`, written by `q
 - `stats.ts`: one-sided paired Wilcoxon, TOST, two-sample KS, bootstrap predictive interval, OLS.
 - `metrics.ts`: engine output to period records; efficiency, last-third RMSD (with and without zero-surplus trades), fn 9 dispersion, Fig 6 curve.
 - `gates.ts`: S2 (a–c), S4 TOST with KS diagnostic, ZI-U transcription check, schedule equality.
+- `compare.ts`: `npm run check` reruns the five markets in the engine and the reference, gates S2, S4 and the transcription check, and compares the fingerprint. All pass on Apple Silicon; `--report` wrote `docs/docking/gode-sunder-1993/results.json`.
 
 ## Comments
 

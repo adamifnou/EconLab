@@ -1,0 +1,644 @@
+{
+  "notes": "Table 1 slope: ols of the by-sequence RMSD on sequence number over all 2,000 ZI-C periods. Sensitivity and variants use 1,000 periods, seed 1. S3: 99.9% predictive interval of a mean of 6 periods, 10,000 resamples.",
+  "metadata": {
+    "days": 2000,
+    "engine": "0.1.0",
+    "environment": "native aarch64-macos",
+    "every": 1,
+    "manifest_hash": "bbc5fc9e80e98bc4",
+    "metrics": [],
+    "modules": [
+      {
+        "id": "fixed_money",
+        "version": 1
+      },
+      {
+        "id": "double_auction",
+        "version": 1
+      }
+    ],
+    "prng": "SipHash-2-4",
+    "scenarios": [
+      {
+        "manifest_hash": "e1b2aa0e5ea632c6",
+        "name": "zi_c",
+        "overrides": [
+          {
+            "module": "double_auction",
+            "parameter": "rule",
+            "value": {
+              "Enumeration": "zi_constrained"
+            }
+          }
+        ]
+      },
+      {
+        "manifest_hash": "f0576657101f5cd0",
+        "name": "zi_u",
+        "overrides": [
+          {
+            "module": "double_auction",
+            "parameter": "rule",
+            "value": {
+              "Enumeration": "zi_unconstrained"
+            }
+          }
+        ]
+      }
+    ],
+    "seeds": [
+      1
+    ]
+  },
+  "commit": "f3c50bb61096c83e46c41e84ccb35adf848f5fe4",
+  "markets": [
+    {
+      "market": 1,
+      "zi_c_mean_efficiency": 99.8602,
+      "zi_u_mean_efficiency": 90,
+      "s2": {
+        "a": {
+          "p": 0,
+          "pass": true
+        },
+        "b": {
+          "p": 0,
+          "pass": true
+        },
+        "c": {
+          "p": 0,
+          "pass": true
+        },
+        "pass": true
+      },
+      "s3": {
+        "low": 99.4771,
+        "high": 100,
+        "published": 99.9,
+        "inside": true
+      },
+      "s4": {
+        "engineMean": 99.86019607843087,
+        "referenceMean": 99.85745098039166,
+        "diff": 0.0027450980392131896,
+        "p": 0,
+        "pass": true,
+        "ks": {
+          "d": 0.006500000000000006,
+          "p": 0.9999999999974601
+        }
+      },
+      "transcription": {
+        "meanPct": 90,
+        "pass": true
+      },
+      "mean_last_third_rmsd": {
+        "zi_c": 4.15253,
+        "zi_c_without_zero_surplus": 6.35817,
+        "zi_u": 60.2617,
+        "zi_u_without_zero_surplus": 60.3372
+      },
+      "table_1_slope": {
+        "slope": -0.733546,
+        "se": 0.00769558,
+        "r2": 0.996818,
+        "published": -0.64
+      },
+      "mean_dispersion": {
+        "zi_c": 32.7682,
+        "zi_c_published": 28.53,
+        "zi_u": 172.47,
+        "zi_u_published": 225.48
+      },
+      "mean_trades_per_period": {
+        "zi_c": 30.001,
+        "zi_u": 36
+      },
+      "r2_zi_c_ignore_mean_efficiency": 99.8534,
+      "r3_caps": {
+        "100": {
+          "zi_c": {
+            "mean_efficiency": 58.1066,
+            "rmsd_slope": -0.905379,
+            "periods_capped": 1000
+          },
+          "zi_u": {
+            "mean_efficiency": 89.0653,
+            "periods_capped": 1000
+          }
+        },
+        "300": {
+          "zi_c": {
+            "mean_efficiency": 92.5607,
+            "rmsd_slope": -0.667774,
+            "periods_capped": 1000
+          },
+          "zi_u": {
+            "mean_efficiency": 90,
+            "periods_capped": 0
+          }
+        },
+        "1000": {
+          "zi_c": {
+            "mean_efficiency": 99.8076,
+            "rmsd_slope": -0.698481,
+            "periods_capped": 997
+          },
+          "zi_u": {
+            "mean_efficiency": 90,
+            "periods_capped": 0
+          }
+        },
+        "3000": {
+          "zi_c": {
+            "mean_efficiency": 99.8632,
+            "rmsd_slope": -0.734399,
+            "periods_capped": 674
+          },
+          "zi_u": {
+            "mean_efficiency": 90,
+            "periods_capped": 0
+          }
+        }
+      }
+    },
+    {
+      "market": 2,
+      "zi_c_mean_efficiency": 99.7841,
+      "zi_u_mean_efficiency": 90,
+      "s2": {
+        "a": {
+          "p": 0,
+          "pass": true
+        },
+        "b": {
+          "p": 0,
+          "pass": true
+        },
+        "c": {
+          "p": 0,
+          "pass": true
+        },
+        "pass": true
+      },
+      "s3": {
+        "low": 99.3464,
+        "high": 100,
+        "published": 99.2,
+        "inside": false
+      },
+      "s4": {
+        "engineMean": 99.78406862745024,
+        "referenceMean": 99.75759803921486,
+        "diff": 0.02647058823538373,
+        "p": 0,
+        "pass": true,
+        "ks": {
+          "d": 0.044499999999999984,
+          "p": 0.038106906639132146
+        }
+      },
+      "transcription": {
+        "meanPct": 90,
+        "pass": true
+      },
+      "mean_last_third_rmsd": {
+        "zi_c": 4.88306,
+        "zi_c_without_zero_surplus": 7.52732,
+        "zi_u": 65.1245,
+        "zi_u_without_zero_surplus": 65.2062
+      },
+      "table_1_slope": {
+        "slope": -0.915795,
+        "se": 0.0136603,
+        "r2": 0.993809,
+        "published": -0.61
+      },
+      "mean_dispersion": {
+        "zi_c": 50.3761,
+        "zi_c_published": 49.81,
+        "zi_u": 232.168,
+        "zi_u_published": 253.12
+      },
+      "mean_trades_per_period": {
+        "zi_c": 30,
+        "zi_u": 36
+      },
+      "r2_zi_c_ignore_mean_efficiency": 99.85,
+      "r3_caps": {
+        "100": {
+          "zi_c": {
+            "mean_efficiency": 58.5874,
+            "rmsd_slope": -0.77182,
+            "periods_capped": 1000
+          },
+          "zi_u": {
+            "mean_efficiency": 89.0214,
+            "periods_capped": 1000
+          }
+        },
+        "300": {
+          "zi_c": {
+            "mean_efficiency": 92.9553,
+            "rmsd_slope": -0.84241,
+            "periods_capped": 1000
+          },
+          "zi_u": {
+            "mean_efficiency": 90,
+            "periods_capped": 0
+          }
+        },
+        "1000": {
+          "zi_c": {
+            "mean_efficiency": 99.631,
+            "rmsd_slope": -0.889514,
+            "periods_capped": 993
+          },
+          "zi_u": {
+            "mean_efficiency": 90,
+            "periods_capped": 0
+          }
+        },
+        "3000": {
+          "zi_c": {
+            "mean_efficiency": 99.7775,
+            "rmsd_slope": -0.915265,
+            "periods_capped": 595
+          },
+          "zi_u": {
+            "mean_efficiency": 90,
+            "periods_capped": 0
+          }
+        }
+      }
+    },
+    {
+      "market": 3,
+      "zi_c_mean_efficiency": 99.6066,
+      "zi_u_mean_efficiency": 76.7442,
+      "s2": {
+        "a": {
+          "p": 0,
+          "pass": true
+        },
+        "b": {
+          "p": 0,
+          "pass": true
+        },
+        "c": {
+          "p": 0,
+          "pass": true
+        },
+        "pass": true
+      },
+      "s3": {
+        "low": 98.385,
+        "high": 100,
+        "published": 99,
+        "inside": true
+      },
+      "s4": {
+        "engineMean": 99.60658914728715,
+        "referenceMean": 99.62112403100808,
+        "diff": -0.014534883720926928,
+        "p": 0,
+        "pass": true,
+        "ks": {
+          "d": 0.009500000000000008,
+          "p": 0.999990347444083
+        }
+      },
+      "transcription": {
+        "meanPct": 76.7,
+        "pass": true
+      },
+      "mean_last_third_rmsd": {
+        "zi_c": 0.276684,
+        "zi_c_without_zero_surplus": 6.85508,
+        "zi_u": 57.544,
+        "zi_u_without_zero_surplus": 57.2556
+      },
+      "table_1_slope": {
+        "slope": -1.99729,
+        "se": 0.16814,
+        "r2": 0.927681,
+        "published": -1.23
+      },
+      "mean_dispersion": {
+        "zi_c": 17.2965,
+        "zi_c_published": 15.9,
+        "zi_u": 99.4124,
+        "zi_u_published": 90.54
+      },
+      "mean_trades_per_period": {
+        "zi_c": 12.001,
+        "zi_u": 18
+      },
+      "r2_zi_c_ignore_mean_efficiency": 99.5969,
+      "r3_caps": {
+        "100": {
+          "zi_c": {
+            "mean_efficiency": 83.1333,
+            "rmsd_slope": -1.27504,
+            "periods_capped": 1000
+          },
+          "zi_u": {
+            "mean_efficiency": 76.7636,
+            "periods_capped": 4
+          }
+        },
+        "300": {
+          "zi_c": {
+            "mean_efficiency": 97.9756,
+            "rmsd_slope": -2.25846,
+            "periods_capped": 1000
+          },
+          "zi_u": {
+            "mean_efficiency": 76.7442,
+            "periods_capped": 0
+          }
+        },
+        "1000": {
+          "zi_c": {
+            "mean_efficiency": 99.5329,
+            "rmsd_slope": -2.0481,
+            "periods_capped": 999
+          },
+          "zi_u": {
+            "mean_efficiency": 76.7442,
+            "periods_capped": 0
+          }
+        },
+        "3000": {
+          "zi_c": {
+            "mean_efficiency": 99.595,
+            "rmsd_slope": -2.17589,
+            "periods_capped": 682
+          },
+          "zi_u": {
+            "mean_efficiency": 76.7442,
+            "periods_capped": 0
+          }
+        }
+      }
+    },
+    {
+      "market": 4,
+      "zi_c_mean_efficiency": 99.4785,
+      "zi_u_mean_efficiency": 48.8,
+      "s2": {
+        "a": {
+          "p": 0,
+          "pass": true
+        },
+        "b": {
+          "p": 0,
+          "pass": true
+        },
+        "c": {
+          "p": 0,
+          "pass": true
+        },
+        "pass": true
+      },
+      "s3": {
+        "low": 98.3333,
+        "high": 100,
+        "published": 98.2,
+        "inside": false
+      },
+      "s4": {
+        "engineMean": 99.47846666666766,
+        "referenceMean": 99.45920000000098,
+        "diff": 0.019266666666680976,
+        "p": 0,
+        "pass": true,
+        "ks": {
+          "d": 0.01699999999999996,
+          "p": 0.9347322478665354
+        }
+      },
+      "transcription": {
+        "meanPct": 48.8,
+        "pass": true
+      },
+      "mean_last_third_rmsd": {
+        "zi_c": 1.66777,
+        "zi_c_without_zero_surplus": 12.0577,
+        "zi_u": 89.2346,
+        "zi_u_without_zero_surplus": 89.2064
+      },
+      "table_1_slope": {
+        "slope": -3.34672,
+        "se": 0.113943,
+        "r2": 0.981791,
+        "published": -3.59
+      },
+      "mean_dispersion": {
+        "zi_c": 64.3336,
+        "zi_c_published": 60.47,
+        "zi_u": 384.928,
+        "zi_u_published": 363.8
+      },
+      "mean_trades_per_period": {
+        "zi_c": 18,
+        "zi_u": 30
+      },
+      "r2_zi_c_ignore_mean_efficiency": 99.6721,
+      "r3_caps": {
+        "100": {
+          "zi_c": {
+            "mean_efficiency": 86.0561,
+            "rmsd_slope": -2.81664,
+            "periods_capped": 1000
+          },
+          "zi_u": {
+            "mean_efficiency": 67.5984,
+            "periods_capped": 977
+          }
+        },
+        "300": {
+          "zi_c": {
+            "mean_efficiency": 98.3216,
+            "rmsd_slope": -3.4404,
+            "periods_capped": 1000
+          },
+          "zi_u": {
+            "mean_efficiency": 48.8,
+            "periods_capped": 0
+          }
+        },
+        "1000": {
+          "zi_c": {
+            "mean_efficiency": 99.3443,
+            "rmsd_slope": -3.30148,
+            "periods_capped": 983
+          },
+          "zi_u": {
+            "mean_efficiency": 48.8,
+            "periods_capped": 0
+          }
+        },
+        "3000": {
+          "zi_c": {
+            "mean_efficiency": 99.4816,
+            "rmsd_slope": -3.33381,
+            "periods_capped": 544
+          },
+          "zi_u": {
+            "mean_efficiency": 48.8,
+            "periods_capped": 0
+          }
+        }
+      }
+    },
+    {
+      "market": 5,
+      "zi_c_mean_efficiency": 97.389,
+      "zi_u_mean_efficiency": 86.0294,
+      "s2": {
+        "a": {
+          "p": 0,
+          "pass": true
+        },
+        "b": {
+          "p": 0,
+          "pass": true
+        },
+        "c": {
+          "p": 0,
+          "pass": true
+        },
+        "pass": true
+      },
+      "s3": {
+        "low": 96.0172,
+        "high": 98.652,
+        "published": 97.1,
+        "inside": true
+      },
+      "s4": {
+        "engineMean": 97.38897058823427,
+        "referenceMean": 97.32040441176393,
+        "diff": 0.06856617647034113,
+        "p": 0,
+        "pass": true,
+        "ks": {
+          "d": 0.03749999999999998,
+          "p": 0.1200833212156294
+        }
+      },
+      "transcription": {
+        "meanPct": 86,
+        "pass": true
+      },
+      "mean_last_third_rmsd": {
+        "zi_c": 4.16678,
+        "zi_c_without_zero_surplus": 4.51507,
+        "zi_u": 63.48,
+        "zi_u_without_zero_surplus": 63.5673
+      },
+      "table_1_slope": {
+        "slope": -0.623643,
+        "se": 0.0213932,
+        "r2": 0.973648,
+        "published": -0.83
+      },
+      "mean_dispersion": {
+        "zi_c": 19.6283,
+        "zi_c_published": 19.07,
+        "zi_u": 215.433,
+        "zi_u_published": 156.28
+      },
+      "mean_trades_per_period": {
+        "zi_c": 20.2695,
+        "zi_u": 36
+      },
+      "r2_zi_c_ignore_mean_efficiency": 97.7055,
+      "r3_caps": {
+        "100": {
+          "zi_c": {
+            "mean_efficiency": 47.3103,
+            "rmsd_slope": -0.73536,
+            "periods_capped": 1000
+          },
+          "zi_u": {
+            "mean_efficiency": 77.3596,
+            "periods_capped": 1000
+          }
+        },
+        "300": {
+          "zi_c": {
+            "mean_efficiency": 84.7441,
+            "rmsd_slope": -0.63032,
+            "periods_capped": 1000
+          },
+          "zi_u": {
+            "mean_efficiency": 86.0294,
+            "periods_capped": 0
+          }
+        },
+        "1000": {
+          "zi_c": {
+            "mean_efficiency": 97.1364,
+            "rmsd_slope": -0.600072,
+            "periods_capped": 653
+          },
+          "zi_u": {
+            "mean_efficiency": 86.0294,
+            "periods_capped": 0
+          }
+        },
+        "3000": {
+          "zi_c": {
+            "mean_efficiency": 97.368,
+            "rmsd_slope": -0.623907,
+            "periods_capped": 59
+          },
+          "zi_u": {
+            "mean_efficiency": 86.0294,
+            "periods_capped": 0
+          }
+        }
+      }
+    }
+  ],
+  "variants": {
+    "r1_market_1_step_split": {
+      "mean_efficiency": 98.9316,
+      "s3": {
+        "low": 97.5,
+        "high": 99.8366,
+        "published": 99.9,
+        "inside": false
+      }
+    },
+    "r1_market_5_split_2_4": {
+      "mean_efficiency": 96.0706,
+      "s3": {
+        "low": 94.4853,
+        "high": 97.6103,
+        "published": 97.1,
+        "inside": true
+      }
+    },
+    "r1_market_5_split_4_2": {
+      "mean_efficiency": 98.2695,
+      "s3": {
+        "low": 97.2426,
+        "high": 99.326,
+        "published": 97.1,
+        "inside": false
+      }
+    },
+    "r4_market_1_d2_equilibrium_83": {
+      "mean_efficiency": 99.8424,
+      "s3": {
+        "low": 99.3954,
+        "high": 100,
+        "published": 99.9,
+        "inside": true
+      }
+    }
+  }
+}
