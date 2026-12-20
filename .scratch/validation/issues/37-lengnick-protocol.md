@@ -1,6 +1,6 @@
 # 37: Docking protocol: Lengnick 2013, pre-registered
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Light
 **Blocked by:** none
 **SRS:** 7.2, 7.3, 7.4, 6.2, 9.2, 9.3, 17.3, 2.2
@@ -102,12 +102,12 @@ Delivery note: this needs judgement. The Master should give it to `dev` or write
 
 ## Acceptance criteria
 
-- [ ] Rules, values, timing and results are transcribed with journal-page citations, and the economist reviewer confirms them.
-- [ ] Ambiguities A1–A12, and any new ones found, each have an interpretation and, where marked, a sensitivity run.
-- [ ] A mapping table sends each Lengnick rule to an EconLab module and parameter. Rules with no ticket are listed for the Master to draft tickets: profit pro rata to money, the χ buffer, the emergency wage cut, reservation-wage updates, the firing lag, and vacancy-driven wages if ticket 39 does not take them.
-- [ ] P1–P8 are pre-registered with tests, α, seeds, burn-in and the length of each run.
-- [ ] Every non-integer function has a fixed-point plan: x^0.9, the multiplicative random steps, c/21, proportional shares and selection, and the percentage thresholds. f64 `powf` is not guaranteed bit-identical across platforms, which would break ADR 0002 and ADR 0013. Rounding remainders are carried or assigned by keyed random, never to the lowest index.
-- [ ] The protocol copies no text or figures beyond short quotes, and the PDF stays out of git.
+- [x] Rules, values, timing and results are transcribed with journal-page citations, and the economist reviewer confirms them.
+- [x] Ambiguities A1–A12, and any new ones found, each have an interpretation and, where marked, a sensitivity run.
+- [x] A mapping table sends each Lengnick rule to an EconLab module and parameter. Rules with no ticket are listed for the Master to draft tickets: profit pro rata to money, the χ buffer, the emergency wage cut, reservation-wage updates, the firing lag, and vacancy-driven wages if ticket 39 does not take them.
+- [x] P1–P8 are pre-registered with tests, α, seeds, burn-in and the length of each run.
+- [x] Every non-integer function has a fixed-point plan: x^0.9, the multiplicative random steps, c/21, proportional shares and selection, and the percentage thresholds. f64 `powf` is not guaranteed bit-identical across platforms, which would break ADR 0002 and ADR 0013. Rounding remainders are carried or assigned by keyed random, never to the lowest index.
+- [x] The protocol copies no text or figures beyond short quotes, and the PDF stays out of git.
 
 ## Decisions
 
@@ -116,3 +116,8 @@ Delivery note: this needs judgement. The Master should give it to `dev` or write
 3. Re-triaged and approved by the economist on the user's delegation (2026-12-19). The paper is now at `docs/docking/sources/lengnick-2013.pdf`, it is the right paper, and it is readable. Every recalled rule holds; the details are corrected above with page references. Table 1 gives every parameter. The gaps (marginal cost, initial values, price index, an orphan φ) are ordinary docking ambiguities, resolved by stated interpretation and sensitivity. Nothing needs the user. Optional, and bearing on ticket 43: the author's Java source is "available upon request" (fn 10, p.104). It would be a stronger distributional reference than a clean-room rewrite.
 
 ## Progress
+
+- Protocol written to `docs/docking/lengnick-2013.md` by `dev`. It corrects the recall above (C1–C9) and adds ambiguities N1–N13.
+- The economist found 4 blocking issues: the ΔP scale is ×10⁻³ and so can be docked, the emergency wage overdrew, the quantity-search replacement draw was unspecified, and the x^0.9 oracle tolerance was too tight. All were fixed, then re-checked and approved (2026-12-20).
+- Rulings: A8 keeps a lasting cut, with S4 as its sensitivity run. P1 band (a) is tightened to 4–16. P8 thresholds are accepted. A test must show modules triggering monthly within a daily calendar before ticket 39 (no-ticket item 13).
+- Still open for the user: whether to ask the author for the Java source (bears on ticket 43).
