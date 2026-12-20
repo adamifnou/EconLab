@@ -51,7 +51,12 @@ fn trader_type(name: &str) -> EntityType {
         version: 1,
         properties: vec![
             property("money", whole.clone(), Value::Integer(0), true),
-            property("limits", ValueType::String, Value::String(String::new()), false),
+            property(
+                "limits",
+                ValueType::String,
+                Value::String(String::new()),
+                false,
+            ),
             property(
                 "surplus",
                 ValueType::Integer {

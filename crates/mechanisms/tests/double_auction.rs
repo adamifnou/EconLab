@@ -24,8 +24,11 @@ fn a_2x2_unconstrained_market_with_both_bounds_at_100_matches_the_hand_table() {
         sellers(1, "50", 0),
         sellers(1, "80", 0),
     ];
-    let mut model = Model::start(manifest(&groups, "zi_unconstrained", 100, 100), &catalogue())
-        .expect("double_auction starts");
+    let mut model = Model::start(
+        manifest(&groups, "zi_unconstrained", 100, 100),
+        &catalogue(),
+    )
+    .expect("double_auction starts");
     let buyer_ids = of_type(model.world(), "buyer");
     let seller_ids = of_type(model.world(), "seller");
 
@@ -36,7 +39,9 @@ fn a_2x2_unconstrained_market_with_both_bounds_at_100_matches_the_hand_table() {
     assert_eq!(trades, 2);
     // Surplus: value - 100 for buyers, 100 - cost for sellers.
     let surplus = |ids: &[econlab_kernel::EntityId]| -> Vec<i64> {
-        ids.iter().map(|id| number(&model, *id, "surplus")).collect()
+        ids.iter()
+            .map(|id| number(&model, *id, "surplus"))
+            .collect()
     };
     assert_eq!(surplus(&buyer_ids), [50, 20]);
     assert_eq!(surplus(&seller_ids), [50, 20]);
