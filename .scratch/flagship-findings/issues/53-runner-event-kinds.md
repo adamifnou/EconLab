@@ -59,3 +59,4 @@ Kinds recorded today, read from the `begin` calls (2026-12-20):
 - [x] 2. Each catalogue module declares its row; `posted_prices` and `adjusting_prices` through `market.rs`.
 - [x] 2b. `random_need` declares `work` and `consume` too, through the shared `subsistence::install`.
 - [x] 3. Coverage: examples (60 days) and the flagship (360 days, seed 1) record only listed kinds. Passed at once; seen failing with `work` undeclared.
+- [x] 4. `Experiment::from_text` refuses a flow on an unknown event kind, naming the metric, the kind and the known kinds; shortcut comment removed.
