@@ -109,6 +109,10 @@ fn a_2x2_constrained_market_where_one_pair_can_trade_gives_that_trade_every_peri
             assert_eq!(number(&model, seller_ids[0], "surplus"), price - 50);
             assert_eq!(number(&model, buyer_ids[1], "surplus"), 0);
             assert_eq!(number(&model, seller_ids[1], "surplus"), 0);
+            // The 160-cost seller never sells: the close must remove its unsold unit.
+            for id in buyer_ids.iter().chain(&seller_ids) {
+                assert_eq!(model.world().stock(*id, "units"), Ok(0));
+            }
         }
     }
 }
@@ -189,6 +193,7 @@ fn constrained_traders_never_trade_at_a_loss_over_10000_periods_but_unconstraine
 
 #[test]
 fn every_trade_price_lies_within_its_rules_range() {
+    // Orders are not events, so trade prices (the standing orders) are the observable seam.
     let groups = [
         buyers(3, "140 120 100", 100_000),
         sellers(3, "60 80 100", 0),
@@ -236,6 +241,7 @@ fn binomial_interval(n: usize, p: f64, tail: f64) -> (usize, usize) {
 
 #[test]
 fn each_traders_selection_frequency_lies_within_its_999_binomial_interval() {
+    // Trades are the observable proxy for draws; side balance is covered by the A2/A11 chain test.
     // Equal bounds: the first buyer and first seller drawn after each trade make the next one.
     // A thousand units each and a cap keep every trader live all period.
     let many: &'static str = Box::leak(vec!["100"; 1000].join(" ").into_boxed_str());
@@ -330,44 +336,55 @@ fn bad_configuration_is_refused_at_install() {
         manifest(groups, rule, low, high)
     };
     let ok = [buyers(1, "150", 1_000_000), sellers(1, "50", 0)];
-    let refused = |m: econlab_model::Manifest, what: &str| {
-        assert!(
-            Model::start(m, &catalogue()).is_err(),
-            "{what} was accepted"
-        );
+    let refused = |m: econlab_model::Manifest, what: &str, fragment: &str| {
+        let error = Model::start(m, &catalogue())
+            .err()
+            .unwrap_or_else(|| panic!("{what} was accepted"))
+            .to_string();
+        assert!(error.contains(fragment), "{what}: {error}");
     };
     assert!(Model::start(base(&ok, "zi_constrained", 1, 200), &catalogue()).is_ok());
     for bad in ["10,20", "1  2", "-5", "x"] {
         let groups = [buyers(1, bad, 1000), sellers(1, "50", 0)];
-        refused(base(&groups, "zi_unconstrained", 1, 200), bad);
+        refused(
+            base(&groups, "zi_unconstrained", 1, 200),
+            bad,
+            "not whole numbers",
+        );
         let groups = [buyers(1, "150", 1_000_000), sellers(1, bad, 0)];
-        refused(base(&groups, "zi_unconstrained", 1, 200), bad);
+        refused(
+            base(&groups, "zi_unconstrained", 1, 200),
+            bad,
+            "not whole numbers",
+        );
     }
     let outside = [buyers(1, "250", 1000), sellers(1, "50", 0)];
     refused(
         base(&outside, "zi_constrained", 1, 200),
         "limit outside bounds",
+        "outside the price bounds",
     );
     assert!(Model::start(base(&outside, "zi_unconstrained", 1, 200), &catalogue()).is_ok());
     refused(
         base(&ok, "zi_constrained", 150, 100),
         "lowest above highest",
+        "above highest",
     );
     let mut m = base(&ok, "zi_constrained", 1, 200);
     with_parameter(&mut m, "seller", Value::String("buyer".to_string()));
-    refused(m, "same type for both sides");
+    refused(m, "same type for both sides", "both name type");
     let mut m = base(&ok, "zi_constrained", 1, 200);
     m.entity_types[0].properties[1].mutable = true;
-    refused(m, "mutable limits");
+    refused(m, "mutable limits", "is mutable");
     let mut m = base(&ok, "zi_constrained", 1, 200);
     m.entity_types[0].properties[2].value_type = econlab_kernel::ValueType::Integer {
         min: Some(0),
         max: None,
     };
-    refused(m, "bounded surplus");
+    refused(m, "bounded surplus", "has a bound");
     let mut m = base(&ok, "zi_constrained", 1, 200);
     m.resources[0].transferable = false;
-    refused(m, "non-transferable units");
+    refused(m, "non-transferable units", "not transferable");
 }
 
 #[test]
@@ -376,7 +393,8 @@ fn a_buyer_who_cannot_pay_stops_the_run() {
     let mut model = start(&groups, "zi_unconstrained", 100, 100, 1);
     let buyer: EntityId = of_type(model.world(), "buyer")[0];
     let seller: EntityId = of_type(model.world(), "seller")[0];
-    assert!(one_tick(&mut model).is_err());
+    let error = one_tick(&mut model).expect_err("the buyer cannot pay");
+    assert!(error.contains("outside the property's minimum"), "{error}");
     assert_eq!(number(&model, buyer, "money"), 50);
     assert_eq!(number(&model, seller, "money"), 0);
     assert_eq!(model.world().stock(buyer, "units"), Ok(0));
