@@ -37,6 +37,8 @@ A clean-room TypeScript reference in `tools/docking/gode-sunder/`, written by `q
 
 - `double_auction` rule `zi_constrained_ignore` (R2): whole-range draws, out-of-limit orders ignored, never a loss.
 - Experiment files list event kinds to record; the output's `events` array holds one record per event with summed changes.
+- Engine inputs in `docs/docking/gode-sunder-1993/` (five markets, sensitivity runs, R1 and R4 variants).
+- `stats.ts`: one-sided paired Wilcoxon, TOST, two-sample KS, bootstrap predictive interval, OLS.
 
 ## Comments
 
