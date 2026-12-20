@@ -13,16 +13,19 @@ Percentiles and the median are nearest rank: an even count gives the lower middl
 
 /// `runs[i]` holds run `i`'s rows (`i = scenario_index * seeds + seed_index`); every run has the
 /// same rows in the same layout.
-pub(crate) fn build(experiment: &Experiment, runs: Vec<Vec<Json>>) -> String {
+pub(crate) fn build(experiment: &Experiment, runs: Vec<Vec<Json>>, events: Vec<Json>) -> String {
     let summaries = summaries(experiment, &runs);
     let rows: Vec<Json> = runs.into_iter().flatten().collect();
-    json!({
+    let mut output = json!({
         "metadata": metadata(experiment),
         "note": NOTE,
         "rows": rows,
         "summaries": summaries,
-    })
-    .to_string()
+    });
+    if !experiment.events.is_empty() {
+        output["events"] = Json::Array(events);
+    }
+    output.to_string()
 }
 
 /// What a reader needs to reproduce the run; nothing that changes between identical reruns.
@@ -33,7 +36,7 @@ fn metadata(experiment: &Experiment) -> Json {
         .iter()
         .map(|m| json!({"id": m.id, "version": m.version}))
         .collect();
-    json!({
+    let mut metadata = json!({
         "engine": engine_version(),
         "modules": modules,
         "manifest_hash": format!("{:016x}", hash_text(&experiment.manifest.to_text())),
@@ -44,7 +47,11 @@ fn metadata(experiment: &Experiment) -> Json {
         "every": experiment.every,
         "metrics": experiment.metrics,
         "scenarios": scenarios(experiment),
-    })
+    });
+    if !experiment.events.is_empty() {
+        metadata["events"] = json!(experiment.events);
+    }
+    metadata
 }
 
 /// Each scenario as defined, with the hash of the manifest its runs start from (seed 0).

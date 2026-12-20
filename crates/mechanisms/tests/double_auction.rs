@@ -419,3 +419,47 @@ fn a_crossing_trades_at_the_standing_price_and_an_order_must_improve_the_standin
         "{at_two} not in {low}..={high}"
     );
 }
+
+#[test]
+fn zi_constrained_ignore_draws_over_the_whole_range_yet_never_trades_at_a_loss() {
+    let prices = |rule: &str, periods: u32| {
+        let mut model = start(&paper_market(1), rule, 1, 200, 11);
+        let limits = limits_of(&model);
+        let events = run_ticks(&mut model, periods);
+        let rows = rows(&limits, &trades(&events));
+        let losses = rows
+            .iter()
+            .filter(|row| row.price > row.value || row.price < row.cost)
+            .count();
+        (losses, rows.iter().map(|row| row.price).collect::<Vec<_>>())
+    };
+    let (losses, ignoring) = prices("zi_constrained_ignore", 2_000);
+    assert_eq!(losses, 0);
+    assert!(!ignoring.is_empty());
+    // Out-of-range orders are drawn and ignored, so the random stream differs from zi_constrained's.
+    let (_, constrained) = prices("zi_constrained", 2_000);
+    assert_ne!(ignoring, constrained);
+}
+
+#[test]
+fn zi_constrained_ignore_wastes_the_turn_of_an_invalid_order_so_it_hits_a_small_cap_more_often() {
+    // One buyer, one seller, value = cost = 1, bounds 1..2, cap 2. A period trades within two turns
+    // only if one buyer turn and one seller turn come (probability 1/2) and the pair crosses:
+    //   zi_constrained: the bid is always 1; the ask crosses when it is 1 (1/2). Trade 1/4, cap 3/4.
+    //   zi_constrained_ignore: the bid is drawn over 1..2 and ignored when 2 (valid 1/2); the ask is
+    //   always valid. Trade 1/8, cap 7/8. Clamping or redrawing the invalid bid would give 3/4 again.
+    // Over 2,000 periods the cap counts are about 1500 (sd 19) and 1750 (sd 15); the line at 1625
+    // is more than 6 sd from both.
+    let caps = |rule: &str| {
+        let mut manifest = manifest(&[buyers(1, "1", 1_000_000), sellers(1, "1", 0)], rule, 1, 2);
+        with_parameter(&mut manifest, "cap", Value::Integer(2));
+        manifest.seed = 5;
+        let mut model = Model::start(manifest, &catalogue()).unwrap();
+        run_ticks(&mut model, 2_000)
+            .iter()
+            .filter(|event| event.info.kind == "cap")
+            .count()
+    };
+    assert!(caps("zi_constrained") < 1625);
+    assert!(caps("zi_constrained_ignore") > 1625);
+}

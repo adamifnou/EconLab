@@ -1,0 +1,255 @@
+{
+  "format": 1,
+  "name": "gode sunder market 3",
+  "version": 1,
+  "engine": "0.1.0",
+  "modules": [
+    {
+      "id": "fixed_money",
+      "version": 1,
+      "parameters": [
+        [
+          "property",
+          {
+            "String": "money"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "double_auction",
+      "version": 1,
+      "parameters": [
+        [
+          "buyer",
+          {
+            "String": "buyer"
+          }
+        ],
+        [
+          "seller",
+          {
+            "String": "seller"
+          }
+        ],
+        [
+          "units",
+          {
+            "String": "units"
+          }
+        ],
+        [
+          "money",
+          {
+            "String": "money"
+          }
+        ],
+        [
+          "limits",
+          {
+            "String": "limits"
+          }
+        ],
+        [
+          "surplus",
+          {
+            "String": "surplus"
+          }
+        ],
+        [
+          "rule",
+          {
+            "Enumeration": "zi_constrained"
+          }
+        ],
+        [
+          "lowest",
+          {
+            "Integer": 1
+          }
+        ],
+        [
+          "highest",
+          {
+            "Integer": 200
+          }
+        ],
+        [
+          "cap",
+          {
+            "Integer": 100000
+          }
+        ]
+      ]
+    }
+  ],
+  "absent": [
+    "Behavior",
+    "Information",
+    "Demographics",
+    "Production",
+    "Ownership",
+    "Institutions",
+    "ExternalSector"
+  ],
+  "entity_types": [
+    {
+      "name": "buyer",
+      "version": 1,
+      "properties": [
+        {
+          "name": "money",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "limits",
+          "value_type": "String",
+          "optional": false,
+          "default": {
+            "String": ""
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "surplus",
+          "value_type": {
+            "Integer": {
+              "min": null,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    },
+    {
+      "name": "seller",
+      "version": 1,
+      "properties": [
+        {
+          "name": "money",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "limits",
+          "value_type": "String",
+          "optional": false,
+          "default": {
+            "String": ""
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "surplus",
+          "value_type": {
+            "Integer": {
+              "min": null,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "name": "units",
+      "unit": "unit",
+      "nature": "Consumable",
+      "storable": true,
+      "transformable": false,
+      "transferable": true,
+      "location_dependent": false
+    }
+  ],
+  "initial": [
+    {
+      "entity_type": "buyer",
+      "count": 6,
+      "values": [
+        [
+          "money",
+          {
+            "Integer": 1800000
+          }
+        ],
+        [
+          "limits",
+          {
+            "String": "133 95 90"
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "seller",
+      "count": 6,
+      "values": [
+        [
+          "money",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "limits",
+          {
+            "String": "90 95 100"
+          }
+        ]
+      ],
+      "stocks": []
+    }
+  ],
+  "calendar": {
+    "unit": "day",
+    "periods": []
+  },
+  "phases": [
+    "demographics",
+    "policy",
+    "information",
+    "planning",
+    "production",
+    "allocation",
+    "settlement",
+    "insolvency"
+  ],
+  "seed": 1
+}

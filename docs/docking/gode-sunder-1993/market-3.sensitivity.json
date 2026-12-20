@@ -1,0 +1,180 @@
+{
+  "manifest": "market-3.json",
+  "days": 1000,
+  "seeds": [
+    1
+  ],
+  "baseline": "zi_c_ignore",
+  "scenarios": [
+    {
+      "name": "zi_c_ignore",
+      "overrides": [
+        {
+          "module": "double_auction",
+          "parameter": "rule",
+          "value": {
+            "Enumeration": "zi_constrained_ignore"
+          }
+        }
+      ]
+    },
+    {
+      "name": "zi_c_cap100",
+      "overrides": [
+        {
+          "module": "double_auction",
+          "parameter": "rule",
+          "value": {
+            "Enumeration": "zi_constrained"
+          }
+        },
+        {
+          "module": "double_auction",
+          "parameter": "cap",
+          "value": {
+            "Integer": 100
+          }
+        }
+      ]
+    },
+    {
+      "name": "zi_c_cap300",
+      "overrides": [
+        {
+          "module": "double_auction",
+          "parameter": "rule",
+          "value": {
+            "Enumeration": "zi_constrained"
+          }
+        },
+        {
+          "module": "double_auction",
+          "parameter": "cap",
+          "value": {
+            "Integer": 300
+          }
+        }
+      ]
+    },
+    {
+      "name": "zi_c_cap1000",
+      "overrides": [
+        {
+          "module": "double_auction",
+          "parameter": "rule",
+          "value": {
+            "Enumeration": "zi_constrained"
+          }
+        },
+        {
+          "module": "double_auction",
+          "parameter": "cap",
+          "value": {
+            "Integer": 1000
+          }
+        }
+      ]
+    },
+    {
+      "name": "zi_c_cap3000",
+      "overrides": [
+        {
+          "module": "double_auction",
+          "parameter": "rule",
+          "value": {
+            "Enumeration": "zi_constrained"
+          }
+        },
+        {
+          "module": "double_auction",
+          "parameter": "cap",
+          "value": {
+            "Integer": 3000
+          }
+        }
+      ]
+    },
+    {
+      "name": "zi_u_cap100",
+      "overrides": [
+        {
+          "module": "double_auction",
+          "parameter": "rule",
+          "value": {
+            "Enumeration": "zi_unconstrained"
+          }
+        },
+        {
+          "module": "double_auction",
+          "parameter": "cap",
+          "value": {
+            "Integer": 100
+          }
+        }
+      ]
+    },
+    {
+      "name": "zi_u_cap300",
+      "overrides": [
+        {
+          "module": "double_auction",
+          "parameter": "rule",
+          "value": {
+            "Enumeration": "zi_unconstrained"
+          }
+        },
+        {
+          "module": "double_auction",
+          "parameter": "cap",
+          "value": {
+            "Integer": 300
+          }
+        }
+      ]
+    },
+    {
+      "name": "zi_u_cap1000",
+      "overrides": [
+        {
+          "module": "double_auction",
+          "parameter": "rule",
+          "value": {
+            "Enumeration": "zi_unconstrained"
+          }
+        },
+        {
+          "module": "double_auction",
+          "parameter": "cap",
+          "value": {
+            "Integer": 1000
+          }
+        }
+      ]
+    },
+    {
+      "name": "zi_u_cap3000",
+      "overrides": [
+        {
+          "module": "double_auction",
+          "parameter": "rule",
+          "value": {
+            "Enumeration": "zi_unconstrained"
+          }
+        },
+        {
+          "module": "double_auction",
+          "parameter": "cap",
+          "value": {
+            "Integer": 3000
+          }
+        }
+      ]
+    }
+  ],
+  "sweeps": [],
+  "metrics": [],
+  "events": [
+    "trade",
+    "cap"
+  ]
+}

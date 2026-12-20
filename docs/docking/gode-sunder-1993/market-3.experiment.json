@@ -1,0 +1,40 @@
+{
+  "manifest": "market-3.json",
+  "days": 2000,
+  "seeds": [
+    1
+  ],
+  "baseline": "zi_c",
+  "scenarios": [
+    {
+      "name": "zi_c",
+      "overrides": [
+        {
+          "module": "double_auction",
+          "parameter": "rule",
+          "value": {
+            "Enumeration": "zi_constrained"
+          }
+        }
+      ]
+    },
+    {
+      "name": "zi_u",
+      "overrides": [
+        {
+          "module": "double_auction",
+          "parameter": "rule",
+          "value": {
+            "Enumeration": "zi_unconstrained"
+          }
+        }
+      ]
+    }
+  ],
+  "sweeps": [],
+  "metrics": [],
+  "events": [
+    "trade",
+    "cap"
+  ]
+}

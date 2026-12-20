@@ -835,3 +835,54 @@ fn output_with_windowed_total_and_flow_metrics_is_byte_identical_for_any_order_o
         );
     }
 }
+
+// A market of one buyer (entity 0, value 10, money 100) and one seller (entity 1, cost 4) with both
+// price bounds at 7 trades exactly once per period, at 7.
+fn trade_experiment(events: &str) -> String {
+    format!(
+        r#"{{"manifest": "one-trade.json", "days": 2, "seeds": [5, 6], "baseline": "base",
+        "scenarios": [{{"name": "base", "overrides": []}}], "sweeps": [],
+        "metrics": [{{"name": "buyers", "count": "buyer"}}]{events}}}"#
+    )
+}
+
+fn trade_output(experiment: &str) -> Value {
+    let manifest =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/one-trade.json"))
+            .expect("fixture manifest");
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(experiment, &manifest, &catalogue).expect("valid");
+    let text = run_in_order(&experiment, &catalogue, &[0, 1]).expect("runs");
+    serde_json::from_str(&text).expect("output is JSON")
+}
+
+#[test]
+fn listed_event_kinds_become_records_with_summed_changes_in_run_order() {
+    let output = trade_output(&trade_experiment(r#", "events": ["trade"]"#));
+    // Changes are ordered by entity id, then by name; the unit moves from seller 1 to buyer 0.
+    let changes = serde_json::json!([
+        [0, "money", -7],
+        [0, "surplus", 3],
+        [0, "units", 1],
+        [1, "money", 7],
+        [1, "surplus", 3],
+        [1, "units", -1]
+    ]);
+    let expected: Vec<Value> = [5, 6]
+        .into_iter()
+        .flat_map(|seed| (1..=2).map(move |tick| (seed, tick)))
+        .map(|(seed, tick)| {
+            serde_json::json!({"scenario": "base", "seed": seed, "tick": tick, "kind": "trade",
+                "related": [0, 1], "changes": changes})
+        })
+        .collect();
+    assert_eq!(output["events"], Value::Array(expected));
+}
+
+#[test]
+fn metadata_records_the_listed_event_kinds_and_has_no_events_key_without_them() {
+    let with = trade_output(&trade_experiment(r#", "events": ["trade"]"#));
+    assert_eq!(with["metadata"]["events"], serde_json::json!(["trade"]));
+    let without = trade_output(&trade_experiment(""));
+    assert!(without["metadata"].get("events").is_none());
+}
