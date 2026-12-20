@@ -164,7 +164,6 @@ fn money_and_units_are_conserved_every_tick_and_units_are_re_endowed() {
 
 #[test]
 fn constrained_traders_never_trade_at_a_loss_over_10000_periods_but_unconstrained_can() {
-    let started = std::time::Instant::now();
     let mut model = start(&paper_market(1), "zi_constrained", 1, 200, 11);
     let limits = limits_of(&model);
     let mut losses = 0;
@@ -186,7 +185,6 @@ fn constrained_traders_never_trade_at_a_loss_over_10000_periods_but_unconstraine
             .any(|row| row.price > row.value || row.price < row.cost);
     }
     assert!(loss_seen);
-    eprintln!("behaviour 4 took {:?}", started.elapsed());
 }
 
 #[test]
