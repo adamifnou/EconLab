@@ -1,6 +1,6 @@
 # 53: Modules declare their event kinds, and the runner checks event names
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard (checking only: no economic definition changes, no kernel change)
 **Blocked by:** none (deliver after 52: both touch the flow checks in `crates/experiment/src/`)
 **SRS:** 16.5, 15.3, 16.4
@@ -34,8 +34,9 @@ Kinds recorded today, read from the `begin` calls (2026-12-20):
 | issued_money | issue, withdraw |
 | population | settle (tick 0), count, leave, death, birth |
 | business | plan, build, found, wear, pay, close |
-| random_need | draw need |
+| random_need | draw need; work, consume (corrected at delivery, 2026-12-21: it runs subsistence's processes and conflicts with subsistence) |
 | adaptive_expectations | update expectations |
+| double_auction | open, close, cap, trade (added at delivery, 2026-12-21: the table above missed it) |
 
 ## Acceptance criteria
 
@@ -51,5 +52,12 @@ Kinds recorded today, read from the `begin` calls (2026-12-20):
 2. Triaged and approved by the economist on the user's delegation (2026-12-20). Reason: a silent 0 in a published flow is a measurement error the runner promises to refuse; the fix needs a new model-crate interface and touches every module, so it is its own ticket at Standard level.
 3. `setup` and `settle` are valid kinds although they are recorded only at tick 0, so a flow on either is always 0 (ticket 48, B10). They are not refused.
 4. Priority: right after 52.
+5. Delivered before 52 at the user's request (2026-12-21). `double_auction` is in the catalogue but missed the table; it declares the kinds its `begin` calls record. `random_need` also records `work` and `consume` through `subsistence::install`, so it declares them; the table had missed that.
+6. Review (reviewer, 2026-12-21): no blocking findings. Two minor ones are moved to ticket 72: the experiment's `events` list is still unchecked, and the per-module test cannot see a kind two modules of one fixture share.
 
 ## Progress
+- [x] 1. `Setup::declare_events` and `Model::event_kinds` (sorted, unique, with `setup`, `rules`, `expire`).
+- [x] 2. Each catalogue module declares its row; `posted_prices` and `adjusting_prices` through `market.rs`.
+- [x] 2b. `random_need` declares `work` and `consume` too, through the shared `subsistence::install`.
+- [x] 3. Coverage: examples (60 days) and the flagship (360 days, seed 1) record only listed kinds. Passed at once; seen failing with `work` undeclared.
+- [x] 4. `Experiment::from_text` refuses a flow on an unknown event kind, naming the metric, the kind and the known kinds; shortcut comment removed.

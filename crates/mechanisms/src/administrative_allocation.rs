@@ -37,6 +37,7 @@ pub(crate) fn module() -> Module {
             ],
         },
         install: |setup| {
+            setup.declare_events(&["assign", "allocate"]);
             let household = text(setup, "household")?;
             let producer = text(setup, "producer")?;
             let labour = text(setup, "labour")?;

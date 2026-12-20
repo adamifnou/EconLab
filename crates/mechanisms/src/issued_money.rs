@@ -40,6 +40,7 @@ pub(crate) fn module() -> Module {
             ],
         },
         install: |setup| {
+            setup.declare_events(&["issue", "withdraw"]);
             let property = text(setup, "property")?;
             let issuer = text(setup, "issuer")?;
             let holder = text(setup, "holder")?;

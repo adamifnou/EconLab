@@ -299,8 +299,6 @@ fn kept(world: &World, entity_type: &str, filter: Option<&Where>) -> Vec<EntityI
 /// The amounts of the flow's change in this tick's events; `None` on overflow.
 fn flow(world: &World, spec: &FlowSpec, tick: u64, events: &[Event]) -> Option<i64> {
     // Setup events (tick 0, drained by the first step) precede the window.
-    // shortcut: event names are matched as text, since the manifest lists none to check them
-    // against; a misspelt one counts nothing. Upgrade with ticket 52.
     let events = events.iter().filter(|event| {
         event.info.tick == tick
             && spec

@@ -3,6 +3,7 @@
 use econlab_kernel::{EntityType, Value, ValueType};
 use econlab_model::{Manifest, ManifestError, ManifestFileError, Model, Module};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::fmt;
 
 /// The statistics a distribution metric records, in output order.
@@ -58,6 +59,12 @@ pub enum ExperimentError {
     BadFlow {
         metric: String,
         reason: &'static str,
+    },
+    /// A flow names an event kind that no scenario's model records.
+    UnknownEvent {
+        metric: String,
+        event: String,
+        known: Vec<String>,
     },
     UnknownProperty {
         entity_type: String,
@@ -125,6 +132,15 @@ impl fmt::Display for ExperimentError {
             Self::UnknownEntityType(name) => {
                 write!(f, "entity type `{name}` is not in the manifest")
             }
+            Self::UnknownEvent {
+                metric,
+                event,
+                known,
+            } => write!(
+                f,
+                "flow metric `{metric}` names event kind `{event}`, which the model never records; known kinds: {}",
+                known.join(", ")
+            ),
             Self::UnknownProperty {
                 entity_type,
                 property,
@@ -443,12 +459,30 @@ impl Experiment {
                 rows.push(name);
             }
         }
+        let mut known = BTreeSet::new();
         for name in names {
             let manifest = self.manifest_for(name, *first_seed)?;
-            Model::start(manifest, catalogue).map_err(|reason| ExperimentError::Refused {
-                scenario: name.to_string(),
-                reason,
-            })?;
+            let model =
+                Model::start(manifest, catalogue).map_err(|reason| ExperimentError::Refused {
+                    scenario: name.to_string(),
+                    reason,
+                })?;
+            known.extend(model.event_kinds());
+        }
+        for metric in &self.metrics {
+            let Some(Kind::Flow(FlowSpec {
+                event: Some(event), ..
+            })) = metric.kind()
+            else {
+                continue;
+            };
+            if !known.contains(event) {
+                return Err(ExperimentError::UnknownEvent {
+                    metric: metric.name.clone(),
+                    event: event.clone(),
+                    known: known.into_iter().collect(),
+                });
+            }
         }
         Ok(())
     }

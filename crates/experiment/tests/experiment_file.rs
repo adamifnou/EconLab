@@ -321,3 +321,47 @@ fn a_where_with_no_bounds_or_with_at_least_above_at_most_is_refused_as_bad_where
     );
     assert!(Experiment::from_text(&text, &manifest, &catalogue()).is_ok());
 }
+
+#[test]
+fn a_flow_on_an_event_kind_the_model_never_records_is_refused_naming_the_known_kinds() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/trade-village.json"
+    ))
+    .expect("trade-village manifest");
+    let with_event = |event: &str| {
+        format!(
+            r#"{{
+      "manifest": "tests/trade-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{{"name": "base", "overrides": []}}],
+      "sweeps": [],
+      "metrics": [{{"name": "eaten", "flow": {{"change": "transferred", "resource": "bread", "event": "{event}"}}}}]
+    }}"#
+        )
+    };
+    let error =
+        Experiment::from_text(&with_event("consme"), &manifest, &catalogue()).expect_err("refused");
+    assert_eq!(
+        error,
+        ExperimentError::UnknownEvent {
+            metric: "eaten".to_string(),
+            event: "consme".to_string(),
+            known: [
+                "allocate", "assign", "consume", "expire", "produce", "rules", "setup", "work"
+            ]
+            .map(String::from)
+            .to_vec(),
+        }
+    );
+    let shown = error.to_string();
+    for word in ["eaten", "consme", "consume"] {
+        assert!(shown.contains(word), "{shown:?} lacks {word:?}");
+    }
+    for event in ["consume", "expire"] {
+        let accepted = Experiment::from_text(&with_event(event), &manifest, &catalogue());
+        assert!(accepted.is_ok(), "{event}: {:?}", accepted.err());
+    }
+}

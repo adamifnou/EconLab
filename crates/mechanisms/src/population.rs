@@ -63,6 +63,7 @@ pub(crate) fn module() -> Module {
             ],
         },
         install: |setup| {
+            setup.declare_events(&["settle", "count", "leave", "death", "birth"]);
             let config = configure(setup)?;
             settle(setup.world(), &config)?;
             // The last tick of each period is the one whose number is a multiple of its length.

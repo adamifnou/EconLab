@@ -55,6 +55,7 @@ pub(crate) fn module() -> Module {
             ],
         },
         install: |setup| {
+            setup.declare_events(&["update expectations"]);
             let agent = text(setup, "agent")?;
             let observed = text(setup, "observed")?;
             let expected = text(setup, "expected")?;

@@ -64,6 +64,7 @@ pub(crate) fn module() -> Module {
             ],
         },
         install: |setup| {
+            setup.declare_events(&["plan", "build", "found", "wear", "pay", "close"]);
             let every = text(setup, "every")?;
             let config = Run {
                 producer: text(setup, "producer")?,
