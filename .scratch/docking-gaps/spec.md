@@ -20,7 +20,8 @@ The Master found one gap the protocol does not list: EconLab's labour is a daily
 | 65 | 9 | On-the-job search, and first-acceptable job acceptance |
 | 66 | §5 "Check" (d_old) | Expectations observe a period total |
 | 67 | P1–P5 series | Runner series for the Lengnick statistics |
-| 68 | eq 11 (P_h) | The mean of a property over an agent's known sellers |
+| 68 | eq 11 (P_h) | The mean price an agent sees: full information |
+| 71 | eq 11 (P_h) | The same, over an agent's known sellers |
 
 Out of scope: the consumption rule c = min((m/P)^α, m/P) stays with ticket 41, which waits for the user's decision. Docking series and statistics stay with ticket 43.
 

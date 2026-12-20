@@ -9,6 +9,7 @@ Decided 2026-12-20 by the economist on the user's delegation, after an audit of 
 | 1 | 34 Gode–Sunder protocol | A | Writing only. Both papers are on hand. |
 | 2 | 54 Start or end of a period | B | Touches every module's `offset`. Land it first to avoid conflicts with 59, 47 and 46. |
 | 3 | 55 Whole-number maths | B | Shared by 41, 61, 62, 64 and 65. |
+| 3b | 68 Mean price, full information | B | No blocker. 41 and 70 read it. |
 | 4 | 56 Employment | B | 39, 40, 57, 58 and 61–65 build on it. |
 | 5 | 35 Double auction | A | |
 | 6 | 52 Runner outflows and inputs | C | |
@@ -25,7 +26,7 @@ Decided 2026-12-20 by the economist on the user's delegation, after an audit of 
 | 17 | 63 Sequential purchases | B | |
 | 18 | 64 Seller search variants | B | |
 | 19 | 65 Job search variants | B | |
-| 20 | 68 Mean over known sellers | B | |
+| 20 | 71 Mean over known sellers | B | After 40. |
 | 21 | 67 Lengnick series | B | |
 | 22 | 51 Runner overrides | C | Touches runner code that 52 and 53 also change. |
 | 23 | 60 Branch from a checkpoint | C | |

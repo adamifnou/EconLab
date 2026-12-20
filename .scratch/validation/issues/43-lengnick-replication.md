@@ -2,7 +2,7 @@
 
 **Status:** needs-info
 **Level:** Critical
-**Blocked by:** 32, 33, 37, 38, 39, 40, 41, 42, 54–68
+**Blocked by:** 32, 33, 37, 38, 39, 40, 41, 42, 54–68, 71
 **SRS:** 17.1, 17.3
 **Test seams:** the experiment file through `crates/experiment`; the comparison against ticket 37's pre-registered statistics (Master's proposal: confirm at delivery)
 **Test command:** `npm run check`

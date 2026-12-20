@@ -1,8 +1,8 @@
 # 70: Existing village models spend from the plan, not from need
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical (it changes demand, and so transactions)
-**Blocked by:** 41
+**Blocked by:** 41, 68 (full-information mode: villages have no known sellers)
 **SRS:** 7.2, 7.4, 9.2
 **Test seams:** `subsistence` through `step_days` in `crates/mechanisms/tests/`; a reported run through `crates/experiment`
 **Test command:** `cargo test`
@@ -16,6 +16,9 @@ Give `subsistence` an optional `plan` parameter, the name of 41's planned-spendi
 - **Want.** Each tick's `wanted` is that tick's share of the period's plan. It is split over the period's ticks by cumulative rounding with one keyed phase draw per household per period (protocol §8.3, `share::split`), and converted to whole goods by `plan_scale`. Held stock is not subtracted. `need` does not cap it. `reserve` must be 0: loading with both is refused.
 - **Urgent.** urgent = min(need − held, wanted), never below 0, so allocation rules that read it stay meaningful.
 - **Eating.** The household eats everything it holds at eating time, so purchases do not pile up. `unmet` is still need minus eaten, never below 0, so hunger stays measurable.
+
+- **When.** The plan is read once per period, after 41 updates it, and that period's split is fixed then.
+- **Units.** 41's α is not neutral to the size of the good unit: the share spent is z^(α−1), with z in goods (protocol A11). The description and the guide say so.
 
 Without `plan`, `subsistence` is unchanged.
 
@@ -32,5 +35,6 @@ Without `plan`, `subsistence` is unchanged.
 ## Decisions
 
 1. Drafted by the Master (2026-12-20), on the user's request, so the existing models can use ticket 41 before 63 lands.
+2. Triaged and approved by the economist on the user's delegation (2026-12-20), with 68's full-information mode, 41's scale parameters, the once-per-period read and the unit note added.
 
 ## Progress

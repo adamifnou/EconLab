@@ -1,6 +1,6 @@
 # 69: Two shortcuts: phase names with `/`, and capital wear at scale
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical (part B changes how random draws are made)
 **Blocked by:** none
 **SRS:** 12.2, 17.2, 23.9
@@ -19,19 +19,22 @@ The ticket audit of 2026-12-20 found two `shortcut:` comments that no ticket cov
 - exactly Binomial(n, wear/100,000), or a stated, tested bound on the error;
 - the per-unit loop stays in use below a threshold (for example n ≤ 10,000), so every existing fixture and seed gives the same result.
 
-The algorithm is chosen at triage. Candidates include geometric skipping with integer waiting times, and an exact integer inversion.
+**Algorithm** (economist, at triage): skip ahead to the next worn unit. The gap to the next worn unit has P(gap > k) = qᵏ, with q = 1 − wear/100,000. Compute qᵏ by integer repeated squaring with 62 fraction bits, draw one keyed uniform per worn unit, and search for the gap. The cost grows with the units worn, not the units held.
 
 ## Acceptance criteria
 
 - [ ] A: a manifest with phase `a/b` is refused with `ManifestError`, naming `a/b`. Existing manifests still load.
 - [ ] B: below the threshold, every existing business fixture and seed is unchanged.
 - [ ] B: above it, over 10,000 seeds with n = 10⁶ and wear = 50, the mean and variance of units worn fall within 4 standard errors of n·p and n·p·(1−p).
-- [ ] B: one run with 10⁷ units of capital takes no longer than one with 10⁴, within a factor of 10. Measured by the benchmark (ticket 18).
+- [ ] B: qᵏ never rises as k grows. Its relative error stays within 2·log₂n·2⁻⁶² of exact i128 values for k ≤ 7.
+- [ ] B: draws are keyed per business, so adding a business does not change another's wear.
+- [ ] B: cost scales with units worn. At n = 10⁷ and wear 50 it is at least 100 times faster than the per-unit loop, measured by the benchmark (ticket 18).
 - [ ] B: capital is conserved, runs are deterministic, and checkpoint-then-resume matches an uninterrupted run.
 - [ ] Both `shortcut:` comments are removed.
 
 ## Decisions
 
 1. Drafted by the Master from the ticket audit (2026-12-20), on the user's request.
+2. Triaged and approved by the economist on the user's delegation (2026-12-20). Part A was approved as written. Part B was approved with the economist's algorithm and proofs.
 
 ## Progress
