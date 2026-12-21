@@ -1288,3 +1288,56 @@ fn a_saved_tick_or_event_number_above_i64_max_is_refused_and_exactly_i64_max_doe
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+#[test]
+fn a_save_leaves_out_a_null_parameter_and_load_fills_it_in_again() {
+    let catalogue = vec![Module {
+        parameters: vec![
+            Parameter {
+                name: "at".to_string(),
+                value_type: ValueType::String,
+                default: Some(Value::Null),
+                unit: None,
+                per_agent: false,
+            },
+            Parameter {
+                name: "count".to_string(),
+                value_type: ValueType::Integer {
+                    min: None,
+                    max: None,
+                },
+                default: Some(Value::Integer(3)),
+                unit: None,
+                per_agent: false,
+            },
+        ],
+        ..module("nully", |_| Ok(()))
+    }];
+    let manifest = Manifest {
+        modules: vec![ModuleUse {
+            id: "nully".to_string(),
+            version: 1,
+            parameters: vec![],
+        }],
+        ..bare_manifest()
+    };
+    let saved = Model::start(manifest, &catalogue).unwrap().save().unwrap();
+    let body: serde_json::Value = serde_json::from_str(saved.split_once('\n').unwrap().1).unwrap();
+    let written = body["manifest"]["modules"][0]["parameters"].to_string();
+    assert!(
+        !written.contains("\"at\""),
+        "null parameter was saved: {written}"
+    );
+    assert!(
+        written.contains("\"count\""),
+        "non-null parameter missing: {written}"
+    );
+
+    let loaded = Model::load(&saved, &catalogue).unwrap();
+    let parameters = &loaded.manifest().modules[0].parameters;
+    assert!(
+        parameters.contains(&("at".to_string(), Value::Null)),
+        "{parameters:?}"
+    );
+    assert_eq!(loaded.save().unwrap(), saved);
+}
