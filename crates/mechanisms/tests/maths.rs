@@ -1,5 +1,6 @@
 //! `maths`: whole-number maths for the docked model (fixed-point powers, steps, draws).
 
+use econlab_kernel::Random;
 use econlab_mechanisms::maths;
 
 /// 2^(2^-k) with 62 fraction bits, rebuilt by repeated integer square roots: T_0 = 2^63,
@@ -151,4 +152,52 @@ fn step_moves_by_a_floored_share_and_refuses_bad_input() {
         assert!(maths::step(1000, 1_000_001, up).is_err());
     }
     assert!(maths::step(i64::MAX, 1_000_000, true).is_err());
+}
+
+/// Interleaved draws: `draw_ppm` and `chance` consume the kernel stream exactly as
+/// `between` does, are repeatable per seed and stream, and refuse bad bounds.
+#[test]
+fn draws_follow_the_kernel_stream_and_refuse_bad_bounds() {
+    // (a) Same seed and stream repeat; another stream differs.
+    let run = |stream: &str| {
+        let mut random = Random::new(42, stream);
+        (0..300)
+            .map(|i| {
+                if i % 2 == 0 {
+                    maths::draw_ppm(&mut random, 20_000).unwrap()
+                } else {
+                    i64::from(maths::chance(&mut random, 1, 4).unwrap())
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(run("x"), run("x"));
+    assert_ne!(run("x"), run("y"));
+
+    // (b) Draw for draw equal to a twin calling `between`.
+    for max_ppm in [19_000, 20_000] {
+        let (mut random, mut twin) = (Random::new(7, "x"), Random::new(7, "x"));
+        for _ in 0..300 {
+            let drawn = maths::draw_ppm(&mut random, max_ppm).unwrap();
+            assert!((0..=max_ppm).contains(&drawn));
+            assert_eq!(drawn, twin.between(0, max_ppm).unwrap());
+        }
+    }
+    for (num, den) in [(1, 4), (3, 4), (1, 10)] {
+        let (mut random, mut twin) = (Random::new(7, "x"), Random::new(7, "x"));
+        for _ in 0..300 {
+            let hit = maths::chance(&mut random, num, den).unwrap();
+            assert_eq!(hit, twin.between(0, den - 1).unwrap() < num);
+        }
+    }
+    let mut random = Random::new(7, "x");
+    for _ in 0..300 {
+        assert!(!maths::chance(&mut random, 0, 5).unwrap());
+        assert!(maths::chance(&mut random, 5, 5).unwrap());
+    }
+
+    // (c) Bad bounds are errors, never panics.
+    assert!(maths::draw_ppm(&mut random, -1).is_err());
+    assert!(maths::chance(&mut random, 1, 0).is_err());
+    assert!(maths::chance(&mut random, 1, -3).is_err());
 }
