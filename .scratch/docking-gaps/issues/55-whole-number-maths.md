@@ -1,6 +1,6 @@
 # 55: Whole-number maths helpers: x^α, random percentage steps, exact ratios
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (raised at triage: the shared random helpers live here)
 **Blocked by:** none
 **SRS:** 17.1, 6.1
@@ -20,12 +20,12 @@ Exact ratio comparisons are cross-multiplications at each call site and need no 
 
 ## Acceptance criteria
 
-- [ ] `pow_ratio` agrees with `f64::powf` (test only) on r, before the final rounding, within 2⁻³⁴ relative over a grid from 1 to 2²⁰, for at least 3 ratios, including 9/10. Its input is z_q32/2³², exact in f64 (protocol §8.2).
-- [ ] A test regenerates the T_k constant table from the square-root chain and finds it equal to the table in the source.
-- [ ] `pow_ratio` returns an error outside its domain and never overflows. Its arithmetic is checked.
-- [ ] `step` is symmetric: for the same x and k, the up step and the down step have equal size.
-- [ ] `draw_ppm` and `chance` give the same sequence from the same seed and stream.
-- [ ] No float appears in non-test code.
+- [x] `pow_ratio` agrees with `f64::powf` (test only) on r, before the final rounding, within 2⁻³⁴ relative over a grid from 1 to 2²⁰, for at least 3 ratios, including 9/10. Its input is z_q32/2³², exact in f64 (protocol §8.2).
+- [x] A test regenerates the T_k constant table from the square-root chain and finds it equal to the table in the source.
+- [x] `pow_ratio` returns an error outside its domain and never overflows. Its arithmetic is checked.
+- [x] `step` is symmetric: for the same x and k, the up step and the down step have equal size.
+- [x] `draw_ppm` and `chance` give the same sequence from the same seed and stream.
+- [x] No float appears in non-test code.
 
 ## Decisions
 
