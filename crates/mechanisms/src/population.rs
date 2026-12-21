@@ -9,8 +9,8 @@ use econlab_kernel::{
 use econlab_model::{Category, Concept, Description, Module, Parameter, Setup};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, integer, set_whole, share, text, text_parameter,
-    whole, whole_parameter,
+    Failure, OVERFLOW, active, check, commit, integer, optional_text_parameter, period_offset,
+    set_whole, share, text, text_parameter, whole, whole_parameter,
 };
 
 /// One row of the age table.
@@ -45,6 +45,7 @@ pub(crate) fn module() -> Module {
             },
             text_parameter("year"),
             text_parameter("every"),
+            optional_text_parameter("at"),
             whole_parameter("adult_age", 1, None),
         ],
         description: Description {
@@ -66,13 +67,14 @@ pub(crate) fn module() -> Module {
             setup.declare_events(&["settle", "count", "leave", "death", "birth"]);
             let config = configure(setup)?;
             settle(setup.world(), &config)?;
-            // The last tick of each period is the one whose number is a multiple of its length.
+            // By default the last tick of each period, the one whose number is a multiple of its
+            // length; `at` = `start` moves it to the first.
             let every = text(setup, "every")?;
             setup.add_process(Process {
                 name: "life".to_string(),
                 phase: "demographics".to_string(),
                 every,
-                offset: 0,
+                offset: period_offset(setup),
                 run: Box::new(move |tick| life(tick, &config)),
             });
             Ok(())

@@ -280,6 +280,7 @@ None beyond the manifest.
 - money = money
 - year = year
 - every = day
+- at = null
 - adult_age = 20
 
 **Inputs.** The person, household, age table and recipient types, each person's born date and home, the age table's chances of birth and death, and the calendar's year and period.
