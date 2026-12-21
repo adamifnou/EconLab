@@ -31,6 +31,8 @@ Exact ratio comparisons are cross-multiplications at each call site and need no 
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §8 and §5 item 11 (2026-12-20), on the user's request.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
+3. The Master split the power into two functions in `econlab_mechanisms::maths` (2026-12-22), and the reviewer and economist agreed. `pow_ratio_q62(z_q32, num, den)` returns r << n with 62 fraction bits, the value the oracle compares. `pow_ratio(z_q32, num, den, unit)` is §8.2 step 5: the result with 16 fraction bits in `unit`s (1000 for milli-goods). The unit is applied before the shift, so no precision is lost. The step-6 cap stays with the caller. Errors are `OutOfDomain`; `draw_ppm` and `chance` return the kernel's `RandomError`. Tickets 41, 57, 59, 61 and 62 use these names.
+4. Review (2026-12-22) found nothing blocking. The power test now checks the spec's tighter bound, 2⁻³⁶; the measured worst is about 2⁻³⁹·⁷. Rejected nits: (a) the power's unchecked products. Their bounds are written in the code, and overflow checks are on in every profile, so an overflow would stop the run and never give a wrong value. (b) `chance` accepts num < 0 or num > den. That is the ticket's formula, and the probability clamps to 0 or 1.
 
 ## Progress
 - [x] `EXP2_TABLE` (T_k) matches the integer square-root chain.
