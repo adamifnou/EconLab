@@ -6,6 +6,7 @@ use econlab_model::{Manifest, Model, Module};
 
 mod common;
 use common::business::{Bakery, Plan, business_manifest};
+use common::population::{home, person, row, spec};
 use common::{holders, market_modules, policy, set_parameter, world_of};
 
 /// The ticks from 1 to `last` on which the model records an event of `kind`.
@@ -116,5 +117,37 @@ fn a_business_every_month_runs_on_the_first_or_last_tick_of_it_as_at_says() {
             expected,
             "at {at:?}"
         );
+    }
+}
+
+/// `population` every `month` of 21 ticks, and a year of one month, so that a birth chance of
+/// 100,000 is certain at every run. The one person has a child at each run (and so do the
+/// children, so a run may record several births).
+fn births_monthly(at: Option<&str>) -> Manifest {
+    let mut world = spec();
+    world.year = "month".to_string();
+    world.rows = vec![row(0, 100_000, 0, 2, 0)];
+    world.homes = vec![home(0, 0)];
+    world.people = vec![person(0, Some(0))];
+    let mut manifest = world.manifest();
+    for period in &mut manifest.calendar.periods {
+        if period.name == "month" {
+            period.ticks = 21;
+        }
+    }
+    at_given(&mut manifest, "population", at);
+    manifest
+}
+
+#[test]
+fn a_population_every_month_runs_on_the_first_or_last_tick_of_it_as_at_says() {
+    for (at, expected) in [
+        (Some("start"), [1, 22, 43]),
+        (Some("end"), [21, 42, 63]),
+        (None, [21, 42, 63]),
+    ] {
+        let mut ticks = ticks_with(births_monthly(at), &catalogue(), "birth", 63);
+        ticks.dedup();
+        assert_eq!(ticks, expected, "at {at:?}");
     }
 }
