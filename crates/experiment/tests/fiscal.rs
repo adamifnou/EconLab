@@ -55,3 +55,66 @@ fn the_fixture_lists_institutions_as_present_and_has_exactly_one_state() {
         .sum();
     assert_eq!(states, 1);
 }
+
+/// A pension: 5% of every household's balance each month, paid out to households with no worker.
+fn pension() -> Value {
+    json!({"name": "pension", "overrides": [
+        {"module": "fiscal", "parameter": "tax", "value": {"Integer": 500}},
+    ]})
+}
+
+/// One seed's hunger over days 181 to 360 in a scenario, as (unmet, need) of households with no
+/// worker and of all households. Each row's total is summed over the 30 days ending at its tick,
+/// so the rows at ticks 210 to 360 add up exactly days 181 to 360.
+fn hunger(result: &Value, scenario: &str, seed: u64) -> [(i64, i64); 2] {
+    let sum = |metric: &str| -> i64 {
+        result["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| {
+                row["scenario"] == scenario
+                    && row["seed"] == seed
+                    && row["metric"] == metric
+                    && row["tick"].as_i64().unwrap() > 180
+            })
+            .map(|row| row["value"].as_i64().unwrap())
+            .sum()
+    };
+    [
+        (sum("unmet_noworker"), sum("need_noworker")),
+        (sum("unmet"), sum("need")),
+    ]
+}
+
+/// `a` is a lower share than `b`: a.0 / a.1 < b.0 / b.1, compared exactly by cross-multiplying.
+fn lower((unmet, need): (i64, i64), (other_unmet, other_need): (i64, i64)) -> bool {
+    i128::from(unmet) * i128::from(other_need) < i128::from(other_unmet) * i128::from(need)
+}
+
+/// Households with no worker are about 1% of need in days 181 to 360, so all-household hunger is
+/// the workers' hunger, which a balance tax does not sign (ticket 45, decision 3). The test asks
+/// only that the pension does not significantly worsen it: higher in at most 18 of 24 seeds.
+#[test]
+fn a_pension_lowers_no_worker_hunger_in_19_of_24_seeds_and_does_not_worsen_all_household_hunger() {
+    let seeds: Vec<u64> = (1..=24).collect();
+    let result = flagship(FISCAL_MODEL, vec![off(), pension()], &seeds, 360);
+    let (mut lower_no_worker, mut higher_all) = (0, 0);
+    for seed in &seeds {
+        let base = hunger(&result, "off", *seed);
+        let pensioned = hunger(&result, "pension", *seed);
+        lower_no_worker += i32::from(lower(pensioned[0], base[0]));
+        higher_all += i32::from(lower(base[1], pensioned[1]));
+    }
+    println!(
+        "seeds: no-worker hunger lower {lower_no_worker}, all-household hunger higher {higher_all}, of 24"
+    );
+    assert!(
+        lower_no_worker >= 19,
+        "no worker lower in {lower_no_worker} of 24"
+    );
+    assert!(
+        higher_all <= 18,
+        "all households higher in {higher_all} of 24"
+    );
+}
