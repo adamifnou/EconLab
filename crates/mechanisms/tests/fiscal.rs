@@ -1,8 +1,8 @@
 //! The module `fiscal`: a state that collects a tax on balances and pays transfers.
 
-use econlab_kernel::{EntityId, Period, Value};
+use econlab_kernel::{EntityId, Period, Property, Value, ValueType};
 use econlab_mechanisms::{catalogue, village};
-use econlab_model::{Category, EntityGroup, Manifest, Model};
+use econlab_model::{Category, EntityGroup, Manifest, ManifestError, Model};
 
 mod common;
 use common::{ALL_CATEGORIES, holder_type, holders, number, set_parameter, uses};
@@ -102,7 +102,12 @@ fn a_tax_of_2_on_bases_150_and_50_charges_the_first_1_or_2_by_chance_averaging_1
     let mut twos = 0;
     for seed in 0..periods {
         let mut manifest = fiscal_world(&[150, 50], tax_only(100, 0));
-        set_parameter(&mut manifest, "fiscal", "every", Value::String("day".into()));
+        set_parameter(
+            &mut manifest,
+            "fiscal",
+            "every",
+            Value::String("day".into()),
+        );
         manifest.seed = seed;
         let mut model = Model::start(manifest, &catalogue()).unwrap();
         let money = step_days(&mut model, 1);
@@ -111,7 +116,10 @@ fn a_tax_of_2_on_bases_150_and_50_charges_the_first_1_or_2_by_chance_averaging_1
         assert_eq!(money[1] + money[2], 198);
         twos += i64::from(money[1] == 148);
     }
-    assert!((4835..=5165).contains(&twos), "first agent paid 2 in {twos} of {periods}");
+    assert!(
+        (4835..=5165).contains(&twos),
+        "first agent paid 2 in {twos} of {periods}"
+    );
 }
 
 /// Transfers only: no tax, no cap, no reserve, every household eligible, paid each day.
@@ -160,5 +168,93 @@ fn each_household_gets_the_extra_unit_with_chance_5_in_7() {
             (4876..=5124).contains(count),
             "household {household} got 1,446 in {count} of {periods}"
         );
+    }
+}
+
+/// Gives each household (in order) a whole-number `hours`.
+fn with_hours(mut manifest: Manifest, hours: &[i64]) -> Manifest {
+    let mut property = holder_type("household").properties.remove(0);
+    property.name = "hours".to_string();
+    manifest.entity_types[1].properties.push(property);
+    for (group, h) in manifest.initial[1..].iter_mut().zip(hours) {
+        group
+            .values
+            .push(("hours".to_string(), Value::Integer(*h).into()));
+    }
+    manifest
+}
+
+/// One day of `transfers_only` with these changes, from a state of `state_money` and households
+/// with these `hours`; returns everyone's money, state first.
+fn paid_out(state_money: i64, hours: &[i64], extra: Vec<(String, Value)>) -> Vec<i64> {
+    let mut parameters = transfers_only();
+    parameters.extend(extra);
+    let manifest = fiscal_world_funded(state_money, &vec![0; hours.len()], parameters);
+    let mut model = Model::start(with_hours(manifest, hours), &catalogue()).unwrap();
+    step_days(&mut model, 1)
+}
+
+#[test]
+fn only_households_with_hours_at_most_the_limit_are_paid() {
+    let own = || vec![text("eligible", "hours"), whole("eligible_at_most", 0)];
+    // Two of four households have no worker: they share 100.
+    assert_eq!(paid_out(100, &[0, 3, 0, 5], own()), [0, 50, 0, 50, 0]);
+    // With a limit of 3, three are eligible: 100 = 34 + 33 + 33 for hours 0, 3, 0 and 5 unpaid.
+    let money = paid_out(
+        100,
+        &[0, 3, 0, 5],
+        vec![text("eligible", "hours"), whole("eligible_at_most", 3)],
+    );
+    assert_eq!((money[0], money[4]), (0, 0));
+    assert_eq!(money[1..4].iter().sum::<i64>(), 100);
+    assert!(
+        money[1..4].iter().all(|m| (33..=34).contains(m)),
+        "{money:?}"
+    );
+}
+
+#[test]
+fn the_state_keeps_its_reserve_and_pays_out_the_rest() {
+    assert_eq!(
+        paid_out(100, &[0, 0], vec![whole("reserve", 30)]),
+        [30, 35, 35]
+    );
+    // A reserve above its money pays nothing.
+    assert_eq!(
+        paid_out(100, &[0, 0], vec![whole("reserve", 150)]),
+        [100, 0, 0]
+    );
+}
+
+#[test]
+fn the_payout_is_capped_at_the_number_of_households_times_at_most() {
+    // Three households, 10 each: 30 of 100 goes out.
+    assert_eq!(
+        paid_out(100, &[0, 0, 0], vec![whole("at_most", 10)]),
+        [70, 10, 10, 10]
+    );
+}
+
+#[test]
+fn an_eligible_property_that_is_missing_or_not_a_whole_number_is_refused() {
+    let mut mood = holder_type("household").properties.remove(0);
+    mood.name = "mood".to_string();
+    mood.value_type = ValueType::String;
+    mood.default = Value::String(String::new()).into();
+    let mood: Property = mood;
+    for (name, with_mood) in [("bogus", false), ("mood", true)] {
+        let mut parameters = transfers_only();
+        parameters.push(text("eligible", name));
+        let mut manifest = fiscal_world(&[0, 0], parameters);
+        if with_mood {
+            manifest.entity_types[1].properties.push(mood.clone());
+        }
+        match Model::start(manifest, &catalogue()) {
+            Err(ManifestError::Install { module, reason }) => {
+                assert_eq!(module, "fiscal", "{name}");
+                assert!(reason.contains(name), "{name}: {reason}");
+            }
+            other => panic!("{name}: expected an install refusal, got {:?}", other.err()),
+        }
     }
 }
