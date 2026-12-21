@@ -33,3 +33,4 @@ Exact ratio comparisons are cross-multiplications at each call site and need no 
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress
+- [x] `EXP2_TABLE` (T_k) matches the integer square-root chain.

@@ -26,6 +26,7 @@ use econlab_kernel::{
 };
 use econlab_model::{Interface, Module, Parameter, Setup};
 
+pub mod maths;
 pub use village::{money_village, village};
 
 type Failure = Box<dyn Error>;
