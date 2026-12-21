@@ -58,3 +58,4 @@ Design, settled:
 ## Progress
 
 - [x] 1. Balance tax above the exemption, exact case (module `fiscal` registered; full parameter list declared).
+- [x] 2. Tax rounding by chance: mean 1.5 over 10,000 periods (passed at once; kept as protection).
