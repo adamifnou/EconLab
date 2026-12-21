@@ -34,3 +34,4 @@ This is the protocol's prerequisite for ticket 39 (item 13).
 - `issued_money` with a 21-tick month runs on ticks 1, 22, 43 at `start` and 21, 42, 63 at `end` or by default, through the shared `period_offset`. The generated `docs/models/` files list `at`.
 - `business/run` takes `at` the same way; `build` and `plan` stay daily.
 - `population/life` takes `at` the same way.
+- An `at` other than `start` or `end` is refused at install, naming the value.

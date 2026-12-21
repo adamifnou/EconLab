@@ -66,6 +66,7 @@ pub(crate) fn module() -> Module {
         },
         install: |setup| {
             setup.declare_events(&["plan", "build", "found", "wear", "pay", "close"]);
+            let offset = period_offset(setup)?;
             let every = text(setup, "every")?;
             let config = Run {
                 producer: text(setup, "producer")?,
@@ -95,7 +96,7 @@ pub(crate) fn module() -> Module {
                 name: "run".to_string(),
                 phase: "settlement".to_string(),
                 every,
-                offset: period_offset(setup),
+                offset,
                 run: Box::new(move |tick| run(tick, &config)),
             });
             setup.add_process(daily("plan", "policy", move |tick| plan(tick, &planning)));

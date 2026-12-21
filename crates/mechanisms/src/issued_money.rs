@@ -43,6 +43,7 @@ pub(crate) fn module() -> Module {
         },
         install: |setup| {
             setup.declare_events(&["issue", "withdraw"]);
+            let offset = period_offset(setup)?;
             let property = text(setup, "property")?;
             let issuer = text(setup, "issuer")?;
             let holder = text(setup, "holder")?;
@@ -92,7 +93,7 @@ pub(crate) fn module() -> Module {
                 name: "policy".to_string(),
                 phase: "policy".to_string(),
                 every,
-                offset: period_offset(setup),
+                offset,
                 run: Box::new(move |tick| policy(tick, bank, &holder, &property, amount)),
             });
             Ok(())
