@@ -642,6 +642,105 @@ day 10: a household has 10 money
 
 Each household gets 1 a day, so after ten days each has 10. The bakery keeps its 60.
 
+### `fiscal` (version 1, category Institutions)
+
+A state collects a tax on what agents hold and pays transfers, such as a basic income or a pension, once each period. Use it with `fixed_money`: the tax and the transfers only move money, so the total never changes. The state can't borrow, so it pays out only what it has collected or already holds.
+
+| Setting | Meaning |
+|---|---|
+| `state` | the type of the state, with exactly one active entity |
+| `money` | the name of the money property |
+| `taxed` | the type that pays the tax |
+| `tax` | basis points (hundredths of a percent) of the base paid each period, 0 to 10,000. Default 0. |
+| `exempt` | a whole number from 0: the part of each holding that is not taxed. Default 0. |
+| `paid` | the type that receives transfers |
+| `eligible` | optional: a property of `paid`, a required whole number. Only agents whose value is at most `eligible_at_most` are paid. Left out, or null, everyone is paid. |
+| `eligible_at_most` | a whole number. Default 0. With `eligible` set to `hours`, 0 pays only households with no worker. |
+| `reserve` | a whole number from 0: money the state keeps. Default 0. |
+| `at_most` | optional: the most each eligible agent receives in a period. Left out, or null, there is no cap; 0 turns transfers off. |
+| `every` | the period: the calendar's unit, such as `day`, or one of its periods |
+| `at` | optional: `start` for the first tick of each period, `end` for the last. Left out, or null, it is `end`. A period of one tick ignores it. |
+| `announced` | the tick the policy is announced. Default 1. Agents do not read announcements yet. |
+| `effective` | optional: the first tick the policy acts. Left out, or null, it is `announced`. Earlier than `announced` is refused. |
+
+The state, `taxed` and `paid` types need the money property, a required, mutable whole number from 0 with no maximum.
+
+Each period the tax comes first, then the transfers, so the money collected is paid out in the same period.
+
+- **Tax.** An agent's base is what it holds above `exempt`, or 0. The state takes `tax` basis points of all the bases together, rounded down, and each agent pays its share in proportion to its base. Chance decides who pays the odd unit, so each pays its exact share on average and never more than its base. With bases of 150 and 50 and `tax` 100, the state takes 2: the first pays 1 or 2, the second the rest.
+- **Transfers.** The state pays what it holds above `reserve`, but no more than `at_most` for each eligible agent. The money is shared equally among the active, eligible agents of the `paid` type, and chance decides who gets the odd unit. If nobody is eligible, or there is nothing to pay, nothing happens.
+- **Nothing before `effective`.** Before that tick the state neither taxes nor pays.
+
+There must be exactly one active entity of the `state` type. A missing type or property, an `eligible` property that is not a required whole number, and an `at` that is not `start`, `end` or null are refused.
+
+Here is `money_village()` with a state that takes 10% of the bakery's money each day and keeps it:
+
+```rust
+use econlab_kernel::{EntityType, Property, Value, ValueType};
+use econlab_mechanisms::{catalogue, money_village};
+use econlab_model::{Category, EntityGroup, Model, ModuleUse};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 1. Take money_village() and add a state that holds money, starting at 0.
+    let mut manifest = money_village();
+    manifest.entity_types.push(EntityType {
+        name: "state".to_string(),
+        version: 1,
+        properties: vec![Property {
+            name: "money".to_string(),
+            value_type: ValueType::Integer { min: Some(0), max: None },
+            optional: false,
+            default: Value::Integer(0).into(),
+            unit: None,
+            mutable: true,
+        }],
+    });
+    manifest.initial.push(EntityGroup {
+        entity_type: "state".to_string(),
+        count: 1,
+        values: vec![],
+        stocks: vec![],
+    });
+    manifest.absent.retain(|category| *category != Category::Institutions);
+
+    // 2. Add fiscal: 1000 basis points on the bakery each day, with transfers off.
+    manifest.modules.push(ModuleUse {
+        id: "fiscal".to_string(),
+        version: 1,
+        parameters: vec![
+            ("state".to_string(), Value::String("state".to_string())),
+            ("money".to_string(), Value::String("money".to_string())),
+            ("taxed".to_string(), Value::String("bakery".to_string())),
+            ("tax".to_string(), Value::Integer(1000)),
+            ("paid".to_string(), Value::String("household".to_string())),
+            ("at_most".to_string(), Value::Integer(0)),
+            ("every".to_string(), Value::String("day".to_string())),
+        ],
+    });
+
+    // 3. Run ten days.
+    let mut model = Model::start(manifest, &catalogue())?;
+    for _ in 0..10 {
+        model.step()?;
+    }
+
+    // 4. Print what the state has collected.
+    let world = model.world();
+    for id in world.entity_ids() {
+        if world.type_name(id)? == "state" {
+            let Value::Integer(money) = world.property(id, "money")? else {
+                panic!("money is a whole number");
+            };
+            println!("the state has collected {money} money");
+#           assert!(money > 0);
+        }
+    }
+    Ok(())
+}
+```
+
+Save it as `crates/mechanisms/examples/fiscal.rs` and run `cargo run -p econlab-mechanisms --example fiscal`. It prints one line with the total taxed over the ten days. To pay it back out as a basic income, leave out `at_most`: the state then shares what it holds equally among the households each day.
+
 ### `population` (version 1, category Demographics)
 
 People are born, grow up, leave home, grow old and die. Each person lives in a household. The household still works, eats and holds the money and goods; this module sets its `need` and `hours` to the total of its members, so the other modules don't change. It provides and requires nothing, and works with or without money.
