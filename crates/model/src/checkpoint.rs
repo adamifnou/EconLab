@@ -1,6 +1,6 @@
 //! Saving a model as text: a header line with a version and checksum, then JSON.
 
-use econlab_kernel::{Snapshot, StepError};
+use econlab_kernel::{Snapshot, StepError, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::error::LoadError;
@@ -37,8 +37,13 @@ impl Model {
     /// simulation has stopped. Events are not saved: take them first.
     pub fn save(&self) -> Result<String, StepError> {
         let state = self.snapshot()?;
+        // A null is only accepted where the default is null, so `start` fills it back in.
+        let mut manifest = self.manifest().clone();
+        for module in &mut manifest.modules {
+            module.parameters.retain(|(_, value)| *value != Value::Null);
+        }
         let body = serde_json::to_string(&Save {
-            manifest: self.manifest(),
+            manifest: &manifest,
             state: &state,
         })
         .expect("plain data with string keys always serializes");

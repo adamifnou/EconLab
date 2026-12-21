@@ -39,6 +39,7 @@ fn issued_money_is_catalogued_and_counts_the_starting_money_as_issued() {
         ("holder", ValueType::String),
         ("amount", whole_from(Some(-i64::MAX))),
         ("every", ValueType::String),
+        ("at", ValueType::String),
     ];
     let found: Vec<(&str, ValueType)> = module
         .parameters
@@ -46,12 +47,15 @@ fn issued_money_is_catalogued_and_counts_the_starting_money_as_issued() {
         .map(|p| (p.name.as_str(), p.value_type.clone()))
         .collect();
     assert_eq!(found, expected);
+    // Only `at` has a default (null, meaning the end of the period).
     assert!(
         module
             .parameters
             .iter()
-            .all(|p: &Parameter| p.default.is_none())
+            .all(|p: &Parameter| p.default.is_none() == (p.name != "at"))
     );
+    let at = module.parameters.last().unwrap();
+    assert_eq!((at.name.as_str(), &at.default), ("at", &Some(Value::Null)));
 
     // Households starting with 4 and 6: the bank has issued 10 and destroyed nothing.
     let manifest = world_of(

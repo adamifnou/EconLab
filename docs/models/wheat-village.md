@@ -280,6 +280,7 @@ None beyond the manifest.
 - money = money
 - year = year
 - every = day
+- at = null
 - adult_age = 20
 
 **Inputs.** The person, household, age table and recipient types, each person's born date and home, the age table's chances of birth and death, and the calendar's year and period.
@@ -292,9 +293,9 @@ None beyond the manifest.
 
 **Randomness.** Uses the streams `death`, `birth` and `orphans`, each keyed by the person or household concerned, so results do not depend on visiting order.
 
-**Failure.** Refuses to install if types clash or are missing a property, the year is not a whole number of periods, the age table is wrong, there is not exactly one recipient, or a person has no valid home. Stops the run with an error if an amount overflows or no age row applies.
+**Failure.** Refuses to install if types clash or are missing a property, the year is not a whole number of periods, the age table is wrong, there is not exactly one recipient, or a person has no valid home. Stops the run with an error if an amount overflows or no age row applies. An `at` that is not `start`, `end` or null is refused.
 
-**Rule.** Each period new adults found households, people die with the chance of their age row, and each living person may give birth with the chance of theirs. A household left with no adult closes and its people, goods and money pass to heirs or the recipient.
+**Rule.** Each period new adults found households, people die with the chance of their age row, and each living person may give birth with the chance of theirs. A household left with no adult closes and its people, goods and money pass to heirs or the recipient. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.
 
 **Source.** Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.
 

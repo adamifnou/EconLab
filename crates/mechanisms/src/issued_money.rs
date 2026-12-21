@@ -4,8 +4,9 @@ use econlab_kernel::{Change, EntityId, Invariant, Process, Status, Tick, Transac
 use econlab_model::{Category, Concept, Description, Module};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, fixed_money, integer, interface, set_whole, share,
-    text, text_parameter, whole, whole_parameter,
+    Failure, OVERFLOW, active, check, commit, fixed_money, integer, interface,
+    optional_text_parameter, period_offset, set_whole, share, text, text_parameter, whole,
+    whole_parameter,
 };
 
 /// The institution's running totals.
@@ -25,6 +26,7 @@ pub(crate) fn module() -> Module {
             text_parameter("holder"),
             whole_parameter("amount", -i64::MAX, None),
             text_parameter("every"),
+            optional_text_parameter("at"),
         ],
         description: Description {
             inputs: "The money property of holders, the issuer's issued and destroyed totals, and the amount and period.".to_string(),
@@ -32,8 +34,8 @@ pub(crate) fn module() -> Module {
             constraints: "Money changes only by the issuer's policy, and the totals only rise and must equal the change in supply. Holders never go into debt.".to_string(),
             information: "The policy sees every holder's money and the issuer's totals.".to_string(),
             randomness: "Uses the streams `issue` and `withdraw` to decide by chance who gets the units that do not divide evenly; none when everything is withdrawn.".to_string(),
-            failure: "Refuses to install if the property name is a reserved total, a type or property is missing, the starting money is invalid, there is not exactly one issuer, or a total does not start at 0. A change that does not match the issuer's totals is refused, which stops the run with an error.".to_string(),
-            rule: "At each period an institution creates a fixed amount of money, shared equally among holders, or destroys one, taken in proportion to what each holds, and records the amount in its running totals.".to_string(),
+            failure: "Refuses to install if the property name is a reserved total, a type or property is missing, the starting money is invalid, there is not exactly one issuer, or a total does not start at 0. A change that does not match the issuer's totals is refused, which stops the run with an error. An `at` that is not `start`, `end` or null is refused.".to_string(),
+            rule: "At each period an institution creates a fixed amount of money, shared equally among holders, or destroys one, taken in proportion to what each holds, and records the amount in its running totals. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
                 (Concept::Stochasticity, "Who gets the units that do not divide evenly is drawn by chance.".to_string()),
@@ -41,6 +43,7 @@ pub(crate) fn module() -> Module {
         },
         install: |setup| {
             setup.declare_events(&["issue", "withdraw"]);
+            let offset = period_offset(setup)?;
             let property = text(setup, "property")?;
             let issuer = text(setup, "issuer")?;
             let holder = text(setup, "holder")?;
@@ -84,12 +87,13 @@ pub(crate) fn module() -> Module {
                 name: "supply".to_string(),
                 check: Box::new(move |world, changes| supply(world, changes, &guarded, bank)),
             })?;
-            // The last tick of each period is the one whose number is a multiple of its length.
+            // By default the last tick of each period, the one whose number is a multiple of its
+            // length; `at` = `start` moves it to the first.
             setup.add_process(Process {
                 name: "policy".to_string(),
                 phase: "policy".to_string(),
                 every,
-                offset: 0,
+                offset,
                 run: Box::new(move |tick| policy(tick, bank, &holder, &property, amount)),
             });
             Ok(())

@@ -551,6 +551,7 @@ An institution, such as a central bank, creates new money or takes it away once 
 | `holder` | the type that receives new money, and gives it up when money is taken |
 | `amount` | a whole number: the money to create each period, or to take away if negative |
 | `every` | the period: the calendar's unit, such as `day`, or one of its periods |
+| `at` | optional: `start` for the first tick of each period, `end` for the last. Left out, or null, it is `end`. A period of one tick ignores it. |
 
 The issuer type needs these two properties. Both must be required, mutable whole numbers from 0 with no maximum, and start at 0:
 
@@ -653,6 +654,7 @@ People are born, grow up, leave home, grow old and die. Each person lives in a h
 | `money` | the name of the money property; none by default |
 | `year` | the calendar's unit or period that is one year |
 | `every` | the unit or period after which the module runs. `year` must be a whole number of these. |
+| `at` | optional: `start` for the first tick of each `every`, `end` for the last. Left out, or null, it is `end`. A period of one tick ignores it. |
 | `adult_age` | in years, from 1 |
 
 The age table has one entity of the `ages` type for each row:
@@ -674,9 +676,9 @@ The types need these properties:
 
 People who start without a `home` are placed in the active households in turn. Each active household needs a living member, and nobody may start with `born` above 0. Every active person's `home` must be an active household. `born` has no maximum, since newborns take the current tick.
 
-The module runs on the last tick of each `every`. Each run, in this order:
+The module runs on the last tick of each `every`, or the first if `at` is `start`. Each run, in this order:
 
-1. Adults who weren't adults at the last run, and whose household has another adult, found a household of their own. It starts with the type's default values, so a world with `adjusting_prices` should give `wage` a sensible default. It also takes the type's default money, so give `money` a default of 0. With `fixed_money` or `issued_money`, any other default stops the simulation.
+1. Adults who weren't adults at the last run, and whose household has another adult, found a household of their own. It starts with the type's default values, so a world with `adjusting_prices` should give `wage` a sensible default. It also takes the type's default money, so give `money` a default of 0. With `fixed_money` or `issued_money`, any other default stops the simulation. With `at` = `start` the first run is on tick 1 and counts from one `every` before it, so someone who came of age in that time leaves on tick 1.
 2. People die by chance.
 3. People give birth by chance. A newborn faces these chances from the next run.
 4. Each household's `need` and `hours` are set again.
@@ -840,6 +842,7 @@ It requires `money`, `production` and `allocation`, so list it after `recipe`, a
 | `stake` | money a household pays to found a business, from 1 |
 | `founding` | from 0 to 100,000: the chance per 100,000 that a household able to pay founds one at a run |
 | `every` | the unit or period after which the run happens |
+| `at` | optional: `start` for the first tick of each `every`, `end` for the last. Left out, or null, it is `end`. A period of one tick ignores it. Only the run moves: the daily plan and build stay daily. |
 
 The types need these properties:
 
@@ -856,7 +859,7 @@ Each day, two things happen. The `hiring` cap is set in the policy phase, and ho
 
 Capital is made only from labour, so it is never created from nothing. A business with no capital and no labour does nothing. A plan or build with nothing to change makes no event.
 
-Each run, on the last tick of each `every`, in the settlement phase:
+Each run, on the last tick of each `every` (the first if `at` is `start`), in the settlement phase:
 
 1. **Wear.** Each unit of capital is drawn once, in order: it wears out if its draw, from 0 to 99,999, is below `wear`. No draws happen when `wear` is 0 or 100,000.
 2. **Close.** A business with less money than `close_below` closes. Its money, its good and its labour go to the owner. Its capital goes to the recipient, so a household holding capital can still be closed by `population`. Then the business ends and holds nothing.

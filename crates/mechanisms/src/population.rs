@@ -9,8 +9,8 @@ use econlab_kernel::{
 use econlab_model::{Category, Concept, Description, Module, Parameter, Setup};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, integer, set_whole, share, text, text_parameter,
-    whole, whole_parameter,
+    Failure, OVERFLOW, active, check, commit, integer, optional_text_parameter, period_offset,
+    set_whole, share, text, text_parameter, whole, whole_parameter,
 };
 
 /// One row of the age table.
@@ -45,6 +45,7 @@ pub(crate) fn module() -> Module {
             },
             text_parameter("year"),
             text_parameter("every"),
+            optional_text_parameter("at"),
             whole_parameter("adult_age", 1, None),
         ],
         description: Description {
@@ -53,8 +54,8 @@ pub(crate) fn module() -> Module {
             constraints: "Every person lives in a household; a household with no adult closes. The age table must have a row starting at 0 and no two with the same start.".to_string(),
             information: "Each person's age and age row, and who lives in each household.".to_string(),
             randomness: "Uses the streams `death`, `birth` and `orphans`, each keyed by the person or household concerned, so results do not depend on visiting order.".to_string(),
-            failure: "Refuses to install if types clash or are missing a property, the year is not a whole number of periods, the age table is wrong, there is not exactly one recipient, or a person has no valid home. Stops the run with an error if an amount overflows or no age row applies.".to_string(),
-            rule: "Each period new adults found households, people die with the chance of their age row, and each living person may give birth with the chance of theirs. A household left with no adult closes and its people, goods and money pass to heirs or the recipient.".to_string(),
+            failure: "Refuses to install if types clash or are missing a property, the year is not a whole number of periods, the age table is wrong, there is not exactly one recipient, or a person has no valid home. Stops the run with an error if an amount overflows or no age row applies. An `at` that is not `start`, `end` or null is refused.".to_string(),
+            rule: "Each period new adults found households, people die with the chance of their age row, and each living person may give birth with the chance of theirs. A household left with no adult closes and its people, goods and money pass to heirs or the recipient. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.".to_string(),
             source: "Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.".to_string(),
             concepts: vec![
                 (Concept::Stochasticity, "Births, deaths and the homes of orphans are drawn by chance.".to_string()),
@@ -64,15 +65,17 @@ pub(crate) fn module() -> Module {
         },
         install: |setup| {
             setup.declare_events(&["settle", "count", "leave", "death", "birth"]);
+            let offset = period_offset(setup)?;
             let config = configure(setup)?;
             settle(setup.world(), &config)?;
-            // The last tick of each period is the one whose number is a multiple of its length.
+            // By default the last tick of each period, the one whose number is a multiple of its
+            // length; `at` = `start` moves it to the first.
             let every = text(setup, "every")?;
             setup.add_process(Process {
                 name: "life".to_string(),
                 phase: "demographics".to_string(),
                 every,
-                offset: 0,
+                offset,
                 run: Box::new(move |tick| life(tick, &config)),
             });
             Ok(())

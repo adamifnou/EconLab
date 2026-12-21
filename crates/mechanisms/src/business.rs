@@ -4,8 +4,8 @@ use econlab_kernel::{EntityId, Process, Status, Tick, Value, ValueType, World};
 use econlab_model::{Category, Concept, Description, Module, Parameter, Setup};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, daily, integer, interface, set_whole, text,
-    text_parameter, whole, whole_parameter,
+    Failure, OVERFLOW, active, check, commit, daily, integer, interface, optional_text_parameter,
+    period_offset, set_whole, text, text_parameter, whole, whole_parameter,
 };
 
 /// A whole number from 0 to `max`, with no default.
@@ -48,6 +48,7 @@ pub(crate) fn module() -> Module {
             whole_parameter("stake", 1, None),
             bounded("founding", 100_000),
             text_parameter("every"),
+            optional_text_parameter("at"),
         ],
         description: Description {
             inputs: "Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding.".to_string(),
@@ -55,8 +56,8 @@ pub(crate) fn module() -> Module {
             constraints: "Money is conserved; a business closes when its money falls below a threshold, and all it holds goes to its owner or the recipient.".to_string(),
             information: "A business sees its own capital, money and sales; a household sees only its own money.".to_string(),
             randomness: "Uses the streams `wear` and `found`, each keyed by the business or household, so results do not depend on visiting order.".to_string(),
-            failure: "Refuses to install if types or resources clash, a property is missing or not a valid minimum, or there is not exactly one recipient. Stops the run with an error if an amount overflows or no single active recipient exists when one is needed.".to_string(),
-            rule: "A business hires according to the capital it holds and invests more when it sells out. Each period capital wears out by chance, a business short of money closes and passes everything on, it pays out what it holds above what tomorrow's hiring needs, and a rich household may found a new one.".to_string(),
+            failure: "Refuses to install if types or resources clash, a property is missing or not a valid minimum, or there is not exactly one recipient. Stops the run with an error if an amount overflows or no single active recipient exists when one is needed. An `at` that is not `start`, `end` or null is refused.".to_string(),
+            rule: "A business hires according to the capital it holds and invests more when it sells out. Each period capital wears out by chance, a business short of money closes and passes everything on, it pays out what it holds above what tomorrow's hiring needs, and a rich household may found a new one. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it. It moves only this periodic run (wear, closing, paying out and founding), not the daily plan and build.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "A business plans its hiring from its capital and invests when it sells out.".to_string()),
@@ -65,6 +66,7 @@ pub(crate) fn module() -> Module {
         },
         install: |setup| {
             setup.declare_events(&["plan", "build", "found", "wear", "pay", "close"]);
+            let offset = period_offset(setup)?;
             let every = text(setup, "every")?;
             let config = Run {
                 producer: text(setup, "producer")?,
@@ -88,12 +90,13 @@ pub(crate) fn module() -> Module {
             setup.add_process(daily("build", "planning", move |tick| {
                 build(tick, &building)
             }));
-            // The last tick of each period is the one whose number is a multiple of its length.
+            // By default the last tick of each period, the one whose number is a multiple of its
+            // length; `at` = `start` moves it to the first.
             setup.add_process(Process {
                 name: "run".to_string(),
                 phase: "settlement".to_string(),
                 every,
-                offset: 0,
+                offset,
                 run: Box::new(move |tick| run(tick, &config)),
             });
             setup.add_process(daily("plan", "policy", move |tick| plan(tick, &planning)));
