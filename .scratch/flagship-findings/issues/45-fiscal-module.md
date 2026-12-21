@@ -56,3 +56,5 @@ Design, settled:
    - **Policy values** are scenario settings, not ticket questions.
 
 ## Progress
+
+- [x] 1. Balance tax above the exemption, exact case (module `fiscal` registered; full parameter list declared).
