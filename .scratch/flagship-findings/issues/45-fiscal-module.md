@@ -68,3 +68,4 @@ Design, settled:
 - [x] 7. Flagship fixture with tax 0 and `at_most` 0 runs identically to the model without the module (passed at once; kept).
 - [x] 8. Pension direction test on the flagship, 24 seeds (passes: no-worker lower 24/24, all-household higher 7/24; criterion revised in Decision 3).
 - [x] 9. `docs/creating-worlds.md` section with a doctested example; Description complete.
+- [x] Review fixes: `paid` = state type refused; order and money refusals tested; Description and doctest tightened.

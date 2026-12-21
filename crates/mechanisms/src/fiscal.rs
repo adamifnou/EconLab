@@ -9,17 +9,6 @@ use crate::{
     whole_parameter,
 };
 
-/// Whole basis points of the base, 0 to 10,000, default 0.
-fn basis_points(name: &str) -> Parameter {
-    Parameter {
-        value_type: ValueType::Integer {
-            min: Some(0),
-            max: Some(10_000),
-        },
-        ..whole_parameter(name, 0, Some(0))
-    }
-}
-
 /// A whole number that may be left null.
 fn optional_whole(name: &str, min: i64) -> Parameter {
     Parameter {
@@ -40,7 +29,13 @@ pub(crate) fn module() -> Module {
             text_parameter("state"),
             text_parameter("money"),
             text_parameter("taxed"),
-            basis_points("tax"),
+            Parameter {
+                value_type: ValueType::Integer {
+                    min: Some(0),
+                    max: Some(10_000),
+                },
+                ..whole_parameter("tax", 0, Some(0))
+            },
             whole_parameter("exempt", 0, Some(0)),
             text_parameter("paid"),
             optional_text_parameter("eligible"),
@@ -56,9 +51,9 @@ pub(crate) fn module() -> Module {
             inputs: "The money of each taxed agent and of the state, the tax rate and exemption, the `eligible` property of each paid agent and its limit, the reserve, the cap, and the announced and effective ticks. `at` picks the tick of the period.".to_string(),
             outputs: "Money moved from taxed agents to the state, and from the state to the paid agents, each period.".to_string(),
             constraints: "Money is conserved, no agent pays more than its base or goes into debt, and the state pays out no more than it holds above its reserve. Nothing happens before the `effective` tick.".to_string(),
-            information: "The policy sees every taxed agent's money and the state's.".to_string(),
+            information: "The policy sees every taxed agent's money, the state's, and each paid agent's money and `eligible` property.".to_string(),
             randomness: "Uses the streams `tax` and `transfer` to decide by chance who pays, or receives, the unit that does not divide evenly.".to_string(),
-            failure: "Refuses to install if `effective` is earlier than `announced`, a type or the money property is missing or not a required whole number, the `eligible` property is missing or not a required whole number, or there is not exactly one active state. An `at` that is not `start`, `end` or null is refused.".to_string(),
+            failure: "Refuses to install if `paid` is the state's own type, `effective` is earlier than `announced`, a type or the money property is missing or not a required whole number, the `eligible` property is missing or not a required whole number, or there is not exactly one active state. An `at` that is not `start`, `end` or null is refused.".to_string(),
             rule: "On the last tick of each period the state takes `tax` basis points of what the taxed agents hold above `exempt`, each paying in proportion to its base, rounded up or down by chance. Then the state pays what it holds above `reserve`, at most `at_most` for each eligible agent (no cap if null), shared equally among the active paid agents whose `eligible` property is at most `eligible_at_most` (everyone if `eligible` is null), rounded the same way. Nothing is taxed or paid before `effective` (default `announced`, default 1); agents do not read the announcement. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![],
@@ -74,6 +69,9 @@ pub(crate) fn module() -> Module {
                 Some(Value::Integer(tick)) => *tick,
                 _ => announced,
             };
+            if text(setup, "paid")? == state {
+                return Err(format!("paid is the state's type, {state}").into());
+            }
             if effective < announced {
                 return Err(format!("effective {effective}, announced {announced}: effective may not be earlier").into());
             }
@@ -187,18 +185,16 @@ impl Policy {
         }
         let held = integer(tick, state, money)?;
         let spendable = (held - self.reserve).max(0);
+        let count = i64::try_from(payees.len()).map_err(|_| OVERFLOW)?;
         let available = match self.at_most {
-            Some(cap) => spendable
-                .min(cap.saturating_mul(i64::try_from(payees.len()).map_err(|_| OVERFLOW)?)),
+            Some(cap) => spendable.min(cap.saturating_mul(count)),
             None => spendable,
         };
         if available == 0 || payees.is_empty() {
             return Ok(());
         }
-        let weights = vec![1; payees.len()];
-        let all = share::sum(&weights)?;
-        let u = tick.random("transfer").between(0, all - 1)?;
-        let shares = share::split(&weights, available, u);
+        let u = tick.random("transfer").between(0, count - 1)?;
+        let shares = share::split(&vec![1; payees.len()], available, u);
         let mut tx = tick.begin("transfer", Some(state), &[], &[])?;
         for (id, part) in payees.iter().zip(&shares) {
             let now = integer(&tx, *id, money)?.checked_add(*part);

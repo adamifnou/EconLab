@@ -732,14 +732,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 panic!("money is a whole number");
             };
             println!("the state has collected {money} money");
-#           assert!(money > 0);
+#           assert_eq!(money, 34);
         }
     }
     Ok(())
 }
 ```
 
-Save it as `crates/mechanisms/examples/fiscal.rs` and run `cargo run -p econlab-mechanisms --example fiscal`. It prints one line with the total taxed over the ten days. To pay it back out as a basic income, leave out `at_most`: the state then shares what it holds equally among the households each day.
+Save it as `crates/mechanisms/examples/fiscal.rs` and run `cargo run -p econlab-mechanisms --example fiscal`. It prints one line:
+
+```text
+the state has collected 34 money
+```
+
+There is one bakery, so chance plays no part: each day the state takes a tenth of the bakery's money, rounded down, and 34 is the total over ten days. To pay it back out as a basic income, leave out `at_most`: the state then shares what it holds equally among the households each day.
 
 ### `population` (version 1, category Demographics)
 
