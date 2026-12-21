@@ -37,3 +37,4 @@ This is the protocol's prerequisite for ticket 39 (item 13).
 - An `at` other than `start` or `end` is refused at install, naming the value.
 - A one-tick period ignores `at`.
 - The three descriptions, the guide and `docs/models/` explain `at`.
+- A run saved on tick 10 and loaded matches an uninterrupted run to tick 63, for all three modules, at `start` and by default (passed at once; kept as protection).

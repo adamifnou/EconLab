@@ -207,3 +207,48 @@ fn a_period_of_one_tick_ignores_at() {
         }
     }
 }
+
+#[test]
+fn a_run_saved_on_tick_10_and_loaded_goes_on_as_an_uninterrupted_run_does() {
+    type World = (&'static str, &'static str, fn(Option<&str>) -> Manifest);
+    let worlds: [World; 3] = [
+        ("issued_money", "issue", issuing_monthly),
+        ("business", "found", founding_monthly),
+        ("population", "birth", births_monthly),
+    ];
+    let modules = market_modules();
+    for (module, kind, world) in worlds {
+        for at in [Some("start"), None] {
+            let context = format!("{module} at {at:?}");
+            let mut straight = Model::start(world(at), &modules).unwrap();
+            let mut resumed = Model::start(world(at), &modules).unwrap();
+            for _ in 0..10 {
+                straight.step().unwrap();
+                resumed.step().unwrap();
+            }
+            let mut resumed = Model::load(&resumed.save().unwrap(), &modules).unwrap();
+            let wanted = at.map_or(Value::Null, |at| Value::String(at.to_string()));
+            let used = resumed.manifest().modules.iter().find(|m| m.id == module);
+            assert!(
+                used.unwrap()
+                    .parameters
+                    .contains(&("at".to_string(), wanted)),
+                "{context}: the loaded manifest lost `at`"
+            );
+            straight.take_events();
+            let mut runs = vec![];
+            for tick in 11..=63 {
+                assert_eq!(straight.step(), Ok(tick), "{context}");
+                assert_eq!(resumed.step(), Ok(tick), "{context}");
+                let (ours, theirs) = (straight.take_events(), resumed.take_events());
+                assert_eq!(ours, theirs, "{context}, tick {tick}");
+                if ours.iter().any(|e| e.info.kind == kind) {
+                    runs.push(tick);
+                }
+            }
+            let expected: [u64; 2] = if at.is_some() { [22, 43] } else { [21, 42] };
+            assert!(runs.starts_with(&expected), "{context}: runs {runs:?}");
+            assert_eq!(resumed.save(), straight.save(), "{context}");
+        }
+    }
+}
