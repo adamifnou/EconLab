@@ -1,6 +1,6 @@
 # 45: A state that taxes, transfers and spends
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (money)
 **Blocked by:** none (48, resolved, supplied the filtered, window-summed metrics for the direction test). Not 41: the helicopter scenarios show transfers to households with no worker cut hunger even under satiated demand (report §4.5).
 **SRS:** 10.1, 10.2, 10.3, 2.3, 3.2, 7.3, 15.2, 17.2
@@ -34,17 +34,17 @@ Design, settled:
 
 ## Acceptance criteria
 
-- [ ] Holdings 11,000 and 3,000, exempt 1,000, tax 100: they pay exactly 100 and 20. Bases 150 and 50, tax 100: T = 2. Over 10,000 periods the first pays a mean of 1.5, within its 99.9% binomial interval.
-- [ ] State holds 10,120, reserve 0, 7 eligible: five receive 1,446 and two 1,445, and the state keeps 0. Over 7,000 periods each agent's count of extra units lies within its 99.9% binomial interval around 5/7.
-- [ ] Money total is unchanged each tick. No holding goes below 0. Runs are deterministic, and checkpoint and resume match an uninterrupted run.
-- [ ] Nothing happens before `effective`. `effective` < `announced` is refused, and so is anything other than exactly one active state.
-- [ ] With tax 0 and `at_most` 0, the flagship fixture runs identically to the same model without the module (summaries equal).
-- [ ] Direction test on the flagship fixture, seeds 1–24, 360 days, `every` 30:
+- [x] Holdings 11,000 and 3,000, exempt 1,000, tax 100: they pay exactly 100 and 20. Bases 150 and 50, tax 100: T = 2. Over 10,000 periods the first pays a mean of 1.5, within its 99.9% binomial interval.
+- [x] State holds 10,120, reserve 0, 7 eligible: five receive 1,446 and two 1,445, and the state keeps 0. Over 7,000 periods each agent's count of extra units lies within its 99.9% binomial interval around 5/7.
+- [x] Money total is unchanged each tick. No holding goes below 0. Runs are deterministic, and checkpoint and resume match an uninterrupted run.
+- [x] Nothing happens before `effective`. `effective` < `announced` is refused, and so is anything other than exactly one active state.
+- [x] With tax 0 and `at_most` 0, the flagship fixture runs identically to the same model without the module (summaries equal).
+- [x] Direction test on the flagship fixture, seeds 1–24, 360 days, `every` 30:
   - Scenario `pension`: tax 500 per month on households, exempt 0; transfers monthly to households with `hours` at most 0; reserve 0.
   - Baseline: tax 0, `at_most` 0.
   - Hunger of households with no worker is Σ unmet ÷ Σ need_today over households with `hours` at most 0, days 181–360. It is lower in at least 19 of 24 seeds (one-sided sign test, p = 0.0033).
   - Hunger over all households, days 181–360, is higher in at most 18 of 24 seeds: the pension does not significantly raise it (a rise in 19 or more would be significant at p = 0.0033). It need not fall in year one: households with no worker are about 1% of need there, so the aggregate is workers' hunger, which a balance tax on workers does not sign.
-- [ ] The descriptor is complete. `docs/creating-worlds.md` gets a section with a doctested example. The kernel is unchanged.
+- [x] The descriptor is complete. `docs/creating-worlds.md` gets a section with a doctested example. The kernel is unchanged.
 
 ## Decisions
 
