@@ -44,3 +44,46 @@ pub const EXP2_TABLE: [i128; 41] = [
     4611686018433202442,
     4611686018430295172,
 ];
+
+/// An input outside the domain of a function in this module.
+#[derive(Debug)]
+pub struct OutOfDomain(pub &'static str);
+
+impl std::fmt::Display for OutOfDomain {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for OutOfDomain {}
+
+/// z^(num/den) with 62 fraction bits, for z = `z_q32` / 2^32 between 1 and 2^20 and 0 < num <= den.
+/// Whole-number steps 2 to 4 of the docking spec 8.2: a 40-bit log2, a scale, then exp2 from the table.
+pub fn pow_ratio_q62(z_q32: i128, num: i64, den: i64) -> Result<i128, OutOfDomain> {
+    if !(1 << 32..=1 << 52).contains(&z_q32) || num <= 0 || num > den {
+        return Err(OutOfDomain("power outside its domain"));
+    }
+    let top = 127 - z_q32.leading_zeros();
+    let mut x = z_q32 << (62 - top);
+    let mut fraction = 0i128;
+    for _ in 0..40 {
+        x = (x * x) >> 62;
+        fraction <<= 1;
+        if x >= 1 << 63 {
+            x >>= 1;
+            fraction |= 1;
+        }
+    }
+    let log = (i128::from(top - 32) << 40) | fraction;
+    let y = i128::from(num)
+        .checked_mul(log)
+        .ok_or(OutOfDomain("power outside its domain"))?
+        / i128::from(den);
+    let mut r = 1i128 << 62;
+    for (k, t) in EXP2_TABLE.iter().enumerate().skip(1) {
+        if y >> (40 - k) & 1 == 1 {
+            r = (r * t) >> 62;
+        }
+    }
+    Ok(r << (y >> 40))
+}

@@ -34,3 +34,4 @@ Exact ratio comparisons are cross-multiplications at each call site and need no 
 
 ## Progress
 - [x] `EXP2_TABLE` (T_k) matches the integer square-root chain.
+- [x] `pow_ratio_q62` agrees with `f64::powf` within 2^-34 for 9/10, 1/2, 1/3 and 1/1.
