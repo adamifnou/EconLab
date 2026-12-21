@@ -35,6 +35,15 @@ fn tax_only(tax: i64, exempt: i64) -> Vec<(String, Value)> {
 /// `fixed_money` and `fiscal` over one state (created first) and these households' money, each
 /// entry one household, with a month of 21 ticks.
 fn fiscal_world(households: &[i64], parameters: Vec<(String, Value)>) -> Manifest {
+    fiscal_world_funded(0, households, parameters)
+}
+
+/// Like `fiscal_world`, with the state starting with `state_money` (counted in the money supply).
+fn fiscal_world_funded(
+    state_money: i64,
+    households: &[i64],
+    parameters: Vec<(String, Value)>,
+) -> Manifest {
     let mut fiscal = uses("fiscal");
     fiscal.parameters = parameters;
     let mut fixed = uses("fixed_money");
@@ -42,7 +51,7 @@ fn fiscal_world(households: &[i64], parameters: Vec<(String, Value)>) -> Manifes
     let mut initial = vec![EntityGroup {
         entity_type: "state".to_string(),
         count: 1,
-        values: vec![("money".to_string(), Value::Integer(0).into())],
+        values: vec![("money".to_string(), Value::Integer(state_money).into())],
         stocks: vec![],
     }];
     initial.extend(households.iter().map(|m| holders("household", 1, *m)));
@@ -103,4 +112,53 @@ fn a_tax_of_2_on_bases_150_and_50_charges_the_first_1_or_2_by_chance_averaging_1
         twos += i64::from(money[1] == 148);
     }
     assert!((4835..=5165).contains(&twos), "first agent paid 2 in {twos} of {periods}");
+}
+
+/// Transfers only: no tax, no cap, no reserve, every household eligible, paid each day.
+fn transfers_only() -> Vec<(String, Value)> {
+    vec![
+        text("state", "state"),
+        text("money", "money"),
+        text("taxed", "household"),
+        text("paid", "household"),
+        text("every", "day"),
+    ]
+}
+
+/// The state's money then the seven households', after one day of 10,120 shared among seven.
+fn share_out(seed: u64) -> Vec<i64> {
+    let mut manifest = fiscal_world_funded(10_120, &[0; 7], transfers_only());
+    manifest.seed = seed;
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    step_days(&mut model, 1)
+}
+
+#[test]
+fn a_state_with_10120_pays_seven_households_five_1446_and_two_1445_and_keeps_nothing() {
+    let money = share_out(1);
+    assert_eq!(money[0], 0);
+    let mut shares = money[1..].to_vec();
+    shares.sort();
+    assert_eq!(shares, [1_445, 1_445, 1_446, 1_446, 1_446, 1_446, 1_446]);
+}
+
+#[test]
+fn each_household_gets_the_extra_unit_with_chance_5_in_7() {
+    // Each seed is a fresh one-day period, an independent draw. A household's count of 1,446s
+    // over 7,000 periods is Binomial(7000, 5/7): mean 5000, sd 37.8, 99.9% interval (z = 3.29)
+    // 5000 +- 124.
+    let periods = 7_000_u64;
+    let mut extras = [0; 7];
+    for seed in 0..periods {
+        let money = share_out(seed);
+        for (count, got) in extras.iter_mut().zip(&money[1..]) {
+            *count += i64::from(*got == 1_446);
+        }
+    }
+    for (household, count) in extras.iter().enumerate() {
+        assert!(
+            (4876..=5124).contains(count),
+            "household {household} got 1,446 in {count} of {periods}"
+        );
+    }
 }
