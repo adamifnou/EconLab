@@ -1,5 +1,7 @@
 //! Whole-number maths for the docked model: fixed-point powers, steps and draws.
 
+use econlab_kernel::{Random, RandomError};
+
 /// 2^(2^-k) for k = 0..=40, with 62 fraction bits.
 pub const EXP2_TABLE: [i128; 41] = [
     9223372036854775808,
@@ -114,4 +116,15 @@ pub fn step(x: i64, k_ppm: i64, up: bool) -> Result<i64, OutOfDomain> {
         x.checked_sub(share)
     };
     moved.ok_or(OutOfDomain("step too large"))
+}
+
+/// A draw from 0 to `max_ppm` on a 10^-6 grid (spec 8.4).
+pub fn draw_ppm(random: &mut Random, max_ppm: i64) -> Result<i64, RandomError> {
+    random.between(0, max_ppm)
+}
+
+/// True with probability `num` / `den`, by one draw below `den` (spec 8.1).
+pub fn chance(random: &mut Random, num: i64, den: i64) -> Result<bool, RandomError> {
+    // Saturating keeps i64::MIN an empty range, not an overflow.
+    Ok(random.between(0, den.saturating_sub(1))? < num)
 }

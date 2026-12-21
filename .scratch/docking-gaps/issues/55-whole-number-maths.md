@@ -37,3 +37,4 @@ Exact ratio comparisons are cross-multiplications at each call site and need no 
 - [x] `pow_ratio_q62` agrees with `f64::powf` within 2^-34 for 9/10, 1/2, 1/3 and 1/1.
 - [x] `pow_ratio` rounds to 16 fraction bits in the caller's unit; both power functions refuse bad input without panicking.
 - [x] `step` moves by a floored ppm share, the same size up and down, and refuses bad input.
+- [x] `draw_ppm` and `chance` follow the kernel's `between` draw for draw and repeat per seed and stream.
