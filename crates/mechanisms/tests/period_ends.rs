@@ -176,3 +176,34 @@ fn an_at_that_is_not_start_or_end_is_refused_naming_it_even_every_day() {
     }
     assert!(accepted.is_empty(), "{}", accepted.join("\n"));
 }
+
+#[test]
+fn a_period_of_one_tick_ignores_at() {
+    type World = (&'static str, &'static str, fn(Option<&str>) -> Manifest);
+    let worlds: [World; 3] = [
+        ("issued_money", "issue", issuing_monthly),
+        ("business", "found", founding_monthly),
+        ("population", "birth", births_monthly),
+    ];
+    let every_tick: Vec<u64> = (1..=5).collect();
+    for (module, kind, world) in worlds {
+        for every in ["day", "solo"] {
+            for at in [None, Some("start"), Some("end")] {
+                let mut manifest = world(at);
+                manifest.calendar.periods.push(econlab_kernel::Period {
+                    name: "solo".to_string(),
+                    ticks: 1,
+                });
+                let name = || Value::String(every.to_string());
+                set_parameter(&mut manifest, module, "every", name());
+                if module == "population" {
+                    // One run a year, so that a birth chance of 100,000 stays certain.
+                    set_parameter(&mut manifest, module, "year", name());
+                }
+                let mut ticks = ticks_with(manifest, &market_modules(), kind, 5);
+                ticks.dedup();
+                assert_eq!(ticks, every_tick, "{module} every {every} at {at:?}");
+            }
+        }
+    }
+}
