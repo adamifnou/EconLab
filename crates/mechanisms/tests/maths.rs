@@ -59,7 +59,7 @@ fn pow_ratio_scales_to_the_unit_and_refuses_bad_input() {
     }
     assert_eq!(
         maths::pow_ratio(goods(1 << 20), 1, 1, 1000).unwrap(),
-        (1i64 << 20) * 1000 << 16
+        ((1i64 << 20) * 1000) << 16
     );
     for z in [goods(2), goods(7) + 12_345, goods(1000), goods(1 << 20)] {
         let q62 = maths::pow_ratio_q62(z, 9, 10).unwrap();
@@ -107,4 +107,48 @@ fn pow_ratio_scales_to_the_unit_and_refuses_bad_input() {
     // Result does not fit i64.
     assert!(maths::pow_ratio(goods(1 << 20), 1, 1, i64::MAX).is_err());
     assert!(maths::pow_ratio(one, 1, 1, i64::MAX).is_err());
+}
+
+/// `step` moves x up or down by floor(x * k / 10^6); the up and down moves are the same size.
+#[test]
+fn step_moves_by_a_floored_share_and_refuses_bad_input() {
+    assert_eq!(
+        maths::step(60_000_000_000, 19_000, true).unwrap(),
+        61_140_000_000
+    );
+    assert_eq!(
+        maths::step(60_000_000_000, 19_000, false).unwrap(),
+        58_860_000_000
+    );
+    // A share that floors to zero leaves x unchanged both ways.
+    assert_eq!(maths::step(999_999, 1, true).unwrap(), 999_999);
+    assert_eq!(maths::step(999_999, 1, false).unwrap(), 999_999);
+    assert_eq!(maths::step(1_000_000, 1, true).unwrap(), 1_000_001);
+    assert_eq!(maths::step(1_000_000, 1_000_000, false).unwrap(), 0);
+
+    // Symmetry.
+    let xs = [
+        0,
+        1,
+        999_999,
+        1_000_000,
+        60_000_000_000,
+        i64::MAX / 2 - 1,
+        i64::MAX / 2,
+    ];
+    for x in xs {
+        for k in [0, 1, 19_000, 20_000, 999_999, 1_000_000] {
+            let up = maths::step(x, k, true).unwrap();
+            let down = maths::step(x, k, false).unwrap();
+            assert_eq!(up - x, x - down, "x={x} k={k}");
+        }
+    }
+
+    // Bad input is an error, never a panic.
+    for up in [true, false] {
+        assert!(maths::step(-1, 1000, up).is_err());
+        assert!(maths::step(1000, -1, up).is_err());
+        assert!(maths::step(1000, 1_000_001, up).is_err());
+    }
+    assert!(maths::step(i64::MAX, 1_000_000, true).is_err());
 }
