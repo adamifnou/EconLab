@@ -678,7 +678,7 @@ People who start without a `home` are placed in the active households in turn. E
 
 The module runs on the last tick of each `every`, or the first if `at` is `start`. Each run, in this order:
 
-1. Adults who weren't adults at the last run, and whose household has another adult, found a household of their own. It starts with the type's default values, so a world with `adjusting_prices` should give `wage` a sensible default. It also takes the type's default money, so give `money` a default of 0. With `fixed_money` or `issued_money`, any other default stops the simulation.
+1. Adults who weren't adults at the last run, and whose household has another adult, found a household of their own. It starts with the type's default values, so a world with `adjusting_prices` should give `wage` a sensible default. It also takes the type's default money, so give `money` a default of 0. With `fixed_money` or `issued_money`, any other default stops the simulation. With `at` = `start` the first run is on tick 1 and counts from one `every` before it, so someone who came of age in that time leaves on tick 1.
 2. People die by chance.
 3. People give birth by chance. A newborn faces these chances from the next run.
 4. Each household's `need` and `hours` are set again.
