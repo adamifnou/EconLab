@@ -100,3 +100,18 @@ pub fn pow_ratio(z_q32: i128, num: i64, den: i64, unit: i64) -> Result<i64, OutO
         .ok_or(TOO_BIG)?;
     i64::try_from(scaled >> 62).map_err(|_| TOO_BIG)
 }
+
+/// `x` moved up or down by the floor of x * k / 10^6, k in parts per million (spec 8.4).
+pub fn step(x: i64, k_ppm: i64, up: bool) -> Result<i64, OutOfDomain> {
+    if x < 0 || !(0..=1_000_000).contains(&k_ppm) {
+        return Err(OutOfDomain("step outside its domain"));
+    }
+    // Below x, so it fits i64; the i128 product cannot overflow.
+    let share = (i128::from(x) * i128::from(k_ppm) / 1_000_000) as i64;
+    let moved = if up {
+        x.checked_add(share)
+    } else {
+        x.checked_sub(share)
+    };
+    moved.ok_or(OutOfDomain("step too large"))
+}
