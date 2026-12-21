@@ -1,6 +1,6 @@
 # 55: Whole-number maths helpers: x^α, random percentage steps, exact ratios
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (raised at triage: the shared random helpers live here)
 **Blocked by:** none
 **SRS:** 17.1, 6.1
@@ -20,16 +20,23 @@ Exact ratio comparisons are cross-multiplications at each call site and need no 
 
 ## Acceptance criteria
 
-- [ ] `pow_ratio` agrees with `f64::powf` (test only) on r, before the final rounding, within 2⁻³⁴ relative over a grid from 1 to 2²⁰, for at least 3 ratios, including 9/10. Its input is z_q32/2³², exact in f64 (protocol §8.2).
-- [ ] A test regenerates the T_k constant table from the square-root chain and finds it equal to the table in the source.
-- [ ] `pow_ratio` returns an error outside its domain and never overflows. Its arithmetic is checked.
-- [ ] `step` is symmetric: for the same x and k, the up step and the down step have equal size.
-- [ ] `draw_ppm` and `chance` give the same sequence from the same seed and stream.
-- [ ] No float appears in non-test code.
+- [x] `pow_ratio` agrees with `f64::powf` (test only) on r, before the final rounding, within 2⁻³⁴ relative over a grid from 1 to 2²⁰, for at least 3 ratios, including 9/10. Its input is z_q32/2³², exact in f64 (protocol §8.2).
+- [x] A test regenerates the T_k constant table from the square-root chain and finds it equal to the table in the source.
+- [x] `pow_ratio` returns an error outside its domain and never overflows. Its arithmetic is checked.
+- [x] `step` is symmetric: for the same x and k, the up step and the down step have equal size.
+- [x] `draw_ppm` and `chance` give the same sequence from the same seed and stream.
+- [x] No float appears in non-test code.
 
 ## Decisions
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §8 and §5 item 11 (2026-12-20), on the user's request.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
+3. The Master split the power into two functions in `econlab_mechanisms::maths` (2026-12-22), and the reviewer and economist agreed. `pow_ratio_q62(z_q32, num, den)` returns r << n with 62 fraction bits, the value the oracle compares. `pow_ratio(z_q32, num, den, unit)` is §8.2 step 5: the result with 16 fraction bits in `unit`s (1000 for milli-goods). The unit is applied before the shift, so no precision is lost. The step-6 cap stays with the caller. Errors are `OutOfDomain`; `draw_ppm` and `chance` return the kernel's `RandomError`. Tickets 41, 57, 59, 61 and 62 use these names.
+4. Review (2026-12-22) found nothing blocking. The power test now checks the spec's tighter bound, 2⁻³⁶; the measured worst is about 2⁻³⁹·⁷. Rejected nits: (a) the power's unchecked products. Their bounds are written in the code, and overflow checks are on in every profile, so an overflow would stop the run and never give a wrong value. (b) `chance` accepts num < 0 or num > den. That is the ticket's formula, and the probability clamps to 0 or 1.
 
 ## Progress
+- [x] `EXP2_TABLE` (T_k) matches the integer square-root chain.
+- [x] `pow_ratio_q62` agrees with `f64::powf` within 2^-34 for 9/10, 1/2, 1/3 and 1/1.
+- [x] `pow_ratio` rounds to 16 fraction bits in the caller's unit; both power functions refuse bad input without panicking.
+- [x] `step` moves by a floored ppm share, the same size up and down, and refuses bad input.
+- [x] `draw_ppm` and `chance` follow the kernel's `between` draw for draw and repeat per seed and stream.
