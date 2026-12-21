@@ -258,3 +258,86 @@ fn an_eligible_property_that_is_missing_or_not_a_whole_number_is_refused() {
         }
     }
 }
+
+/// Five-day periods called `five`; the parameters of `fiscal` are made to use them.
+fn five_day(mut manifest: Manifest, extra: Vec<(String, Value)>) -> Manifest {
+    manifest.calendar.periods = vec![Period {
+        name: "five".to_string(),
+        ticks: 5,
+    }];
+    set_parameter(
+        &mut manifest,
+        "fiscal",
+        "every",
+        Value::String("five".into()),
+    );
+    for (name, value) in extra {
+        set_parameter(&mut manifest, "fiscal", &name, value);
+    }
+    manifest
+}
+
+/// Everyone's money after days 5, 10 and 15 of a tax of 10% on two households of 1,000 (only the
+/// tax shows) and of a state of 100 paying two households (only the transfer shows).
+fn tax_and_transfer_after_5_10_15(extra: &[(String, Value)]) -> [[Vec<i64>; 3]; 2] {
+    let run = |manifest: Manifest| {
+        let mut model = Model::start(five_day(manifest, extra.to_vec()), &catalogue()).unwrap();
+        [(); 3].map(|()| step_days(&mut model, 5))
+    };
+    [
+        run(fiscal_world(&[1_000, 1_000], tax_only(1_000, 0))),
+        run(fiscal_world_funded(100, &[0, 0], transfers_only())),
+    ]
+}
+
+#[test]
+fn nothing_happens_before_effective_and_the_first_period_after_it_acts() {
+    let [tax, transfer] = tax_and_transfer_after_5_10_15(&[whole("effective", 12)]);
+    assert_eq!(tax, [[0, 1_000, 1_000], [0, 1_000, 1_000], [200, 900, 900]]);
+    assert_eq!(transfer, [[100, 0, 0], [100, 0, 0], [0, 50, 50]]);
+}
+
+#[test]
+fn effective_defaults_to_announced_and_announced_to_1() {
+    let [tax, transfer] = tax_and_transfer_after_5_10_15(&[]);
+    assert_eq!(tax[0], [200, 900, 900]);
+    assert_eq!(transfer[0], [0, 50, 50]);
+    // Announced 7 and no `effective`: the period ending at 5 is too early, the one at 10 acts.
+    let [tax, transfer] = tax_and_transfer_after_5_10_15(&[whole("announced", 7)]);
+    assert_eq!(tax[0], [0, 1_000, 1_000]);
+    assert_eq!(tax[1], [200, 900, 900]);
+    assert_eq!(transfer[0], [100, 0, 0]);
+    assert_eq!(transfer[1], [0, 50, 50]);
+}
+
+/// Asserts that starting the world is refused by `fiscal` with a reason naming `mentions`.
+fn assert_refused(manifest: Manifest, case: &str, mentions: &str) {
+    match Model::start(manifest, &catalogue()) {
+        Err(ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "fiscal", "{case}: {reason}");
+            assert!(reason.contains(mentions), "{case}: {reason}");
+        }
+        other => panic!("{case}: expected an install refusal, got {:?}", other.err()),
+    }
+}
+
+#[test]
+fn effective_before_announced_is_refused() {
+    let manifest = fiscal_world(&[0, 0], transfers_only());
+    let manifest = five_day(
+        manifest,
+        vec![whole("announced", 10), whole("effective", 5)],
+    );
+    assert_refused(manifest, "effective 5, announced 10", "effective");
+}
+
+#[test]
+fn no_state_or_two_active_states_is_refused() {
+    let none = fiscal_world(&[0, 0], transfers_only());
+    let mut none = none;
+    none.initial.remove(0);
+    assert_refused(none, "no state", "state");
+    let mut two = fiscal_world(&[0, 0], transfers_only());
+    two.initial.insert(0, two.initial[0].clone());
+    assert_refused(two, "two states", "state");
+}
