@@ -314,7 +314,9 @@ fn effective_defaults_to_announced_and_announced_to_1() {
 
 /// Asserts that starting the world is refused by `fiscal` with a reason naming `mentions`.
 fn assert_refused(manifest: Manifest, case: &str, mentions: &str) {
-    match Model::start(manifest, &catalogue()) {
+    let mut modules = catalogue();
+    modules.push(common::money_stub());
+    match Model::start(manifest, &modules) {
         Err(ManifestError::Install { module, reason }) => {
             assert_eq!(module, "fiscal", "{case}: {reason}");
             assert!(reason.contains(mentions), "{case}: {reason}");
@@ -413,5 +415,81 @@ fn a_run_saved_mid_period_and_loaded_matches_an_uninterrupted_one() {
     for (day, state) in expected.iter().enumerate().skip(11) {
         assert_eq!(loaded.step(), Ok(day as u64));
         assert_eq!(&observe(&loaded), state, "day {day}");
+    }
+}
+
+#[test]
+fn paid_naming_the_states_own_type_is_refused() {
+    let mut parameters = transfers_only();
+    parameters.retain(|(name, _)| name != "paid");
+    parameters.push(text("paid", "state"));
+    assert_refused(
+        fiscal_world_funded(100, &[0, 0], parameters),
+        "paid is the state's type",
+        "paid",
+    );
+}
+
+#[test]
+fn tax_comes_first_so_the_revenue_is_paid_out_in_the_same_period() {
+    // 10% of 1,000 and 3,000 is exactly 100 and 300; the 400 is shared equally, 200 each.
+    let mut parameters = tax_only(1_000, 0);
+    parameters.retain(|(name, _)| name != "at_most" && name != "every");
+    parameters.push(text("every", "day"));
+    let manifest = fiscal_world(&[1_000, 3_000], parameters);
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    assert_eq!(step_days(&mut model, 1), [0, 1_100, 2_900]);
+}
+
+/// The world with a stub that provides `money` in place of `fixed_money`, which would refuse a
+/// bad money property first.
+fn without_fixed_money(mut manifest: Manifest) -> Manifest {
+    manifest.modules[0] = uses("money_stub");
+    manifest
+}
+
+#[test]
+fn a_state_taxed_or_paid_type_without_whole_number_money_is_refused() {
+    let citizen = |money: Option<Property>| {
+        let mut entity_type = holder_type("citizen");
+        entity_type.properties.clear();
+        entity_type.properties.extend(money);
+        entity_type
+    };
+    let words = || {
+        let mut property = holder_type("x").properties.remove(0);
+        property.value_type = ValueType::String;
+        property.default = Value::String(String::new()).into();
+        property
+    };
+    let maybe = || {
+        let mut property = holder_type("x").properties.remove(0);
+        property.optional = true;
+        property
+    };
+    for role in ["state", "taxed", "paid"] {
+        for (case, property) in [
+            ("no money", None),
+            ("money is words", Some(words())),
+            ("money is optional", Some(maybe())),
+        ] {
+            let mut parameters = transfers_only();
+            parameters.retain(|(name, _)| name != role);
+            let mut manifest = without_fixed_money(fiscal_world_funded(0, &[], vec![]));
+            if role == "state" {
+                parameters.push(text(role, "state"));
+                manifest.entity_types[0] = {
+                    let mut entity_type = citizen(property);
+                    entity_type.name = "state".to_string();
+                    entity_type
+                };
+                manifest.initial[0].values.clear();
+            } else {
+                parameters.push(text(role, "citizen"));
+                manifest.entity_types.push(citizen(property));
+            }
+            manifest.modules[1].parameters = parameters;
+            assert_refused(manifest, &format!("{role}: {case}"), "money");
+        }
     }
 }
