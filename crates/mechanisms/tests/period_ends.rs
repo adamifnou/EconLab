@@ -151,3 +151,28 @@ fn a_population_every_month_runs_on_the_first_or_last_tick_of_it_as_at_says() {
         assert_eq!(ticks, expected, "at {at:?}");
     }
 }
+
+#[test]
+fn an_at_that_is_not_start_or_end_is_refused_naming_it_even_every_day() {
+    type World = (&'static str, fn(Option<&str>) -> Manifest);
+    let worlds: [World; 3] = [
+        ("issued_money", issuing_monthly),
+        ("business", founding_monthly),
+        ("population", births_monthly),
+    ];
+    let mut accepted = vec![];
+    for (module, world) in worlds {
+        for every in ["month", "day"] {
+            for at in ["middle", "Start", "END", ""] {
+                let mut manifest = world(Some(at));
+                set_parameter(&mut manifest, module, "every", Value::String(every.into()));
+                match Model::start(manifest, &market_modules()).map(|_| ()) {
+                    Err(econlab_model::ManifestError::Install { module: m, reason })
+                        if m == module && reason.contains(at) => {}
+                    other => accepted.push(format!("{module} every {every} at {at:?}: {other:?}")),
+                }
+            }
+        }
+    }
+    assert!(accepted.is_empty(), "{}", accepted.join("\n"));
+}
