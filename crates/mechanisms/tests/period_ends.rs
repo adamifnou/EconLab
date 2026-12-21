@@ -2,14 +2,15 @@
 
 use econlab_kernel::Value;
 use econlab_mechanisms::catalogue;
-use econlab_model::{Manifest, Model};
+use econlab_model::{Manifest, Model, Module};
 
 mod common;
-use common::{holders, policy, set_parameter, world_of};
+use common::business::{Bakery, Plan, business_manifest};
+use common::{holders, market_modules, policy, set_parameter, world_of};
 
 /// The ticks from 1 to `last` on which the model records an event of `kind`.
-fn ticks_with(manifest: Manifest, kind: &str, last: u64) -> Vec<u64> {
-    let mut model = Model::start(manifest, &catalogue()).unwrap();
+fn ticks_with(manifest: Manifest, modules: &[Module], kind: &str, last: u64) -> Vec<u64> {
+    let mut model = Model::start(manifest, modules).unwrap();
     model.take_events();
     let mut ticks = vec![];
     for tick in 1..=last {
@@ -23,6 +24,13 @@ fn ticks_with(manifest: Manifest, kind: &str, last: u64) -> Vec<u64> {
         );
     }
     ticks
+}
+
+/// Lets `at` be set, or left out, on the module's `every` parameter.
+fn at_given(manifest: &mut Manifest, module: &str, at: Option<&str>) {
+    if let Some(at) = at {
+        set_parameter(manifest, module, "at", Value::String(at.to_string()));
+    }
 }
 
 /// `issued_money` every `month` of 21 ticks, with `at` set to the given text, or left out.
@@ -54,7 +62,57 @@ fn a_policy_every_month_runs_on_the_first_or_last_tick_of_it_as_at_says() {
         (None, [21, 42, 63]),
     ] {
         assert_eq!(
-            ticks_with(issuing_monthly(at), "issue", 63),
+            ticks_with(issuing_monthly(at), &catalogue(), "issue", 63),
+            expected,
+            "at {at:?}"
+        );
+    }
+}
+
+/// `business` every `month` of 21 ticks. The household holds 1,000 and the stake is 1, and a
+/// founding chance of 100,000 in 100,000 never loses the draw, so every run founds a business.
+fn founding_monthly(at: Option<&str>) -> Manifest {
+    let plan = Plan {
+        hours_per_capital: 2,
+        labour_per_capital: 2,
+        invest: 25,
+    };
+    let bakery = Bakery {
+        money: 0,
+        bread: 0,
+        capital: 0,
+    };
+    let mut manifest = business_manifest(&plan, &bakery);
+    manifest.calendar.periods = vec![econlab_kernel::Period {
+        name: "month".to_string(),
+        ticks: 21,
+    }];
+    manifest.initial[0].values = vec![("money".to_string(), Value::Integer(1_000).into())];
+    set_parameter(
+        &mut manifest,
+        "business",
+        "founding",
+        Value::Integer(100_000),
+    );
+    set_parameter(
+        &mut manifest,
+        "business",
+        "every",
+        Value::String("month".to_string()),
+    );
+    at_given(&mut manifest, "business", at);
+    manifest
+}
+
+#[test]
+fn a_business_every_month_runs_on_the_first_or_last_tick_of_it_as_at_says() {
+    for (at, expected) in [
+        (Some("start"), [1, 22, 43]),
+        (Some("end"), [21, 42, 63]),
+        (None, [21, 42, 63]),
+    ] {
+        assert_eq!(
+            ticks_with(founding_monthly(at), &market_modules(), "found", 63),
             expected,
             "at {at:?}"
         );
