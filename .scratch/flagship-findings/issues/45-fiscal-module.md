@@ -63,3 +63,4 @@ Design, settled:
 - [x] 4. `eligible`/`eligible_at_most`, `reserve`, `at_most` cap; refusal of an unusable `eligible`.
 - [x] 5. Nothing before `effective` (defaults to `announced`, default 1); `effective` < `announced` refused; exactly one active state.
 - [x] 6. Conservation each tick, no negative holding, determinism, checkpoint mid-period (passed at once; kept as protection).
+- [x] 7. Flagship fixture with tax 0 and `at_most` 0 runs identically to the model without the module (passed at once; kept).
