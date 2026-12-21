@@ -62,3 +62,4 @@ Design, settled:
 - [x] 3. Equal transfers of the state's money via `share::split` (stream `transfer`), with the `at_most` cap.
 - [x] 4. `eligible`/`eligible_at_most`, `reserve`, `at_most` cap; refusal of an unusable `eligible`.
 - [x] 5. Nothing before `effective` (defaults to `announced`, default 1); `effective` < `announced` refused; exactly one active state.
+- [x] 6. Conservation each tick, no negative holding, determinism, checkpoint mid-period (passed at once; kept as protection).

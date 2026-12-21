@@ -5,7 +5,9 @@ use econlab_mechanisms::{catalogue, village};
 use econlab_model::{Category, EntityGroup, Manifest, ManifestError, Model};
 
 mod common;
-use common::{ALL_CATEGORIES, holder_type, holders, number, set_parameter, uses};
+use common::{
+    ALL_CATEGORIES, everyones_money, holder_type, holders, number, observe, set_parameter, uses,
+};
 
 const MONTH: u64 = 21;
 
@@ -340,4 +342,76 @@ fn no_state_or_two_active_states_is_refused() {
     let mut two = fiscal_world(&[0, 0], transfers_only());
     two.initial.insert(0, two.initial[0].clone());
     assert_refused(two, "two states", "state");
+}
+
+/// A busy world: eight households with mixed money and hours, a state with 500, a tax of 7% above
+/// 100, transfers to those with no hours, a reserve of 50 and a cap of 30 each, every 4 days.
+fn busy(seed: u64) -> Manifest {
+    let mut parameters = tax_only(700, 100);
+    parameters.retain(|(name, _)| name != "at_most");
+    parameters.extend([
+        text("eligible", "hours"),
+        whole("eligible_at_most", 0),
+        whole("reserve", 50),
+        whole("at_most", 30),
+    ]);
+    let money = [0, 50, 200, 1_000, 7, 3_000, 0, 120];
+    let hours = [0, 3, 0, 5, 0, 2, 1, 0];
+    let mut manifest = with_hours(fiscal_world_funded(500, &money, parameters), &hours);
+    manifest.calendar.periods = vec![Period {
+        name: "month".to_string(),
+        ticks: 4,
+    }];
+    manifest.seed = seed;
+    manifest
+}
+
+/// Observations of the world at the start and after each of `days` days.
+fn history(manifest: &Manifest, days: u64) -> Vec<Vec<String>> {
+    let mut model = Model::start(manifest.clone(), &catalogue()).unwrap();
+    let mut out = vec![observe(&model)];
+    for _ in 0..days {
+        model.step().unwrap();
+        out.push(observe(&model));
+    }
+    out
+}
+
+#[test]
+fn money_is_conserved_and_never_negative_over_100_days_of_taxing_and_paying() {
+    let mut model = Model::start(busy(3), &catalogue()).unwrap();
+    let total: i64 = everyones_money(model.world()).iter().sum();
+    assert_eq!(total, 4_877);
+    let mut seen = std::collections::BTreeSet::new();
+    for day in 1..=100 {
+        model.step().unwrap();
+        let money = everyones_money(model.world());
+        assert_eq!(money.iter().sum::<i64>(), total, "day {day}");
+        assert!(money.iter().all(|m| *m >= 0), "day {day}: {money:?}");
+        seen.insert(money);
+    }
+    assert!(seen.len() > 20, "money should keep moving: {}", seen.len());
+}
+
+#[test]
+fn the_same_seed_gives_the_same_history_and_another_seed_a_different_one() {
+    assert_eq!(history(&busy(3), 100), history(&busy(3), 100));
+    assert_ne!(history(&busy(3), 100), history(&busy(4), 100));
+}
+
+#[test]
+fn a_run_saved_mid_period_and_loaded_matches_an_uninterrupted_one() {
+    let manifest = busy(3);
+    let expected = history(&manifest, 100);
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    // Day 10 is two days into the period that ends on day 12.
+    for _ in 0..10 {
+        model.step().unwrap();
+    }
+    let mut loaded = Model::load(&model.save().unwrap(), &catalogue()).unwrap();
+    assert_eq!(observe(&loaded), expected[10], "loaded");
+    for (day, state) in expected.iter().enumerate().skip(11) {
+        assert_eq!(loaded.step(), Ok(day as u64));
+        assert_eq!(&observe(&loaded), state, "day {day}");
+    }
 }
