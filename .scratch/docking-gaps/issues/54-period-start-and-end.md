@@ -35,3 +35,4 @@ This is the protocol's prerequisite for ticket 39 (item 13).
 - `business/run` takes `at` the same way; `build` and `plan` stay daily.
 - `population/life` takes `at` the same way.
 - An `at` other than `start` or `end` is refused at install, naming the value.
+- A one-tick period ignores `at`.

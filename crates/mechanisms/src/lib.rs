@@ -105,11 +105,15 @@ fn optional_text(setup: &Setup<'_>, name: &str) -> Option<String> {
 }
 
 /// Where in its period a process runs, as the offset for `Process`: 1 for `at` = `start`, 0 for
-/// `end` or null (the period's last tick). Refuses any other text.
+/// `end`, null or a one-tick `every` (the period's last tick). Refuses any other text.
 fn period_offset(setup: &Setup<'_>) -> Result<u64, Failure> {
     match optional_text(setup, "at").as_deref() {
         None | Some("end") => Ok(0),
-        Some("start") => Ok(1),
+        Some("start") => {
+            let every = optional_text(setup, "every").unwrap_or_default();
+            // An unknown period keeps offset 1 so the install refuses it as it always has.
+            Ok(u64::from(setup.ticks(&every) != Some(1)))
+        }
         Some(other) => Err(format!("at must be start or end, not {other:?}").into()),
     }
 }
