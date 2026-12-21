@@ -4,7 +4,7 @@ use econlab_kernel::{EntityId, Process, Tick, Value, ValueType};
 use econlab_model::{Category, Description, Module, Parameter};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, fixed_money, integer, interface,
+    Failure, OVERFLOW, active, check, commit, fixed_money, integer, interface, optional_text,
     optional_text_parameter, period_offset, set_whole, share, text, text_parameter, whole,
     whole_parameter,
 };
@@ -59,7 +59,7 @@ pub(crate) fn module() -> Module {
             information: "The policy sees every taxed agent's money and the state's.".to_string(),
             randomness: "Uses the streams `tax` and `transfer` to decide by chance who pays, or receives, the unit that does not divide evenly.".to_string(),
             failure: "Refuses to install if a type or the money property is missing or invalid, or there is not exactly one active state. An `at` that is not `start`, `end` or null is refused.".to_string(),
-            rule: "On the last tick of each period the state takes `tax` basis points of what the taxed agents hold above `exempt`, each paying in proportion to its base, rounded up or down by chance. Then the state pays all it holds, up to `at_most` for each paying agent, shared equally among the active paid agents, rounded the same way. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.".to_string(),
+            rule: "On the last tick of each period the state takes `tax` basis points of what the taxed agents hold above `exempt`, each paying in proportion to its base, rounded up or down by chance. Then the state pays all it holds, what it holds above `reserve`, up to `at_most` for each eligible agent, shared equally among the active paid agents whose `eligible` property is at most `eligible_at_most` (everyone if `eligible` is null), rounded the same way. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![],
         },
@@ -70,6 +70,9 @@ pub(crate) fn module() -> Module {
             let money = text(setup, "money")?;
             let taxed = text(setup, "taxed")?;
             let paid = text(setup, "paid")?;
+            let limit = whole(setup, "eligible_at_most")?;
+            let eligible = optional_text(setup, "eligible").map(|property| (property, limit));
+            let reserve = whole(setup, "reserve")?;
             let at_most = match setup.parameter("at_most") {
                 Some(Value::Integer(cap)) => Some(*cap),
                 _ => None,
@@ -81,6 +84,9 @@ pub(crate) fn module() -> Module {
             check::entity_type(world, &state, &[&money], &[&money])?;
             check::entity_type(world, &taxed, &[&money], &[&money])?;
             check::entity_type(world, &paid, &[&money], &[&money])?;
+            if let Some((property, _)) = &eligible {
+                check::own_setting(world, &paid, property, None, None)?;
+            }
             let states = active(world, &state);
             let &[state] = states.as_slice() else {
                 let found = states.len();
@@ -94,7 +100,7 @@ pub(crate) fn module() -> Module {
                 offset,
                 run: Box::new(move |tick| {
                     collect(tick, state, &taxed, &money, tax, exempt)?;
-                    pay(tick, state, &paid, &money, at_most)
+                    pay(tick, state, &paid, &money, eligible.as_ref().map(|(p, m)| (p.as_str(), *m)), reserve, at_most)
                 }),
             });
             Ok(())
@@ -145,15 +151,27 @@ fn pay(
     state: EntityId,
     paid: &str,
     money: &str,
+    eligible: Option<(&str, i64)>,
+    reserve: i64,
     at_most: Option<i64>,
 ) -> Result<(), Failure> {
-    let payees = active(tick, paid);
+    let mut payees = Vec::new();
+    for id in active(tick, paid) {
+        let counts = match eligible {
+            Some((property, limit)) => integer(tick, id, property)? <= limit,
+            None => true,
+        };
+        if counts {
+            payees.push(id);
+        }
+    }
     let held = integer(tick, state, money)?;
+    let spendable = (held - reserve).max(0);
     let available = match at_most {
         Some(cap) => {
-            held.min(cap.saturating_mul(i64::try_from(payees.len()).map_err(|_| OVERFLOW)?))
+            spendable.min(cap.saturating_mul(i64::try_from(payees.len()).map_err(|_| OVERFLOW)?))
         }
-        None => held,
+        None => spendable,
     };
     if available == 0 || payees.is_empty() {
         return Ok(());
