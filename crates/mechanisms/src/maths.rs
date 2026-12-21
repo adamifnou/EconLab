@@ -64,6 +64,7 @@ pub fn pow_ratio_q62(z_q32: i128, num: i64, den: i64) -> Result<i128, OutOfDomai
         return Err(OutOfDomain("power outside its domain"));
     }
     let top = 127 - z_q32.leading_zeros();
+    // Bounds: top is 32..=52, so x < 2^63 and x * x < 2^126; r < 2^63 and t < 2^63 likewise; n <= 20.
     let mut x = z_q32 << (62 - top);
     let mut fraction = 0i128;
     for _ in 0..40 {
@@ -86,4 +87,16 @@ pub fn pow_ratio_q62(z_q32: i128, num: i64, den: i64) -> Result<i128, OutOfDomai
         }
     }
     Ok(r << (y >> 40))
+}
+
+/// z^(num/den) with 16 fraction bits in `unit`s (1000 for milli-goods): spec 8.2 step 5.
+pub fn pow_ratio(z_q32: i128, num: i64, den: i64, unit: i64) -> Result<i64, OutOfDomain> {
+    const TOO_BIG: OutOfDomain = OutOfDomain("power too large for its unit");
+    if unit <= 0 {
+        return Err(OutOfDomain("unit must be positive"));
+    }
+    let scaled = pow_ratio_q62(z_q32, num, den)?
+        .checked_mul(i128::from(unit) << 16)
+        .ok_or(TOO_BIG)?;
+    i64::try_from(scaled >> 62).map_err(|_| TOO_BIG)
 }
