@@ -221,9 +221,9 @@ None beyond the manifest.
 
 **Randomness.** Uses the streams `issue` and `withdraw` to decide by chance who gets the units that do not divide evenly; none when everything is withdrawn.
 
-**Failure.** Refuses to install if the property name is a reserved total, a type or property is missing, the starting money is invalid, there is not exactly one issuer, or a total does not start at 0. A change that does not match the issuer's totals is refused, which stops the run with an error.
+**Failure.** Refuses to install if the property name is a reserved total, a type or property is missing, the starting money is invalid, there is not exactly one issuer, or a total does not start at 0. A change that does not match the issuer's totals is refused, which stops the run with an error. An `at` that is not `start`, `end` or null is refused.
 
-**Rule.** At each period an institution creates a fixed amount of money, shared equally among holders, or destroys one, taken in proportion to what each holds, and records the amount in its running totals.
+**Rule.** At each period an institution creates a fixed amount of money, shared equally among holders, or destroys one, taken in proportion to what each holds, and records the amount in its running totals. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.
 
 **Source.** EconLab design; no published source.
 
@@ -308,9 +308,9 @@ None beyond the manifest.
 
 **Randomness.** Uses the streams `wear` and `found`, each keyed by the business or household, so results do not depend on visiting order.
 
-**Failure.** Refuses to install if types or resources clash, a property is missing or not a valid minimum, or there is not exactly one recipient. Stops the run with an error if an amount overflows or no single active recipient exists when one is needed.
+**Failure.** Refuses to install if types or resources clash, a property is missing or not a valid minimum, or there is not exactly one recipient. Stops the run with an error if an amount overflows or no single active recipient exists when one is needed. An `at` that is not `start`, `end` or null is refused.
 
-**Rule.** A business hires according to the capital it holds and invests more when it sells out. Each period capital wears out by chance, a business short of money closes and passes everything on, it pays out what it holds above what tomorrow's hiring needs, and a rich household may found a new one.
+**Rule.** A business hires according to the capital it holds and invests more when it sells out. Each period capital wears out by chance, a business short of money closes and passes everything on, it pays out what it holds above what tomorrow's hiring needs, and a rich household may found a new one. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it. It moves only this periodic run (wear, closing, paying out and founding), not the daily plan and build.
 
 **Source.** EconLab design; no published source.
 
@@ -337,9 +337,9 @@ None beyond the manifest.
 
 **Randomness.** Uses the streams `death`, `birth` and `orphans`, each keyed by the person or household concerned, so results do not depend on visiting order.
 
-**Failure.** Refuses to install if types clash or are missing a property, the year is not a whole number of periods, the age table is wrong, there is not exactly one recipient, or a person has no valid home. Stops the run with an error if an amount overflows or no age row applies.
+**Failure.** Refuses to install if types clash or are missing a property, the year is not a whole number of periods, the age table is wrong, there is not exactly one recipient, or a person has no valid home. Stops the run with an error if an amount overflows or no age row applies. An `at` that is not `start`, `end` or null is refused.
 
-**Rule.** Each period new adults found households, people die with the chance of their age row, and each living person may give birth with the chance of theirs. A household left with no adult closes and its people, goods and money pass to heirs or the recipient.
+**Rule.** Each period new adults found households, people die with the chance of their age row, and each living person may give birth with the chance of theirs. A household left with no adult closes and its people, goods and money pass to heirs or the recipient. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.
 
 **Source.** Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.
 

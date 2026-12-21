@@ -36,3 +36,4 @@ This is the protocol's prerequisite for ticket 39 (item 13).
 - `population/life` takes `at` the same way.
 - An `at` other than `start` or `end` is refused at install, naming the value.
 - A one-tick period ignores `at`.
+- The three descriptions, the guide and `docs/models/` explain `at`.
