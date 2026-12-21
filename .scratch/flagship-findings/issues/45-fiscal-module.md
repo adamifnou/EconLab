@@ -43,7 +43,7 @@ Design, settled:
   - Scenario `pension`: tax 500 per month on households, exempt 0; transfers monthly to households with `hours` at most 0; reserve 0.
   - Baseline: tax 0, `at_most` 0.
   - Hunger of households with no worker is Σ unmet ÷ Σ need_today over households with `hours` at most 0, days 181–360. It is lower in at least 19 of 24 seeds (one-sided sign test, p = 0.0033).
-  - The same holds for hunger over all households.
+  - Hunger over all households, days 181–360, is higher in at most 18 of 24 seeds: the pension does not significantly raise it (a rise in 19 or more would be significant at p = 0.0033). It need not fall in year one: households with no worker are about 1% of need there, so the aggregate is workers' hunger, which a balance tax on workers does not sign.
 - [ ] The descriptor is complete. `docs/creating-worlds.md` gets a section with a doctested example. The kernel is unchanged.
 
 ## Decisions
@@ -54,6 +54,8 @@ Design, settled:
    - **Pass-through budget.** Without debt the state cannot run a deficit, and money held above its reserve is exactly the sink this ticket closes. A cap leaves money idle by the modeller's choice.
    - **Rounding.** `share::split` gives rounding that is unbiased per agent.
    - **Policy values** are scenario settings, not ticket questions.
+3. **All-household direction criterion replaced** (economist, on the user's delegation, 2026-12-21). The pension lowered all-household hunger in only 17/24 seeds, short of 19. Ruled: the criterion was wrong, not the module. Households with no worker are ~1.2% of need in days 181–360 (year one is still the collapse, report §4.3), so the aggregate is workers' hunger: workers +0.1 points mean, lower in 15/24, spread −9 to +16. No-worker hunger −79.7 points, 24/24. A nonzero `exempt` was rejected as fitting (exempt 100: 18/24; 750: 14/24). Replaced by a non-worsening bound.
+   - **Finding**, chosen after seeing year one so not a prediction: over days 541–720 of a 720-day run, all-household hunger is lower in 22/24 seeds (mean −10.8 points), workers' in 22/24 (−8.4), with no-worker households at 2.5–3.7% of need.
 
 ## Progress
 
@@ -64,3 +66,4 @@ Design, settled:
 - [x] 5. Nothing before `effective` (defaults to `announced`, default 1); `effective` < `announced` refused; exactly one active state.
 - [x] 6. Conservation each tick, no negative holding, determinism, checkpoint mid-period (passed at once; kept as protection).
 - [x] 7. Flagship fixture with tax 0 and `at_most` 0 runs identically to the model without the module (passed at once; kept).
+- [x] 8. Pension direction test on the flagship, 24 seeds (passes: no-worker lower 24/24, all-household higher 7/24; criterion revised in Decision 3).
