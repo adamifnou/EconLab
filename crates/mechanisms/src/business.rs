@@ -4,8 +4,8 @@ use econlab_kernel::{EntityId, Process, Status, Tick, Value, ValueType, World};
 use econlab_model::{Category, Concept, Description, Module, Parameter, Setup};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, daily, integer, interface, set_whole, text,
-    text_parameter, whole, whole_parameter,
+    Failure, OVERFLOW, active, check, commit, daily, integer, interface, optional_text_parameter,
+    period_offset, set_whole, text, text_parameter, whole, whole_parameter,
 };
 
 /// A whole number from 0 to `max`, with no default.
@@ -48,6 +48,7 @@ pub(crate) fn module() -> Module {
             whole_parameter("stake", 1, None),
             bounded("founding", 100_000),
             text_parameter("every"),
+            optional_text_parameter("at"),
         ],
         description: Description {
             inputs: "Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding.".to_string(),
@@ -88,12 +89,13 @@ pub(crate) fn module() -> Module {
             setup.add_process(daily("build", "planning", move |tick| {
                 build(tick, &building)
             }));
-            // The last tick of each period is the one whose number is a multiple of its length.
+            // By default the last tick of each period, the one whose number is a multiple of its
+            // length; `at` = `start` moves it to the first.
             setup.add_process(Process {
                 name: "run".to_string(),
                 phase: "settlement".to_string(),
                 every,
-                offset: 0,
+                offset: period_offset(setup),
                 run: Box::new(move |tick| run(tick, &config)),
             });
             setup.add_process(daily("plan", "policy", move |tick| plan(tick, &planning)));

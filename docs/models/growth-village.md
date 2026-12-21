@@ -296,6 +296,7 @@ None beyond the manifest.
 - stake = 750
 - founding = 100
 - every = day
+- at = null
 
 **Inputs.** Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding.
 

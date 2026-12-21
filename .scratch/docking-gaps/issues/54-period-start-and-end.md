@@ -32,3 +32,4 @@ This is the protocol's prerequisite for ticket 39 (item 13).
 
 - `Model::save` leaves out null parameters, so adding the optional `at` (null means `end`) keeps `village.final` byte-identical. Load fills them back in.
 - `issued_money` with a 21-tick month runs on ticks 1, 22, 43 at `start` and 21, 42, 63 at `end` or by default, through the shared `period_offset`. The generated `docs/models/` files list `at`.
+- `business/run` takes `at` the same way; `build` and `plan` stay daily.
