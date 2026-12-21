@@ -220,6 +220,7 @@ None beyond the manifest.
 - holder = bakery
 - amount = 10
 - every = day
+- at = null
 
 **Inputs.** The money property of holders, the issuer's issued and destroyed totals, and the amount and period.
 

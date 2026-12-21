@@ -104,6 +104,12 @@ fn optional_text(setup: &Setup<'_>, name: &str) -> Option<String> {
     }
 }
 
+/// Where in its period a process runs, as the offset for `Process`: 1 for `at` = `start`, else 0
+/// (the period's last tick).
+fn period_offset(setup: &Setup<'_>) -> u64 {
+    u64::from(optional_text(setup, "at").as_deref() == Some("start"))
+}
+
 fn whole(setup: &Setup<'_>, name: &str) -> Result<i64, Failure> {
     match setup.parameter(name) {
         Some(Value::Integer(value)) => Ok(*value),

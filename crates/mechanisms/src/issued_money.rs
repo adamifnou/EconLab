@@ -4,8 +4,9 @@ use econlab_kernel::{Change, EntityId, Invariant, Process, Status, Tick, Transac
 use econlab_model::{Category, Concept, Description, Module};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, fixed_money, integer, interface, set_whole, share,
-    text, text_parameter, whole, whole_parameter,
+    Failure, OVERFLOW, active, check, commit, fixed_money, integer, interface,
+    optional_text_parameter, period_offset, set_whole, share, text, text_parameter, whole,
+    whole_parameter,
 };
 
 /// The institution's running totals.
@@ -25,6 +26,7 @@ pub(crate) fn module() -> Module {
             text_parameter("holder"),
             whole_parameter("amount", -i64::MAX, None),
             text_parameter("every"),
+            optional_text_parameter("at"),
         ],
         description: Description {
             inputs: "The money property of holders, the issuer's issued and destroyed totals, and the amount and period.".to_string(),
@@ -84,12 +86,13 @@ pub(crate) fn module() -> Module {
                 name: "supply".to_string(),
                 check: Box::new(move |world, changes| supply(world, changes, &guarded, bank)),
             })?;
-            // The last tick of each period is the one whose number is a multiple of its length.
+            // By default the last tick of each period, the one whose number is a multiple of its
+            // length; `at` = `start` moves it to the first.
             setup.add_process(Process {
                 name: "policy".to_string(),
                 phase: "policy".to_string(),
                 every,
-                offset: 0,
+                offset: period_offset(setup),
                 run: Box::new(move |tick| policy(tick, bank, &holder, &property, amount)),
             });
             Ok(())
