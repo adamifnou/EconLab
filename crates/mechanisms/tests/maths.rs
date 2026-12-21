@@ -16,7 +16,8 @@ fn exp2_table_is_the_integer_square_root_chain() {
 }
 
 /// z^(num/den) with 62 fraction bits agrees with the floating-point power (test oracle only)
-/// within 2^-34 relative, for z from 1 to 2^20 goods.
+/// within 2^-36 relative (the spec's bound, stricter than the ticket's 2^-34 oracle), for z from 1
+/// to 2^20 goods.
 #[test]
 fn pow_ratio_q62_matches_floating_point_power() {
     let (lo, hi) = (1i128 << 32, 1i128 << 52);
@@ -40,7 +41,7 @@ fn pow_ratio_q62_matches_floating_point_power() {
             let want = (z as f64 / 2f64.powi(32)).powf(num as f64 / den as f64);
             let rel = ((got - want) / want).abs();
             assert!(
-                rel <= 2f64.powi(-34),
+                rel <= 2f64.powi(-36),
                 "z_q32={z} {num}/{den}: got {got}, want {want}, rel {rel}"
             );
         }
