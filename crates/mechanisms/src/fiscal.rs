@@ -1,6 +1,6 @@
 //! A state that collects a tax on balances.
 
-use econlab_kernel::{Process, Tick, Value, ValueType};
+use econlab_kernel::{EntityId, Process, Tick, Value, ValueType};
 use econlab_model::{Category, Description, Module, Parameter};
 
 use crate::{
@@ -54,27 +54,33 @@ pub(crate) fn module() -> Module {
         ],
         description: Description {
             inputs: "The money of each taxed agent and the tax rate and exemption. `at` picks the tick of the period.".to_string(),
-            outputs: "Money moved from taxed agents to the state each period.".to_string(),
-            constraints: "Money is conserved, and no agent pays more than its base or goes into debt. Transfers, eligibility, the reserve and the announced and effective ticks are declared but not yet applied.".to_string(),
-            information: "The policy sees every taxed agent's money.".to_string(),
-            randomness: "Uses the stream `tax` to decide by chance which agents pay the unit that does not divide evenly.".to_string(),
+            outputs: "Money moved from taxed agents to the state, and from the state to the paid agents, each period.".to_string(),
+            constraints: "Money is conserved, and no agent pays more than its base or goes into debt. Eligibility, the reserve, the announced and effective ticks are declared but not yet applied.".to_string(),
+            information: "The policy sees every taxed agent's money and the state's.".to_string(),
+            randomness: "Uses the streams `tax` and `transfer` to decide by chance who pays, or receives, the unit that does not divide evenly.".to_string(),
             failure: "Refuses to install if a type or the money property is missing or invalid, or there is not exactly one active state. An `at` that is not `start`, `end` or null is refused.".to_string(),
-            rule: "On the last tick of each period the state takes `tax` basis points of what the taxed agents hold above `exempt`, each paying in proportion to its base, rounded up or down by chance. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.".to_string(),
+            rule: "On the last tick of each period the state takes `tax` basis points of what the taxed agents hold above `exempt`, each paying in proportion to its base, rounded up or down by chance. Then the state pays all it holds, up to `at_most` for each paying agent, shared equally among the active paid agents, rounded the same way. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![],
         },
         install: |setup| {
-            setup.declare_events(&["tax"]);
+            setup.declare_events(&["tax", "transfer"]);
             let offset = period_offset(setup)?;
             let state = text(setup, "state")?;
             let money = text(setup, "money")?;
             let taxed = text(setup, "taxed")?;
+            let paid = text(setup, "paid")?;
+            let at_most = match setup.parameter("at_most") {
+                Some(Value::Integer(cap)) => Some(*cap),
+                _ => None,
+            };
             let tax = whole(setup, "tax")?;
             let exempt = whole(setup, "exempt")?;
             let every = text(setup, "every")?;
             let world = setup.world();
             check::entity_type(world, &state, &[&money], &[&money])?;
             check::entity_type(world, &taxed, &[&money], &[&money])?;
+            check::entity_type(world, &paid, &[&money], &[&money])?;
             let states = active(world, &state);
             let &[state] = states.as_slice() else {
                 let found = states.len();
@@ -86,7 +92,10 @@ pub(crate) fn module() -> Module {
                 phase: "policy".to_string(),
                 every,
                 offset,
-                run: Box::new(move |tick| collect(tick, state, &taxed, &money, tax, exempt)),
+                run: Box::new(move |tick| {
+                    collect(tick, state, &taxed, &money, tax, exempt)?;
+                    pay(tick, state, &paid, &money, at_most)
+                }),
             });
             Ok(())
         },
@@ -97,7 +106,7 @@ pub(crate) fn module() -> Module {
 /// paying in proportion to its base.
 fn collect(
     tick: &mut Tick<'_>,
-    state: econlab_kernel::EntityId,
+    state: EntityId,
     taxed: &str,
     money: &str,
     tax: i64,
@@ -127,5 +136,37 @@ fn collect(
         money,
         before.checked_add(due).ok_or(OVERFLOW)?,
     )?;
+    commit(tx)
+}
+
+/// Pays the state's money, up to `at_most` each, to the active `paid` agents, shared equally.
+fn pay(
+    tick: &mut Tick<'_>,
+    state: EntityId,
+    paid: &str,
+    money: &str,
+    at_most: Option<i64>,
+) -> Result<(), Failure> {
+    let payees = active(tick, paid);
+    let held = integer(tick, state, money)?;
+    let available = match at_most {
+        Some(cap) => {
+            held.min(cap.saturating_mul(i64::try_from(payees.len()).map_err(|_| OVERFLOW)?))
+        }
+        None => held,
+    };
+    if available == 0 || payees.is_empty() {
+        return Ok(());
+    }
+    let weights = vec![1; payees.len()];
+    let all = share::sum(&weights)?;
+    let u = tick.random("transfer").between(0, all - 1)?;
+    let shares = share::split(&weights, available, u);
+    let mut tx = tick.begin("transfer", Some(state), &[], &[])?;
+    for (id, part) in payees.iter().zip(&shares) {
+        let now = integer(&tx, *id, money)?.checked_add(*part);
+        set_whole(&mut tx, *id, money, now.ok_or(OVERFLOW)?)?;
+    }
+    set_whole(&mut tx, state, money, held - available)?;
     commit(tx)
 }
