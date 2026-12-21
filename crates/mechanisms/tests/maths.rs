@@ -19,7 +19,14 @@ fn exp2_table_is_the_integer_square_root_chain() {
 #[test]
 fn pow_ratio_q62_matches_floating_point_power() {
     let (lo, hi) = (1i128 << 32, 1i128 << 52);
-    let mut zs = vec![lo, hi, lo + 1, hi - 1, (1 << 32) + 0x5555_5555, (3 << 40) + 12_345_677];
+    let mut zs = vec![
+        lo,
+        hi,
+        lo + 1,
+        hi - 1,
+        (1 << 32) + 0x5555_5555,
+        (3 << 40) + 12_345_677,
+    ];
     zs.extend((0..=20).map(|p| 1i128 << (32 + p)));
     zs.extend((0..300).map(|i| {
         let z = (2f64.powf(32.0 + 20.0 * f64::from(i) / 299.0)) as i128;
@@ -31,7 +38,73 @@ fn pow_ratio_q62_matches_floating_point_power() {
             let got = r as f64 / 2f64.powi(62);
             let want = (z as f64 / 2f64.powi(32)).powf(num as f64 / den as f64);
             let rel = ((got - want) / want).abs();
-            assert!(rel <= 2f64.powi(-34), "z_q32={z} {num}/{den}: got {got}, want {want}, rel {rel}");
+            assert!(
+                rel <= 2f64.powi(-34),
+                "z_q32={z} {num}/{den}: got {got}, want {want}, rel {rel}"
+            );
         }
     }
+}
+
+/// `pow_ratio` is the q62 power scaled to 16 fraction bits in the caller's unit; bad input is an
+/// error, never a panic or a wrapped value.
+#[test]
+fn pow_ratio_scales_to_the_unit_and_refuses_bad_input() {
+    let one = 1i128 << 32;
+    let goods = |n: i128| n << 32;
+
+    // Exact cases.
+    for (num, den) in [(9, 10), (1, 2), (1, 3), (1, 1)] {
+        assert_eq!(maths::pow_ratio(one, num, den, 1000).unwrap(), 1000 << 16);
+    }
+    assert_eq!(
+        maths::pow_ratio(goods(1 << 20), 1, 1, 1000).unwrap(),
+        (1i64 << 20) * 1000 << 16
+    );
+    for z in [goods(2), goods(7) + 12_345, goods(1000), goods(1 << 20)] {
+        let q62 = maths::pow_ratio_q62(z, 9, 10).unwrap();
+        let want = (q62 * 1000 * (1 << 16)) >> 62;
+        assert_eq!(i128::from(maths::pow_ratio(z, 9, 10, 1000).unwrap()), want);
+    }
+
+    // Bad z.
+    for z in [
+        (1i128 << 32) - 1,
+        (1 << 52) + 1,
+        0,
+        -1,
+        -(1 << 40),
+        i128::MAX,
+    ] {
+        assert!(maths::pow_ratio_q62(z, 1, 2).is_err(), "q62 z={z}");
+        assert!(maths::pow_ratio(z, 1, 2, 1000).is_err(), "pow_ratio z={z}");
+    }
+    // Bad ratio.
+    for (num, den) in [(0, 2), (-1, 2), (3, 2), (1, 0), (1, -2), (-1, -2), (0, 0)] {
+        assert!(
+            maths::pow_ratio_q62(goods(5), num, den).is_err(),
+            "q62 {num}/{den}"
+        );
+        assert!(
+            maths::pow_ratio(goods(5), num, den, 1000).is_err(),
+            "pow_ratio {num}/{den}"
+        );
+    }
+    // Largest ratio is still 1.
+    assert_eq!(
+        maths::pow_ratio_q62(one, i64::MAX, i64::MAX).unwrap(),
+        1i128 << 62
+    );
+    assert!(maths::pow_ratio_q62(goods(5), i64::MAX, i64::MAX).is_ok());
+    assert!(maths::pow_ratio(one, i64::MAX, i64::MAX, 1000).is_ok());
+    // Bad unit.
+    for unit in [0, -1, i64::MIN] {
+        assert!(
+            maths::pow_ratio(goods(5), 1, 2, unit).is_err(),
+            "unit={unit}"
+        );
+    }
+    // Result does not fit i64.
+    assert!(maths::pow_ratio(goods(1 << 20), 1, 1, i64::MAX).is_err());
+    assert!(maths::pow_ratio(one, 1, 1, i64::MAX).is_err());
 }
