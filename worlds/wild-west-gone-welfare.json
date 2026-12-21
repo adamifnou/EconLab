@@ -1,0 +1,1774 @@
+{
+  "format": 1,
+  "name": "wild west gone welfare",
+  "version": 1,
+  "engine": "0.1.0",
+  "modules": [
+    {
+      "id": "random_need",
+      "version": 1,
+      "parameters": [
+        [
+          "household",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "beef"
+          }
+        ],
+        [
+          "reserve",
+          {
+            "String": "reserve_own"
+          }
+        ],
+        [
+          "variation",
+          {
+            "String": "need_swing"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "fixed_money",
+      "version": 1,
+      "parameters": [
+        [
+          "property",
+          {
+            "String": "reserves"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "recipe",
+      "version": 1,
+      "parameters": [
+        [
+          "producer",
+          {
+            "String": "ranch"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "beef"
+          }
+        ],
+        [
+          "labour_per_batch",
+          {
+            "Integer": 3
+          }
+        ],
+        [
+          "good_per_batch",
+          {
+            "Integer": 3
+          }
+        ]
+      ]
+    },
+    {
+      "id": "adjusting_prices",
+      "version": 1,
+      "parameters": [
+        [
+          "household",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "producer",
+          {
+            "String": "ranch"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "beef"
+          }
+        ],
+        [
+          "money",
+          {
+            "String": "gold"
+          }
+        ],
+        [
+          "wage_change",
+          {
+            "String": "wage_change_own"
+          }
+        ],
+        [
+          "price_change",
+          {
+            "String": "price_change_own"
+          }
+        ],
+        [
+          "hiring",
+          {
+            "String": "hiring"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "business",
+      "version": 1,
+      "parameters": [
+        [
+          "producer",
+          {
+            "String": "ranch"
+          }
+        ],
+        [
+          "owner",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "recipient",
+          {
+            "String": "undertaker"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "beef"
+          }
+        ],
+        [
+          "capital",
+          {
+            "String": "capital"
+          }
+        ],
+        [
+          "money",
+          {
+            "String": "gold"
+          }
+        ],
+        [
+          "hours_per_capital",
+          {
+            "Integer": 8
+          }
+        ],
+        [
+          "labour_per_capital",
+          {
+            "Integer": 40
+          }
+        ],
+        [
+          "invest",
+          {
+            "Integer": 25
+          }
+        ],
+        [
+          "wear",
+          {
+            "Integer": 100
+          }
+        ],
+        [
+          "keep_per_hour",
+          {
+            "Integer": 75
+          }
+        ],
+        [
+          "close_below",
+          {
+            "Integer": 1
+          }
+        ],
+        [
+          "stake",
+          {
+            "Integer": 2000
+          }
+        ],
+        [
+          "founding",
+          {
+            "Integer": 1000
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "day"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "population",
+      "version": 1,
+      "parameters": [
+        [
+          "person",
+          {
+            "String": "person"
+          }
+        ],
+        [
+          "household",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "ages",
+          {
+            "String": "ages"
+          }
+        ],
+        [
+          "recipient",
+          {
+            "String": "undertaker"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "beef"
+          }
+        ],
+        [
+          "year",
+          {
+            "String": "year"
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "day"
+          }
+        ],
+        [
+          "adult_age",
+          {
+            "Integer": 20
+          }
+        ],
+        [
+          "money",
+          {
+            "String": "gold"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "adaptive_expectations",
+      "version": 1,
+      "parameters": [
+        [
+          "agent",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "observed",
+          {
+            "String": "unmet"
+          }
+        ],
+        [
+          "expected",
+          {
+            "String": "shortfall_expected"
+          }
+        ],
+        [
+          "carry",
+          {
+            "String": "shortfall_carry"
+          }
+        ],
+        [
+          "speed",
+          {
+            "String": "alarm_speed"
+          }
+        ]
+      ]
+    }
+  ],
+  "absent": [
+    "ExternalSector",
+    "Institutions"
+  ],
+  "entity_types": [
+    {
+      "name": "household",
+      "version": 1,
+      "properties": [
+        {
+          "name": "need",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "hours",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "wanted",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "urgent",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "unmet",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "gold",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "wage",
+          "value_type": {
+            "Integer": {
+              "min": 1,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 40,
+              "high": 110
+            }
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "need_today",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "need_swing",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": 2
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 0,
+              "high": 2
+            }
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "reserve_own",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": 6
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 0,
+              "high": 6
+            }
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "wage_change_own",
+          "value_type": {
+            "Integer": {
+              "min": 1,
+              "max": 10
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 1,
+              "high": 10
+            }
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "shortfall_expected",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "shortfall_carry",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "alarm_speed",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": 100
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 5,
+              "high": 30
+            }
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "tax_paid",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "aid_received",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    },
+    {
+      "name": "ranch",
+      "version": 1,
+      "properties": [
+        {
+          "name": "gold",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "price",
+          "value_type": {
+            "Integer": {
+              "min": 1,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 90,
+              "high": 140
+            }
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "owner",
+          "value_type": "Reference",
+          "optional": true,
+          "default": "Null",
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "hiring",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "price_change_own",
+          "value_type": {
+            "Integer": {
+              "min": 1,
+              "max": 10
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 1,
+              "high": 10
+            }
+          },
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    },
+    {
+      "name": "undertaker",
+      "version": 1,
+      "properties": [
+        {
+          "name": "gold",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    },
+    {
+      "name": "ages",
+      "version": 1,
+      "properties": [
+        {
+          "name": "from",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "births",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": 100000
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "deaths",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": 100000
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "need",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "hours",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        }
+      ]
+    },
+    {
+      "name": "person",
+      "version": 1,
+      "properties": [
+        {
+          "name": "born",
+          "value_type": {
+            "Integer": {
+              "min": null,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "home",
+          "value_type": "Reference",
+          "optional": true,
+          "default": "Null",
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "parent",
+          "value_type": "Reference",
+          "optional": true,
+          "default": "Null",
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    },
+    {
+      "name": "treasury",
+      "version": 1,
+      "properties": [
+        {
+          "name": "reserves",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "name": "labour",
+      "unit": "hour",
+      "nature": "Renewable",
+      "storable": false,
+      "transformable": true,
+      "transferable": true,
+      "location_dependent": false
+    },
+    {
+      "name": "beef",
+      "unit": "cut",
+      "nature": "Consumable",
+      "storable": true,
+      "transformable": true,
+      "transferable": true,
+      "location_dependent": false
+    },
+    {
+      "name": "capital",
+      "unit": "unit",
+      "nature": "Consumable",
+      "storable": true,
+      "transformable": true,
+      "transferable": true,
+      "location_dependent": false
+    }
+  ],
+  "initial": [
+    {
+      "entity_type": "household",
+      "count": 15,
+      "values": [
+        [
+          "hours",
+          {
+            "Integer": 8
+          }
+        ],
+        [
+          "need",
+          {
+            "Integer": 3
+          }
+        ],
+        [
+          "wanted",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "unmet",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "gold",
+          {
+            "Between": {
+              "low": 20000,
+              "high": 60000
+            }
+          }
+        ],
+        [
+          "wage",
+          {
+            "Between": {
+              "low": 40,
+              "high": 110
+            }
+          }
+        ],
+        [
+          "need_swing",
+          {
+            "Between": {
+              "low": 0,
+              "high": 1
+            }
+          }
+        ],
+        [
+          "reserve_own",
+          {
+            "Between": {
+              "low": 0,
+              "high": 6
+            }
+          }
+        ],
+        [
+          "wage_change_own",
+          {
+            "Between": {
+              "low": 1,
+              "high": 10
+            }
+          }
+        ]
+      ],
+      "stocks": [
+        [
+          "beef",
+          3
+        ]
+      ]
+    },
+    {
+      "entity_type": "household",
+      "count": 95,
+      "values": [
+        [
+          "hours",
+          {
+            "Integer": 8
+          }
+        ],
+        [
+          "need",
+          {
+            "Integer": 3
+          }
+        ],
+        [
+          "wanted",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "unmet",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "gold",
+          {
+            "Between": {
+              "low": 2000,
+              "high": 12000
+            }
+          }
+        ],
+        [
+          "wage",
+          {
+            "Between": {
+              "low": 40,
+              "high": 110
+            }
+          }
+        ],
+        [
+          "need_swing",
+          {
+            "Between": {
+              "low": 0,
+              "high": 1
+            }
+          }
+        ],
+        [
+          "reserve_own",
+          {
+            "Between": {
+              "low": 0,
+              "high": 6
+            }
+          }
+        ],
+        [
+          "wage_change_own",
+          {
+            "Between": {
+              "low": 1,
+              "high": 10
+            }
+          }
+        ]
+      ],
+      "stocks": [
+        [
+          "beef",
+          3
+        ]
+      ]
+    },
+    {
+      "entity_type": "household",
+      "count": 40,
+      "values": [
+        [
+          "hours",
+          {
+            "Integer": 8
+          }
+        ],
+        [
+          "need",
+          {
+            "Integer": 3
+          }
+        ],
+        [
+          "wanted",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "unmet",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "gold",
+          {
+            "Between": {
+              "low": 0,
+              "high": 800
+            }
+          }
+        ],
+        [
+          "wage",
+          {
+            "Between": {
+              "low": 40,
+              "high": 110
+            }
+          }
+        ],
+        [
+          "need_swing",
+          {
+            "Between": {
+              "low": 0,
+              "high": 1
+            }
+          }
+        ],
+        [
+          "reserve_own",
+          {
+            "Between": {
+              "low": 0,
+              "high": 6
+            }
+          }
+        ],
+        [
+          "wage_change_own",
+          {
+            "Between": {
+              "low": 1,
+              "high": 10
+            }
+          }
+        ]
+      ],
+      "stocks": [
+        [
+          "beef",
+          3
+        ]
+      ]
+    },
+    {
+      "entity_type": "ranch",
+      "count": 8,
+      "values": [
+        [
+          "price",
+          {
+            "Between": {
+              "low": 90,
+              "high": 140
+            }
+          }
+        ],
+        [
+          "gold",
+          {
+            "Integer": 12000
+          }
+        ],
+        [
+          "owner",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 0,
+              "over": 8
+            }
+          }
+        ],
+        [
+          "price_change_own",
+          {
+            "Between": {
+              "low": 1,
+              "high": 10
+            }
+          }
+        ]
+      ],
+      "stocks": [
+        [
+          "capital",
+          15
+        ]
+      ]
+    },
+    {
+      "entity_type": "undertaker",
+      "count": 1,
+      "values": [
+        [
+          "gold",
+          {
+            "Integer": 0
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "ages",
+      "count": 1,
+      "values": [
+        [
+          "from",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "births",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "deaths",
+          {
+            "Integer": 200
+          }
+        ],
+        [
+          "need",
+          {
+            "Integer": 2
+          }
+        ],
+        [
+          "hours",
+          {
+            "Integer": 0
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "ages",
+      "count": 1,
+      "values": [
+        [
+          "from",
+          {
+            "Integer": 20
+          }
+        ],
+        [
+          "births",
+          {
+            "Integer": 6000
+          }
+        ],
+        [
+          "deaths",
+          {
+            "Integer": 500
+          }
+        ],
+        [
+          "need",
+          {
+            "Integer": 3
+          }
+        ],
+        [
+          "hours",
+          {
+            "Integer": 8
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "ages",
+      "count": 1,
+      "values": [
+        [
+          "from",
+          {
+            "Integer": 65
+          }
+        ],
+        [
+          "births",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "deaths",
+          {
+            "Integer": 6000
+          }
+        ],
+        [
+          "need",
+          {
+            "Integer": 2
+          }
+        ],
+        [
+          "hours",
+          {
+            "Integer": 0
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "person",
+      "count": 120,
+      "values": [
+        [
+          "born",
+          {
+            "Between": {
+              "low": -20000,
+              "high": -7300
+            }
+          }
+        ],
+        [
+          "home",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 0,
+              "over": 120
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "person",
+      "count": 30,
+      "values": [
+        [
+          "born",
+          {
+            "Between": {
+              "low": -29000,
+              "high": -23500
+            }
+          }
+        ],
+        [
+          "home",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 120,
+              "over": 30
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "person",
+      "count": 70,
+      "values": [
+        [
+          "born",
+          {
+            "Between": {
+              "low": -7100,
+              "high": 0
+            }
+          }
+        ],
+        [
+          "home",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 0,
+              "over": 120
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "treasury",
+      "count": 1,
+      "values": [
+        [
+          "reserves",
+          {
+            "Integer": 0
+          }
+        ]
+      ],
+      "stocks": []
+    }
+  ],
+  "calendar": {
+    "unit": "day",
+    "periods": [
+      {
+        "name": "month",
+        "ticks": 30
+      },
+      {
+        "name": "year",
+        "ticks": 360
+      }
+    ]
+  },
+  "phases": [
+    "demographics",
+    "policy",
+    "information",
+    "planning",
+    "production",
+    "allocation",
+    "settlement",
+    "insolvency",
+    "consumption"
+  ],
+  "seed": 7,
+  "purpose": "The wild west town after a state arrives: it taxes the richest households and pays the poorest an allowance.",
+  "rules": [
+    {
+      "id": "alarm",
+      "name": "Hoarding",
+      "description": "A household expecting to go short by a cut of beef a day keeps 6 cuts in store.",
+      "active": true,
+      "phase": "information",
+      "priority": 1,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "shortfall_expected",
+        "compare": ">=",
+        "value": 100
+      },
+      "then": {
+        "property": "reserve_own",
+        "action": "at_least",
+        "value": 6
+      }
+    },
+    {
+      "id": "calm",
+      "name": "Calm down",
+      "description": "A household expecting to be fed keeps at most 3 cuts.",
+      "active": true,
+      "phase": "information",
+      "priority": 0,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "shortfall_expected",
+        "compare": "<",
+        "value": 25
+      },
+      "then": {
+        "property": "reserve_own",
+        "action": "at_most",
+        "value": 3
+      }
+    },
+    {
+      "id": "tax-1",
+      "name": "Tax bracket 1",
+      "description": "A household holding more than 20000 gold pays 800 a day (the lowest bracket).",
+      "active": true,
+      "phase": "settlement",
+      "priority": 1,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 20000
+      },
+      "then": {
+        "property": "gold",
+        "action": "add",
+        "value": -800
+      }
+    },
+    {
+      "id": "tax-1-record",
+      "name": "Tax bracket 1 (record)",
+      "description": "Adds the same amount to `tax_paid`, so the charts show it.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 1,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 20000
+      },
+      "then": {
+        "property": "tax_paid",
+        "action": "add",
+        "value": 800
+      }
+    },
+    {
+      "id": "tax-2",
+      "name": "Tax bracket 2",
+      "description": "A household holding more than 40000 gold pays 1600 a day instead of the bracket below.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 2,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 40000
+      },
+      "then": {
+        "property": "gold",
+        "action": "add",
+        "value": -1600
+      }
+    },
+    {
+      "id": "tax-2-record",
+      "name": "Tax bracket 2 (record)",
+      "description": "Adds the same amount to `tax_paid`, so the charts show it.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 2,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 40000
+      },
+      "then": {
+        "property": "tax_paid",
+        "action": "add",
+        "value": 1600
+      }
+    },
+    {
+      "id": "tax-3",
+      "name": "Tax bracket 3",
+      "description": "A household holding more than 80000 gold pays 3200 a day instead of the bracket below.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 3,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 80000
+      },
+      "then": {
+        "property": "gold",
+        "action": "add",
+        "value": -3200
+      }
+    },
+    {
+      "id": "tax-3-record",
+      "name": "Tax bracket 3 (record)",
+      "description": "Adds the same amount to `tax_paid`, so the charts show it.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 3,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 80000
+      },
+      "then": {
+        "property": "tax_paid",
+        "action": "add",
+        "value": 3200
+      }
+    },
+    {
+      "id": "tax-4",
+      "name": "Tax bracket 4",
+      "description": "A household holding more than 160000 gold pays 6400 a day instead of the bracket below.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 4,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 160000
+      },
+      "then": {
+        "property": "gold",
+        "action": "add",
+        "value": -6400
+      }
+    },
+    {
+      "id": "tax-4-record",
+      "name": "Tax bracket 4 (record)",
+      "description": "Adds the same amount to `tax_paid`, so the charts show it.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 4,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 160000
+      },
+      "then": {
+        "property": "tax_paid",
+        "action": "add",
+        "value": 6400
+      }
+    },
+    {
+      "id": "tax-5",
+      "name": "Tax bracket 5",
+      "description": "A household holding more than 320000 gold pays 12800 a day instead of the bracket below.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 5,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 320000
+      },
+      "then": {
+        "property": "gold",
+        "action": "add",
+        "value": -12800
+      }
+    },
+    {
+      "id": "tax-5-record",
+      "name": "Tax bracket 5 (record)",
+      "description": "Adds the same amount to `tax_paid`, so the charts show it.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 5,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 320000
+      },
+      "then": {
+        "property": "tax_paid",
+        "action": "add",
+        "value": 12800
+      }
+    },
+    {
+      "id": "tax-6",
+      "name": "Tax bracket 6",
+      "description": "A household holding more than 640000 gold pays 25600 a day instead of the bracket below.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 6,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 640000
+      },
+      "then": {
+        "property": "gold",
+        "action": "add",
+        "value": -25600
+      }
+    },
+    {
+      "id": "tax-6-record",
+      "name": "Tax bracket 6 (record)",
+      "description": "Adds the same amount to `tax_paid`, so the charts show it.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 6,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 640000
+      },
+      "then": {
+        "property": "tax_paid",
+        "action": "add",
+        "value": 25600
+      }
+    },
+    {
+      "id": "tax-7",
+      "name": "Tax bracket 7",
+      "description": "A household holding more than 1280000 gold pays 51200 a day instead of the bracket below.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 7,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 1280000
+      },
+      "then": {
+        "property": "gold",
+        "action": "add",
+        "value": -51200
+      }
+    },
+    {
+      "id": "tax-7-record",
+      "name": "Tax bracket 7 (record)",
+      "description": "Adds the same amount to `tax_paid`, so the charts show it.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 7,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": ">",
+        "value": 1280000
+      },
+      "then": {
+        "property": "tax_paid",
+        "action": "add",
+        "value": 51200
+      }
+    },
+    {
+      "id": "aid",
+      "name": "Allowance for the poor",
+      "description": "A household holding less than 600 gold gets 400 a day.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 0,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": "<",
+        "value": 600
+      },
+      "then": {
+        "property": "gold",
+        "action": "add",
+        "value": 400
+      }
+    },
+    {
+      "id": "aid-record",
+      "name": "Allowance for the poor (record)",
+      "description": "Adds the same amount to `aid_received`, so the charts show it.",
+      "active": true,
+      "phase": "settlement",
+      "priority": 0,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "gold",
+        "compare": "<",
+        "value": 600
+      },
+      "then": {
+        "property": "aid_received",
+        "action": "add",
+        "value": 400
+      }
+    }
+  ]
+}
