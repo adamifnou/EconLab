@@ -29,3 +29,5 @@ This is the protocol's prerequisite for ticket 39 (item 13).
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress
+
+- `Model::save` leaves out null parameters, so adding the optional `at` (null means `end`) keeps `village.final` byte-identical. Load fills them back in.
