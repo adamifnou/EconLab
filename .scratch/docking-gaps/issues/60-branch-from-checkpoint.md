@@ -32,3 +32,4 @@ P7 (protocol §7.7, after Lengnick p.114) runs 20 histories. From a recession mo
 ## Progress
 
 - [x] 1. A branch under the checkpoint's own seed matches the uninterrupted run (`Model::branch`).
+- [x] 2. Branches under different seeds are equal at the branch tick and differ after it (passed at once; kept, it fails if the seed is ignored).

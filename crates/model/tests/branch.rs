@@ -80,3 +80,20 @@ fn a_branch_under_the_checkpoints_own_seed_matches_the_uninterrupted_run() {
 
     assert_eq!(branch.save().unwrap(), whole.save().unwrap());
 }
+
+#[test]
+fn branches_under_different_seeds_are_equal_at_the_branch_tick_and_differ_after_it() {
+    let mut whole = Model::start(manifest(7), &catalogue()).unwrap();
+    whole.step_days(3);
+    let checkpoint = whole.save().unwrap();
+
+    let mut first = Model::branch(&checkpoint, &catalogue(), 100).unwrap();
+    let mut second = Model::branch(&checkpoint, &catalogue(), 200).unwrap();
+    assert_eq!(first.tick(), 3);
+    assert_eq!(second.tick(), 3);
+    assert_eq!(first.snapshot(), second.snapshot());
+
+    first.step_days(5);
+    second.step_days(5);
+    assert_ne!(first.snapshot(), second.snapshot());
+}
