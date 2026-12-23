@@ -58,7 +58,7 @@ pub(crate) fn module() -> Module {
             let offset = period_offset(setup)?;
             let property = text(setup, "property")?;
             let issuer = text(setup, "issuer")?;
-            let holder = text(setup, "holder")?;
+            let kinds: Vec<String> = text(setup, "holder")?.split(',').map(str::to_string).collect();
             let amount = whole(setup, "amount")?;
             let every = text(setup, "every")?;
             // Null means 0: no proportional creation.
@@ -83,8 +83,8 @@ pub(crate) fn module() -> Module {
             }
             let world = setup.world();
             check::entity_type(world, &issuer, TOTALS, TOTALS)?;
-            for (at, kind) in holder.split(',').enumerate() {
-                if holder.split(',').take(at).any(|earlier| earlier == kind) {
+            for (at, kind) in kinds.iter().enumerate() {
+                if kinds[..at].contains(kind) {
                     return Err(format!("holder type {kind} is listed twice").into());
                 }
                 check::entity_type(world, kind, &[&property], &[])?;
@@ -132,7 +132,7 @@ pub(crate) fn module() -> Module {
                     if once.is_some_and(|only| only != tick.number()) {
                         return Ok(());
                     }
-                    policy(tick, bank, &holder, &property, amount, scale)
+                    policy(tick, bank, &kinds, &property, amount, scale)
                 }),
             });
             Ok(())
@@ -145,16 +145,13 @@ pub(crate) fn module() -> Module {
 fn policy(
     tick: &mut Tick<'_>,
     bank: EntityId,
-    holder: &str,
+    kinds: &[String],
     property: &str,
     amount: i64,
     scale: i64,
 ) -> Result<(), Failure> {
     // Types in the order listed, each in id order.
-    let holders: Vec<EntityId> = holder
-        .split(',')
-        .flat_map(|kind| active(tick, kind))
-        .collect();
+    let holders: Vec<EntityId> = kinds.iter().flat_map(|kind| active(tick, kind)).collect();
     if scale > 0 {
         return scale_up(tick, bank, &holders, property, scale);
     }
