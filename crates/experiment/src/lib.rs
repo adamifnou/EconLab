@@ -6,7 +6,7 @@ mod output;
 mod run;
 mod statistics;
 
-pub use branch::branch_seed;
+pub use branch::{branch_seed, run_branches};
 pub use experiment::{Experiment, ExperimentError, Override, Scenario, manifest_path};
 pub use run::{RunError, run, run_in_order};
 pub use statistics::{Distribution, Summary, gini, paired_differences};

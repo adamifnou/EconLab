@@ -4,7 +4,7 @@ use crate::experiment::{FlowChange, FlowSpec, Kind, Metric, Over, STATISTICS, To
 use crate::output;
 use crate::{Distribution, Experiment, ExperimentError};
 use econlab_kernel::{Change, EntityId, Event, Value, World};
-use econlab_model::{ManifestError, Model, Module};
+use econlab_model::{LoadError, ManifestError, Model, Module};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -27,6 +27,14 @@ pub enum RunError {
         seed: u64,
         reason: String,
     },
+    /// A branch could not be loaded from the checkpoint.
+    Load {
+        scenario: String,
+        seed: u64,
+        reason: LoadError,
+    },
+    /// A branched run needs at least one branch.
+    NoBranches,
     /// A total no longer fits a whole number.
     Overflow {
         scenario: String,
@@ -55,6 +63,17 @@ impl fmt::Display for RunError {
                     "scenario `{scenario}` seed {seed} did not start: {reason}"
                 )
             }
+            Self::Load {
+                scenario,
+                seed,
+                reason,
+            } => {
+                write!(
+                    f,
+                    "scenario `{scenario}` seed {seed} did not branch: {reason}"
+                )
+            }
+            Self::NoBranches => write!(f, "a branched run needs at least one branch"),
             Self::Overflow {
                 scenario,
                 seed,
@@ -113,6 +132,8 @@ pub fn run_in_order(
     let (rows, events): (Vec<_>, Vec<_>) = slots.into_iter().flatten().unzip();
     Ok(output::build(
         experiment,
+        output::metadata(experiment),
+        seeds.len(),
         rows,
         events.into_iter().flatten().collect(),
     ))
@@ -127,11 +148,23 @@ fn run_one(
     let manifest = experiment
         .manifest_for(scenario, seed)
         .map_err(RunError::Experiment)?;
-    let mut model = Model::start(manifest, catalogue).map_err(|reason| RunError::Start {
+    let model = Model::start(manifest, catalogue).map_err(|reason| RunError::Start {
         scenario: scenario.to_string(),
         seed,
         reason,
     })?;
+    observe(experiment, model, scenario, seed)
+}
+
+/// Steps a started model for the experiment's days, ticks counted from where the model is now,
+/// and records the metrics after every `every`-th of those days.
+pub(crate) fn observe(
+    experiment: &Experiment,
+    mut model: Model,
+    scenario: &str,
+    seed: u64,
+) -> Result<(Vec<Json>, Vec<Json>), RunError> {
+    let start = model.tick();
     let overflow = |metric: &Metric| RunError::Overflow {
         scenario: scenario.to_string(),
         seed,
@@ -140,7 +173,8 @@ fn run_one(
     let (mut rows, mut records) = (vec![], vec![]);
     // Per metric: what it has accumulated since its last row.
     let mut window = vec![0_i64; experiment.metrics.len()];
-    for tick in 1..=experiment.days {
+    for day in 1..=experiment.days {
+        let tick = start + day;
         model.step().map_err(|error| RunError::Step {
             scenario: scenario.to_string(),
             seed,
@@ -173,7 +207,7 @@ fn run_one(
                 .and_then(|d| held.checked_add(d))
                 .ok_or_else(|| overflow(metric))?;
         }
-        if !tick.is_multiple_of(experiment.every) {
+        if !day.is_multiple_of(experiment.every) {
             continue;
         }
         for (metric, held) in experiment.metrics.iter().zip(&mut window) {
