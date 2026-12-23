@@ -183,3 +183,44 @@ fn a_firm_with_no_vacancy_cuts_after_gamma_full_periods_and_a_vacancy_restarts_t
     assert!(moved["cut"] > 0, "every cut was 0");
     assert!(moved["raise"] > 0, "every raise was 0");
 }
+
+#[test]
+fn with_reset_a_firm_cuts_every_gamma_full_periods() {
+    let mut manifest = world_with(3, 0);
+    manifest
+        .modules
+        .last_mut()
+        .unwrap()
+        .parameters
+        .push(("reset".to_string(), Value::Boolean(true)));
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let mut before = vec![WAGE; FIRMS_WITH_VACANCY as usize];
+    let mut cut_total = 0;
+    // Cuts at the start of periods 4, 7 and 10; the count restarts after each.
+    let counts = [0, 1, 2, 0, 1, 2, 0, 1, 2, 0];
+    for (month, count) in counts.iter().enumerate() {
+        for _ in 0..MONTH {
+            model.step().unwrap();
+        }
+        let cut_period = [3, 6, 9].contains(&month);
+        for (index, was) in before.iter_mut().enumerate() {
+            let firm = id(index as u64 + 1);
+            let wage = number(model.world(), firm, "wage");
+            assert_eq!(
+                number(model.world(), firm, "full_periods"),
+                *count,
+                "period {}",
+                month + 1
+            );
+            let room = *was * DELTA_PPM / 1_000_000;
+            if cut_period {
+                assert!((0..=room).contains(&(*was - wage)), "cut {was} -> {wage}");
+                cut_total += *was - wage;
+            } else {
+                assert_eq!(wage, *was, "firm {} period {}", index + 1, month + 1);
+            }
+            *was = wage;
+        }
+    }
+    assert!(cut_total > 0, "every cut was 0");
+}
