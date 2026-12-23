@@ -91,3 +91,6 @@ pub use scenario::growth_village;
 mod clock;
 mod report;
 pub use report::{HeapSample, Plan, heap_explained, quick_report, render};
+
+mod wear;
+pub use wear::wear_speedup;

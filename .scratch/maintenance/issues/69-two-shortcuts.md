@@ -43,3 +43,4 @@ The ticket audit of 2026-12-20 found two `shortcut:` comments that no ticket cov
 - B1: `maths::survival_q62` gives qᵏ with 62 fraction bits. It never rises as k grows, and stays within the bound for k ≤ 7.
 - B2: `maths::worn_skipping` draws Binomial(n, wear/100,000) by skipping ahead to each worn unit, with one draw per worn unit. Mean and variance pass the 4-standard-error check.
 - B3: `maths::worn` uses the per-unit loop (`worn_each`) up to `WEAR_LOOP_MAX` = 10,000 units and skips ahead above that.
+- B4: the business wear step uses `maths::worn`. At 10⁷ units and wear 50, the benchmark (`econlab_bench::wear_speedup`) measures it at about 137× faster than the per-unit loop in a debug build. Both `shortcut:` comments are gone.

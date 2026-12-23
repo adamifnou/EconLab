@@ -4,8 +4,9 @@ use econlab_kernel::{EntityId, Process, Status, Tick, Value, ValueType, World};
 use econlab_model::{Category, Concept, Description, Module, Parameter, Setup};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, daily, integer, interface, optional_text_parameter,
-    period_offset, set_whole, text, text_parameter, whole, whole_parameter,
+    Failure, OVERFLOW, active, check, commit, daily, integer, interface, maths,
+    optional_text_parameter, period_offset, set_whole, text, text_parameter, whole,
+    whole_parameter,
 };
 
 /// A whole number from 0 to `max`, with no default.
@@ -235,8 +236,9 @@ struct Run {
     invest: i64,
 }
 
-/// One run: Wear, then Close, Pay and Found. Wear: each unit of capital wears out if its draw
-/// from the business's `wear` stream is below `wear`. Close: a business with less money than
+/// One run: Wear, then Close, Pay and Found. Wear: each unit of capital wears out with chance `wear` in
+/// 100,000, drawn from the business's `wear` stream: one draw per unit up to `maths::WEAR_LOOP_MAX`
+/// units, above that by skipping to each worn unit, so the cost follows the units worn. Close: a business with less money than
 /// `close_below` gives all it has to its owner, or else the recipient, and ends. Pay: a business
 /// pays what it holds above what tomorrow's hiring needs. Found: households found businesses.
 fn run(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
@@ -282,8 +284,6 @@ fn found(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
     Ok(())
 }
 
-/// shortcut: one draw per unit of capital, so a run costs the capital held, upgrade if a world
-/// holds capital in the millions.
 fn wear(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
     let chance = config.wear;
     if chance == 0 {
@@ -291,15 +291,7 @@ fn wear(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
     }
     for id in active(tick, &config.producer) {
         let held = tick.stock(id, &config.capital)?;
-        let mut worn = 0;
-        if chance >= 100_000 {
-            worn = held;
-        } else {
-            let mut draws = tick.random("wear").for_entity(id);
-            for _ in 0..held {
-                worn += i64::from(draws.between(0, 99_999)? < chance);
-            }
-        }
+        let worn = maths::worn(&mut tick.random("wear").for_entity(id), held, chance)?;
         if worn > 0 {
             let mut tx = tick.begin("wear", Some(id), &[], &[])?;
             tx.remove(id, &config.capital, worn)?;
