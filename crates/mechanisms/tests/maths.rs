@@ -418,3 +418,31 @@ fn tail_q63_stays_within_its_bound_of_exact_powers() {
         }
     }
 }
+
+/// worn_skipping's count equals a test-side search over `tail_q63` on the same draws: the
+/// uniform is (next_u64() >> 1) + 1, the gap is the largest g below 2^bitlen(left) with
+/// tail_q63(wear, g) >= u, found by greedy descending bits.
+#[test]
+fn worn_skipping_matches_a_search_over_tail_q63() {
+    for (seed, n, wear) in [(1u64, 50_000i64, 50i64), (2, 20_000, 999), (3, 30_000, 50_000), (4, 1_000_000, 1), (5, 15_000, 99_999)] {
+        let mut random = Random::new(seed, "wear");
+        let (mut worn, mut position) = (0i64, 0u64);
+        loop {
+            let u = (random.next_u64() >> 1) + 1;
+            let left = n as u64 - position;
+            let mut gap = 0u64;
+            for bit in (0..u64::BITS - left.leading_zeros()).rev() {
+                if maths::tail_q63(wear, gap + (1 << bit)) >= u {
+                    gap += 1 << bit;
+                }
+            }
+            position += gap + 1;
+            if position > n as u64 {
+                break;
+            }
+            worn += 1;
+        }
+        let got = maths::worn_skipping(&mut Random::new(seed, "wear"), n, wear).unwrap();
+        assert_eq!(got, worn, "seed {seed}, n {n}, wear {wear}");
+    }
+}
