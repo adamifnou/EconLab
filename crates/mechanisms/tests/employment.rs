@@ -519,3 +519,16 @@ fn with_cut_period_and_no_cut_another_modules_wage_change_is_not_undone() {
     }
     assert_eq!(number(&model, 0, "wage"), 63);
 }
+
+#[test]
+fn employment_refuses_a_worker_type_without_jobless() {
+    let mut manifest = employment_manifest(60, 1_000, &[]);
+    common::without_property(&mut manifest, "worker", "jobless");
+    match Model::start(manifest, &catalogue()).err() {
+        Some(econlab_model::ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "employment");
+            assert!(reason.contains("jobless"), "{reason}");
+        }
+        other => panic!("expected an install refusal, got {other:?}"),
+    }
+}
