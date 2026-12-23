@@ -35,3 +35,5 @@ Build an opt-in rule, run at the start of the period:
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress
+
+- [x] 1. Raise: an open vacancy raises the wage by a step in [0, δ] from period 2; a firm without one stays put.
