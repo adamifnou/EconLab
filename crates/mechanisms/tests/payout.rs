@@ -232,3 +232,68 @@ fn a_buffer_too_big_to_compute_stops_the_run_with_an_error() {
     let stopped = (0..21).map(|_| model.step()).find(Result::is_err);
     assert!(stopped.is_some(), "the run went on");
 }
+
+fn refused_by_payout(manifest: Manifest) {
+    match Model::start(manifest, &catalogue()).err() {
+        Some(econlab_model::ManifestError::Install { module, .. }) => assert_eq!(module, "payout"),
+        other => panic!("expected an install refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn payout_refuses_one_type_as_both_holder_and_firm() {
+    let mut manifest = world(320, [40, 240], &[], 0);
+    let same = Value::String("firm".to_string());
+    common::set_parameter(&mut manifest, "payout", "holder", same);
+    refused_by_payout(manifest);
+}
+
+#[test]
+fn payout_refuses_a_weight_the_holder_type_lacks_or_that_is_not_a_whole_number() {
+    // "nothing" is not a property of a worker; "employer" is a reference.
+    for weight in ["nothing", "employer"] {
+        let mut manifest = world(320, [40, 240], &[], 0);
+        let named = Value::String(weight.to_string());
+        common::set_parameter(&mut manifest, "payout", "weight", named);
+        refused_by_payout(manifest);
+    }
+}
+
+fn install_closing(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(common::daily("close", "demographics", |tick| {
+        if tick.number() == 1 {
+            let mut tx = tick.begin("close", None, &[], &[])?;
+            tx.set_status(id(2), econlab_kernel::Status::Inactive)?;
+            tx.set_status(id(3), econlab_kernel::Status::Inactive)?;
+            common::finish(tx)?;
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+#[test]
+fn an_inactive_firm_pays_nothing_and_an_inactive_holder_gets_nothing_and_is_not_counted() {
+    // No employment. Firm 0 holds 200 (no buffer: no employees); firm 3 holds 500 but is
+    // inactive. Holders 1 (100) and 4 (0) are active; holder 2 (300) is inactive.
+    let mut manifest = world(200, [100, 300], &[(100, 500)], 0);
+    manifest.modules.retain(|used| used.id != "employment");
+    manifest.modules.push(uses("close"));
+    let mut modules = catalogue();
+    modules.push(common::module(
+        "close",
+        vec![],
+        vec![],
+        vec![],
+        install_closing,
+    ));
+    let mut model = Model::start(manifest, &modules).unwrap();
+    for _ in 0..21 {
+        model.step().unwrap();
+    }
+    let money = |entity| number(model.world(), id(entity), "money");
+    assert_eq!(
+        [money(0), money(1), money(2), money(3), money(4)],
+        [0, 300, 300, 500, 0]
+    );
+}
