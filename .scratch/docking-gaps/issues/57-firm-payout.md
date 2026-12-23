@@ -32,3 +32,5 @@ Build an opt-in `payout` rule, run at the end of the period after `employment` p
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress
+
+- [x] Worked example: buffer from the wage bill, profit pooled and split by money (`payout.rs`).
