@@ -4,8 +4,8 @@ use econlab_kernel::{Process, Tick, Value};
 use econlab_model::{Category, Concept, Description, Module};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, integer, optional_text, optional_text_parameter,
-    period_offset, set_whole, text, text_parameter, whole, whole_parameter,
+    Failure, active, check, commit, integer, optional_text, optional_text_parameter, period_offset,
+    set_whole, text, text_parameter, whole, whole_parameter,
 };
 
 pub(crate) fn module() -> Module {
@@ -23,9 +23,9 @@ pub(crate) fn module() -> Module {
             whole_parameter("cut_pct", 0, None),
         ],
         description: Description {
-            inputs: "Each worker's income, jobless and reservation_wage properties, the name of the worker type, the period `every`, with `at` that can only be `end` or null (`start` is refused), and `cut_pct`, the percentage κ from 0 to 100 by which a jobless worker cuts its reservation wage. It reads `income` and `jobless` after the wages are paid, so list it after `employment`.".to_string(),
+            inputs: "Each worker's income, jobless and reservation_wage properties, the name of the worker type, the period `every`, with `at` that can only be `end` or null (`start` is refused), and `cut_pct`, the percentage κ from 0 to 100 by which a jobless worker cuts its reservation wage. It reads `income` and `jobless` after the wages are paid, so list it after `employment`, and set `every` to employment's pay period so that `income` is the whole period's pay. If it is listed before `employment`, or `employment` is absent, the stale `income` and `jobless` are used.".to_string(),
             outputs: "Each active worker's reservation wage, set once each period.".to_string(),
-            constraints: "A reservation wage never falls below 1. A cut never raises it.".to_string(),
+            constraints: "A reservation wage never falls below 1. The cut floors at 1, so a jobless worker at 0 rises to 1.".to_string(),
             information: "Each worker sees only its own income, jobless flag and reservation wage.".to_string(),
             randomness: "Uses no random streams.".to_string(),
             failure: "Refuses to install if `at` is `start`, `cut_pct` is outside 0 to 100, the type is missing, or it lacks a whole-number `income` and `reservation_wage` (the latter required and writable) or a `jobless` flag. Stops the run with an error if an amount overflows.".to_string(),
@@ -76,10 +76,7 @@ fn adjust(tick: &mut Tick<'_>, worker: &str, cut_pct: i64) -> Result<(), Failure
         let next = if income > wage {
             income
         } else if tx.property(id, "jobless")? == Value::Boolean(true) {
-            let cut = i128::from(wage)
-                .checked_mul(i128::from(100 - cut_pct))
-                .ok_or(OVERFLOW)?
-                / 100;
+            let cut = i128::from(wage) * i128::from(100 - cut_pct) / 100;
             i64::try_from(cut)?.max(1)
         } else {
             wage
