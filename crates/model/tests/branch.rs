@@ -2,8 +2,8 @@
 
 use econlab_kernel::{EntityType, Resource, ResourceNature, Value, ValueType};
 use econlab_model::{
-    Category, EntityGroup, Manifest, Model, Module, ModuleUse, Parameter, ParameterChange, Setup,
-    standard_phases,
+    Category, EntityGroup, LoadError, Manifest, Model, Module, ModuleUse, Parameter,
+    ParameterChange, Setup, standard_phases,
 };
 
 mod common;
@@ -149,4 +149,48 @@ fn branch_changed_with_nothing_changed_is_a_plain_branch_and_with_a_parameter_ch
     other.step_days(5);
     assert_eq!(unchanged.snapshot(), plain.snapshot());
     assert_ne!(other.snapshot(), plain.snapshot());
+}
+
+#[test]
+fn branch_changed_refuses_any_change_but_module_parameter_values() {
+    let mut whole = Model::start(manifest(7), &catalogue()).unwrap();
+    whole.step_days(3);
+    let checkpoint = whole.save().unwrap();
+    let same = Model::load(&checkpoint, &catalogue())
+        .unwrap()
+        .manifest()
+        .clone();
+
+    let mut seed = same.clone();
+    seed.seed = 8;
+    let mut version = same.clone();
+    version.modules[0].version = 2;
+    let mut added = same.clone();
+    added.modules.push(ModuleUse {
+        id: "other".to_string(),
+        version: 1,
+        parameters: vec![],
+    });
+    let mut removed = same.clone();
+    removed.modules.clear();
+    let mut farms = same.clone();
+    farms.initial[0].count = 4;
+
+    for (what, changed) in [
+        ("seed", seed),
+        ("version", version),
+        ("added", added),
+        ("removed", removed),
+        ("farms", farms),
+    ] {
+        let refused = Model::branch_changed(&checkpoint, &catalogue(), 100, &changed);
+        assert!(
+            matches!(refused, Err(LoadError::NotAParameterChange)),
+            "{what} was not refused"
+        );
+    }
+
+    let mut parameter = same;
+    parameter.modules[0].parameters = vec![("max".to_string(), Value::Integer(5))];
+    assert!(Model::branch_changed(&checkpoint, &catalogue(), 100, &parameter).is_ok());
 }
