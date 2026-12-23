@@ -42,3 +42,4 @@ The ticket audit of 2026-12-20 found two `shortcut:` comments that no ticket cov
 - A: a manifest with an empty phase name, or one containing `/`, is refused with `ManifestError::BadPhase` naming it. The shortcut in `rules.rs` is removed.
 - B1: `maths::survival_q62` gives qᵏ with 62 fraction bits. It never rises as k grows, and stays within the bound for k ≤ 7.
 - B2: `maths::worn_skipping` draws Binomial(n, wear/100,000) by skipping ahead to each worn unit, with one draw per worn unit. Mean and variance pass the 4-standard-error check.
+- B3: `maths::worn` uses the per-unit loop (`worn_each`) up to `WEAR_LOOP_MAX` = 10,000 units and skips ahead above that.

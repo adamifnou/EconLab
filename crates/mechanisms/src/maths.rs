@@ -191,3 +191,31 @@ fn mul_q64(a: u128, b: u128) -> u128 {
     // a = hi*2^32 + lo, so a*b>>64 = (hi*b >> 32) + (lo*b >> 64) without overflow (b <= 2^64).
     ((hi * b) >> 32) + ((lo * b) >> 64)
 }
+
+/// Up to this many units, `worn` draws once per unit; above it, it skips ahead.
+pub const WEAR_LOOP_MAX: i64 = 10_000;
+
+/// How many of `n` units wear, one draw per unit, each worn with chance `wear` / 100_000.
+pub fn worn_each(random: &mut Random, n: i64, wear: i64) -> Result<i64, RandomError> {
+    let mut worn = 0;
+    for _ in 0..n {
+        worn += i64::from(random.between(0, 99_999)? < wear);
+    }
+    Ok(worn)
+}
+
+/// How many of `n` units wear, each with chance `wear` / 100_000: the unit loop for small `n`,
+/// skipping ahead for large.
+pub fn worn(random: &mut Random, n: i64, wear: i64) -> Result<i64, RandomError> {
+    if wear <= 0 {
+        return Ok(0);
+    }
+    if wear >= 100_000 {
+        return Ok(n);
+    }
+    if n <= WEAR_LOOP_MAX {
+        worn_each(random, n, wear)
+    } else {
+        worn_skipping(random, n, wear)
+    }
+}
