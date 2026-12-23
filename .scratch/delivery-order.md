@@ -1,51 +1,43 @@
 # Delivery order
 
-Decided 2026-12-20 by the economist on the user's delegation, after an audit of every ticket by the reviewer. One ticket per session, delivered with `/deliver`. When a ticket is resolved, take the next one whose blockers are all resolved.
+Revised 2026-12-24 after the audit by the reviewer (resolved tickets against the code) and the economist (open tickets against the SRS and the Lengnick protocol), approved by the user. It replaces the order of 2026-12-20. One ticket per session, delivered with `/deliver`. When a ticket is resolved, take the next one whose blockers are all resolved. Resolved tickets are no longer listed.
 
 ## The order
 
 | # | Ticket | Stream | Why here |
 |---|---|---|---|
-| 1 | 34 Gode–Sunder protocol | A | Writing only. Both papers are on hand. |
-| 2 | 54 Start or end of a period | B | Touches every module's `offset`. Land it first to avoid conflicts with 59, 47 and 46. |
-| 3 | 55 Whole-number maths | B | Shared by 41, 61, 62, 64 and 65. |
-| 3b | 68 Mean price, full information | B | No blocker. 41 and 70 read it. |
-| 4 | 56 Employment | B | 39, 40, 57, 58 and 61–65 build on it. |
-| 5 | 35 Double auction | A | |
-| 6 | 52 Runner outflows and inputs | C | |
-| 7 | 53 Event kinds | C | Stops a misspelt event name from silently recording 0. |
-| 8 | 36 Gode–Sunder replication | A | The first published docking result. |
-| 9 | 59 Proportional money creation | B | After 54: both change `issued_money.rs`. |
-| 10 | 57 Firm payout | B | |
-| 11 | 58 Reservation wages | B | Before 40, which uses its rule. |
-| 12 | 66 Expectations per period | B | |
-| 13 | 39 Expected-demand pricing | B | |
-| 14 | 40 Search | B | |
-| 15 | 61 Vacancy-driven wages | B | |
-| 16 | 62 Options on 39 | B | |
-| 17 | 63 Sequential purchases | B | |
-| 18 | 64 Seller search variants | B | |
-| 19 | 65 Job search variants | B | |
-| 20 | 71 Mean over known sellers | B | After 40. |
-| 21 | 67 Lengnick series | B | |
-| 22 | 51 Runner overrides | C | Touches runner code that 52 and 53 also change. |
-| 23 | 60 Branch from a checkpoint | C | |
-| 24 | 41 Household spending | B | Decided by the user (2026-12-20). Ready once 54 and 55 are resolved, so it may move up to any point after 55. |
-| 24b | 70 Village reads the plan | B | Straight after 41, so the existing models use the new spending rule. |
-| 25 | 42 Pattern report | | Blocked by 41. |
-| 26 | 43 Lengnick replication | | Needs everything above. |
-| 27 | 47 Zombie businesses | D | Not on the docking path: Lengnick has no firm exit. |
-| 28 | 46 Capital on closure | D | After 47. |
-| 29 | 45 Fiscal module | D | Lengnick has no state. |
+| 1 | 73 Wage event kinds | C | Fixes merged code: an experiment cannot name the wage modules' events. Small. |
+| 2 | 74 Wage raises survive the period cut | B | Fixes merged code (61 with 56's S4 option). The modules compose in any order; `at = start` becomes required. |
+| 3 | 40 Search | B | Unblocks the most (63, 64, 65, 71, 77). Settles the first-tick order, the storage of known sellers and the starting network. |
+| 4 | 39 Expected-demand pricing | B | Opens vacancies; 62 waits on it. |
+| 5 | 68 Mean price, full information | B | Small, no blocker. 41 and 70 read it. |
+| 6 | 41 Household spending | B | The top modelling fix; 63 reads its plan. |
+| 7 | 70 Village reads the plan | B | Straight after 41, so the existing models use the new spending rule. |
+| 8 | 66 Expectations per period | B | Small. Supplies d_old to 39 (ruled 2026-12-24). |
+| 9 | 63 Sequential purchases | B | After 40. |
+| 10 | 62 Options on 39 | B | After 39. |
+| 11 | 64 Seller search variants | B | After 40 and 63. |
+| 12 | 65 Job search variants | B | After 40. |
+| 13 | 71 Mean over known sellers | B | After 40 and 68. |
+| 14 | 77 Series read inside a period | B | After 39 and 40; 67 needs it. |
+| 15 | 67 Lengnick series | B | After 62, 63 and 77. |
+| 16 | 43 Lengnick replication | | Needs everything above. No longer waits on 42. |
+| 17 | 42 Pattern report | | Not on the docking path. |
+| 18 | 52 Runner outflows and inputs | C | |
+| 19 | 51 Runner overrides | C | After 42, as its own note says. |
+| 20 | 50 Newcomer defaults | | After 70. Branch `feature/50-varied-village-newcomer-defaults` holds its RED test (3f2187d). Start from it, don't delete it. |
+| 21 | 47 Zombie businesses | D | Not on the docking path: Lengnick has no firm exit. |
+| 22 | 46 Capital on closure | D | After 47. |
 
-Streams A (Gode–Sunder), B (Lengnick building blocks) and C (runner) are independent. Stream D is lowest priority.
+Streams B (Lengnick building blocks) and C (runner) are independent. Stream D is lowest priority.
+
+Deliver in any gap: 72 (experiment events check), 75 (guide sections, Light) and 76 (double auction newcomers).
+
+New tickets 73–77 were triaged and approved by the economist on 2026-12-24.
 
 ## Not in the order
 
 | Ticket | Why |
 |---|---|
-| 50 Newcomer defaults | Paused by the user until 39 and 41 land. Branch `feature/50-varied-village-newcomer-defaults` holds its RED test (3f2187d). Start from it, don't delete it. |
 | 31 Relative need variation | Deferred to Phase 5 by the economist. |
 | 44 Balance sheets | Needs the user's approval of the Phase 3 accounting ADR, which the user decided (2026-12-23) to draft after the docking. |
-
-69 (two shortcuts, `.scratch/maintenance/`) has no blockers and no deadline. Deliver it in any gap. Part A may go alone.

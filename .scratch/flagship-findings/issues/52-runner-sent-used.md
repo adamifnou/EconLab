@@ -64,5 +64,6 @@ Design, settled:
 2. Triaged and approved by the economist on the user's delegation (2026-12-20). Reason: outflows and inputs by type close the SRS 4.6 identity for each holder type, which the sector checks of the SFC work (roadmap item 4) need. Event-name checks need a new model-crate interface, so they move to ticket 53.
 3. Out of scope: a `decrease` flow for properties. In today's catalogue money is a property, and a property total cannot be reconciled from writes alone. Values set at creation are not changes, and nothing stops an entity from ending with a non-zero property. Money reconciliation therefore belongs with balance sheets (ticket 44).
 4. Priority: next after 50, before 37 and 42.
+5. Audit (economist and reviewer, 2026-12-24; approved by the user). The note "before 37 and 42" is stale; see `.scratch/delivery-order.md`.
 
 ## Progress

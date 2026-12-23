@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 **Level:** Standard
-**Blocked by:** 39, 41
+**Blocked by:** 70
 **SRS:** 4.3, 8.5, 17.2
 **Test seams:** `examples/varied-village.json` through `crates/bench/tests/varied_village.rs` (economist, 2026-12-19)
 **Test command:** `cargo test`
@@ -28,6 +28,7 @@ In `examples/varied-village.json`, every household created during a run asks a w
    - Known limitation: the ranges lag a market that has drifted. In the deflated flagship, a newcomer asking 75 would sell nothing for about 76 days. Anchoring newcomers on the market is a later imitation behaviour (ticket 30, decision 4); tickets 39 and 41 should stop the collapse that makes it bite.
 
 3. Paused by the user (2026-12-20) until 39 and 41 land. With the new ranges, seed 18 collapses to wage 1 by day 180, so `the_varied_village_runs_a_year_with_agents_that_differ` fails on "all wages equal". Seeds 1–6 collapse about as often with the old defaults (3 of 7 runs each way), so the cause is the known deflation fragility, not this change. Keep seed 18 and the test as they are.
+4. Audit (economist and reviewer, 2026-12-24; approved by the user). Blocked by 70 instead of 39 and 41: only 70 makes the villages spend from the plan.
 
 ## Progress
 

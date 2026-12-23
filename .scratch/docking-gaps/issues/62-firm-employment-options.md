@@ -37,5 +37,6 @@ All options. Defaults reproduce ticket 39 exactly.
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 items 4 and 6 (2026-12-20), on the user's request. Kept apart from ticket 39, so that 39 stays the general rule.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 3. **Order against ticket 61** (economist review of 61, 2026-12-24). `vacancy_wage` runs in phase `planning` on each period's first tick and reads the vacancies left at the end of the last period (protocol N2). Processes in one phase run in manifest order, so a hire decision in the same tick must come after it. Add a test: a vacancy opened at the start of a period does not raise that period's wage. The real wage-direction test, where wages rise until vacancies fill, belongs here or in the docking run.
+4. Audit (economist and reviewer, 2026-12-24; approved by the user). The full first-tick order is in ticket 40's decision. The S4 interaction with `employment` is ticket 74.
 
 ## Progress
