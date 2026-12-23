@@ -600,13 +600,22 @@ impl Experiment {
     /// The manifest one run of `scenario` starts from: the overrides applied and `seed` set.
     /// The runner passes it to `Model::start`.
     pub fn manifest_for(&self, scenario: &str, seed: u64) -> Result<Manifest, ExperimentError> {
+        let mut manifest = self.manifest.clone();
+        manifest.seed = seed;
+        self.apply_overrides(scenario, manifest)
+    }
+
+    /// `manifest` with the scenario's overrides applied.
+    pub(crate) fn apply_overrides(
+        &self,
+        scenario: &str,
+        mut manifest: Manifest,
+    ) -> Result<Manifest, ExperimentError> {
         let scenario = self
             .scenarios
             .iter()
             .find(|s| s.name == scenario)
             .ok_or_else(|| ExperimentError::UnknownScenario(scenario.to_string()))?;
-        let mut manifest = self.manifest.clone();
-        manifest.seed = seed;
         for over in &scenario.overrides {
             let used = manifest
                 .modules

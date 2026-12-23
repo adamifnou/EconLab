@@ -1,6 +1,6 @@
 # 60: Branch continuations from a checkpoint under a new seed
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (randomness)
 **Blocked by:** none
 **SRS:** 17.1, 17.2, 17.3
@@ -17,12 +17,12 @@ P7 (protocol §7.7, after Lengnick p.114) runs 20 histories. From a recession mo
 
 ## Acceptance criteria
 
-- [ ] A branch under the checkpoint's own seed matches the uninterrupted run exactly.
-- [ ] Two branches under different seeds match up to the branch tick and differ after it.
-- [ ] The unchanged branch of a pair equals a plain branch under the same seed. The changed branch matches it up to the change tick.
-- [ ] A change to anything but manifest parameters is refused.
-- [ ] The same label and index give the same seed on any platform.
-- [ ] The runner's output records parent, branch tick and seed.
+- [x] A branch under the checkpoint's own seed matches the uninterrupted run exactly.
+- [x] Two branches under different seeds match up to the branch tick and differ after it.
+- [x] The unchanged branch of a pair equals a plain branch under the same seed. The changed branch matches it up to the change tick.
+- [x] A change to anything but manifest parameters is refused.
+- [x] The same label and index give the same seed on any platform.
+- [x] The runner's output records parent, branch tick and seed.
 
 ## Decisions
 
@@ -30,3 +30,12 @@ P7 (protocol §7.7, after Lengnick p.114) runs 20 histories. From a recession mo
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress
+
+- [x] 1. A branch under the checkpoint's own seed matches the uninterrupted run (`Model::branch`).
+- [x] 2. Branches under different seeds are equal at the branch tick and differ after it (passed at once; kept, it fails if the seed is ignored).
+- [x] 3. `Model::branch_changed` starts from a changed manifest, equals a plain branch until load, and returns its `ParameterChange`s.
+- [x] 4. `branch_changed` refuses any difference but module parameter values (`LoadError::NotAParameterChange`).
+- [x] 5. `branch_seed(label, i)` is `hash_text("label/i")`, pinned to a literal.
+- [x] 6. `run_branches` runs every scenario from a checkpoint under each branch seed and records parent, branch tick, label, seeds and parameter changes.
+- [x] Review: an unloadable checkpoint is refused naming the checkpoint; zero branches refused.
+- [x] Review: a branched run's metadata lists the checkpoint's modules.

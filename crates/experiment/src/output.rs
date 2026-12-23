@@ -13,11 +13,17 @@ Percentiles and the median are nearest rank: an even count gives the lower middl
 
 /// `runs[i]` holds run `i`'s rows (`i = scenario_index * seeds + seed_index`); every run has the
 /// same rows in the same layout.
-pub(crate) fn build(experiment: &Experiment, runs: Vec<Vec<Json>>, events: Vec<Json>) -> String {
-    let summaries = summaries(experiment, &runs);
+pub(crate) fn build(
+    experiment: &Experiment,
+    metadata: Json,
+    seeds: usize,
+    runs: Vec<Vec<Json>>,
+    events: Vec<Json>,
+) -> String {
+    let summaries = summaries(experiment, seeds, &runs);
     let rows: Vec<Json> = runs.into_iter().flatten().collect();
     let mut output = json!({
-        "metadata": metadata(experiment),
+        "metadata": metadata,
         "note": NOTE,
         "rows": rows,
         "summaries": summaries,
@@ -29,7 +35,7 @@ pub(crate) fn build(experiment: &Experiment, runs: Vec<Vec<Json>>, events: Vec<J
 }
 
 /// What a reader needs to reproduce the run; nothing that changes between identical reruns.
-fn metadata(experiment: &Experiment) -> Json {
+pub(crate) fn metadata(experiment: &Experiment) -> Json {
     let modules: Vec<Json> = experiment
         .manifest
         .modules
@@ -71,9 +77,8 @@ fn scenarios(experiment: &Experiment) -> Vec<Json> {
 }
 
 /// Per scenario, then per tick and metric in row order, across seeds; null values are skipped.
-fn summaries(experiment: &Experiment, runs: &[Vec<Json>]) -> Vec<Json> {
+fn summaries(experiment: &Experiment, seeds: usize, runs: &[Vec<Json>]) -> Vec<Json> {
     let scenarios = experiment.scenarios();
-    let seeds = experiment.seeds().len();
     let baseline = scenarios.iter().position(|s| *s == experiment.baseline);
     // One value per seed at position `at` of scenario `scenario`'s rows.
     let values = |scenario: usize, at: usize| -> Vec<Option<f64>> {
