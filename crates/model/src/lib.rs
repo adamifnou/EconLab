@@ -9,6 +9,7 @@ mod model;
 mod module;
 mod rules;
 
+pub use checkpoint::ParameterChange;
 pub use describe::describe_model;
 pub use error::{LoadError, ManifestError};
 pub use manifest::{Between, Category, EntityGroup, GroupValue, Manifest, ModuleUse, Spread};

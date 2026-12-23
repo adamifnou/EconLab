@@ -33,3 +33,4 @@ P7 (protocol §7.7, after Lengnick p.114) runs 20 histories. From a recession mo
 
 - [x] 1. A branch under the checkpoint's own seed matches the uninterrupted run (`Model::branch`).
 - [x] 2. Branches under different seeds are equal at the branch tick and differ after it (passed at once; kept, it fails if the seed is ignored).
+- [x] 3. `Model::branch_changed` starts from a changed manifest, equals a plain branch until load, and returns its `ParameterChange`s.
