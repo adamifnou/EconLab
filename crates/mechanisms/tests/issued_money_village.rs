@@ -114,3 +114,68 @@ fn money_held_equals_issued_less_destroyed_when_withdrawing_from_households() {
     let bank = of_type(model.world(), "bank")[0];
     assert!(number(model.world(), bank, "destroyed") > 0);
 }
+
+/// Every property and stock of every entity that is not the bank, by id.
+fn village_state(model: &Model) -> Vec<String> {
+    let world = model.world();
+    let resources: Vec<&str> = model
+        .manifest()
+        .resources
+        .iter()
+        .map(|r| r.name.as_str())
+        .collect();
+    world
+        .entity_ids()
+        .filter(|id| world.type_name(*id) != Ok("bank"))
+        .map(|id| {
+            let kind = world.type_name(id).unwrap();
+            let props: Vec<String> = world
+                .entity_type(kind)
+                .unwrap()
+                .properties
+                .iter()
+                .map(|p| common::show(&world.property(id, &p.name).unwrap()))
+                .collect();
+            let stocks: Vec<String> = resources
+                .iter()
+                .map(|r| format!("{:?}", world.stock(id, r)))
+                .collect();
+            format!("{id:?} {kind} {:?} {props:?} {stocks:?}", world.status(id))
+        })
+        .collect()
+}
+
+#[test]
+fn issued_money_with_nothing_to_issue_runs_the_village_exactly_like_fixed_money() {
+    let mut fixed = Model::start(econlab_mechanisms::money_village(), &catalogue()).unwrap();
+    let idle = |extra: &[(&str, i64)], amount: i64| {
+        let mut manifest = issued_village("household", amount);
+        for (name, value) in extra {
+            common::set_parameter(&mut manifest, "issued_money", name, Value::Integer(*value));
+        }
+        Model::start(manifest, &catalogue()).unwrap()
+    };
+    let mut others = [
+        ("amount 0", idle(&[], 0)),
+        ("scale_ppm 0", idle(&[("scale_ppm", 0)], 0)),
+        ("once past the end", idle(&[("once", 400)], 10)),
+    ];
+    for (label, model) in &others {
+        assert_eq!(
+            village_state(&fixed),
+            village_state(model),
+            "{label}, start"
+        );
+    }
+    for day in 1..=365_u64 {
+        assert_eq!(fixed.step(), Ok(day));
+        for (label, model) in others.iter_mut() {
+            assert_eq!(model.step(), Ok(day), "{label}");
+            assert_eq!(
+                village_state(&fixed),
+                village_state(model),
+                "{label}, day {day}"
+            );
+        }
+    }
+}

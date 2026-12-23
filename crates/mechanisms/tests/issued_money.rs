@@ -196,6 +196,63 @@ fn holders_of_two_types_are_both_scaled_and_both_get_equal_shares() {
     assert_eq!(everyones_money(model.world()), [1, 1, 1, 1]);
 }
 
+/// Households and firms with varied balances, scaled by 37% a day.
+fn scaled_daily(seed: u64) -> Model {
+    let mut parameters = policy("household,firm", 0, "day");
+    parameters.push(("scale_ppm".to_string(), Value::Integer(370_000)));
+    let mut manifest = world_of(
+        vec![
+            holders("household", 1, 1001),
+            holders("firm", 1, 3),
+            holders("household", 1, 0),
+            holders("firm", 1, 999_999),
+        ],
+        parameters,
+    );
+    manifest.entity_types.push(common::holder_type("firm"));
+    manifest.seed = seed;
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    model.take_events();
+    model
+}
+
+#[test]
+fn scaling_every_day_keeps_supply_equal_to_issued_and_is_the_same_for_the_same_seed() {
+    let mut runs = [scaled_daily(5), scaled_daily(5)];
+    let mut all_events = [vec![], vec![]];
+    for day in 1..=6_u64 {
+        for (model, kept) in runs.iter_mut().zip(all_events.iter_mut()) {
+            let bank = model.world().entity_ids().next().unwrap();
+            let held_before: i64 = everyones_money(model.world()).iter().sum();
+            let issued_before = number(model.world(), bank, "issued");
+            assert_eq!(model.step(), Ok(day));
+            let held: i64 = everyones_money(model.world()).iter().sum();
+            let issued = number(model.world(), bank, "issued");
+            assert_eq!(held - held_before, issued - issued_before, "day {day}");
+            assert!(issued > issued_before, "day {day}");
+            assert_eq!(held, issued, "day {day}");
+            let events = model.take_events();
+            assert_eq!(issues(&events).len(), 1, "day {day}");
+            let created: i64 = property_changes(&events[0])
+                .iter()
+                .filter(|c| c.1 == "money")
+                .map(|c| match (&c.2, &c.3) {
+                    (Value::Integer(a), Value::Integer(b)) => b - a,
+                    other => panic!("{other:?}"),
+                })
+                .sum();
+            assert_eq!(created, issued - issued_before, "day {day}");
+            kept.extend(events);
+        }
+        assert_eq!(
+            common::observe(&runs[0]),
+            common::observe(&runs[1]),
+            "day {day}"
+        );
+    }
+    assert_eq!(all_events[0], all_events[1]);
+}
+
 thread_local! {
     static DRAWN:std::cell::Cell<i64> = const { std::cell::Cell::new(-1) };
     /// The stream and the highest value the probe draws on day 1.
@@ -698,6 +755,35 @@ fn amounts_near_the_i64_limit_work_and_passing_it_is_a_step_error() {
     assert_eq!(model.take_events().len(), 1);
     assert_eq!(model.step(), Ok(2));
     assert!(model.take_events().is_empty());
+}
+
+#[test]
+fn scaling_a_holder_past_the_i64_limit_is_a_step_error_that_changes_nothing() {
+    let mut parameters = policy("household", 0, "day");
+    parameters.push(("scale_ppm".to_string(), Value::Integer(1_000_000)));
+    let manifest = world_of(
+        vec![
+            holders("household", 1, 10),
+            holders("household", 1, i64::MAX / 2 + 1),
+        ],
+        parameters,
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.take_events();
+    assert_stopped_at(model.step(), 1);
+    assert_eq!(model.tick(), 0);
+    assert_eq!(households_money(&model), [10, i64::MAX / 2 + 1]);
+    assert_eq!(number(model.world(), ids[0], "issued"), i64::MAX / 2 + 11);
+    assert!(model.take_events().is_empty());
+
+    // Doubling i64::MAX / 2 (which is 2^62 - 1) just fits.
+    let mut parameters = policy("household", 0, "day");
+    parameters.push(("scale_ppm".to_string(), Value::Integer(1_000_000)));
+    let manifest = world_of(vec![holders("household", 1, i64::MAX / 2)], parameters);
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(households_money(&model), [i64::MAX - 1]);
 }
 
 #[test]
