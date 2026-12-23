@@ -193,6 +193,8 @@ pub enum LoadError {
     Unreadable(String),
     Manifest(ManifestError),
     Restore(RestoreError),
+    /// A changed manifest differs from the checkpoint's in more than module parameter values.
+    NotAParameterChange,
 }
 
 impl fmt::Display for LoadError {
@@ -206,6 +208,10 @@ impl fmt::Display for LoadError {
             Self::Unreadable(reason) => write!(f, "the checkpoint cannot be read: {reason}"),
             Self::Manifest(error) => write!(f, "the saved manifest is refused: {error}"),
             Self::Restore(error) => write!(f, "the saved state is refused: {error}"),
+            Self::NotAParameterChange => write!(
+                f,
+                "the changed manifest differs from the checkpoint's in more than module parameter values"
+            ),
         }
     }
 }

@@ -102,34 +102,63 @@ impl Model {
 
     /// Starts the saved manifest, then replaces its day 0 with the saved state.
     pub fn load(text: &str, catalogue: &[Module]) -> Result<Model, LoadError> {
-        Model::open(text, catalogue, None, None).map(|(model, _)| model)
+        let saved = Saved::parse(text)?;
+        Model::resume(saved.manifest.clone(), &saved.state, catalogue)
     }
 
     /// Loads the checkpoint, then continues under `seed`: every draw after its tick uses it.
     pub fn branch(text: &str, catalogue: &[Module], seed: u64) -> Result<Model, LoadError> {
-        Model::open(text, catalogue, Some(seed), None).map(|(model, _)| model)
+        let saved = Saved::parse(text)?;
+        let manifest = Manifest {
+            seed,
+            ..saved.manifest
+        };
+        Model::resume(manifest, &saved.state, catalogue)
     }
 
     /// Branches from `changed` instead of the checkpoint's own manifest, and lists what differs
-    /// in module parameters. Other differences are not yet checked.
+    /// in module parameters. Refused if anything else differs.
     pub fn branch_changed(
         text: &str,
         catalogue: &[Module],
         seed: u64,
         changed: &Manifest,
     ) -> Result<(Model, Vec<ParameterChange>), LoadError> {
-        let (model, saved) = Model::open(text, catalogue, Some(seed), Some(changed.clone()))?;
-        let differences = parameter_changes(&saved, model.manifest());
+        let saved = Saved::parse(text)?;
+        let without_parameters = |manifest: &Manifest| {
+            let mut manifest = manifest.clone();
+            for module in &mut manifest.modules {
+                module.parameters.clear();
+            }
+            manifest
+        };
+        if without_parameters(changed) != without_parameters(&saved.manifest) {
+            return Err(LoadError::NotAParameterChange);
+        }
+        // The resolved manifest of the checkpoint is what a change is measured against.
+        let original = Model::start(saved.manifest, catalogue).map_err(LoadError::Manifest)?;
+        let manifest = Manifest {
+            seed,
+            ..changed.clone()
+        };
+        let model = Model::resume(manifest, &saved.state, catalogue)?;
+        let differences = parameter_changes(original.manifest(), model.manifest());
         Ok((model, differences))
     }
 
-    /// Returns the model and the manifest the checkpoint was saved with.
-    fn open(
-        text: &str,
+    fn resume(
+        manifest: Manifest,
+        state: &Snapshot,
         catalogue: &[Module],
-        seed: Option<u64>,
-        changed: Option<Manifest>,
-    ) -> Result<(Model, Manifest), LoadError> {
+    ) -> Result<Model, LoadError> {
+        let mut model = Model::start(manifest, catalogue).map_err(LoadError::Manifest)?;
+        model.restore(state).map_err(LoadError::Restore)?;
+        Ok(model)
+    }
+}
+
+impl Saved {
+    fn parse(text: &str) -> Result<Saved, LoadError> {
         let (first, body) = text.split_once('\n').ok_or(LoadError::NotACheckpoint)?;
         let [MAGIC, version, sum] = first.split(' ').collect::<Vec<_>>()[..] else {
             return Err(LoadError::NotACheckpoint);
@@ -140,19 +169,6 @@ impl Model {
         if sum != checksum(body.as_bytes()) {
             return Err(LoadError::Damaged);
         }
-        let saved: Saved =
-            serde_json::from_str(body).map_err(|error| LoadError::Unreadable(error.to_string()))?;
-        // The resolved manifest of the checkpoint is what a change is measured against.
-        let original = Model::start(saved.manifest.clone(), catalogue)
-            .map_err(LoadError::Manifest)?
-            .manifest()
-            .clone();
-        let mut manifest = changed.unwrap_or(saved.manifest);
-        if let Some(seed) = seed {
-            manifest.seed = seed;
-        }
-        let mut model = Model::start(manifest, catalogue).map_err(LoadError::Manifest)?;
-        model.restore(&saved.state).map_err(LoadError::Restore)?;
-        Ok((model, original))
+        serde_json::from_str(body).map_err(|error| LoadError::Unreadable(error.to_string()))
     }
 }
