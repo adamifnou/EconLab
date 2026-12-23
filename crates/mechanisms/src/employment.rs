@@ -121,6 +121,10 @@ fn work(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
             set_whole(&mut tx, firm, "wage", usual)?;
         }
     }
+    let mut staff: Vec<(EntityId, i64)> = active(&tx, &names.firm)
+        .into_iter()
+        .map(|firm| (firm, 0))
+        .collect();
     for id in active(&tx, &names.worker) {
         let mut worked = if first {
             0
@@ -130,6 +134,9 @@ fn work(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
         let mut jobless = !first && tx.property(id, "jobless")? == Value::Boolean(true);
         if let Some(employer) = employer_of(&tx, id, &names.firm)? {
             worked = worked.checked_add(1).ok_or(OVERFLOW)?;
+            if let Some((_, count)) = staff.iter_mut().find(|(firm, _)| *firm == employer) {
+                *count += 1;
+            }
             let hours = integer(&tx, id, "hours")?;
             if hours > 0 {
                 tx.add(id, &names.labour, hours)?;
@@ -142,6 +149,9 @@ fn work(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
         if tx.property(id, "jobless")? != Value::Boolean(jobless) {
             tx.set_property(id, "jobless", Value::Boolean(jobless))?;
         }
+    }
+    for (firm, count) in staff {
+        set_whole(&mut tx, firm, "employees", count)?;
     }
     commit(tx)
 }

@@ -45,3 +45,4 @@ Who hires, fires or searches is decided by tickets 39, 40, 62 and 65, not here.
 - [x] 3. Pro-rata pay for part of a period (test passed on arrival; kept).
 - [x] 4. Can't pay: equal split of money, wage cut to max(split,1) in a `wage_cut` event.
 - [x] 5. `cut` = "period" restores `usual_wage` on the next period's first tick.
+- [x] 6. Firm `employees` kept equal to its linked workers.
