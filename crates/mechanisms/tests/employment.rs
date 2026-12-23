@@ -141,3 +141,59 @@ fn a_worker_linked_for_7_of_21_ticks_at_wage_60_is_paid_20() {
     assert_eq!(number(&model, 1, "income"), 20);
     assert!(flag(&model, 1, "jobless"));
 }
+
+fn two_linked(money: i64) -> Model {
+    let worker = || Worker {
+        hours: 8,
+        employer: Some(0),
+    };
+    let manifest = employment_manifest(60, money, &[worker(), worker()]);
+    Model::start(manifest, &catalogue()).unwrap()
+}
+
+/// The (before, after) of the firm's `wage` in each `wage_cut` event of the last tick.
+fn wage_cuts(model: &mut Model) -> Vec<(Value, Value)> {
+    model
+        .take_events()
+        .iter()
+        .filter(|event| event.info.kind == "wage_cut")
+        .flat_map(|event| event.changes.iter())
+        .filter_map(|change| match change {
+            Change::Property {
+                entity,
+                name,
+                before,
+                after,
+            } if *entity == id(0) && name == "wage" => Some((before.clone(), after.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_firm_with_50_and_two_workers_at_wage_60_pays_25_each_and_cuts_its_wage_to_25() {
+    let mut model = two_linked(50);
+    for _ in 0..20 {
+        model.step().unwrap();
+    }
+    model.take_events();
+    model.step().unwrap();
+    assert_eq!([1, 2].map(|w| number(&model, w, "money")), [25, 25]);
+    assert_eq!(number(&model, 0, "money"), 0);
+    assert_eq!(number(&model, 0, "wage"), 25);
+    assert_eq!(
+        wage_cuts(&mut model),
+        [(Value::Integer(60), Value::Integer(25))]
+    );
+}
+
+#[test]
+fn a_firm_with_1_and_two_workers_at_wage_60_pays_0_each_keeps_1_and_posts_a_wage_of_1() {
+    let mut model = two_linked(1);
+    for _ in 0..21 {
+        model.step().unwrap();
+    }
+    assert_eq!([1, 2].map(|w| number(&model, w, "money")), [0, 0]);
+    assert_eq!(number(&model, 0, "money"), 1);
+    assert_eq!(number(&model, 0, "wage"), 1);
+}
