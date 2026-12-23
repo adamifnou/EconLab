@@ -30,3 +30,5 @@ P7 (protocol §7.7, after Lengnick p.114) runs 20 histories. From a recession mo
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress
+
+- [x] 1. A branch under the checkpoint's own seed matches the uninterrupted run (`Model::branch`).

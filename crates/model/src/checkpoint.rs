@@ -55,6 +55,15 @@ impl Model {
 
     /// Starts the saved manifest, then replaces its day 0 with the saved state.
     pub fn load(text: &str, catalogue: &[Module]) -> Result<Model, LoadError> {
+        Model::open(text, catalogue, None)
+    }
+
+    /// Loads the checkpoint, then continues under `seed`: every draw after its tick uses it.
+    pub fn branch(text: &str, catalogue: &[Module], seed: u64) -> Result<Model, LoadError> {
+        Model::open(text, catalogue, Some(seed))
+    }
+
+    fn open(text: &str, catalogue: &[Module], seed: Option<u64>) -> Result<Model, LoadError> {
         let (first, body) = text.split_once('\n').ok_or(LoadError::NotACheckpoint)?;
         let [MAGIC, version, sum] = first.split(' ').collect::<Vec<_>>()[..] else {
             return Err(LoadError::NotACheckpoint);
@@ -65,8 +74,11 @@ impl Model {
         if sum != checksum(body.as_bytes()) {
             return Err(LoadError::Damaged);
         }
-        let saved: Saved =
+        let mut saved: Saved =
             serde_json::from_str(body).map_err(|error| LoadError::Unreadable(error.to_string()))?;
+        if let Some(seed) = seed {
+            saved.manifest.seed = seed;
+        }
         let mut model = Model::start(saved.manifest, catalogue).map_err(LoadError::Manifest)?;
         model.restore(&saved.state).map_err(LoadError::Restore)?;
         Ok(model)
