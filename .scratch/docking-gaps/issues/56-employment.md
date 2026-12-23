@@ -40,3 +40,4 @@ Who hires, fires or searches is decided by tickets 39, 40, 62 and 65, not here.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress
+- [x] 1. Employed worker's hours of labour reach the employer each tick; unemployed supplies none.

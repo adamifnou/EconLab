@@ -6,6 +6,7 @@ mod administrative_allocation;
 mod business;
 mod check;
 mod double_auction;
+mod employment;
 mod fiscal;
 mod fixed_money;
 mod issued_money;
@@ -50,6 +51,7 @@ pub fn catalogue() -> Vec<Module> {
         adaptive_expectations::module(),
         double_auction::module(),
         fiscal::module(),
+        employment::module(),
     ]
 }
 
