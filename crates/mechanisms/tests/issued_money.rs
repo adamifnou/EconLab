@@ -40,6 +40,8 @@ fn issued_money_is_catalogued_and_counts_the_starting_money_as_issued() {
         ("amount", whole_from(Some(-i64::MAX))),
         ("every", ValueType::String),
         ("at", ValueType::String),
+        ("scale_ppm", whole_from(Some(0))),
+        ("once", whole_from(Some(1))),
     ];
     let found: Vec<(&str, ValueType)> = module
         .parameters
@@ -47,15 +49,23 @@ fn issued_money_is_catalogued_and_counts_the_starting_money_as_issued() {
         .map(|p| (p.name.as_str(), p.value_type.clone()))
         .collect();
     assert_eq!(found, expected);
-    // Only `at` has a default (null, meaning the end of the period).
-    assert!(
-        module
-            .parameters
-            .iter()
-            .all(|p: &Parameter| p.default.is_none() == (p.name != "at"))
+    // Only `at`, `scale_ppm` and `once` have defaults, all null (the end of the period; 0;
+    // every period).
+    assert!(module.parameters.iter().all(|p: &Parameter| {
+        p.default.is_none() == !matches!(p.name.as_str(), "at" | "scale_ppm" | "once")
+    }));
+    let defaults: Vec<(&str, &Option<Value>)> = module.parameters[5..]
+        .iter()
+        .map(|p| (p.name.as_str(), &p.default))
+        .collect();
+    assert_eq!(
+        defaults,
+        [
+            ("at", &Some(Value::Null)),
+            ("scale_ppm", &Some(Value::Null)),
+            ("once", &Some(Value::Null)),
+        ]
     );
-    let at = module.parameters.last().unwrap();
-    assert_eq!((at.name.as_str(), &at.default), ("at", &Some(Value::Null)));
 
     // Households starting with 4 and 6: the bank has issued 10 and destroyed nothing.
     let manifest = world_of(
@@ -82,6 +92,263 @@ fn issued_money_is_catalogued_and_counts_the_starting_money_as_issued() {
     let bank = model.world().entity_ids().next().unwrap();
     assert_eq!(number(model.world(), bank, "issued"), 0);
     assert!(issues(&model.take_events()).is_empty());
+}
+
+#[test]
+fn scaling_by_500_000_ppm_gives_each_holder_half_rounded_down_and_records_the_sum() {
+    let mut parameters = policy("household", 0, "day");
+    parameters.push(("scale_ppm".to_string(), Value::Integer(500_000)));
+    let manifest = world_of(
+        vec![
+            holders("household", 1, 100),
+            holders("household", 1, 7),
+            holders("household", 1, 0),
+        ],
+        parameters,
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let bank = ids[0];
+    assert_eq!(number(model.world(), bank, "issued"), 107);
+    model.take_events();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(households_money(&model), [150, 10, 0]);
+    assert_eq!(number(model.world(), bank, "issued"), 160);
+    assert_eq!(number(model.world(), bank, "destroyed"), 0);
+    let events = model.take_events();
+    let found = issues(&events);
+    assert_eq!(found.len(), 1, "{events:?}");
+    assert_eq!(found[0].info.tick, 1);
+    assert_eq!(found[0].info.source, Some(bank));
+}
+
+#[test]
+fn once_on_tick_22_changes_money_on_that_tick_only_and_records_one_issue_event() {
+    let once = ("once".to_string(), Value::Integer(22));
+    let mut scaled = policy("household", 0, "day");
+    scaled.extend([
+        ("scale_ppm".to_string(), Value::Integer(500_000)),
+        once.clone(),
+    ]);
+    let mut shared = policy("household", 4, "day");
+    shared.push(once);
+    // (parameters, holders, money before, money after) for the scaled and the equal-share run.
+    let runs = [
+        (
+            scaled,
+            vec![holders("household", 1, 100), holders("household", 1, 7)],
+            [100, 7],
+            [150, 10],
+        ),
+        (shared, vec![holders("household", 2, 0)], [0, 0], [2, 2]),
+    ];
+    for (parameters, groups, before, after) in runs {
+        let mut model = Model::start(world_of(groups, parameters), &catalogue()).unwrap();
+        model.take_events();
+        let mut events = vec![];
+        for day in 1..=30_u64 {
+            assert_eq!(model.step(), Ok(day));
+            let wanted = if day >= 22 { after } else { before };
+            assert_eq!(households_money(&model), wanted, "day {day}");
+            events.extend(model.take_events());
+        }
+        let issued: Vec<u64> = issues(&events).iter().map(|e| e.info.tick).collect();
+        assert_eq!(issued, [22]);
+    }
+}
+
+/// Households then firms, all holding money, under the given policy parameters.
+fn households_and_firms(
+    households: i64,
+    firms: i64,
+    mut parameters: Vec<(String, Value)>,
+) -> Model {
+    for (name, value) in parameters.iter_mut() {
+        if name == "holder" {
+            *value = Value::String("household,firm".to_string());
+        }
+    }
+    let mut manifest = world_of(
+        vec![
+            holders("household", 2, households),
+            holders("firm", 2, firms),
+        ],
+        parameters,
+    );
+    manifest.entity_types.push(common::holder_type("firm"));
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    model.take_events();
+    model
+}
+
+#[test]
+fn holders_of_two_types_are_both_scaled_and_both_get_equal_shares() {
+    let mut scaled = policy("household", 0, "day");
+    scaled.push(("scale_ppm".to_string(), Value::Integer(500_000)));
+    let mut model = households_and_firms(100, 7, scaled);
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(everyones_money(model.world()), [150, 150, 10, 10]);
+    let bank = model.world().entity_ids().next().unwrap();
+    assert_eq!(number(model.world(), bank, "issued"), 214 + 106);
+
+    let mut model = households_and_firms(0, 0, policy("household", 4, "day"));
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(everyones_money(model.world()), [1, 1, 1, 1]);
+}
+
+/// Households and firms with varied balances, scaled by 37% a day.
+fn scaled_daily(seed: u64) -> Model {
+    let mut parameters = policy("household,firm", 0, "day");
+    parameters.push(("scale_ppm".to_string(), Value::Integer(370_000)));
+    let mut manifest = world_of(
+        vec![
+            holders("household", 1, 1001),
+            holders("firm", 1, 3),
+            holders("household", 1, 0),
+            holders("firm", 1, 999_999),
+        ],
+        parameters,
+    );
+    manifest.entity_types.push(common::holder_type("firm"));
+    manifest.seed = seed;
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    model.take_events();
+    model
+}
+
+#[test]
+fn scaling_every_day_keeps_supply_equal_to_issued_and_is_the_same_for_the_same_seed() {
+    let mut runs = [scaled_daily(5), scaled_daily(5)];
+    let mut all_events = [vec![], vec![]];
+    for day in 1..=6_u64 {
+        for (model, kept) in runs.iter_mut().zip(all_events.iter_mut()) {
+            let bank = model.world().entity_ids().next().unwrap();
+            let held_before: i64 = everyones_money(model.world()).iter().sum();
+            let issued_before = number(model.world(), bank, "issued");
+            assert_eq!(model.step(), Ok(day));
+            let held: i64 = everyones_money(model.world()).iter().sum();
+            let issued = number(model.world(), bank, "issued");
+            assert_eq!(held - held_before, issued - issued_before, "day {day}");
+            assert!(issued > issued_before, "day {day}");
+            assert_eq!(held, issued, "day {day}");
+            let events = model.take_events();
+            assert_eq!(issues(&events).len(), 1, "day {day}");
+            let created: i64 = property_changes(&events[0])
+                .iter()
+                .filter(|c| c.1 == "money")
+                .map(|c| match (&c.2, &c.3) {
+                    (Value::Integer(a), Value::Integer(b)) => b - a,
+                    other => panic!("{other:?}"),
+                })
+                .sum();
+            assert_eq!(created, issued - issued_before, "day {day}");
+            kept.extend(events);
+        }
+        assert_eq!(
+            common::observe(&runs[0]),
+            common::observe(&runs[1]),
+            "day {day}"
+        );
+    }
+    assert_eq!(all_events[0], all_events[1]);
+}
+
+#[test]
+fn scaling_that_creates_nothing_records_no_event_and_leaves_issued_unchanged() {
+    for (scale, money) in [(500_000, 0), (1, 999_999)] {
+        let mut parameters = policy("household", 0, "day");
+        parameters.push(("scale_ppm".to_string(), Value::Integer(scale)));
+        let manifest = world_of(vec![holders("household", 2, money)], parameters);
+        let mut model = Model::start(manifest, &catalogue()).unwrap();
+        let bank = model.world().entity_ids().next().unwrap();
+        model.take_events();
+        assert_eq!(model.step(), Ok(1), "scale {scale}");
+        assert_eq!(households_money(&model), [money, money], "scale {scale}");
+        assert_eq!(
+            number(model.world(), bank, "issued"),
+            2 * money,
+            "scale {scale}"
+        );
+        assert!(model.take_events().is_empty(), "scale {scale}");
+    }
+}
+
+#[test]
+fn leftover_units_go_by_the_draw_over_the_listed_types_not_over_ids() {
+    // Households have ids 1 and 2, the firm 3; listed "firm,household" the order is 3, 1, 2.
+    // Issuing 7 among three: draw 0 gives the extra unit to the last listed (id 2), draw 1 to
+    // the middle (id 1), draw 2 to the first (id 3). By id order, draws 0 and 2 would swap.
+    let expected = [[2, 3, 2], [3, 2, 2], [2, 2, 3]];
+    let mut seen = [false; 3];
+    for seed in 0..200_u64 {
+        let u = draw_on_day_1(seed, "issue", 2) as usize;
+        if seen[u] {
+            continue;
+        }
+        seen[u] = true;
+        let mut manifest = world_of(
+            vec![holders("household", 2, 0), holders("firm", 1, 0)],
+            policy("firm,household", 7, "day"),
+        );
+        manifest.entity_types.push(common::holder_type("firm"));
+        manifest.seed = seed;
+        let mut model = Model::start(manifest, &catalogue()).unwrap();
+        assert_eq!(model.step(), Ok(1), "u {u}");
+        assert_eq!(everyones_money(model.world()), expected[u], "u {u}");
+    }
+    assert_eq!(seen, [true; 3]);
+}
+
+/// Two households with 0, issuing 4 once on `once`, a week of 7 ticks, at the start of it.
+fn weekly_at_start(once: i64) -> Result<Model, econlab_model::ManifestError> {
+    let mut parameters = policy("household", 4, "week");
+    parameters.push(("at".to_string(), Value::String("start".to_string())));
+    parameters.push(("once".to_string(), Value::Integer(once)));
+    let mut manifest = world_of(vec![holders("household", 2, 0)], parameters);
+    manifest.calendar.periods = vec![econlab_kernel::Period {
+        name: "week".to_string(),
+        ticks: 7,
+    }];
+    Model::start(manifest, &catalogue())
+}
+
+#[test]
+fn once_follows_at_start_so_22_is_a_weekly_tick_and_21_is_not() {
+    let mut model = weekly_at_start(22).unwrap();
+    model.take_events();
+    let mut events = vec![];
+    for day in 1..=30_u64 {
+        assert_eq!(model.step(), Ok(day));
+        let wanted = if day >= 22 { [2, 2] } else { [0, 0] };
+        assert_eq!(households_money(&model), wanted, "day {day}");
+        events.extend(model.take_events());
+    }
+    let ticks: Vec<u64> = issues(&events).iter().map(|e| e.info.tick).collect();
+    assert_eq!(ticks, [22]);
+    match weekly_at_start(21) {
+        Err(econlab_model::ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "issued_money");
+            assert!(reason.contains("once"), "{reason}");
+        }
+        other => panic!("expected an install refusal, got {:?}", other.err()),
+    }
+}
+
+#[test]
+fn scaling_that_would_push_issued_past_the_limit_is_a_step_error_that_changes_nothing() {
+    let half = 1_i64 << 61;
+    let mut parameters = policy("household", 0, "day");
+    parameters.push(("scale_ppm".to_string(), Value::Integer(1_000_000)));
+    let manifest = world_of(vec![holders("household", 2, half)], parameters);
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    assert_eq!(number(model.world(), ids[0], "issued"), 1 << 62);
+    model.take_events();
+    assert_stopped_at(model.step(), 1);
+    assert_eq!(model.tick(), 0);
+    assert_eq!(households_money(&model), [half, half]);
+    assert_eq!(number(model.world(), ids[0], "issued"), 1 << 62);
+    assert!(model.take_events().is_empty());
 }
 
 thread_local! {
@@ -586,6 +853,35 @@ fn amounts_near_the_i64_limit_work_and_passing_it_is_a_step_error() {
     assert_eq!(model.take_events().len(), 1);
     assert_eq!(model.step(), Ok(2));
     assert!(model.take_events().is_empty());
+}
+
+#[test]
+fn scaling_a_holder_past_the_i64_limit_is_a_step_error_that_changes_nothing() {
+    let mut parameters = policy("household", 0, "day");
+    parameters.push(("scale_ppm".to_string(), Value::Integer(1_000_000)));
+    let manifest = world_of(
+        vec![
+            holders("household", 1, 10),
+            holders("household", 1, i64::MAX / 2 + 1),
+        ],
+        parameters,
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.take_events();
+    assert_stopped_at(model.step(), 1);
+    assert_eq!(model.tick(), 0);
+    assert_eq!(households_money(&model), [10, i64::MAX / 2 + 1]);
+    assert_eq!(number(model.world(), ids[0], "issued"), i64::MAX / 2 + 11);
+    assert!(model.take_events().is_empty());
+
+    // Doubling i64::MAX / 2 (which is 2^62 - 1) just fits.
+    let mut parameters = policy("household", 0, "day");
+    parameters.push(("scale_ppm".to_string(), Value::Integer(1_000_000)));
+    let manifest = world_of(vec![holders("household", 1, i64::MAX / 2)], parameters);
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(households_money(&model), [i64::MAX - 1]);
 }
 
 #[test]

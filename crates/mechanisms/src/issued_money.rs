@@ -1,7 +1,9 @@
 //! Money created and destroyed only by an institution, which keeps the running totals.
 
-use econlab_kernel::{Change, EntityId, Invariant, Process, Status, Tick, TransactionInfo, World};
-use econlab_model::{Category, Concept, Description, Module};
+use econlab_kernel::{
+    Change, EntityId, Invariant, Process, Status, Tick, TransactionInfo, Value, World,
+};
+use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
     Failure, OVERFLOW, active, check, commit, fixed_money, integer, interface,
@@ -11,6 +13,14 @@ use crate::{
 
 /// The institution's running totals.
 const TOTALS: &[&str] = &["issued", "destroyed"];
+
+/// A whole-number parameter from `min` that may be left null.
+fn null_whole(name: &str, min: i64) -> Parameter {
+    Parameter {
+        default: Some(Value::Null),
+        ..whole_parameter(name, min, None)
+    }
+}
 
 pub(crate) fn module() -> Module {
     Module {
@@ -27,15 +37,17 @@ pub(crate) fn module() -> Module {
             whole_parameter("amount", -i64::MAX, None),
             text_parameter("every"),
             optional_text_parameter("at"),
+            null_whole("scale_ppm", 0),
+            null_whole("once", 1),
         ],
         description: Description {
-            inputs: "The money property of holders, the issuer's issued and destroyed totals, and the amount and period.".to_string(),
-            outputs: "Money created for or withdrawn from holders each period, and the issuer's running totals.".to_string(),
+            inputs: "The money property of holders, the issuer's issued and destroyed totals, and the amount or scale, the period and the tick of a single run.".to_string(),
+            outputs: "Money created for or withdrawn from holders each period or once, and the issuer's running totals.".to_string(),
             constraints: "Money changes only by the issuer's policy, and the totals only rise and must equal the change in supply. Holders never go into debt.".to_string(),
             information: "The policy sees every holder's money and the issuer's totals.".to_string(),
-            randomness: "Uses the streams `issue` and `withdraw` to decide by chance who gets the units that do not divide evenly; none when everything is withdrawn.".to_string(),
-            failure: "Refuses to install if the property name is a reserved total, a type or property is missing, the starting money is invalid, there is not exactly one issuer, or a total does not start at 0. A change that does not match the issuer's totals is refused, which stops the run with an error. An `at` that is not `start`, `end` or null is refused.".to_string(),
-            rule: "At each period an institution creates a fixed amount of money, shared equally among holders, or destroys one, taken in proportion to what each holds, and records the amount in its running totals. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.".to_string(),
+            randomness: "Uses the streams `issue` and `withdraw` to decide by chance who gets the units that do not divide evenly; none when everything is withdrawn, and none for `scale_ppm`.".to_string(),
+            failure: "Refuses to install if the property name is a reserved total, a type or property is missing, the starting money is invalid, there is not exactly one issuer, a total does not start at 0, `amount` and `scale_ppm` are both non-zero, a holder type is listed twice, or `once` is not a tick the policy runs on. A change that does not match the issuer's totals is refused, which stops the run with an error. An `at` that is not `start`, `end` or null is refused.".to_string(),
+            rule: "At each period an institution creates a fixed amount of money, shared equally among holders, or destroys one, taken in proportion to what each holds, and records the amount in its running totals. With `scale_ppm` above 0 it instead gives each holder its balance times `scale_ppm` per million, rounded down; the remainders are not created, and `issued` records the exact sum. `holder` may list several types separated by commas, taken in the order listed. With `once` set, it acts only on that tick. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
                 (Concept::Stochasticity, "Who gets the units that do not divide evenly is drawn by chance.".to_string()),
@@ -46,15 +58,37 @@ pub(crate) fn module() -> Module {
             let offset = period_offset(setup)?;
             let property = text(setup, "property")?;
             let issuer = text(setup, "issuer")?;
-            let holder = text(setup, "holder")?;
+            let kinds: Vec<String> = text(setup, "holder")?.split(',').map(str::to_string).collect();
             let amount = whole(setup, "amount")?;
             let every = text(setup, "every")?;
+            // Null means 0: no proportional creation.
+            let scale = match setup.parameter("scale_ppm") {
+                Some(Value::Null) => 0,
+                _ => whole(setup, "scale_ppm")?,
+            };
+            if amount != 0 && scale != 0 {
+                return Err("amount and scale_ppm cannot both be set".into());
+            }
             if TOTALS.contains(&property.as_str()) {
                 return Err(format!("the money property cannot be named {property}").into());
             }
+            let once = match setup.parameter("once") {
+                Some(Value::Integer(tick)) => Some(u64::try_from(*tick)?),
+                _ => None,
+            };
+            if let (Some(tick), Some(length)) = (once, setup.ticks(&every))
+                && tick % length != offset
+            {
+                return Err(format!("once {tick} is not a tick the policy runs on").into());
+            }
             let world = setup.world();
             check::entity_type(world, &issuer, TOTALS, TOTALS)?;
-            check::entity_type(world, &holder, &[&property], &[])?;
+            for (at, kind) in kinds.iter().enumerate() {
+                if kinds[..at].contains(kind) {
+                    return Err(format!("holder type {kind} is listed twice").into());
+                }
+                check::entity_type(world, kind, &[&property], &[])?;
+            }
             let started = fixed_money::starting_money(world, &property)?;
             let banks = active(world, &issuer);
             let &[bank] = banks.as_slice() else {
@@ -94,7 +128,12 @@ pub(crate) fn module() -> Module {
                 phase: "policy".to_string(),
                 every,
                 offset,
-                run: Box::new(move |tick| policy(tick, bank, &holder, &property, amount)),
+                run: Box::new(move |tick| {
+                    if once.is_some_and(|only| only != tick.number()) {
+                        return Ok(());
+                    }
+                    policy(tick, bank, &kinds, &property, amount, scale)
+                }),
             });
             Ok(())
         },
@@ -106,11 +145,16 @@ pub(crate) fn module() -> Module {
 fn policy(
     tick: &mut Tick<'_>,
     bank: EntityId,
-    holder: &str,
+    kinds: &[String],
     property: &str,
     amount: i64,
+    scale: i64,
 ) -> Result<(), Failure> {
-    let holders = active(tick, holder);
+    // Types in the order listed, each in id order.
+    let holders: Vec<EntityId> = kinds.iter().flat_map(|kind| active(tick, kind)).collect();
+    if scale > 0 {
+        return scale_up(tick, bank, &holders, property, scale);
+    }
     if amount == 0 || holders.is_empty() || !matches!(tick.status(bank), Ok(Status::Active)) {
         return Ok(());
     }
@@ -147,6 +191,42 @@ fn policy(
         bank,
         running,
         before.checked_add(total).ok_or(OVERFLOW)?,
+    )?;
+    commit(tx)
+}
+
+/// Gives each holder its balance times `scale` parts per million, rounded down, and adds the sum
+/// to the institution's `issued`. No random draw: nothing is left to share out.
+fn scale_up(
+    tick: &mut Tick<'_>,
+    bank: EntityId,
+    holders: &[EntityId],
+    property: &str,
+    scale: i64,
+) -> Result<(), Failure> {
+    if holders.is_empty() || !matches!(tick.status(bank), Ok(Status::Active)) {
+        return Ok(());
+    }
+    let mut tx = tick.begin("issue", Some(bank), &[], &[])?;
+    let mut created = 0_i64;
+    for id in holders {
+        let held = integer(&tx, *id, property)?;
+        let part = i64::try_from(i128::from(held) * i128::from(scale) / 1_000_000)
+            .map_err(|_| OVERFLOW)?;
+        set_whole(
+            &mut tx,
+            *id,
+            property,
+            held.checked_add(part).ok_or(OVERFLOW)?,
+        )?;
+        created = created.checked_add(part).ok_or(OVERFLOW)?;
+    }
+    let before = integer(&tx, bank, "issued")?;
+    set_whole(
+        &mut tx,
+        bank,
+        "issued",
+        before.checked_add(created).ok_or(OVERFLOW)?,
     )?;
     commit(tx)
 }
