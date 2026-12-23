@@ -224,3 +224,142 @@ fn with_reset_a_firm_cuts_every_gamma_full_periods() {
     }
     assert!(cut_total > 0, "every cut was 0");
 }
+
+/// Every tick's world, from tick `from` to tick `to`.
+fn history(model: &mut Model, from: u64, to: u64) -> Vec<Vec<String>> {
+    (from..=to)
+        .map(|tick| {
+            assert_eq!(model.step(), Ok(tick));
+            common::observe(model)
+        })
+        .collect()
+}
+
+#[test]
+fn a_cut_never_takes_a_wage_below_1() {
+    // δ = 100% and γ = 1: every period after the first cuts. Firm 0 starts at 0, firms 1 to 5 at 2.
+    let mut manifest = world_with(1, 0);
+    common::set_parameter(
+        &mut manifest,
+        "vacancy_wage",
+        "delta_ppm",
+        Value::Integer(1_000_000),
+    );
+    for group in [0, 1] {
+        manifest.initial[group]
+            .values
+            .retain(|(name, _)| name != "wage");
+        let wage = if group == 0 { 0 } else { 2 };
+        manifest.initial[group]
+            .values
+            .push(("wage".to_string(), Value::Integer(wage).into()));
+    }
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    for month in 1..=12 {
+        for _ in 0..MONTH {
+            model.step().unwrap();
+        }
+        for firm in 0..=u64::from(FIRMS_WITH_VACANCY) {
+            let wage = number(model.world(), id(firm), "wage");
+            assert!(
+                month == 1 || wage >= 1,
+                "firm {firm}, period {month}: wage {wage}"
+            );
+        }
+    }
+}
+
+#[test]
+fn two_runs_with_the_same_seed_are_identical() {
+    let mut first = Model::start(world_with(3, 0), &catalogue()).unwrap();
+    let mut second = Model::start(world_with(3, 0), &catalogue()).unwrap();
+    assert_eq!(
+        history(&mut first, 1, 8 * MONTH),
+        history(&mut second, 1, 8 * MONTH)
+    );
+}
+
+#[test]
+fn a_checkpoint_between_the_count_and_the_cut_resumed_matches_the_uninterrupted_run() {
+    // Period 3 starts on tick 43 with a count of 2; the first cut is the start of period 4.
+    let mut whole = Model::start(world_with(3, 0), &catalogue()).unwrap();
+    let expected = history(&mut whole, 1, 6 * MONTH);
+    let mut model = Model::start(world_with(3, 0), &catalogue()).unwrap();
+    history(&mut model, 1, 50);
+    let mut resumed = Model::load(&model.save().unwrap(), &catalogue()).unwrap();
+    assert_eq!(history(&mut resumed, 51, 6 * MONTH), expected[50..]);
+}
+
+/// The reason `vacancy_wage` refused to install, for a manifest it must refuse.
+fn refusal(manifest: Manifest) -> String {
+    match Model::start(manifest, &catalogue()).err() {
+        Some(econlab_model::ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "vacancy_wage");
+            reason
+        }
+        other => panic!("expected an install refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn vacancy_wage_refuses_a_delta_over_1_000_000_ppm() {
+    let mut manifest = world_with(3, 0);
+    common::set_parameter(
+        &mut manifest,
+        "vacancy_wage",
+        "delta_ppm",
+        Value::Integer(1_000_001),
+    );
+    assert!(refusal(manifest).contains("delta_ppm"));
+}
+
+#[test]
+fn vacancy_wage_refuses_a_gamma_of_0() {
+    let mut manifest = world_with(0, 0);
+    common::set_parameter(&mut manifest, "vacancy_wage", "gamma", Value::Integer(0));
+    match Model::start(manifest, &catalogue()).err() {
+        Some(econlab_model::ManifestError::InvalidParameter {
+            module, parameter, ..
+        }) => assert_eq!(
+            (module.as_str(), parameter.as_str()),
+            ("vacancy_wage", "gamma")
+        ),
+        other => panic!("expected gamma to be refused, got {other:?}"),
+    }
+}
+
+#[test]
+fn vacancy_wage_refuses_to_run_at_the_end_of_the_period() {
+    let mut manifest = world_with(3, 0);
+    common::set_parameter(
+        &mut manifest,
+        "vacancy_wage",
+        "at",
+        Value::String("end".to_string()),
+    );
+    assert!(refusal(manifest).contains("end"));
+}
+
+#[test]
+fn vacancy_wage_refuses_a_firm_type_without_full_periods() {
+    let mut manifest = world_with(3, 0);
+    common::without_property(&mut manifest, "firm", "full_periods");
+    assert!(refusal(manifest).contains("full_periods"));
+}
+
+#[test]
+fn vacancy_wage_refuses_a_full_periods_that_is_not_writable() {
+    let mut manifest = world_with(3, 0);
+    common::change_property(&mut manifest, "firm", "full_periods", |p| p.mutable = false);
+    assert!(refusal(manifest).contains("full_periods"));
+}
+
+#[test]
+fn vacancy_wage_refuses_a_firm_type_without_vacancies() {
+    let mut manifest = world_with(3, 0);
+    common::without_property(&mut manifest, "firm", "vacancies");
+    for group in &mut manifest.initial {
+        group.values.retain(|(name, _)| name != "vacancies");
+    }
+    assert!(refusal(manifest).contains("vacancies"));
+}
