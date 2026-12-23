@@ -24,6 +24,7 @@ An optional accounting module, outside the kernel. Every claim is one entity's a
 ## Decisions
 
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
+2. The user (2026-12-23): the Phase 3 accounting ADR is drafted after the docking (ticket 43), not before.
 
 ## Progress
 

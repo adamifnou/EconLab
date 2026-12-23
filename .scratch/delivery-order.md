@@ -46,7 +46,6 @@ Streams A (Gode–Sunder), B (Lengnick building blocks) and C (runner) are indep
 |---|---|
 | 50 Newcomer defaults | Paused by the user until 39 and 41 land. Branch `feature/50-varied-village-newcomer-defaults` holds its RED test (3f2187d). Start from it, don't delete it. |
 | 31 Relative need variation | Deferred to Phase 5 by the economist. |
-| 44 Balance sheets | Needs the user's approval of the Phase 3 accounting ADR. After the docking. |
-| 43 | Also needs-info: the clean-room reference. The economist recommends `qa` writes it, as in 36. |
+| 44 Balance sheets | Needs the user's approval of the Phase 3 accounting ADR, which the user decided (2026-12-23) to draft after the docking. |
 
 69 (two shortcuts, `.scratch/maintenance/`) has no blockers and no deadline. Deliver it in any gap. Part A may go alone.

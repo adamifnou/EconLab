@@ -1,6 +1,6 @@
 # 43: Lengnick replication and report
 
-**Status:** needs-info
+**Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** 32, 33, 37, 38, 39, 40, 41, 42, 54–68, 71
 **SRS:** 17.1, 17.3
@@ -11,12 +11,12 @@
 
 Express Lengnick (2013) as a manifest built from tickets 38–41 and test the criteria pre-registered in ticket 37.
 
-**Needs the user:** whether to pay for a clean-room macro reference implementation for distributional equivalence.
+A clean-room reference implementation, written by `qa` from the paper as in ticket 36, supplies the distributional comparison.
 
 ## Acceptance criteria
 
 - [ ] Relational equivalence to the published results, per ticket 37's criteria.
-- [ ] Distributional equivalence against a clean-room reference, if the user approves its cost.
+- [ ] Distributional equivalence against a clean-room reference that `qa` writes from the paper.
 - [ ] Deviations are logged.
 - [ ] Results are bit-identical across the supported environments.
 - [ ] The economist reviewer passes the report.
@@ -24,6 +24,7 @@ Express Lengnick (2013) as a manifest built from tickets 38–41 and test the cr
 ## Decisions
 
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
+2. The user (2026-12-23): `qa` writes the clean-room reference from the paper, as in ticket 36; no request for Lengnick's Java source.
 
 ## Progress
 
