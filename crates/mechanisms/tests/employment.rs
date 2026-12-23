@@ -197,3 +197,35 @@ fn a_firm_with_1_and_two_workers_at_wage_60_pays_0_each_keeps_1_and_posts_a_wage
     assert_eq!(number(&model, 0, "money"), 1);
     assert_eq!(number(&model, 0, "wage"), 1);
 }
+
+/// Two linked workers, firm money 50 and wage 60, with `cut` set to this; 22 ticks run.
+fn after_a_cut(cut: &str) -> Model {
+    let worker = || Worker {
+        hours: 8,
+        employer: Some(0),
+    };
+    let mut manifest = employment_manifest(60, 50, &[worker(), worker()]);
+    common::set_parameter(
+        &mut manifest,
+        "employment",
+        "cut",
+        Value::String(cut.to_string()),
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    for _ in 0..21 {
+        model.step().unwrap();
+    }
+    assert_eq!(number(&model, 0, "wage"), 25);
+    model.step().unwrap();
+    model
+}
+
+#[test]
+fn with_cut_period_the_wage_returns_to_60_on_the_next_periods_first_tick() {
+    assert_eq!(number(&after_a_cut("period"), 0, "wage"), 60);
+}
+
+#[test]
+fn with_cut_lasting_the_wage_stays_25_in_the_next_period() {
+    assert_eq!(number(&after_a_cut("lasting"), 0, "wage"), 25);
+}
