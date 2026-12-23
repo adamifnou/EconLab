@@ -3,6 +3,7 @@
 
 pub mod business;
 pub mod double_auction;
+pub mod employment;
 pub mod expectations;
 pub mod population;
 
