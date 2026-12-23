@@ -58,6 +58,13 @@ impl Model {
         }
         check_conflicts(&modules)?;
         check_categories(&modules, &manifest.absent)?;
+        if let Some(phase) = manifest
+            .phases
+            .iter()
+            .find(|p| p.is_empty() || p.contains('/'))
+        {
+            return Err(ManifestError::BadPhase(phase.clone()));
+        }
         let mut world = World::with_seed(manifest.seed);
         for entity_type in &manifest.entity_types {
             world

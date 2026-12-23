@@ -623,3 +623,19 @@ fn a_spread_on_a_missing_or_non_reference_property_is_refused_naming_the_group()
         assert!(text.contains("starting group 2 (person)"), "{what}: {text}");
     }
 }
+
+#[test]
+fn a_phase_name_with_a_slash_or_an_empty_phase_name_is_refused_naming_it() {
+    let start = |phase: &str| {
+        let manifest = Manifest {
+            phases: vec!["first".to_string(), phase.to_string()],
+            ..bare_manifest()
+        };
+        Model::start(manifest, &[]).err()
+    };
+
+    let slashed = start("a/b").expect("a phase named a/b must be refused");
+    assert!(slashed.to_string().contains("a/b"), "{slashed}");
+
+    assert!(start("").is_some(), "an empty phase name must be refused");
+}

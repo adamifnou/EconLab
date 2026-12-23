@@ -13,6 +13,7 @@ use crate::scenario::{
     ISSUED_PER_DAY, LABOUR_PER_CAPITAL, PEOPLE_PER_BAKERY, PRICE, PRICE_CHANGE, SEED, STAKE, WAGE,
     WAGE_CHANGE, YEAR, growth_village,
 };
+use crate::wear_speedup;
 use crate::{live_bytes, median, peak_bytes, percentile, reset_peak};
 
 /// One hour, the AC-20 target, in microseconds.
@@ -385,6 +386,17 @@ fn verdict(out: &mut String, decades: Option<&Decades>) {
     out.push('\n');
 }
 
+fn wear_section(out: &mut String) {
+    let (loop_micros, step_micros) = wear_speedup();
+    let _ = write!(
+        out,
+        "## Wear\n\nOne business holding 10,000,000 units of capital at wear 50 in 100,000 (fastest of \
+         several runs).\n\n| | Time |\n|---|---|\n| unit loop at 10,000,000 units | {loop_micros} us |\n\
+         | business wear step | {step_micros} us |\n\nspeed-up: {}x (the target is at least 100x).\n\n",
+        loop_micros / step_micros.max(1)
+    );
+}
+
 /// Runs the plan and renders the report.
 pub fn render(plan: &Plan) -> String {
     let mut out = String::from("# EconLab Phase 2 benchmark\n\n");
@@ -399,6 +411,7 @@ pub fn render(plan: &Plan) -> String {
     }
     let decades = plan.decades.then(|| run_decades(plan.progress));
     decades_section(&mut out, decades.as_ref());
+    wear_section(&mut out);
     out.push_str(
         "## UI responsiveness\n\nnot yet measurable: there is no UI (it comes in item 7).\n\n",
     );
