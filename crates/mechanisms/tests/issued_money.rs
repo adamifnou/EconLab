@@ -273,6 +273,84 @@ fn scaling_that_creates_nothing_records_no_event_and_leaves_issued_unchanged() {
     }
 }
 
+#[test]
+fn leftover_units_go_by_the_draw_over_the_listed_types_not_over_ids() {
+    // Households have ids 1 and 2, the firm 3; listed "firm,household" the order is 3, 1, 2.
+    // Issuing 7 among three: draw 0 gives the extra unit to the last listed (id 2), draw 1 to
+    // the middle (id 1), draw 2 to the first (id 3). By id order, draws 0 and 2 would swap.
+    let expected = [[2, 3, 2], [3, 2, 2], [2, 2, 3]];
+    let mut seen = [false; 3];
+    for seed in 0..200_u64 {
+        let u = draw_on_day_1(seed, "issue", 2) as usize;
+        if seen[u] {
+            continue;
+        }
+        seen[u] = true;
+        let mut manifest = world_of(
+            vec![holders("household", 2, 0), holders("firm", 1, 0)],
+            policy("firm,household", 7, "day"),
+        );
+        manifest.entity_types.push(common::holder_type("firm"));
+        manifest.seed = seed;
+        let mut model = Model::start(manifest, &catalogue()).unwrap();
+        assert_eq!(model.step(), Ok(1), "u {u}");
+        assert_eq!(everyones_money(model.world()), expected[u], "u {u}");
+    }
+    assert_eq!(seen, [true; 3]);
+}
+
+/// Two households with 0, issuing 4 once on `once`, a week of 7 ticks, at the start of it.
+fn weekly_at_start(once: i64) -> Result<Model, econlab_model::ManifestError> {
+    let mut parameters = policy("household", 4, "week");
+    parameters.push(("at".to_string(), Value::String("start".to_string())));
+    parameters.push(("once".to_string(), Value::Integer(once)));
+    let mut manifest = world_of(vec![holders("household", 2, 0)], parameters);
+    manifest.calendar.periods = vec![econlab_kernel::Period {
+        name: "week".to_string(),
+        ticks: 7,
+    }];
+    Model::start(manifest, &catalogue())
+}
+
+#[test]
+fn once_follows_at_start_so_22_is_a_weekly_tick_and_21_is_not() {
+    let mut model = weekly_at_start(22).unwrap();
+    model.take_events();
+    let mut events = vec![];
+    for day in 1..=30_u64 {
+        assert_eq!(model.step(), Ok(day));
+        let wanted = if day >= 22 { [2, 2] } else { [0, 0] };
+        assert_eq!(households_money(&model), wanted, "day {day}");
+        events.extend(model.take_events());
+    }
+    let ticks: Vec<u64> = issues(&events).iter().map(|e| e.info.tick).collect();
+    assert_eq!(ticks, [22]);
+    match weekly_at_start(21) {
+        Err(econlab_model::ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "issued_money");
+            assert!(reason.contains("once"), "{reason}");
+        }
+        other => panic!("expected an install refusal, got {:?}", other.err()),
+    }
+}
+
+#[test]
+fn scaling_that_would_push_issued_past_the_limit_is_a_step_error_that_changes_nothing() {
+    let half = 1_i64 << 61;
+    let mut parameters = policy("household", 0, "day");
+    parameters.push(("scale_ppm".to_string(), Value::Integer(1_000_000)));
+    let manifest = world_of(vec![holders("household", 2, half)], parameters);
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    assert_eq!(number(model.world(), ids[0], "issued"), 1 << 62);
+    model.take_events();
+    assert_stopped_at(model.step(), 1);
+    assert_eq!(model.tick(), 0);
+    assert_eq!(households_money(&model), [half, half]);
+    assert_eq!(number(model.world(), ids[0], "issued"), 1 << 62);
+    assert!(model.take_events().is_empty());
+}
+
 thread_local! {
     static DRAWN: std::cell::Cell<i64> = const { std::cell::Cell::new(-1) };
     /// The stream and the highest value the probe draws on day 1.
