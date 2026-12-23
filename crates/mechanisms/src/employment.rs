@@ -44,7 +44,7 @@ pub(crate) fn module() -> Module {
             ],
         },
         install: |setup| {
-            setup.declare_events(&["work", "pay"]);
+            setup.declare_events(&["work", "pay", "wage_cut"]);
             let offset = period_offset(setup)?;
             let every = text(setup, "every")?;
             let worker = text(setup, "worker")?;
@@ -130,30 +130,62 @@ fn work(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
 }
 
 /// Each firm pays each linked worker the wage for the ticks it was linked this period, and the
-/// worker's `income` is what it was paid.
-/// shortcut: a payment the firm's money cannot cover is skipped, until the wage-cut rule exists.
+/// worker's `income` is what it was paid. A firm whose money is below that bill pays each linked
+/// worker an equal share of its money instead and cuts its wage to that share (at least 1).
 fn pay(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
     let ticks = i64::try_from(ticks).map_err(|_| OVERFLOW)?;
     let money = &names.money;
+    let mut linked = Vec::new();
+    for id in active(tick, &names.worker) {
+        linked.push((id, employer_of(tick, id, &names.firm)?));
+    }
+    let mut cuts = Vec::new();
     let mut tx = tick.begin("pay", None, &[], &[])?;
-    for id in active(&tx, &names.worker) {
-        let mut paid = 0;
-        if let Some(employer) = employer_of(&tx, id, &names.firm)? {
-            let due = integer(&tx, employer, "wage")?
-                .checked_mul(integer(&tx, id, "worked")?)
+    for (id, employer) in &linked {
+        if employer.is_none() {
+            set_whole(&mut tx, *id, "income", 0)?;
+        }
+    }
+    for firm in active(&tx, &names.firm) {
+        let team: Vec<EntityId> = linked
+            .iter()
+            .filter(|(_, employer)| *employer == Some(firm))
+            .map(|(id, _)| *id)
+            .collect();
+        let wage = integer(&tx, firm, "wage")?;
+        let mut dues = Vec::new();
+        let mut bill = 0_i64;
+        for id in &team {
+            let due = wage
+                .checked_mul(integer(&tx, *id, "worked")?)
                 .ok_or(OVERFLOW)?
                 / ticks;
-            let firm_had = integer(&tx, employer, money)?;
-            if due <= firm_had {
-                let had = integer(&tx, id, money)?;
-                set_whole(&mut tx, id, money, had.checked_add(due).ok_or(OVERFLOW)?)?;
-                set_whole(&mut tx, employer, money, firm_had - due)?;
-                paid = due;
-            }
+            bill = bill.checked_add(due).ok_or(OVERFLOW)?;
+            dues.push(due);
         }
-        set_whole(&mut tx, id, "income", paid)?;
+        let held = integer(&tx, firm, money)?;
+        let short = held < bill;
+        if short {
+            // `short` means the team is not empty.
+            let share = held / i64::try_from(team.len()).map_err(|_| OVERFLOW)?;
+            dues.fill(share);
+            cuts.push((firm, share.max(1)));
+        }
+        let paid = dues.iter().sum::<i64>();
+        for (id, due) in team.iter().zip(dues) {
+            let had = integer(&tx, *id, money)?;
+            set_whole(&mut tx, *id, money, had.checked_add(due).ok_or(OVERFLOW)?)?;
+            set_whole(&mut tx, *id, "income", due)?;
+        }
+        set_whole(&mut tx, firm, money, held - paid)?;
     }
-    commit(tx)
+    commit(tx)?;
+    for (firm, wage) in cuts {
+        let mut tx = tick.begin("wage_cut", Some(firm), &[], &[])?;
+        set_whole(&mut tx, firm, "wage", wage)?;
+        commit(tx)?;
+    }
+    Ok(())
 }
 
 /// The names the module works with.
