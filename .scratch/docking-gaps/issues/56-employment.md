@@ -46,6 +46,7 @@ Who hires, fires or searches is decided by tickets 39, 40, 62 and 65, not here.
    - Contract for tickets 39, 40, 62, 65: pay goes to the period-end employer for all linked ticks, and a worker unlinked before the period end is paid nothing for that period. Those tickets must move links with that in mind, or extend this module.
    - Conflicts are whole modules (`posted_prices`, `adjusting_prices`, `subsistence`), whatever resource they use: simpler than a per-resource check and enough for Lengnick.
    - Not taken: guarding against negative firm money; money is never negative today.
+   - For ticket 61: after a period-only cut, the wage is restored in `planning` on the next period's first tick, so a wage rule must run after `planning` that tick or adjust `uncut_wage` while it is above 0.
 
 ## Progress
 - [x] 1. Employed worker's hours of labour reach the employer each tick; unemployed supplies none.
