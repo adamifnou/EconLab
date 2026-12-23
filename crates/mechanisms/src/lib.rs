@@ -20,6 +20,7 @@ mod recipe;
 mod reservation_wage;
 mod share;
 mod subsistence;
+mod vacancy_wage;
 mod village;
 
 use std::error::Error;
@@ -56,6 +57,7 @@ pub fn catalogue() -> Vec<Module> {
         employment::module(),
         payout::module(),
         reservation_wage::module(),
+        vacancy_wage::module(),
     ]
 }
 
