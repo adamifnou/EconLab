@@ -60,7 +60,7 @@ fn manifest(seed: u64) -> Manifest {
             entity_type: "Farm".to_string(),
             count: 3,
             values: vec![],
-            stocks: vec![("grain".to_string(), 0)],
+            stocks: vec![("grain".to_string(), 10)],
         }],
         phases: standard_phases(),
         seed,
