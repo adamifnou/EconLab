@@ -39,6 +39,14 @@ Who hires, fires or searches is decided by tickets 39, 40, 62 and 65, not here.
 1. Drafted by the Master (2026-12-20), on the user's request. It came from checking `docs/docking/lengnick-2013.md` §5 against the code. The emergency wage cut (protocol item 2) is folded in, because it is the "can't pay" branch of paying wages.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
+3. Review round 1 (Master, 2026-12-23), on the reviewer's and economist's findings:
+   - `at` = `start` is refused: pay must follow the period's last working tick.
+   - A short firm pays each due scaled by m/bill and posts max(⌊w·m/bill⌋, 1). With every worker linked all period this is the ticket's ⌊m/l⌋; it never pays a part-period worker more than it is owed.
+   - With `cut` = `period` the firm's `uncut_wage` (0 = none) holds the wage from before the cut; only a cut is undone, so wage rules (ticket 61) keep their changes.
+   - Contract for tickets 39, 40, 62, 65: pay goes to the period-end employer for all linked ticks, and a worker unlinked before the period end is paid nothing for that period. Those tickets must move links with that in mind, or extend this module.
+   - Conflicts are whole modules (`posted_prices`, `adjusting_prices`, `subsistence`), whatever resource they use: simpler than a per-resource check and enough for Lengnick.
+   - Not taken: guarding against negative firm money; money is never negative today.
+
 ## Progress
 - [x] 1. Employed worker's hours of labour reach the employer each tick; unemployed supplies none.
 - [x] 2. Wage paid on the period's last tick; `income` and `jobless` recorded; labour moves by transfer.
