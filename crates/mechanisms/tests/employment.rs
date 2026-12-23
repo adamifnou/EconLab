@@ -229,3 +229,39 @@ fn with_cut_period_the_wage_returns_to_60_on_the_next_periods_first_tick() {
 fn with_cut_lasting_the_wage_stays_25_in_the_next_period() {
     assert_eq!(number(&after_a_cut("lasting"), 0, "wage"), 25);
 }
+
+fn install_late_linker(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(common::daily("link", "policy", |tick| {
+        if tick.number() == 3 {
+            let mut tx = tick.begin("link", None, &[], &[])?;
+            tx.set_property(id(3), "employer", Value::Reference(id(0)))?;
+            common::finish(tx)?;
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+#[test]
+fn a_firms_employees_equals_its_linked_workers_after_each_tick() {
+    // Workers 1 and 2 are linked from the start; worker 3 is linked on tick 3.
+    let worker = |employer| Worker { hours: 8, employer };
+    let workers = [worker(Some(0)), worker(Some(0)), worker(None)];
+    let mut manifest = employment_manifest(60, 1_000, &workers);
+    manifest.modules.push(common::uses("late_linker"));
+    let mut modules = catalogue();
+    modules.push(common::module(
+        "late_linker",
+        vec![],
+        vec![],
+        vec![],
+        install_late_linker,
+    ));
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let mut seen = vec![];
+    for _ in 0..4 {
+        model.step().unwrap();
+        seen.push(number(&model, 0, "employees"));
+    }
+    assert_eq!(seen, [2, 2, 3, 3]);
+}
