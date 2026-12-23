@@ -4,8 +4,8 @@ use econlab_kernel::{EntityId, Process, Status, Tick, Value, World};
 use econlab_model::{Category, Concept, Description, Module};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, daily, integer, optional_text_parameter,
-    period_offset, set_whole, text, text_parameter,
+    Failure, OVERFLOW, active, check, commit, daily, integer, optional_text,
+    optional_text_parameter, period_offset, set_whole, text, text_parameter,
 };
 
 pub(crate) fn module() -> Module {
@@ -51,6 +51,14 @@ pub(crate) fn module() -> Module {
             let firm = text(setup, "firm")?;
             let labour = text(setup, "labour")?;
             let money = text(setup, "money")?;
+            // The wage a cut firm returns to on a period's first tick, if cuts last one period.
+            let restore = match optional_text(setup, "cut").as_deref() {
+                None | Some("lasting") => false,
+                Some("period") => true,
+                Some(other) => {
+                    return Err(format!("cut must be lasting or period, not {other:?}").into());
+                }
+            };
             let world = setup.world();
             check::different("type", ("worker", &worker), ("firm", &firm))?;
             check::resource(world, &labour)?;
@@ -67,12 +75,15 @@ pub(crate) fn module() -> Module {
                 &["wage", "employees"],
             )?;
             check::reference(world, &worker, "employer")?;
+            if restore {
+                check::entity_type(world, &firm, &["usual_wage"], &[])?;
+            }
             let ticks = setup
                 .ticks(&every)
                 .filter(|ticks| *ticks > 0)
                 .ok_or_else(|| format!("{every} is not a unit or period of the calendar"))?;
             check::transferable(setup.world(), &labour)?;
-            let names = Names { worker, firm, labour, money };
+            let names = Names { worker, firm, labour, money, restore };
             let paying = names.clone();
             setup.add_process(daily("work", "planning", move |tick| {
                 work(tick, &names, ticks)
@@ -104,6 +115,12 @@ fn employer_of(world: &World, id: EntityId, firm: &str) -> Result<Option<EntityI
 fn work(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
     let first = (tick.number() - 1) % ticks == 0;
     let mut tx = tick.begin("work", None, &[], &[])?;
+    if first && names.restore {
+        for firm in active(&tx, &names.firm) {
+            let usual = integer(&tx, firm, "usual_wage")?;
+            set_whole(&mut tx, firm, "wage", usual)?;
+        }
+    }
     for id in active(&tx, &names.worker) {
         let mut worked = if first {
             0
@@ -195,4 +212,5 @@ struct Names {
     firm: String,
     labour: String,
     money: String,
+    restore: bool,
 }
