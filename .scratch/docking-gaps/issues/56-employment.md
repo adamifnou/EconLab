@@ -1,6 +1,6 @@
 # 56: Employment: one employer per worker, daily labour, wages paid each period
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (it moves money and replaces the labour market)
 **Blocked by:** none (`at: end` is today's offset 0)
 **SRS:** 9.3, 6.1, 8.1, 12.1
@@ -39,4 +39,26 @@ Who hires, fires or searches is decided by tickets 39, 40, 62 and 65, not here.
 1. Drafted by the Master (2026-12-20), on the user's request. It came from checking `docs/docking/lengnick-2013.md` §5 against the code. The emergency wage cut (protocol item 2) is folded in, because it is the "can't pay" branch of paying wages.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
+3. Review round 1 (Master, 2026-12-23), on the reviewer's and economist's findings:
+   - `at` = `start` is refused: pay must follow the period's last working tick.
+   - A short firm pays each due scaled by m/bill and posts max(⌊w·m/bill⌋, 1). With every worker linked all period this is the ticket's ⌊m/l⌋; it never pays a part-period worker more than it is owed.
+   - With `cut` = `period` the firm's `uncut_wage` (0 = none) holds the wage from before the cut; only a cut is undone, so wage rules (ticket 61) keep their changes.
+   - Contract for tickets 39, 40, 62, 65: pay goes to the period-end employer for all linked ticks, and a worker unlinked before the period end is paid nothing for that period. Those tickets must move links with that in mind, or extend this module.
+   - Conflicts are whole modules (`posted_prices`, `adjusting_prices`, `subsistence`), whatever resource they use: simpler than a per-resource check and enough for Lengnick.
+   - Not taken: guarding against negative firm money; money is never negative today.
+   - For ticket 61: after a period-only cut, the wage is restored in `planning` on the next period's first tick, so a wage rule must run after `planning` that tick or adjust `uncut_wage` while it is above 0.
+
 ## Progress
+- [x] 1. Employed worker's hours of labour reach the employer each tick; unemployed supplies none.
+- [x] 2. Wage paid on the period's last tick; `income` and `jobless` recorded; labour moves by transfer.
+- [x] 3. Pro-rata pay for part of a period (test passed on arrival; kept).
+- [x] 4. Can't pay: equal split of money, wage cut to max(split,1) in a `wage_cut` event.
+- [x] 5. `cut` = "period" restores `usual_wage` on the next period's first tick.
+- [x] 6. Firm `employees` kept equal to its linked workers.
+- [x] 7. Links to closed firms or non-firms are cut at the next tick.
+- [x] 8–9. Refusal beside posted_prices, conservation, determinism, mid-month checkpoint (guards; passed on arrival).
+- [x] 10. Description covered by the catalogue-wide description tests.
+- [x] Review fix A: `at` = "start" refused (pay must follow the period's last tick).
+- [x] Review fix B: a short firm pays each due scaled by m/bill; wage cut to max(⌊w·m/bill⌋,1) (equals ⌊m/l⌋ when all are linked all period).
+- [x] Review fix C: `uncut_wage` (0 = none) stores the pre-cut wage; only a cut is undone next period.
+- [x] Review fix D: `jobless` checked at install. Refactor: money in set lists, checked arithmetic, description completed.

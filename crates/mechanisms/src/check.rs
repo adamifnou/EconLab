@@ -202,3 +202,13 @@ pub(crate) fn unbounded_whole(world: &World, name: &str, property: &str) -> Resu
         _ => Some("is not a whole number"),
     })
 }
+
+/// A required true-or-false property that can be changed.
+pub(crate) fn flag(world: &World, name: &str, property: &str) -> Result<(), Failure> {
+    property_ok(world, name, property, |found| match found.value_type {
+        _ if found.optional => Some("is optional"),
+        ValueType::Boolean if !found.mutable => Some("is immutable"),
+        ValueType::Boolean => None,
+        _ => Some("is not true or false"),
+    })
+}
