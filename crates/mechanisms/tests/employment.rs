@@ -265,3 +265,57 @@ fn a_firms_employees_equals_its_linked_workers_after_each_tick() {
     }
     assert_eq!(seen, [2, 2, 3, 3]);
 }
+
+fn install_closer(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(common::daily("close", "policy", |tick| {
+        if tick.number() == 2 {
+            let mut tx = tick.begin("close", None, &[], &[])?;
+            tx.set_status(id(0), econlab_kernel::Status::Inactive)?;
+            common::finish(tx)?;
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+fn employer(model: &Model, worker: u64) -> Value {
+    model.world().property(id(worker), "employer").unwrap()
+}
+
+#[test]
+fn a_link_to_a_closed_firm_is_cut_by_the_next_tick() {
+    // Worker 1 works for firm 0, which a test module closes on tick 2.
+    let mut manifest = employment_manifest(
+        60,
+        1_000,
+        &[Worker {
+            hours: 8,
+            employer: Some(0),
+        }],
+    );
+    manifest.modules.push(common::uses("closer"));
+    let mut modules = catalogue();
+    modules.push(common::module(
+        "closer",
+        vec![],
+        vec![],
+        vec![],
+        install_closer,
+    ));
+    let mut model = Model::start(manifest, &modules).unwrap();
+    model.step().unwrap();
+    assert_eq!(employer(&model, 1), Value::Reference(id(0)));
+    model.step().unwrap();
+    model.step().unwrap();
+    assert_eq!(employer(&model, 1), Value::Null);
+}
+
+#[test]
+fn a_link_to_something_that_is_not_a_firm_is_cut_on_the_first_tick() {
+    // Worker 2 is linked to worker 1.
+    let worker = |employer| Worker { hours: 8, employer };
+    let workers = [worker(None), worker(Some(1))];
+    let mut model = Model::start(employment_manifest(60, 1_000, &workers), &catalogue()).unwrap();
+    model.step().unwrap();
+    assert_eq!(employer(&model, 2), Value::Null);
+}
