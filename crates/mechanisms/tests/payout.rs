@@ -191,3 +191,21 @@ fn shares_follow_the_weight_property_when_one_is_named_instead_of_money() {
     let money = |entity| number(model.world(), id(entity), "money");
     assert_eq!([money(0), money(1), money(2)], [12, 100 + 141, 300 + 47]);
 }
+
+#[test]
+fn payout_refuses_to_pay_at_the_start_of_the_period() {
+    let mut manifest = world(320, [40, 240], &[], 0);
+    common::set_parameter(
+        &mut manifest,
+        "payout",
+        "at",
+        Value::String("start".to_string()),
+    );
+    match Model::start(manifest, &catalogue()).err() {
+        Some(econlab_model::ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "payout");
+            assert!(reason.contains("start"), "{reason}");
+        }
+        other => panic!("expected an install refusal, got {other:?}"),
+    }
+}
