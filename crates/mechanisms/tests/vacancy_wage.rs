@@ -144,7 +144,7 @@ fn a_firm_with_no_vacancy_cuts_after_gamma_full_periods_and_a_vacancy_restarts_t
     let action = [
         "hold", "hold", "hold", "cut", "cut", "raise", "hold", "hold", "cut",
     ];
-    let mut moved = std::collections::HashMap::<&str, i64>::new();
+    let mut moved = std::collections::BTreeMap::<&str, i64>::new();
     for (month, kind) in action.iter().enumerate() {
         for firm in 0..FIRMS_WITH_VACANCY as usize {
             let (wage, full) = months[month][firm];
