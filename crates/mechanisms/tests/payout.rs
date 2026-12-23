@@ -154,3 +154,40 @@ fn money_is_conserved_and_the_same_seed_gives_the_same_run() {
     };
     assert_eq!(run(5), run(5));
 }
+
+#[test]
+fn shares_follow_the_weight_property_when_one_is_named_instead_of_money() {
+    // Workers hold 100 and 300 after wages but have equity 3 and 1: the 188 splits 141 and 47.
+    let mut manifest = world(320, [40, 240], &[], 0);
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "worker")
+        .unwrap()
+        .properties
+        .push(econlab_kernel::Property {
+            name: "equity".to_string(),
+            value_type: econlab_kernel::ValueType::Integer {
+                min: Some(0),
+                max: None,
+            },
+            optional: false,
+            default: Value::Integer(0).into(),
+            unit: None,
+            mutable: true,
+        });
+    for (group, equity) in [(1, 3), (2, 1)] {
+        manifest.initial[group]
+            .values
+            .push(("equity".to_string(), Value::Integer(equity).into()));
+    }
+    manifest
+        .modules
+        .last_mut()
+        .unwrap()
+        .parameters
+        .push(("weight".to_string(), Value::String("equity".to_string())));
+    let model = month(manifest);
+    let money = |entity| number(model.world(), id(entity), "money");
+    assert_eq!([money(0), money(1), money(2)], [12, 100 + 141, 300 + 47]);
+}
