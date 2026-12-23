@@ -450,3 +450,29 @@ fn employment_refuses_to_pay_at_the_start_of_the_period() {
         other => panic!("expected an install refusal, got {other:?}"),
     }
 }
+
+#[test]
+fn a_short_firm_scales_each_workers_due_in_proportion_to_what_it_has() {
+    // Worker 2 is linked all 21 ticks (due 60); worker 1 from tick 15 (due 20). The bill is 80
+    // and the firm has 40, so they get 30 and 10, and the wage becomes 60 * 40 / 80 = 30.
+    let (mut manifest, modules) = two_months();
+    manifest.initial[0]
+        .values
+        .retain(|(name, _)| name != "money");
+    manifest.initial[0]
+        .values
+        .push(("money".to_string(), Value::Integer(40).into()));
+    let mut model = Model::start(manifest, &modules).unwrap();
+    for _ in 0..20 {
+        model.step().unwrap();
+    }
+    model.take_events();
+    model.step().unwrap();
+    assert_eq!([1, 2].map(|w| number(&model, w, "money")), [10, 30]);
+    assert_eq!(number(&model, 0, "money"), 0);
+    assert_eq!(number(&model, 0, "wage"), 30);
+    assert_eq!(
+        wage_cuts(&mut model),
+        [(Value::Integer(60), Value::Integer(30))]
+    );
+}
