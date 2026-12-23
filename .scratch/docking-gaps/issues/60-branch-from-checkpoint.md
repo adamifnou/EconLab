@@ -1,6 +1,6 @@
 # 60: Branch continuations from a checkpoint under a new seed
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (randomness)
 **Blocked by:** none
 **SRS:** 17.1, 17.2, 17.3
@@ -17,12 +17,12 @@ P7 (protocol §7.7, after Lengnick p.114) runs 20 histories. From a recession mo
 
 ## Acceptance criteria
 
-- [ ] A branch under the checkpoint's own seed matches the uninterrupted run exactly.
-- [ ] Two branches under different seeds match up to the branch tick and differ after it.
-- [ ] The unchanged branch of a pair equals a plain branch under the same seed. The changed branch matches it up to the change tick.
-- [ ] A change to anything but manifest parameters is refused.
-- [ ] The same label and index give the same seed on any platform.
-- [ ] The runner's output records parent, branch tick and seed.
+- [x] A branch under the checkpoint's own seed matches the uninterrupted run exactly.
+- [x] Two branches under different seeds match up to the branch tick and differ after it.
+- [x] The unchanged branch of a pair equals a plain branch under the same seed. The changed branch matches it up to the change tick.
+- [x] A change to anything but manifest parameters is refused.
+- [x] The same label and index give the same seed on any platform.
+- [x] The runner's output records parent, branch tick and seed.
 
 ## Decisions
 
