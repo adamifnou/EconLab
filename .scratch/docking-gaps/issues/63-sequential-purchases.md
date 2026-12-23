@@ -18,7 +18,7 @@ Build an opt-in market mode:
 - **Visits.** Buyers are served in keyed random order. Each visits its known sellers in a keyed shuffle, fresh per buyer per day, without replacement (protocol N4), at most n. An option allows visits with replacement (sensitivity run S7). It buys min(remaining, ⌊m / p⌋, stock), and the payment is p·q exactly.
 - **Stop.** Stop when 100·bought ≥ s·planned (s = 95 for Lengnick), or after n visits.
 - **Eating** (option). Goods bought are consumed at the end of the tick: removed from the buyer and recorded as consumption. Lengnick's households hold no goods (p.108). Without it, purchases pile up when `subsistence` is off. Added on the economist's triage of 41 (2026-12-20).
-- **Records.** Per seller and period: units requested after the buyer's affordability cap, including those it could not supply (protocol A2). Per buyer and seller: the shortfall. Tickets 39 (d_old) and 64 read these.
+- **Records.** Per seller and tick, in a named property: units requested after the buyer's affordability cap, including those it could not supply (protocol A2). Per buyer and seller: the shortfall. Tickets 39 (d_old) and 64 read these.
 
 ## Acceptance criteria
 
@@ -35,5 +35,6 @@ Build an opt-in market mode:
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 8 (2026-12-20), on the user's request.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 3. Audit (economist and reviewer, 2026-12-24; approved by the user). Add a plan-scale parameter for 41's Q16 plan (as 70's `plan_scale`). Which of 63 and 66 supplies last month's demand d_old to 39 is for the economist to rule before 63 starts.
+4. Ruled by the economist (2026-12-24): 63 writes each seller's units requested this tick (after the affordability cap, unmet included) to a named property, overwritten each tick. 66 sums it into the month's d_old (speed 100%, `every: month`, `at: start`). 63 does not total by period.
 
 ## Progress

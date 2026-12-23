@@ -7,19 +7,19 @@ Revised 2026-12-24 after the audit by the reviewer (resolved tickets against the
 | # | Ticket | Stream | Why here |
 |---|---|---|---|
 | 1 | 73 Wage event kinds | C | Fixes merged code: an experiment cannot name the wage modules' events. Small. |
-| 2 | 74 Wage raises survive the period cut | B | Fixes merged code (61 with 56's S4 option). The economist picks the fix at triage. |
+| 2 | 74 Wage raises survive the period cut | B | Fixes merged code (61 with 56's S4 option). The modules compose in any order; `at = start` becomes required. |
 | 3 | 40 Search | B | Unblocks the most (63, 64, 65, 71, 77). Settles the first-tick order, the storage of known sellers and the starting network. |
 | 4 | 39 Expected-demand pricing | B | Opens vacancies; 62 waits on it. |
 | 5 | 68 Mean price, full information | B | Small, no blocker. 41 and 70 read it. |
 | 6 | 41 Household spending | B | The top modelling fix; 63 reads its plan. |
 | 7 | 70 Village reads the plan | B | Straight after 41, so the existing models use the new spending rule. |
-| 8 | 66 Expectations per period | B | Small. The economist rules first whether 63 or 66 supplies d_old to 39. |
+| 8 | 66 Expectations per period | B | Small. Supplies d_old to 39 (ruled 2026-12-24). |
 | 9 | 63 Sequential purchases | B | After 40. |
 | 10 | 62 Options on 39 | B | After 39. |
 | 11 | 64 Seller search variants | B | After 40 and 63. |
 | 12 | 65 Job search variants | B | After 40. |
 | 13 | 71 Mean over known sellers | B | After 40 and 68. |
-| 14 | 77 Series read inside a period | B | After 40 and 62; 67 needs it. |
+| 14 | 77 Series read inside a period | B | After 39 and 40; 67 needs it. |
 | 15 | 67 Lengnick series | B | After 62, 63 and 77. |
 | 16 | 43 Lengnick replication | | Needs everything above. No longer waits on 42. |
 | 17 | 42 Pattern report | | Not on the docking path. |
@@ -33,7 +33,7 @@ Streams B (Lengnick building blocks) and C (runner) are independent. Stream D is
 
 Deliver in any gap: 72 (experiment events check), 75 (guide sections, Light) and 76 (double auction newcomers).
 
-New tickets 73–77 are `needs-triage`: the economist triages them before delivery.
+New tickets 73–77 were triaged and approved by the economist on 2026-12-24.
 
 ## Not in the order
 
