@@ -40,3 +40,4 @@ Build an opt-in rule, run at the start of the period:
 - [x] 2. Sliding cut: γ full periods cut the wage each period from period γ+1; a vacancy raises and restarts the count.
 - [x] 3. Reset option (S6): with `reset`, γ = 3 cuts in periods 4, 7, 10 only.
 - [x] 4. Floor 1, determinism, checkpoint resume and install refusals (passed at once; kept as protection).
+- [x] 5. Direction test: more open vacancies raise the mean wage in 50/50 paired seeds (needs 33, p < 0.01); an equal-demand control gives 0/50.
