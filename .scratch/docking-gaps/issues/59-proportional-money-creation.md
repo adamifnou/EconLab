@@ -30,5 +30,9 @@ Add to `issued_money`:
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 10 and A12 (2026-12-20), on the user's request.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
+3. Interface, set by the Master at delivery (2026-12-23). The module stays version 1: the new parameters default to the old behaviour.
+   - `scale_ppm`: whole, minimum 0, default 0. At each policy run where it is above 0, every active holder gets ⌊m · scale_ppm / 10⁶⌋, computed in i128. It is one `issue` transaction, `issued` rises by the sum, and no random draw is used. A result past `i64::MAX` is a step error. Refused at install if both `amount` and `scale_ppm` are non-zero.
+   - `once`: whole, minimum 1, default null. When set, the policy acts only on that tick. Refused at install if the policy does not run on that tick (given `every` and `at`).
+   - `holder`: one type, or several separated by commas with no spaces (`household,firm`). Each must have the money property. Holders are taken type by type in the order given, each in id order, for both equal shares and proportional withdrawal. One type behaves exactly as before.
 
 ## Progress
