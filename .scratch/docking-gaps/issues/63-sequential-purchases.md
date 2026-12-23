@@ -34,5 +34,6 @@ Build an opt-in market mode:
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 8 (2026-12-20), on the user's request.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
+3. Audit (economist and reviewer, 2026-12-24; approved by the user). Add a plan-scale parameter for 41's Q16 plan (as 70's `plan_scale`). Which of 63 and 66 supplies last month's demand d_old to 39 is for the economist to rule before 63 starts.
 
 ## Progress

@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 **Level:** Critical (raised at triage: the pre-registered statistics depend on these series)
-**Blocked by:** 56, 62, 63
+**Blocked by:** 56, 62, 63, 77
 **SRS:** 17.3, 9.5
 **Test seams:** `crates/experiment` (runner metrics)
 **Test command:** `cargo test`
@@ -25,5 +25,6 @@ Add these as general runner metrics, named by entity type and property, never wi
 
 1. Drafted by the Master from the economist's ordering review (2026-12-20), on the user's request.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20).
+3. Audit (economist and reviewer, 2026-12-24; approved by the user). Values read inside the month (V_t, U_t^start, the start-of-month price) are ticket 77. Firm size is protocol item C5, not C4.
 
 ## Progress

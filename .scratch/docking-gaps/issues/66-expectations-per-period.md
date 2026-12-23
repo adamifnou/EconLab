@@ -26,5 +26,6 @@ Give `adaptive_expectations` an optional `every` and `at`, as in ticket 54. Add 
 
 1. Drafted by the Master from the economist's ordering review (2026-12-20), on the user's request.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20). It does not block 39, whose general rule works without it. 43 lists it.
+3. Audit (economist and reviewer, 2026-12-24; approved by the user). Which of 63 and 66 supplies d_old to 39 is for the economist to rule before 63 starts.
 
 ## Progress

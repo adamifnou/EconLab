@@ -26,5 +26,6 @@ Ticket 40 lets the unemployed sample m vacancies and take the best wage at or ab
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 9 and the mismatch on job acceptance (2026-12-20), on the user's request.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
+3. Audit (economist and reviewer, 2026-12-24; approved by the user). On-the-job search takes a job only at a visited firm with an open vacancy. The first-tick order is in ticket 40's decision.
 
 ## Progress

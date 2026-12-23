@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 **Level:** Critical
-**Blocked by:** 32, 33, 37, 38, 39, 40, 41, 42, 54–68, 71
+**Blocked by:** 32, 33, 37, 38, 39, 40, 41, 54–68, 71, 73, 74, 77
 **SRS:** 17.1, 17.3
 **Test seams:** the experiment file through `crates/experiment`; the comparison against ticket 37's pre-registered statistics (Master's proposal: confirm at delivery)
 **Test command:** `npm run check`
@@ -25,6 +25,7 @@ A clean-room reference implementation, written by `qa` from the paper as in tick
 
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
 2. The user (2026-12-23): `qa` writes the clean-room reference from the paper, as in ticket 36; no request for Lengnick's Java source.
+3. Audit (economist and reviewer, 2026-12-24; approved by the user). The 42 blocker is dropped: 42 is a general pattern report and Lengnick has no firm exit. Bit-identical results are required per environment; across platforms only for runs a fingerprint covers (protocol §1, ADR 0002). Name those runs before the replication starts.
 
 ## Progress
 

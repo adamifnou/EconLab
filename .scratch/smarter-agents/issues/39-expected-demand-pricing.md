@@ -21,6 +21,10 @@ Beside `adjusting_prices`, opt-in. A firm compares its inventory with its expect
 ## Decisions
 
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
+2. Audit (economist and reviewer, 2026-12-24; approved by the user). Add the paper's rules to the criteria: marginal cost mc = w/(21·λ); raise only if 20·63000·p < 23·w; cut only if 40·63000·p > 41·w; the bands 4·i < d_old and i > d_old; a fresh price step drawn each time; the A4 fix (cut while the price is above the *lower* bound).
+3. Audit (economist and reviewer, 2026-12-24; approved by the user). The 2026-12-20 comment "hiring writes `employer`" is superseded by 56: hiring rules write `vacancies`, search writes `employer`. A hire decision adds 1 to the firm's `vacancies`; 40 lowers it on a hire; 62's L* rule is the option.
+4. Audit (economist and reviewer, 2026-12-24; approved by the user). The A2 option reads a named property, not "ticket 63's record" (39 is not blocked by 63).
+5. Audit (economist and reviewer, 2026-12-24; approved by the user). On a month's first tick the order is fixed by ticket 40's decision: fire-cut → `vacancy_wage` → hire decision → search → `employment` planning.
 
 ## Progress
 

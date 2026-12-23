@@ -21,6 +21,11 @@ Buyers see a keyed random sample of k sellers (k per agent) and keep a set of kn
 ## Decisions
 
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
+2. Audit (economist and reviewer, 2026-12-24; approved by the user). **Order on a month's first tick** (blocking finding 1). Fire-cut (62) → `vacancy_wage` (61) → hire decision (39) → search (40, 65) → `employment` planning, each with a test. Example: a worker hired on the month's first tick ends the month paid in full (60, not ⌊60·20/21⌋ = 57) and not jobless, so `reservation_wage` does not cut ω. Record the order in `docs/docking/lengnick-2013.md`.
+3. Audit (economist and reviewer, 2026-12-24; approved by the user). **Storing known sellers** (blocking finding 2). The kernel has no list values (`schema.rs:36-55`). Settle how a household keeps k known sellers (k from 3 to 10 for P8c), e.g. numbered reference slots or link entities, so that it survives a checkpoint and the kernel stays neutral (SRS 3.2). 63 and 64 reuse the same design for their per-seller records.
+4. Audit (economist and reviewer, 2026-12-24; approved by the user). A hire lowers the firm's `vacancies` by 1 (39 opens them).
+5. Audit (economist and reviewer, 2026-12-24; approved by the user). **Starting network** (IC-1). 40 also builds it: 7 distinct random sellers per household and 10 workers per firm, assigned by a keyed shuffle.
+6. Audit (economist and reviewer, 2026-12-24; approved by the user). The keyed serving-order criterion is shared with 63; 63 reuses this test.
 
 ## Progress
 
