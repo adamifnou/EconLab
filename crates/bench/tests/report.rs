@@ -46,3 +46,24 @@ fn quick_report_has_every_srs_19_1_section_and_field() {
         "report is missing {missing:?}:\n{report}"
     );
 }
+
+/// The wear section reports the per-unit loop at 10^7 units, the business wear step, and the
+/// speed-up ratio (ticket 69). Timings are not checked, only the stable words.
+#[test]
+fn quick_report_has_a_wear_section_with_the_loop_the_step_and_the_speed_up() {
+    let report = quick_report();
+    let missing: Vec<&str> = [
+        "## Wear",
+        "unit loop",
+        "10,000,000",
+        "wear step",
+        "speed-up",
+    ]
+    .into_iter()
+    .filter(|needle| !report.contains(needle))
+    .collect();
+    assert!(
+        missing.is_empty(),
+        "report is missing {missing:?}:\n{report}"
+    );
+}
