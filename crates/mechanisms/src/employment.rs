@@ -36,7 +36,7 @@ pub(crate) fn module() -> Module {
             information: "A worker's own employer and hours; a firm sees its own money, wage and linked workers; nobody sees prices or other firms.".to_string(),
             randomness: "It uses no random streams.".to_string(),
             failure: "Refuses to install if a type or resource is missing, lacks a needed property, or conflicts with posted_prices, adjusting_prices or subsistence. Stops the run with an error if an amount overflows.".to_string(),
-            rule: "Each day an employed worker's hours of labour go to its employer, and an unemployed worker supplies none. At each period's end a firm pays each linked worker the wage in proportion to the days it was linked; a firm that cannot pay cuts its wage to what it can pay, and with `cut` = `period` the wage returns to the usual one next period. `at` is `end` (the default, also when `at` is null): pay follows the period's last working tick, so `start` is refused.".to_string(),
+            rule: "Each day an employed worker's hours of labour go to its employer, and an unemployed worker supplies none. At each period's end a firm pays each linked worker the wage in proportion to the days it was linked; a firm that cannot pay pays each worker its due scaled by its money over the wage bill and cuts its wage in the same proportion (at least 1), and with `cut` = `period` the wage returns to the usual one next period. `at` is `end` (the default, also when `at` is null): pay follows the period's last working tick, so `start` is refused.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "A firm that cannot pay its wage bill decides to cut the wage.".to_string()),
@@ -165,7 +165,7 @@ fn work(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
 
 /// Each firm pays each linked worker the wage for the ticks it was linked this period, and the
 /// worker's `income` is what it was paid. A firm whose money is below that bill pays each linked
-/// worker an equal share of its money instead and cuts its wage to that share (at least 1).
+/// worker its due scaled by money over bill instead and cuts its wage in the same proportion (at least 1).
 fn pay(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
     let ticks = i64::try_from(ticks).map_err(|_| OVERFLOW)?;
     let money = &names.money;
@@ -200,10 +200,16 @@ fn pay(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
         let held = integer(&tx, firm, money)?;
         let short = held < bill;
         if short {
-            // `short` means the team is not empty.
-            let share = held / i64::try_from(team.len()).map_err(|_| OVERFLOW)?;
-            dues.fill(share);
-            cuts.push((firm, share.max(1)));
+            // Here the bill is above `held`, so above 0. Each due is scaled by held / bill.
+            let scale = |amount: i64| -> Result<i64, Failure> {
+                Ok(i64::try_from(
+                    i128::from(amount) * i128::from(held) / i128::from(bill),
+                )?)
+            };
+            for due in &mut dues {
+                *due = scale(*due)?;
+            }
+            cuts.push((firm, scale(wage)?.max(1)));
         }
         let paid = dues.iter().sum::<i64>();
         for (id, due) in team.iter().zip(dues) {
