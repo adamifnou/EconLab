@@ -17,6 +17,11 @@ const FIRMS_WITH_VACANCY: u32 = 5;
 /// Firm 0 has no vacancy; firms 1 to 5 each have one. All pay `WAGE` and run `vacancy_wage`
 /// monthly with δ = 10% and γ = 100, so no cut happens within the run.
 fn world() -> Manifest {
+    world_with(100, 1)
+}
+
+/// The same world with this γ, and this many vacancies at each of firms 1 to 5.
+fn world_with(gamma: i64, vacancies: i64) -> Manifest {
     let mut manifest = employment_manifest(WAGE, 1_000, &[]);
     manifest.modules.retain(|module| module.id != "employment");
     let firm = manifest
@@ -33,7 +38,7 @@ fn world() -> Manifest {
         values: vec![
             ("money".to_string(), Value::Integer(1_000).into()),
             ("wage".to_string(), Value::Integer(WAGE).into()),
-            ("vacancies".to_string(), Value::Integer(1).into()),
+            ("vacancies".to_string(), Value::Integer(vacancies).into()),
         ],
         stocks: vec![],
     });
@@ -42,7 +47,7 @@ fn world() -> Manifest {
         ("firm".to_string(), Value::String("firm".to_string())),
         ("every".to_string(), Value::String("month".to_string())),
         ("delta_ppm".to_string(), Value::Integer(DELTA_PPM)),
-        ("gamma".to_string(), Value::Integer(100)),
+        ("gamma".to_string(), Value::Integer(gamma)),
     ];
     manifest.modules.push(module);
     manifest
@@ -84,4 +89,97 @@ fn a_firm_with_a_vacancy_raises_its_wage_by_a_step_up_to_delta_each_period_after
     assert!(steps.iter().any(|step| *step > 0), "every step was 0");
     // The firm with no vacancy reads only its own state and stays put.
     assert!(wages.iter().all(|month| month[0] == WAGE));
+}
+
+/// Opens a vacancy at firms 1 to 5 on tick 90 (period 5) and closes it on tick 110 (period 6).
+fn install_vacancy_toggle(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(common::daily("toggle", "policy", |tick| {
+        let open = match tick.number() {
+            90 => 1,
+            110 => 0,
+            _ => return Ok(()),
+        };
+        let mut tx = tick.begin("toggle", None, &[], &[])?;
+        for firm in 1..=u64::from(FIRMS_WITH_VACANCY) {
+            tx.set_property(id(firm), "vacancies", Value::Integer(open))?;
+        }
+        common::finish(tx)?;
+        Ok(())
+    }));
+    Ok(())
+}
+
+#[test]
+fn a_firm_with_no_vacancy_cuts_after_gamma_full_periods_and_a_vacancy_restarts_the_count() {
+    let mut manifest = world_with(3, 0);
+    manifest.modules.push(uses("toggle"));
+    let mut modules = catalogue();
+    modules.push(common::module(
+        "toggle",
+        vec![],
+        vec![],
+        vec![],
+        install_vacancy_toggle,
+    ));
+    let mut model = Model::start(manifest, &modules).unwrap();
+    // Each period's wage and full_periods count, per firm 1 to 5, at the period's end.
+    let months: Vec<Vec<(i64, i64)>> = (0..9)
+        .map(|_| {
+            for _ in 0..MONTH {
+                model.step().unwrap();
+            }
+            (1..=u64::from(FIRMS_WITH_VACANCY))
+                .map(|firm| {
+                    (
+                        number(model.world(), id(firm), "wage"),
+                        number(model.world(), id(firm), "full_periods"),
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    // Periods 1 to 9 end with 0, 1, 2, 3, 4 full periods, then a raise (0), then 1, 2, 3 again.
+    let counts = [0, 1, 2, 3, 4, 0, 1, 2, 3];
+    // What each period's start did: hold, cut or raise.
+    let action = [
+        "hold", "hold", "hold", "cut", "cut", "raise", "hold", "hold", "cut",
+    ];
+    let mut moved = std::collections::HashMap::<&str, i64>::new();
+    for (month, kind) in action.iter().enumerate() {
+        for firm in 0..FIRMS_WITH_VACANCY as usize {
+            let (wage, full) = months[month][firm];
+            assert_eq!(
+                full,
+                counts[month],
+                "firm {} full_periods, period {}",
+                firm + 1,
+                month + 1
+            );
+            let before = if month == 0 {
+                WAGE
+            } else {
+                months[month - 1][firm].0
+            };
+            let room = before * DELTA_PPM / 1_000_000;
+            match *kind {
+                "hold" => assert_eq!(wage, before, "firm {} period {}", firm + 1, month + 1),
+                "cut" => {
+                    assert!(
+                        (0..=room).contains(&(before - wage)),
+                        "cut {before} -> {wage}"
+                    );
+                    *moved.entry("cut").or_default() += before - wage;
+                }
+                _ => {
+                    assert!(
+                        (0..=room).contains(&(wage - before)),
+                        "raise {before} -> {wage}"
+                    );
+                    *moved.entry("raise").or_default() += wage - before;
+                }
+            }
+        }
+    }
+    assert!(moved["cut"] > 0, "every cut was 0");
+    assert!(moved["raise"] > 0, "every raise was 0");
 }
