@@ -1,6 +1,6 @@
 //! Branching runs from a checkpoint.
 
-use econlab_experiment::{Experiment, branch_seed, run_branches};
+use econlab_experiment::{Experiment, RunError, branch_seed, run_branches};
 use econlab_kernel::{Value as Kv, hash_text};
 use econlab_mechanisms::catalogue;
 use econlab_model::Model;
@@ -124,5 +124,43 @@ fn run_branches_records_its_parentage_and_runs_every_scenario_from_the_checkpoin
             assert_eq!(value("bread"), bread);
             assert_eq!(value("money"), money);
         }
+    }
+}
+
+fn village() -> (Experiment, Vec<econlab_model::Module>) {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    ))
+    .expect("example manifest");
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(EXPERIMENT, &manifest, &catalogue).expect("valid");
+    (experiment, catalogue)
+}
+
+#[test]
+fn a_branched_run_with_no_branches_is_refused() {
+    let (experiment, catalogue) = village();
+    let mut model = Model::start(experiment.manifest.clone(), &catalogue).expect("starts");
+    model.step_days(3);
+    let checkpoint = model.save().expect("saves");
+    let refused = run_branches(&experiment, &checkpoint, "drought", 0, &catalogue);
+    assert_eq!(refused, Err(RunError::NoBranches));
+}
+
+#[test]
+fn a_checkpoint_that_cannot_be_loaded_is_refused_naming_the_checkpoint_not_a_scenario() {
+    let (experiment, catalogue) = village();
+    for text in [
+        "not a checkpoint",
+        "econlab-checkpoint 1 0000000000000000\n{}",
+    ] {
+        let refused = run_branches(&experiment, text, "drought", 1, &catalogue);
+        let Err(error @ RunError::Load { .. }) = refused else {
+            panic!("expected a load error, got {refused:?}");
+        };
+        let message = error.to_string();
+        assert!(message.contains("checkpoint"), "{message}");
+        assert!(!message.contains("scenario ``"), "{message}");
     }
 }
