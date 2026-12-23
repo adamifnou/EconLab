@@ -36,3 +36,4 @@ Build an opt-in `payout` rule, run at the end of the period after `employment` p
 - [x] Worked example: buffer from the wage bill, profit pooled and split by money (`payout.rs`).
 - [x] Edges, fair remainders over seeds, conservation and determinism (protection tests).
 - [x] Optional `weight`: shares follow a named holder property instead of money.
+- [x] `at = start` refused: profit follows the wage payment.
