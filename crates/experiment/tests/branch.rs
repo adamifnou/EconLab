@@ -164,3 +164,43 @@ fn a_checkpoint_that_cannot_be_loaded_is_refused_naming_the_checkpoint_not_a_sce
         assert!(!message.contains("scenario ``"), "{message}");
     }
 }
+
+#[test]
+fn the_metadata_lists_the_checkpoints_modules_not_the_experiments() {
+    let (experiment, catalogue) = village();
+    // growth-village swaps random_need for subsistence.
+    let growth = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/growth-village.json"
+    ))
+    .expect("example manifest");
+    let other = Experiment::from_text(&growth_experiment(), &growth, &catalogue).expect("valid");
+    let mut model = Model::start(other.manifest.clone(), &catalogue).expect("starts");
+    model.step_days(3);
+    let checkpoint = model.save().expect("saves");
+
+    let text = run_branches(&experiment, &checkpoint, "drought", 1, &catalogue).expect("runs");
+    let output: Value = serde_json::from_str(&text).expect("output is JSON");
+    let ids: Vec<&str> = output["metadata"]["modules"]
+        .as_array()
+        .expect("modules")
+        .iter()
+        .map(|m| m["id"].as_str().expect("id"))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "subsistence",
+            "issued_money",
+            "recipe",
+            "adjusting_prices",
+            "business",
+            "population"
+        ]
+    );
+    assert_eq!(output["metadata"]["modules"][0]["version"], 1);
+}
+
+fn growth_experiment() -> String {
+    EXPERIMENT.replace("varied-village", "growth-village")
+}
