@@ -42,3 +42,4 @@ Who hires, fires or searches is decided by tickets 39, 40, 62 and 65, not here.
 ## Progress
 - [x] 1. Employed worker's hours of labour reach the employer each tick; unemployed supplies none.
 - [x] 2. Wage paid on the period's last tick; `income` and `jobless` recorded; labour moves by transfer.
+- [x] 3. Pro-rata pay for part of a period (test passed on arrival; kept).

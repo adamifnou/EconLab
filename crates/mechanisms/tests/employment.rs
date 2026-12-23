@@ -1,6 +1,6 @@
 //! The module `employment`: one employer per worker, daily labour, wages paid each period.
 
-use econlab_kernel::Change;
+use econlab_kernel::{Change, Value};
 use econlab_mechanisms::catalogue;
 use econlab_model::Model;
 
@@ -107,4 +107,37 @@ fn employed_workers_are_paid_the_wage_on_the_months_last_tick_only() {
         [1, 2, 3].map(|w| flag(&model, w, "jobless")),
         [false, false, true]
     );
+}
+
+fn install_linker(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(common::daily("link", "policy", |tick| {
+        if tick.number() == 15 {
+            let mut tx = tick.begin("link", None, &[], &[])?;
+            tx.set_property(id(1), "employer", Value::Reference(id(0)))?;
+            common::finish(tx)?;
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+#[test]
+fn a_worker_linked_for_7_of_21_ticks_at_wage_60_is_paid_20() {
+    // Worker 1 has no employer until it is linked on tick 15, so it is linked on ticks 15 to 21.
+    let workers = [Worker {
+        hours: 8,
+        employer: None,
+    }];
+    let mut manifest = employment_manifest(60, 1_000, &workers);
+    manifest.modules.push(common::uses("linker"));
+    let linker = common::module("linker", vec![], vec![], vec![], install_linker);
+    let mut modules = catalogue();
+    modules.push(linker);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    for _ in 0..21 {
+        model.step().unwrap();
+    }
+    assert_eq!(number(&model, 1, "money"), 20);
+    assert_eq!(number(&model, 1, "income"), 20);
+    assert!(flag(&model, 1, "jobless"));
 }
