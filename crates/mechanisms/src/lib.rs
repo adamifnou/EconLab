@@ -16,6 +16,7 @@ mod payout;
 mod population;
 mod posted_prices;
 mod random_need;
+mod reservation_wage;
 mod recipe;
 mod share;
 mod subsistence;
@@ -54,6 +55,7 @@ pub fn catalogue() -> Vec<Module> {
         fiscal::module(),
         employment::module(),
         payout::module(),
+        reservation_wage::module(),
     ]
 }
 

@@ -32,3 +32,5 @@ Build an opt-in rule, run at the end of the period:
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress
+
+- Module `reservation_wage` (parameters `worker`, `every`, `at`, `cut_pct`): a jobless worker's ω falls by κ each period (100 → 90 → 81).
