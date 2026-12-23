@@ -223,7 +223,12 @@ fn survival_q62_never_rises_and_is_near_exact_for_small_k() {
                 maths::survival_q62(w, pair[0]),
                 maths::survival_q62(w, pair[1]),
             );
-            assert!(b <= a, "wear {w}: q^{} = {b} > q^{} = {a}", pair[1], pair[0]);
+            assert!(
+                b <= a,
+                "wear {w}: q^{} = {b} > q^{} = {a}",
+                pair[1],
+                pair[0]
+            );
         }
 
         for k in 0..=7u32 {

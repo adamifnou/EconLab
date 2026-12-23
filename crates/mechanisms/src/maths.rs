@@ -128,3 +128,25 @@ pub fn chance(random: &mut Random, num: i64, den: i64) -> Result<bool, RandomErr
     // Saturating keeps i64::MIN an empty range, not an overflow.
     Ok(random.between(0, den.saturating_sub(1))? < num)
 }
+
+/// q^k with 62 fraction bits, q = 1 - wear/100_000, for 0 < wear < 100_000: the chance that
+/// k units in a row all escape wear. Repeated squaring, each product truncated. Works with 64
+/// fraction bits and drops two at the end, so the squarings' truncation error stays under the bound.
+pub fn survival_q62(wear: i64, k: u64) -> i128 {
+    let mut square = (u128::from((100_000 - wear) as u64) << 64) / 100_000;
+    let mut result = 1u128 << 64;
+    for bit in 0..u64::BITS {
+        if k >> bit & 1 == 1 {
+            result = mul_q64(result, square);
+        }
+        square = mul_q64(square, square);
+    }
+    (result >> 2) as i128
+}
+
+/// a * b for two values in [0, 1] with 64 fraction bits, truncated. The product is below 2^128.
+fn mul_q64(a: u128, b: u128) -> u128 {
+    let (hi, lo) = (a >> 32, a & 0xFFFF_FFFF);
+    // a = hi*2^32 + lo, so a*b>>64 = (hi*b >> 32) + (lo*b >> 64) without overflow (b <= 2^64).
+    ((hi * b) >> 32) + ((lo * b) >> 64)
+}
