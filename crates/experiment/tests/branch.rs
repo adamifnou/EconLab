@@ -198,7 +198,7 @@ fn the_metadata_lists_the_checkpoints_modules_not_the_experiments() {
             "population"
         ]
     );
-    assert_eq!(output["metadata"]["modules"][0]["version"], 1);
+    assert_eq!(output["metadata"]["modules"][0]["version"], 2);
 }
 
 fn growth_experiment() -> String {
