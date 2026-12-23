@@ -408,3 +408,37 @@ fn every_listed_holder_type_must_exist_and_hold_money() {
     listed(|_| {})(&mut manifest);
     assert!(start(manifest, vec![]).is_ok());
 }
+
+fn set_whole(manifest: &mut Manifest, name: &str, value: Value) {
+    common::set_parameter(manifest, "issued_money", name, value);
+}
+
+#[test]
+fn amount_and_scale_ppm_are_not_both_set_and_a_holder_type_is_listed_once() {
+    assert_refused(
+        "amount and scale_ppm",
+        |m| {
+            set_whole(m, "amount", Value::Integer(4));
+            set_whole(m, "scale_ppm", Value::Integer(500_000));
+        },
+        &["scale_ppm"],
+    );
+    for (amount, scale) in [
+        (0, Value::Integer(500_000)),
+        (4, Value::Integer(0)),
+        (4, Value::Null),
+    ] {
+        let mut manifest = base();
+        set_whole(&mut manifest, "amount", Value::Integer(amount));
+        set_whole(&mut manifest, "scale_ppm", scale.clone());
+        assert!(
+            start(manifest, vec![]).is_ok(),
+            "amount {amount}, scale_ppm {scale:?}"
+        );
+    }
+    assert_refused(
+        "household listed twice",
+        |m| set_text(m, "holder", "household,household"),
+        &["household"],
+    );
+}
