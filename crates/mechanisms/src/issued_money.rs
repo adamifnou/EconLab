@@ -66,6 +66,9 @@ pub(crate) fn module() -> Module {
                 Some(Value::Null) => 0,
                 _ => whole(setup, "scale_ppm")?,
             };
+            if amount != 0 && scale != 0 {
+                return Err("amount and scale_ppm cannot both be set".into());
+            }
             if TOTALS.contains(&property.as_str()) {
                 return Err(format!("the money property cannot be named {property}").into());
             }
@@ -80,7 +83,10 @@ pub(crate) fn module() -> Module {
             }
             let world = setup.world();
             check::entity_type(world, &issuer, TOTALS, TOTALS)?;
-            for kind in holder.split(',') {
+            for (at, kind) in holder.split(',').enumerate() {
+                if holder.split(',').take(at).any(|earlier| earlier == kind) {
+                    return Err(format!("holder type {kind} is listed twice").into());
+                }
                 check::entity_type(world, kind, &[&property], &[])?;
             }
             let started = fixed_money::starting_money(world, &property)?;

@@ -39,3 +39,4 @@ Add to `issued_money`:
 - Proportional creation by `scale_ppm` (default null, meaning 0): ⌊m·x/10⁶⌋ per holder, one issue event, `issued` rises by the sum.
 - `once`: the policy acts on that tick only; a tick off the schedule is refused at install.
 - `holder` lists several types separated by commas; each is checked at install and all are scaled or share equally.
+- Install refuses `amount` with `scale_ppm`, and a holder type listed twice.
