@@ -10,13 +10,20 @@ use crate::scenario::growth_village;
 const UNITS: i64 = 10_000_000;
 const WEAR: i64 = 50;
 
-/// Whole microseconds for `maths::worn_each` over ten million units at wear 50, and for one
-/// tick of a model whose one business holds that capital. Setup is not timed; the tick's other
-/// work (close, pay, found) is a handful of entities.
+/// Whole microseconds for `maths::worn_each` over ten million units at wear 50 (fastest of 3
+/// runs), and for one tick of a model whose one business holds that capital (fastest of 5
+/// ticks). The fastest run is the least disturbed by a busy machine. Setup is not timed; the
+/// tick's other work (close, pay, found) is a handful of entities.
 pub fn wear_speedup() -> (u64, u64) {
-    let watch = Stopwatch::start();
-    maths::worn_each(&mut Random::new(1, "wear"), UNITS, WEAR).expect("the draws are in range");
-    let loop_micros = watch.micros();
+    let loop_micros = (0..3)
+        .map(|_| {
+            let watch = Stopwatch::start();
+            maths::worn_each(&mut Random::new(1, "wear"), UNITS, WEAR)
+                .expect("the draws are in range");
+            watch.micros()
+        })
+        .min()
+        .expect("three runs");
 
     let mut manifest = growth_village(1);
     let bakery = manifest
@@ -36,7 +43,13 @@ pub fn wear_speedup() -> (u64, u64) {
         .parameters
         .push(("wear".to_string(), econlab_kernel::Value::Integer(WEAR)));
     let mut model = Model::start(manifest, &catalogue()).expect("the scenario starts");
-    let watch = Stopwatch::start();
-    model.step().expect("the tick's checks pass");
-    (loop_micros, watch.micros())
+    let step_micros = (0..5)
+        .map(|_| {
+            let watch = Stopwatch::start();
+            model.step().expect("the tick's checks pass");
+            watch.micros()
+        })
+        .min()
+        .expect("five ticks");
+    (loop_micros, step_micros)
 }

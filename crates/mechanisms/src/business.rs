@@ -236,11 +236,12 @@ struct Run {
     invest: i64,
 }
 
-/// One run: Wear, then Close, Pay and Found. Wear: each unit of capital wears out with chance `wear` in
-/// 100,000, drawn from the business's `wear` stream: one draw per unit up to `maths::WEAR_LOOP_MAX`
-/// units, above that by skipping to each worn unit, so the cost follows the units worn. Close: a business with less money than
-/// `close_below` gives all it has to its owner, or else the recipient, and ends. Pay: a business
-/// pays what it holds above what tomorrow's hiring needs. Found: households found businesses.
+/// One run: Wear, then Close, Pay and Found. Wear: each unit of capital wears out with chance
+/// `wear` in 100,000, drawn from the business's `wear` stream: one draw per unit up to
+/// `maths::WEAR_LOOP_MAX` units, above that by skipping to each worn unit, so the cost follows
+/// the units worn. Close: a business with less money than `close_below` gives all it has to its
+/// owner, or else the recipient, and ends. Pay: a business pays what it holds above what
+/// tomorrow's hiring needs. Found: households found businesses.
 fn run(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
     // Looked up once; it is only an error if a business needs it and there is not exactly one.
     let recipients = active(tick, &config.recipient);
