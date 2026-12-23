@@ -209,3 +209,26 @@ fn payout_refuses_to_pay_at_the_start_of_the_period() {
         other => panic!("expected an install refusal, got {other:?}"),
     }
 }
+
+#[test]
+fn a_buffer_too_big_to_compute_stops_the_run_with_an_error() {
+    // No employment: the firm's wage and employees stay as set. 3 employees at the largest
+    // wage and the largest buffer make wage * employees * buffer_ppm exceed even 128 bits.
+    let mut manifest = world(320, [40, 240], &[], 0);
+    manifest.modules.retain(|used| used.id != "employment");
+    let firm = &mut manifest.initial[0];
+    firm.values.retain(|(name, _)| name != "wage");
+    firm.values.extend([
+        ("wage".to_string(), Value::Integer(i64::MAX).into()),
+        ("employees".to_string(), Value::Integer(3).into()),
+    ]);
+    common::set_parameter(
+        &mut manifest,
+        "payout",
+        "buffer_ppm",
+        Value::Integer(i64::MAX),
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let stopped = (0..21).map(|_| model.step()).find(Result::is_err);
+    assert!(stopped.is_some(), "the run went on");
+}
