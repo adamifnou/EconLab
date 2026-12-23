@@ -424,7 +424,13 @@ fn tail_q63_stays_within_its_bound_of_exact_powers() {
 /// tail_q63(wear, g) >= u, found by greedy descending bits.
 #[test]
 fn worn_skipping_matches_a_search_over_tail_q63() {
-    for (seed, n, wear) in [(1u64, 50_000i64, 50i64), (2, 20_000, 999), (3, 30_000, 50_000), (4, 1_000_000, 1), (5, 15_000, 99_999)] {
+    for (seed, n, wear) in [
+        (1u64, 50_000i64, 50i64),
+        (2, 20_000, 999),
+        (3, 30_000, 50_000),
+        (4, 1_000_000, 1),
+        (5, 15_000, 99_999),
+    ] {
         let mut random = Random::new(seed, "wear");
         let (mut worn, mut position) = (0i64, 0u64);
         loop {
