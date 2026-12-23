@@ -33,8 +33,9 @@ pub(crate) fn module() -> Module {
             randomness: "Uses one stream, `payout`, to decide by chance who gets the units that do not divide evenly; none when nothing is paid.".to_string(),
             failure: "Refuses to install if `at` is `start`, a type is missing or lacks a needed property, including a `weight` that is not a required whole number from 0 on the holder type. Stops the run with an error if an amount overflows.".to_string(),
             rule: "At the period's `end`, after the wages, each active firm sets aside a buffer of `buffer_ppm` millionths of its wage times its employees, rounded down, and its profit is its money above that buffer, or 0. All profits form one pool, shared among the active holders in proportion to their `weight` (their money if none is named) by chance-rounded shares that add up to the pool. The firm pays its profit; each holder receives its share.".to_string(),
-            source: "EconLab design; no published source.".to_string(),
+            source: "Lengnick, M. (2013), \"Agent-based macroeconomics: A baseline model\", Journal of Economic Behavior & Organization 86, p.109, eq 15 (buffer) and fn 22 (profit pool); the whole-number rounding by chance and the optional weight are EconLab design.".to_string(),
             concepts: vec![
+                (Concept::Stochasticity, "Who gets the units that do not divide evenly is drawn by chance.".to_string()),
                 (Concept::DecisionMaking, "A firm decides how much of its money to keep as a buffer and how much to pay out.".to_string()),
             ],
         },
@@ -83,7 +84,12 @@ fn pay(
     for id in active(tick, firm) {
         let wage_bill =
             i128::from(integer(tick, id, "wage")?) * i128::from(integer(tick, id, "employees")?);
-        let buffer = i64::try_from(wage_bill * i128::from(buffer_ppm) / 1_000_000)?;
+        let buffer = i64::try_from(
+            wage_bill
+                .checked_mul(i128::from(buffer_ppm))
+                .ok_or(OVERFLOW)?
+                / 1_000_000,
+        )?;
         let held = integer(tick, id, money)?;
         profits.push((id, held, held.saturating_sub(buffer).max(0)));
     }

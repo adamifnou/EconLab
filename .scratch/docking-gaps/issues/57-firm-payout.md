@@ -30,6 +30,7 @@ Build an opt-in `payout` rule, run at the end of the period after `employment` p
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 1 (2026-12-20), on the user's request.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
+3. `payout` and `employment` both run in `settlement`; payout follows wages only because the manifest lists it after `employment`. Install cannot see other modules, so this is documented in the description, not guarded (review, 2026-12-23).
 
 ## Progress
 
@@ -37,3 +38,4 @@ Build an opt-in `payout` rule, run at the end of the period after `employment` p
 - [x] Edges, fair remainders over seeds, conservation and determinism (protection tests).
 - [x] Optional `weight`: shares follow a named holder property instead of money.
 - [x] `at = start` refused: profit follows the wage payment.
+- [x] Review: buffer overflow stops the run with an error; source cites Lengnick eq 15 and fn 22; refusal and inactive-entity protection tests.
