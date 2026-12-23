@@ -253,3 +253,41 @@ fn survival_q62_never_rises_and_is_near_exact_for_small_k() {
         }
     }
 }
+
+/// worn_skipping counts worn units out of n, each worn with chance wear/100_000: Binomial(n, p).
+#[test]
+fn worn_skipping_is_binomial_deterministic_and_in_range() {
+    let (n, wear, seeds) = (1_000_000i64, 50i64, 10_000u64);
+    let (mut sum, mut sum_sq) = (0i128, 0i128);
+    for seed in 0..seeds {
+        let got = maths::worn_skipping(&mut Random::new(seed, "wear"), n, wear).unwrap();
+        assert!((0..=n).contains(&got), "seed {seed}: {got}");
+        let again = maths::worn_skipping(&mut Random::new(seed, "wear"), n, wear).unwrap();
+        assert_eq!(got, again, "seed {seed} is not repeatable");
+        sum += i128::from(got);
+        sum_sq += i128::from(got) * i128::from(got);
+    }
+
+    let count = seeds as f64;
+    let mean = sum as f64 / count;
+    let variance = (sum_sq - sum * sum / seeds as i128) as f64 / (count - 1.0);
+
+    let (nf, p) = (n as f64, wear as f64 / 100_000.0);
+    let pq = p * (1.0 - p);
+    let (true_mean, true_var) = (nf * p, nf * pq);
+    let mu4 = true_var * (1.0 + 3.0 * (nf - 2.0) * pq);
+    let se_mean = (true_var / count).sqrt();
+    let se_var = ((mu4 - true_var * true_var) / count).sqrt();
+    assert!(
+        (mean - true_mean).abs() <= 4.0 * se_mean,
+        "mean {mean}, want {true_mean} +- {}",
+        4.0 * se_mean
+    );
+    assert!(
+        (variance - true_var).abs() <= 4.0 * se_var,
+        "variance {variance}, want {true_var} +- {}",
+        4.0 * se_var
+    );
+
+    assert_eq!(maths::worn_skipping(&mut Random::new(1, "wear"), 0, wear), Ok(0));
+}
