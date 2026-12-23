@@ -340,3 +340,81 @@ fn worn_each_is_the_unit_loop_and_worn_switches_to_skipping_above_the_limit() {
         assert_eq!(maths::worn(&mut random, n, 0).unwrap(), 0);
     }
 }
+
+/// (a * b) >> 120 for a, b <= 2^120, truncated: the 240-bit product by 64-bit limbs.
+fn mul_q120(a: u128, b: u128) -> u128 {
+    let (a0, a1) = (a & u128::from(u64::MAX), a >> 64);
+    let (b0, b1) = (b & u128::from(u64::MAX), b >> 64);
+    let (ll, lh, hl, hh) = (a0 * b0, a0 * b1, a1 * b0, a1 * b1);
+    let mid = (ll >> 64) + (lh & u128::from(u64::MAX)) + (hl & u128::from(u64::MAX));
+    let lo = (ll & u128::from(u64::MAX)) | (mid << 64);
+    let hi = hh + (lh >> 64) + (hl >> 64) + (mid >> 64);
+    (hi << 8) | (lo >> 120)
+}
+
+/// floor-ish q^k * 2^63, q = 1 - wear/100_000, by repeated squaring at 120 fraction bits. Each
+/// truncation costs 2^-120; squaring doubles an error but also scales it by the value, so the
+/// error in q^(2^j) is under 2^j * 2^-120 and only j up to ~22 matter before the value is below
+/// 2^-64. Total error is under 2^-90, about 2^-27 of one unit at 63 bits. The result is
+/// truncated again, so it is within 1 of the true value.
+fn reference_q63(wear: i64, k: u64) -> u128 {
+    // (100_000 - wear) * 2^120 / 100_000 by long division, a bit at a time (the product overflows).
+    let (mut square, mut rem) = (0u128, (100_000 - wear) as u128);
+    for _ in 0..120 {
+        rem *= 2;
+        square *= 2;
+        if rem >= 100_000 {
+            rem -= 100_000;
+            square += 1;
+        }
+    }
+    let mut result = 1u128 << 120;
+    for bit in 0..64 {
+        if k >> bit & 1 == 1 {
+            result = mul_q120(result, square);
+        }
+        square = mul_q120(square, square);
+    }
+    result >> 57
+}
+
+/// tail_q63 (the sampler's own product H) stays within 100_000/wear + 128 ulps (2^-63) of the
+/// true q^k, from k = 0 to past where q^k * 2^63 < 1. The reference can be 1 off, so 1 more.
+#[test]
+fn tail_q63_stays_within_its_bound_of_exact_powers() {
+    for wear in [1i64, 50, 999, 50_000, 99_999] {
+        assert_eq!(maths::tail_q63(wear, 0), 1u64 << 63);
+        let bound = (100_000 / wear + 128 + 1) as u128;
+        let per_wear = 100_000 / wear as u64;
+        // Past this k, q^k * 2^63 is below 1.
+        let end = (4_367 * 100_000 / 100 / wear as u64 + 1) * 11 / 10 + 10;
+
+        let mut ks: Vec<u64> = (0..=3_000).chain(end.saturating_sub(3_000)..=end).collect();
+        for p in 0..=40u32 {
+            let c = 1u64 << p;
+            if c <= end * 2 {
+                ks.extend(c.saturating_sub(3)..=c + 3);
+            }
+        }
+        for m in 0..=60 {
+            let c = m * per_wear;
+            ks.extend(c.saturating_sub(3)..=c + 3);
+        }
+        ks.retain(|&k| k <= end * 2);
+        ks.sort();
+        ks.dedup();
+        assert!(
+            reference_q63(wear, end) == 0,
+            "wear {wear}: end {end} too small"
+        );
+
+        for k in ks {
+            let got = u128::from(maths::tail_q63(wear, k));
+            let exact = reference_q63(wear, k);
+            assert!(
+                got.abs_diff(exact) <= bound,
+                "wear {wear}, k {k}: got {got}, exact {exact}, bound {bound}"
+            );
+        }
+    }
+}
