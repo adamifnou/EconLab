@@ -48,3 +48,4 @@ The ticket audit of 2026-12-20 found two `shortcut:` comments that no ticket cov
 - B3: `maths::worn` uses the per-unit loop (`worn_each`) up to `WEAR_LOOP_MAX` = 10,000 units and skips ahead above that.
 - B4: the business wear step uses `maths::worn`. At 10⁷ units and wear 50, the benchmark (`econlab_bench::wear_speedup`) measures it at about 137× faster than the per-unit loop in a debug build. Both `shortcut:` comments are gone.
 - B6: the sampler works in Q63 `u64` with one widening multiply per step, and its gap search is capped at the bit length of the units left. `maths::tail_q63` exposes its product H(k), which stays within 100,000/wear + 128 ulps of exact qᵏ. The doc states the total-variation bound. The release speed-up at 10⁷ units is about 400×.
+- B7: the benchmark report has a `## Wear` section with the unit loop, the wear step and the speed-up.

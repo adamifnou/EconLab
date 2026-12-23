@@ -170,8 +170,8 @@ fn squares_q63(wear: i64) -> [u64; 64] {
 }
 
 /// H(k), the sampler's own estimate of q^k with 63 fraction bits (1.0 = 2^63), where
-/// q = 1 - wear/100_000, for 0 < wear < 100_000: the product of q^(2^bit) over the set bits of k, highest bit first,
-/// each product truncated. `worn_skipping` compares its draws against exactly these products.
+/// q = 1 - wear/100_000, for 0 < wear < 100_000: the product of q^(2^bit) over the set bits of
+/// k, highest bit first, each product truncated. `worn_skipping` compares its draws against exactly these products.
 /// |H(k) - q^k| <= (100_000/wear + 128) * 2^-63. H need not fall as k grows.
 pub fn tail_q63(wear: i64, k: u64) -> u64 {
     let squares = squares_q63(wear);
