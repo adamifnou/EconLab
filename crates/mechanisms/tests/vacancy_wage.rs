@@ -237,7 +237,8 @@ fn history(model: &mut Model, from: u64, to: u64) -> Vec<Vec<String>> {
 
 #[test]
 fn a_cut_never_takes_a_wage_below_1() {
-    // δ = 100% and γ = 1: every period after the first cuts. Firm 0 starts at 0, firms 1 to 5 at 2.
+    // δ = 100% and γ = 1: every period after the first cuts. Firm 0 starts at 0, so only the floor
+    // can lift it to 1; firms 1 to 5 start at 2 and add little.
     let mut manifest = world_with(1, 0);
     common::set_parameter(
         &mut manifest,
@@ -362,4 +363,16 @@ fn vacancy_wage_refuses_a_firm_type_without_vacancies() {
         group.values.retain(|(name, _)| name != "vacancies");
     }
     assert!(refusal(manifest).contains("vacancies"));
+}
+
+#[test]
+fn vacancy_wage_refuses_an_at_that_is_neither_start_nor_null() {
+    let mut manifest = world_with(3, 0);
+    common::set_parameter(
+        &mut manifest,
+        "vacancy_wage",
+        "at",
+        Value::String("middle".to_string()),
+    );
+    assert!(refusal(manifest).contains("middle"));
 }

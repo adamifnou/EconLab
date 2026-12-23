@@ -128,7 +128,7 @@ fn model() -> String {
 
 /// Mean firm wage after 20 months, per seed, with this share of firms holding a vacancy in the
 /// baseline and in the treatment.
-fn mean_wages(baseline_pct: i64, treated_pct: i64) -> (Vec<f64>, Vec<f64>) {
+fn mean_wages() -> (Vec<f64>, Vec<f64>) {
     let open = |name: &str, pct: i64| {
         json!({"name": name, "overrides": [
             {"module": "demand", "parameter": "open_pct", "value": {"Integer": pct}},
@@ -141,7 +141,7 @@ fn mean_wages(baseline_pct: i64, treated_pct: i64) -> (Vec<f64>, Vec<f64>) {
         "every": 420,
         "seeds": seeds,
         "baseline": "baseline",
-        "scenarios": [open("baseline", baseline_pct), open("treated", treated_pct)],
+        "scenarios": [open("baseline", 25), open("treated", 50)],
         "sweeps": [],
         "metrics": [{"name": "wage", "distribution": {"entity_type": "firm", "property": "wage"}}],
     });
@@ -167,15 +167,13 @@ fn mean_wages(baseline_pct: i64, treated_pct: i64) -> (Vec<f64>, Vec<f64>) {
     )
 }
 
-fn positive_differences(baseline_pct: i64, treated_pct: i64) -> usize {
-    let (baseline, treated) = mean_wages(baseline_pct, treated_pct);
-    let positive = baseline.iter().zip(&treated).filter(|(b, t)| t > b).count();
-    println!("treated mean wage above baseline in {positive} of {SEEDS} seeds");
-    positive
-}
-
+/// Checks only the direction of the rule: vacancies are set directly and never fill, and both runs
+/// share their draws, so the extra firms with a vacancy raise where they would otherwise cut. That
+/// wages respond to labour demand (rise until vacancies fill) belongs to ticket 62 and the docking
+/// run. Vacancies at a quarter of the firms against a half of them, from the first day.
 #[test]
 fn a_permanent_rise_in_labour_demand_raises_the_mean_wage_at_p_below_0_01_over_50_seeds() {
-    // Vacancies at a quarter of the firms against at a half of them, from the first day.
-    assert!(positive_differences(25, 50) >= POSITIVE_NEEDED);
+    let (baseline, treated) = mean_wages();
+    let positive = baseline.iter().zip(&treated).filter(|(b, t)| t > b).count();
+    assert!(positive >= POSITIVE_NEEDED, "{positive} of {SEEDS} seeds");
 }
