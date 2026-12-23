@@ -253,8 +253,28 @@ fn scaling_every_day_keeps_supply_equal_to_issued_and_is_the_same_for_the_same_s
     assert_eq!(all_events[0], all_events[1]);
 }
 
+#[test]
+fn scaling_that_creates_nothing_records_no_event_and_leaves_issued_unchanged() {
+    for (scale, money) in [(500_000, 0), (1, 999_999)] {
+        let mut parameters = policy("household", 0, "day");
+        parameters.push(("scale_ppm".to_string(), Value::Integer(scale)));
+        let manifest = world_of(vec![holders("household", 2, money)], parameters);
+        let mut model = Model::start(manifest, &catalogue()).unwrap();
+        let bank = model.world().entity_ids().next().unwrap();
+        model.take_events();
+        assert_eq!(model.step(), Ok(1), "scale {scale}");
+        assert_eq!(households_money(&model), [money, money], "scale {scale}");
+        assert_eq!(
+            number(model.world(), bank, "issued"),
+            2 * money,
+            "scale {scale}"
+        );
+        assert!(model.take_events().is_empty(), "scale {scale}");
+    }
+}
+
 thread_local! {
-    static DRAWN:std::cell::Cell<i64> = const { std::cell::Cell::new(-1) };
+    static DRAWN: std::cell::Cell<i64> = const { std::cell::Cell::new(-1) };
     /// The stream and the highest value the probe draws on day 1.
     static ASKED: std::cell::RefCell<(String, i64)> =
         const { std::cell::RefCell::new((String::new(), 0)) };
