@@ -80,7 +80,9 @@ pub(crate) fn module() -> Module {
             }
             let world = setup.world();
             check::entity_type(world, &issuer, TOTALS, TOTALS)?;
-            check::entity_type(world, &holder, &[&property], &[])?;
+            for kind in holder.split(',') {
+                check::entity_type(world, kind, &[&property], &[])?;
+            }
             let started = fixed_money::starting_money(world, &property)?;
             let banks = active(world, &issuer);
             let &[bank] = banks.as_slice() else {
@@ -142,7 +144,11 @@ fn policy(
     amount: i64,
     scale: i64,
 ) -> Result<(), Failure> {
-    let holders = active(tick, holder);
+    // Types in the order listed, each in id order.
+    let holders: Vec<EntityId> = holder
+        .split(',')
+        .flat_map(|kind| active(tick, kind))
+        .collect();
     if scale > 0 {
         return scale_up(tick, bank, &holders, property, scale);
     }
