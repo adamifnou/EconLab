@@ -38,7 +38,7 @@ If a ticket proves riskier than its level, raise the level and tell the user. Ne
 
 **Standard and Critical**: split the ticket into an ordered list of behaviours, each provable by one test. Spawn one `qa` and one `dev`, and continue the same two with SendMessage.
 
-1. **RED**: `qa` writes one failing test. Check that only test files changed, then run it and confirm it fails for the right reason. Commit as `test: ...`.
+1. **RED**: `qa` writes one failing test. Check that only test files changed, then run it and confirm it fails for the right reason: at the assertion that proves the behaviour, or because the function is missing and QA has shown its setup and later assertions run. A compile error or an earlier assertion can hide a broken fixture or a wrong expected value. Commit as `test: ...`.
 2. **GREEN**: `dev` makes it pass. Check that no test file changed since the RED commit, then run the full suite. Commit as `feat:` or `fix:`.
 3. Note the finished behaviour in the ticket's `## Progress`, included in the GREEN commit. Repeat. Never queue up several failing tests.
 
