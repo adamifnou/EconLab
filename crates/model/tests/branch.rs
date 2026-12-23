@@ -1,21 +1,25 @@
 //! Branching a model from a checkpoint under a seed.
 
-use econlab_kernel::{EntityType, Resource, ResourceNature};
+use econlab_kernel::{EntityType, Resource, ResourceNature, Value, ValueType};
 use econlab_model::{
-    Category, EntityGroup, Manifest, Model, Module, ModuleUse, Setup, standard_phases,
+    Category, EntityGroup, Manifest, Model, Module, ModuleUse, Parameter, ParameterChange, Setup,
+    standard_phases,
 };
 
 mod common;
 use common::{ALL_CATEGORIES, Installed, bare_manifest, module, process};
 
-// Every day each farm gets a random 1 to 1000 grain.
+// Every day each farm gets a random 1 to `max` grain.
 fn install_rain(setup: &mut Setup<'_>) -> Installed {
-    setup.add_process(process("rain", "production", "day", 0, |tick| {
+    let Some(Value::Integer(max)) = setup.parameter("max").cloned() else {
+        return Err("max".into());
+    };
+    setup.add_process(process("rain", "production", "day", 0, move |tick| {
         let random = tick.random("rain");
         let ids: Vec<_> = tick.entity_ids().collect();
         let mut tx = tick.begin("rain", None, &[], &[])?;
         for id in ids {
-            tx.add(id, "grain", random.for_entity(id).between(1, 1000)?)?;
+            tx.add(id, "grain", random.for_entity(id).between(1, max)?)?;
         }
         tx.commit()?;
         Ok(())
@@ -27,6 +31,16 @@ fn catalogue() -> Vec<Module> {
     vec![Module {
         description: Default::default(),
         categories: vec![Category::ExternalSector],
+        parameters: vec![Parameter {
+            name: "max".to_string(),
+            value_type: ValueType::Integer {
+                min: Some(1),
+                max: None,
+            },
+            default: Some(Value::Integer(1000)),
+            unit: None,
+            per_agent: false,
+        }],
         ..module("rain", install_rain)
     }]
 }
@@ -96,4 +110,43 @@ fn branches_under_different_seeds_are_equal_at_the_branch_tick_and_differ_after_
     first.step_days(5);
     second.step_days(5);
     assert_ne!(first.snapshot(), second.snapshot());
+}
+
+#[test]
+fn branch_changed_with_nothing_changed_is_a_plain_branch_and_with_a_parameter_changed_differs_after_load()
+ {
+    let mut whole = Model::start(manifest(7), &catalogue()).unwrap();
+    whole.step_days(3);
+    let checkpoint = whole.save().unwrap();
+    let same = Model::load(&checkpoint, &catalogue())
+        .unwrap()
+        .manifest()
+        .clone();
+
+    let mut plain = Model::branch(&checkpoint, &catalogue(), 100).unwrap();
+    let (mut unchanged, differences) =
+        Model::branch_changed(&checkpoint, &catalogue(), 100, &same).unwrap();
+    assert_eq!(differences, vec![]);
+    assert_eq!(unchanged.snapshot(), plain.snapshot());
+
+    let mut changed = same.clone();
+    changed.modules[0].parameters = vec![("max".to_string(), Value::Integer(5))];
+    let (mut other, differences) =
+        Model::branch_changed(&checkpoint, &catalogue(), 100, &changed).unwrap();
+    assert_eq!(
+        differences,
+        vec![ParameterChange {
+            module: "rain".to_string(),
+            parameter: "max".to_string(),
+            from: Some(Value::Integer(1000)),
+            to: Some(Value::Integer(5)),
+        }]
+    );
+    assert_eq!(other.snapshot(), plain.snapshot());
+
+    plain.step_days(5);
+    unchanged.step_days(5);
+    other.step_days(5);
+    assert_eq!(unchanged.snapshot(), plain.snapshot());
+    assert_ne!(other.snapshot(), plain.snapshot());
 }
