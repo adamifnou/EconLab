@@ -267,7 +267,7 @@ fn a_firms_employees_equals_its_linked_workers_after_each_tick() {
 }
 
 fn install_closer(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
-    setup.add_process(common::daily("close", "policy", |tick| {
+    setup.add_process(common::daily("close", "settlement", |tick| {
         if tick.number() == 2 {
             let mut tx = tick.begin("close", None, &[], &[])?;
             tx.set_status(id(0), econlab_kernel::Status::Inactive)?;
@@ -305,7 +305,9 @@ fn a_link_to_a_closed_firm_is_cut_by_the_next_tick() {
     let mut model = Model::start(manifest, &modules).unwrap();
     model.step().unwrap();
     assert_eq!(employer(&model, 1), Value::Reference(id(0)));
+    // The firm closes at the end of tick 2; the link is cut by tick 3.
     model.step().unwrap();
+    assert_eq!(employer(&model, 1), Value::Reference(id(0)));
     model.step().unwrap();
     assert_eq!(employer(&model, 1), Value::Null);
 }
@@ -429,4 +431,22 @@ fn a_checkpoint_mid_month_resumed_matches_the_uninterrupted_run() {
     history(&mut model, 1, 10);
     let mut resumed = Model::load(&model.save().unwrap(), &modules).unwrap();
     assert_eq!(history(&mut resumed, 11, TWO_MONTHS), expected[10..]);
+}
+
+#[test]
+fn employment_refuses_to_pay_at_the_start_of_the_period() {
+    let mut manifest = employment_manifest(60, 1_000, &[]);
+    common::set_parameter(
+        &mut manifest,
+        "employment",
+        "at",
+        Value::String("start".to_string()),
+    );
+    match Model::start(manifest, &catalogue()).err() {
+        Some(econlab_model::ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "employment");
+            assert!(reason.contains("start"), "{reason}");
+        }
+        other => panic!("expected an install refusal, got {other:?}"),
+    }
 }
