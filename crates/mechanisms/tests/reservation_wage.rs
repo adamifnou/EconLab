@@ -88,7 +88,13 @@ fn after_a_month_linked_late(wage: i64) -> i64 {
     let mut manifest = world(wage, 100, 10, false);
     manifest.modules.push(uses("linker"));
     let mut modules = catalogue();
-    modules.push(common::module("linker", vec![], vec![], vec![], install_linker));
+    modules.push(common::module(
+        "linker",
+        vec![],
+        vec![],
+        vec![],
+        install_linker,
+    ));
     let mut model = Model::start(manifest, &modules).unwrap();
     for _ in 0..MONTH {
         model.step().unwrap();
@@ -117,7 +123,13 @@ fn two_months() -> (Manifest, Vec<econlab_model::Module>) {
     let mut manifest = world(42, 100, 10, false);
     manifest.modules.push(uses("linker"));
     let mut modules = catalogue();
-    modules.push(common::module("linker", vec![], vec![], vec![], install_linker));
+    modules.push(common::module(
+        "linker",
+        vec![],
+        vec![],
+        vec![],
+        install_linker,
+    ));
     (manifest, modules)
 }
 
