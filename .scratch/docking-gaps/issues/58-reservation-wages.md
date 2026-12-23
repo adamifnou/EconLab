@@ -34,3 +34,4 @@ Build an opt-in rule, run at the end of the period:
 ## Progress
 
 - Module `reservation_wage` (parameters `worker`, `every`, `at`, `cut_pct`): a jobless worker's ω falls by κ each period (100 → 90 → 81).
+- Floor of 1, raise to income, the raise winning over a part-month cut, determinism, checkpoint resume and install refusals: these tests passed on their first run, since the first GREEN built the whole rule. Each was checked by mutation: breaking the matching branch makes it fail.
