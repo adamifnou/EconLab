@@ -294,3 +294,49 @@ fn worn_skipping_is_binomial_deterministic_and_in_range() {
         Ok(0)
     );
 }
+
+/// worn_each is the per-unit loop; worn uses it up to WEAR_LOOP_MAX units and skipping above.
+#[test]
+fn worn_each_is_the_unit_loop_and_worn_switches_to_skipping_above_the_limit() {
+    assert_eq!(maths::WEAR_LOOP_MAX, 10_000);
+
+    for (seed, n, wear) in [
+        (1, 0, 50),
+        (2, 1, 50),
+        (3, 500, 50),
+        (4, 2_000, 30_000),
+        (5, 10_000, 99_999),
+    ] {
+        let mut counted = Random::new(seed, "wear");
+        let mut expected = 0;
+        for _ in 0..n {
+            expected += i64::from(counted.between(0, 99_999).unwrap() < wear);
+        }
+        let got = maths::worn_each(&mut Random::new(seed, "wear"), n, wear).unwrap();
+        assert_eq!(got, expected, "worn_each seed {seed} n {n} wear {wear}");
+    }
+
+    for (n, wear) in [
+        (0, 50),
+        (7, 50),
+        (9_999, 50),
+        (10_000, 50),
+        (10_000, 70_000),
+    ] {
+        let got = maths::worn(&mut Random::new(9, "wear"), n, wear).unwrap();
+        let each = maths::worn_each(&mut Random::new(9, "wear"), n, wear).unwrap();
+        assert_eq!(got, each, "worn n {n} wear {wear} should loop");
+    }
+    for (n, wear) in [(10_001, 50), (10_001, 70_000), (1_000_000, 50)] {
+        let got = maths::worn(&mut Random::new(9, "wear"), n, wear).unwrap();
+        let skip = maths::worn_skipping(&mut Random::new(9, "wear"), n, wear).unwrap();
+        assert_eq!(got, skip, "worn n {n} wear {wear} should skip");
+    }
+
+    for n in [0, 5, 10_000, 10_001, 1_000_000] {
+        let mut random = Random::new(3, "wear");
+        assert_eq!(maths::worn(&mut random, n, 100_000).unwrap(), n);
+        assert_eq!(maths::worn(&mut random, n, 250_000).unwrap(), n);
+        assert_eq!(maths::worn(&mut random, n, 0).unwrap(), 0);
+    }
+}
