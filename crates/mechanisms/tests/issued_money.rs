@@ -40,6 +40,8 @@ fn issued_money_is_catalogued_and_counts_the_starting_money_as_issued() {
         ("amount", whole_from(Some(-i64::MAX))),
         ("every", ValueType::String),
         ("at", ValueType::String),
+        ("scale_ppm", whole_from(Some(0))),
+        ("once", whole_from(Some(1))),
     ];
     let found: Vec<(&str, ValueType)> = module
         .parameters
@@ -47,15 +49,23 @@ fn issued_money_is_catalogued_and_counts_the_starting_money_as_issued() {
         .map(|p| (p.name.as_str(), p.value_type.clone()))
         .collect();
     assert_eq!(found, expected);
-    // Only `at` has a default (null, meaning the end of the period).
-    assert!(
-        module
-            .parameters
-            .iter()
-            .all(|p: &Parameter| p.default.is_none() == (p.name != "at"))
+    // Only `at`, `scale_ppm` and `once` have defaults (null, meaning the end of the period; 0;
+    // and null, meaning every period).
+    assert!(module.parameters.iter().all(|p: &Parameter| {
+        p.default.is_none() == !matches!(p.name.as_str(), "at" | "scale_ppm" | "once")
+    }));
+    let defaults: Vec<(&str, &Option<Value>)> = module.parameters[5..]
+        .iter()
+        .map(|p| (p.name.as_str(), &p.default))
+        .collect();
+    assert_eq!(
+        defaults,
+        [
+            ("at", &Some(Value::Null)),
+            ("scale_ppm", &Some(Value::Integer(0))),
+            ("once", &Some(Value::Null)),
+        ]
     );
-    let at = module.parameters.last().unwrap();
-    assert_eq!((at.name.as_str(), &at.default), ("at", &Some(Value::Null)));
 
     // Households starting with 4 and 6: the bank has issued 10 and destroyed nothing.
     let manifest = world_of(
@@ -84,8 +94,36 @@ fn issued_money_is_catalogued_and_counts_the_starting_money_as_issued() {
     assert!(issues(&model.take_events()).is_empty());
 }
 
+#[test]
+fn scaling_by_500_000_ppm_gives_each_holder_half_rounded_down_and_records_the_sum() {
+    let mut parameters = policy("household", 0, "day");
+    parameters.push(("scale_ppm".to_string(), Value::Integer(500_000)));
+    let manifest = world_of(
+        vec![
+            holders("household", 1, 100),
+            holders("household", 1, 7),
+            holders("household", 1, 0),
+        ],
+        parameters,
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let bank = ids[0];
+    assert_eq!(number(model.world(), bank, "issued"), 107);
+    model.take_events();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(households_money(&model), [150, 10, 0]);
+    assert_eq!(number(model.world(), bank, "issued"), 160);
+    assert_eq!(number(model.world(), bank, "destroyed"), 0);
+    let events = model.take_events();
+    let found = issues(&events);
+    assert_eq!(found.len(), 1, "{events:?}");
+    assert_eq!(found[0].info.tick, 1);
+    assert_eq!(found[0].info.source, Some(bank));
+}
+
 thread_local! {
-    static DRAWN: std::cell::Cell<i64> = const { std::cell::Cell::new(-1) };
+    static DRAWN:std::cell::Cell<i64> = const { std::cell::Cell::new(-1) };
     /// The stream and the highest value the probe draws on day 1.
     static ASKED: std::cell::RefCell<(String, i64)> =
         const { std::cell::RefCell::new((String::new(), 0)) };
