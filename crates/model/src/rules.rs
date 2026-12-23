@@ -126,7 +126,8 @@ pub(crate) fn processes(rules: &[Rule], phases: &[String], every: &str) -> Vec<P
                 .cloned()
                 .collect();
             (!mine.is_empty()).then(|| Process {
-                // Module processes are `<module>/<name>`; phases are validated to have no `/`, so this cannot clash.
+                // Module processes are `<module>/<name>`; phases are validated to have no `/`,
+                // so this cannot clash.
                 name: format!("rules:{phase}"),
                 phase: phase.clone(),
                 every: every.to_string(),

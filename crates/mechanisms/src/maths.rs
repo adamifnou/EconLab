@@ -140,9 +140,9 @@ fn squares_q64(wear: i64) -> [u128; 64] {
 }
 
 /// q^k with 62 fraction bits, q = 1 - wear/100_000, for 0 < wear < 100_000: the chance that
-/// k units in a row all escape wear. Works with 64 fraction bits and drops two at the end, so
-/// the truncation error stays under the bound. Factors go from the lowest bit up: the other order
-/// lets q^k rise with k at tiny values.
+/// k units in a row all escape wear. Works with 64 fraction bits and drops two at the end. For
+/// k <= 7 it is within 2*ceil(log2 k)*2^-62 (relative) of exact; beyond that no bound is claimed.
+/// Factors go from the lowest bit up: the other order lets q^k rise with k at tiny values.
 pub fn survival_q62(wear: i64, k: u64) -> i128 {
     let squares = squares_q64(wear);
     let mut result = 1u128 << 64;
@@ -154,10 +154,44 @@ pub fn survival_q62(wear: i64, k: u64) -> i128 {
     (result >> 2) as i128
 }
 
+/// a * b for two values in [0, 1] with 63 fraction bits (1.0 = 2^63), truncated.
+fn mul_q63(a: u64, b: u64) -> u64 {
+    ((u128::from(a) * u128::from(b)) >> 63) as u64
+}
+
+/// q^(2^j) for j = 0..64, with 63 fraction bits, q = 1 - wear/100_000, each square truncated.
+fn squares_q63(wear: i64) -> [u64; 64] {
+    let mut squares = [0u64; 64];
+    squares[0] = ((u128::from((100_000 - wear) as u64) << 63) / 100_000) as u64;
+    for j in 1..64 {
+        squares[j] = mul_q63(squares[j - 1], squares[j - 1]);
+    }
+    squares
+}
+
+/// H(k), the sampler's own estimate of q^k with 63 fraction bits (1.0 = 2^63), where
+/// q = 1 - wear/100_000, for 0 < wear < 100_000: the product of q^(2^bit) over the set bits of k, highest bit first,
+/// each product truncated. `worn_skipping` compares its draws against exactly these products.
+/// |H(k) - q^k| <= (100_000/wear + 128) * 2^-63. H need not fall as k grows.
+pub fn tail_q63(wear: i64, k: u64) -> u64 {
+    let squares = squares_q63(wear);
+    (0..64)
+        .rev()
+        .filter(|bit| k >> bit & 1 == 1)
+        .fold(1u64 << 63, |result, bit| mul_q63(result, squares[bit]))
+}
+
 /// How many of `n` units wear, each with chance `wear` / 100_000: Binomial(n, p), found by
 /// skipping to each worn unit. The gap G of unworn units before the next worn one has
-/// P(G >= k) = q^k, so one uniform u in (0, 1] gives G = the largest k with q^k >= u.
-/// The cost grows with the units worn, not with `n`.
+/// P(G >= k) = q^k, so one uniform u in (1..=2^63) / 2^63 gives G = the largest k with
+/// H(k) >= u, searched bit by bit from the top over the table of q^(2^j), up to the bit length
+/// of the units left (a longer gap ends the count anyway). The cost grows with the units worn,
+/// not with `n`.
+///
+/// Error: with d the largest |H(j) - q^j| over j, d <= (100_000/wear + 128) * 2^-63 (see
+/// `tail_q63`). The search always returns a real random variable, so each draw's survival is
+/// off by at most d + 2^-63, and the count is within (worn + 1)(d + 2^-63) of Binomial(n, p) in
+/// total variation. The bias is toward slightly more wear.
 pub fn worn_skipping(random: &mut Random, n: i64, wear: i64) -> Result<i64, RandomError> {
     if n <= 0 || wear <= 0 {
         return Ok(0);
@@ -165,14 +199,16 @@ pub fn worn_skipping(random: &mut Random, n: i64, wear: i64) -> Result<i64, Rand
     if wear >= 100_000 {
         return Ok(n);
     }
-    let squares = squares_q64(wear);
+    let squares = squares_q63(wear);
     let (mut worn, mut position) = (0i64, 0u64);
     loop {
-        let u = random.between(1, 1 << 62)? as u128;
-        let (mut gap, mut survival) = (0u64, 1u128 << 64);
-        for bit in (0..63).rev() {
-            let next = mul_q64(survival, squares[bit]);
-            if next >> 2 >= u {
+        // Uniform on 1..=2^63: `between` cannot reach 2^63, a whole i64 range ends below it.
+        let u = (random.next_u64() >> 1) + 1;
+        let left = n as u64 - position;
+        let (mut gap, mut survival) = (0u64, 1u64 << 63);
+        for bit in (0..u64::BITS - left.leading_zeros()).rev() {
+            let next = mul_q63(survival, squares[bit as usize]);
+            if next >= u {
                 survival = next;
                 gap += 1 << bit;
             }

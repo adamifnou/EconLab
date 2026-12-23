@@ -47,3 +47,4 @@ The ticket audit of 2026-12-20 found two `shortcut:` comments that no ticket cov
 - B2: `maths::worn_skipping` draws Binomial(n, wear/100,000) by skipping ahead to each worn unit, with one draw per worn unit. Mean and variance pass the 4-standard-error check.
 - B3: `maths::worn` uses the per-unit loop (`worn_each`) up to `WEAR_LOOP_MAX` = 10,000 units and skips ahead above that.
 - B4: the business wear step uses `maths::worn`. At 10⁷ units and wear 50, the benchmark (`econlab_bench::wear_speedup`) measures it at about 137× faster than the per-unit loop in a debug build. Both `shortcut:` comments are gone.
+- B6: the sampler works in Q63 `u64` with one widening multiply per step, and its gap search is capped at the bit length of the units left. `maths::tail_q63` exposes its product H(k), which stays within 100,000/wear + 128 ulps of exact qᵏ. The doc states the total-variation bound. The release speed-up at 10⁷ units is about 400×.
