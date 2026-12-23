@@ -210,6 +210,8 @@ None beyond the manifest.
 - amount = 10
 - every = day
 - at = null
+- scale_ppm = null
+- once = null
 
 **Inputs.** The money property of holders, the issuer's issued and destroyed totals, and the amount and period.
 

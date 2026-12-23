@@ -1,7 +1,9 @@
 //! Money created and destroyed only by an institution, which keeps the running totals.
 
-use econlab_kernel::{Change, EntityId, Invariant, Process, Status, Tick, TransactionInfo, World};
-use econlab_model::{Category, Concept, Description, Module};
+use econlab_kernel::{
+    Change, EntityId, Invariant, Process, Status, Tick, TransactionInfo, Value, World,
+};
+use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
     Failure, OVERFLOW, active, check, commit, fixed_money, integer, interface,
@@ -11,6 +13,14 @@ use crate::{
 
 /// The institution's running totals.
 const TOTALS: &[&str] = &["issued", "destroyed"];
+
+/// A whole-number parameter from `min` that may be left null.
+fn null_whole(name: &str, min: i64) -> Parameter {
+    Parameter {
+        default: Some(Value::Null),
+        ..whole_parameter(name, min, None)
+    }
+}
 
 pub(crate) fn module() -> Module {
     Module {
@@ -27,6 +37,8 @@ pub(crate) fn module() -> Module {
             whole_parameter("amount", -i64::MAX, None),
             text_parameter("every"),
             optional_text_parameter("at"),
+            null_whole("scale_ppm", 0),
+            null_whole("once", 1),
         ],
         description: Description {
             inputs: "The money property of holders, the issuer's issued and destroyed totals, and the amount and period.".to_string(),
@@ -49,6 +61,11 @@ pub(crate) fn module() -> Module {
             let holder = text(setup, "holder")?;
             let amount = whole(setup, "amount")?;
             let every = text(setup, "every")?;
+            // Null means 0: no proportional creation.
+            let scale = match setup.parameter("scale_ppm") {
+                Some(Value::Null) => 0,
+                _ => whole(setup, "scale_ppm")?,
+            };
             if TOTALS.contains(&property.as_str()) {
                 return Err(format!("the money property cannot be named {property}").into());
             }
@@ -94,7 +111,7 @@ pub(crate) fn module() -> Module {
                 phase: "policy".to_string(),
                 every,
                 offset,
-                run: Box::new(move |tick| policy(tick, bank, &holder, &property, amount)),
+                run: Box::new(move |tick| policy(tick, bank, &holder, &property, amount, scale)),
             });
             Ok(())
         },
@@ -109,8 +126,12 @@ fn policy(
     holder: &str,
     property: &str,
     amount: i64,
+    scale: i64,
 ) -> Result<(), Failure> {
     let holders = active(tick, holder);
+    if scale > 0 {
+        return scale_up(tick, bank, &holders, property, scale);
+    }
     if amount == 0 || holders.is_empty() || !matches!(tick.status(bank), Ok(Status::Active)) {
         return Ok(());
     }
@@ -147,6 +168,42 @@ fn policy(
         bank,
         running,
         before.checked_add(total).ok_or(OVERFLOW)?,
+    )?;
+    commit(tx)
+}
+
+/// Gives each holder its balance times `scale` parts per million, rounded down, and adds the sum
+/// to the institution's `issued`. No random draw: nothing is left to share out.
+fn scale_up(
+    tick: &mut Tick<'_>,
+    bank: EntityId,
+    holders: &[EntityId],
+    property: &str,
+    scale: i64,
+) -> Result<(), Failure> {
+    if holders.is_empty() || !matches!(tick.status(bank), Ok(Status::Active)) {
+        return Ok(());
+    }
+    let mut tx = tick.begin("issue", Some(bank), &[], &[])?;
+    let mut created = 0_i64;
+    for id in holders {
+        let held = integer(&tx, *id, property)?;
+        let part = i64::try_from(i128::from(held) * i128::from(scale) / 1_000_000)
+            .map_err(|_| OVERFLOW)?;
+        set_whole(
+            &mut tx,
+            *id,
+            property,
+            held.checked_add(part).ok_or(OVERFLOW)?,
+        )?;
+        created = created.checked_add(part).ok_or(OVERFLOW)?;
+    }
+    let before = integer(&tx, bank, "issued")?;
+    set_whole(
+        &mut tx,
+        bank,
+        "issued",
+        before.checked_add(created).ok_or(OVERFLOW)?,
     )?;
     commit(tx)
 }
