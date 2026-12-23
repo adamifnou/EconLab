@@ -202,3 +202,49 @@ fn draws_follow_the_kernel_stream_and_refuse_bad_bounds() {
     assert!(maths::chance(&mut random, 1, 0).is_err());
     assert!(maths::chance(&mut random, 1, -3).is_err());
 }
+
+/// survival_q62(w, k) is q^k with 62 fraction bits, q = 1 - w/100_000: never rises with k, and
+/// within 2*ceil(log2 n)*2^-62 (relative) of the exact value for k <= 7.
+#[test]
+fn survival_q62_never_rises_and_is_near_exact_for_small_k() {
+    const WEARS: [i64; 5] = [1, 50, 999, 50_000, 99_999];
+    for w in WEARS {
+        assert_eq!(maths::survival_q62(w, 0), 1i128 << 62);
+
+        let mut ks: Vec<u64> = (0..=5000).collect();
+        for p in 0..=23u32 {
+            let c = 1u64 << p;
+            ks.extend(c.saturating_sub(3)..=c + 3);
+        }
+        ks.sort();
+        ks.dedup();
+        for pair in ks.windows(2).filter(|p| p[1] == p[0] + 1) {
+            let (a, b) = (
+                maths::survival_q62(w, pair[0]),
+                maths::survival_q62(w, pair[1]),
+            );
+            assert!(b <= a, "wear {w}: q^{} = {b} > q^{} = {a}", pair[1], pair[0]);
+        }
+
+        for k in 0..=7u32 {
+            let (num, den) = ((100_000 - w) as u128, 100_000u128);
+            let (num, den) = (num.pow(k), den.pow(k));
+            let (mut exact, mut rem) = (num / den, num % den);
+            for _ in 0..62 {
+                rem *= 2;
+                exact *= 2;
+                if rem >= den {
+                    rem -= den;
+                    exact += 1;
+                }
+            }
+            let got = maths::survival_q62(w, k as u64) as u128;
+            let n = u64::from(k.max(2));
+            let ceil_log2 = u64::BITS - (n - 1).leading_zeros();
+            assert!(
+                got.abs_diff(exact) << 62 <= 2 * u128::from(ceil_log2) * exact,
+                "wear {w}, k {k}: got {got}, exact {exact}"
+            );
+        }
+    }
+}
