@@ -1,6 +1,6 @@
 # 57: Firm payout: a cash buffer, profit pooled and shared in proportion to money
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (money)
 **Blocked by:** 56
 **SRS:** 6.1, 8.5, 7.2
@@ -20,11 +20,11 @@ Build an opt-in `payout` rule, run at the end of the period after `employment` p
 
 ## Acceptance criteria
 
-- [ ] Firm holding 200 after paying 2 workers a wage of 60, χ = 10%: buffer 12, payout 188. Households with money 100 and 300 get 47 and 141.
-- [ ] A firm below its buffer pays nothing. If total household money is 0, nothing is paid.
-- [ ] The total paid equals the pool exactly. Remainders are spread by the stream `payout`: over many seeds, each household's rounding gain averages zero, within a binomial interval.
-- [ ] Money is conserved and runs are deterministic.
-- [ ] Without the module, existing fixtures are unchanged. The description is complete.
+- [x] Firm holding 200 after paying 2 workers a wage of 60, χ = 10%: buffer 12, payout 188. Households with money 100 and 300 get 47 and 141.
+- [x] A firm below its buffer pays nothing. If total household money is 0, nothing is paid.
+- [x] The total paid equals the pool exactly. Remainders are spread by the stream `payout`: over many seeds, each household's rounding gain averages zero, within a binomial interval.
+- [x] Money is conserved and runs are deterministic.
+- [x] Without the module, existing fixtures are unchanged. The description is complete.
 
 ## Decisions
 
