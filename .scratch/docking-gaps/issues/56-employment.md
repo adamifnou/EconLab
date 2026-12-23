@@ -1,6 +1,6 @@
 # 56: Employment: one employer per worker, daily labour, wages paid each period
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (it moves money and replaces the labour market)
 **Blocked by:** none (`at: end` is today's offset 0)
 **SRS:** 9.3, 6.1, 8.1, 12.1
