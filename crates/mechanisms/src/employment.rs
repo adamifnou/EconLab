@@ -30,13 +30,13 @@ pub(crate) fn module() -> Module {
             optional_text_parameter("cut"),
         ],
         description: Description {
-            inputs: "Each worker's employer, hours, worked, income and jobless properties, each firm's money, wage, employees, vacancies and, with `cut` = `period`, uncut wage, and the names of the worker and firm types, the labour resource, the money property and the pay period `every`, with `at` that can only be `end` or null.".to_string(),
-            outputs: "Labour added to each employer each day, workers' worked, jobless and income properties, firms' employees, and wages paid from firm to worker at the end of each period.".to_string(),
-            constraints: "Money is conserved: wages move from firm to worker and never exceed what the firm holds. A firm that cannot pay the full wage cuts it. Labour reaches only an active firm.".to_string(),
+            inputs: "Each worker's employer, hours, worked, income and jobless properties and money, each firm's money and wage and, with `cut` = `period`, its uncut wage, the names of the worker and firm types, the labour resource and the money property, and the pay period `every`, with `at` that can only be `end` or null. A firm's employees and vacancies properties must exist; vacancies is only checked to exist, for hiring rules, and employees is written, not read.".to_string(),
+            outputs: "Labour added to each employer each day; each worker's worked, jobless, income and employer (set to none when it links to a closed firm or anything that is not a firm); each firm's employees; wages moved from firm to worker at each period's end; and, from a firm that cannot pay, a `wage_cut` event carrying its old and new wage. `income` and `jobless` are read on the period's last tick, after `settlement`.".to_string(),
+            constraints: "Money is conserved: wages move from firm to worker and never exceed what the firm holds, and any remainder stays in the firm. Labour reaches only an active firm. The conflicts are whole modules, posted_prices, adjusting_prices and subsistence, whatever resource they use.".to_string(),
             information: "A worker's own employer and hours; a firm sees its own money, wage and linked workers; nobody sees prices or other firms.".to_string(),
             randomness: "It uses no random streams.".to_string(),
             failure: "Refuses to install if a type or resource is missing, lacks a needed property, or conflicts with posted_prices, adjusting_prices or subsistence. Stops the run with an error if an amount overflows.".to_string(),
-            rule: "Each day an employed worker's hours of labour go to its employer, and an unemployed worker supplies none. At each period's end a firm pays each linked worker the wage in proportion to the days it was linked; a firm that cannot pay pays each worker its due scaled by its money over the wage bill and cuts its wage in the same proportion (at least 1), and with `cut` = `period` the wage returns to what it was before the cut at the next period's first tick. `at` is `end` (the default, also when `at` is null): pay follows the period's last working tick, so `start` is refused.".to_string(),
+            rule: "Each day an employed worker's hours of labour go to its employer, and an unemployed worker supplies none; a link to a closed firm or to anything that is not a firm is set to none. At each period's end the employer then linked pays each linked worker the wage in proportion to the days the worker was linked in the period, all of them, whichever firm it served; a worker unlinked before the period end is paid nothing for that period, so hiring modules should move links accordingly. A firm that cannot pay the whole bill pays each worker its due scaled by its money over the bill, rounded down, keeps the remainder, and cuts its wage in the same proportion, to at least 1, in a `wage_cut` event carrying the old and new wage. With `cut` = `period` the wage returns to what it was before the cut at the next period's first tick. `at` is `end` (the default, also when `at` is null): pay follows the period's last working tick, so `start` is refused.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "A firm that cannot pay its wage bill decides to cut the wage.".to_string()),
@@ -69,15 +69,16 @@ pub(crate) fn module() -> Module {
                 world,
                 &worker,
                 &[&money, "hours", "worked", "income"],
-                &["worked", "income"],
+                &[&money, "worked", "income"],
             )?;
             check::entity_type(
                 world,
                 &firm,
                 &[&money, "wage", "employees", "vacancies"],
-                &["wage", "employees"],
+                &[&money, "wage", "employees"],
             )?;
             check::reference(world, &worker, "employer")?;
+            check::flag(world, &worker, "jobless")?;
             if restore {
                 check::entity_type(world, &firm, &["uncut_wage"], &["uncut_wage"])?;
             }
@@ -141,7 +142,7 @@ fn work(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
         if let Some(employer) = employer_of(&tx, id, &names.firm)? {
             worked = worked.checked_add(1).ok_or(OVERFLOW)?;
             if let Some((_, count)) = staff.iter_mut().find(|(firm, _)| *firm == employer) {
-                *count += 1;
+                *count = count.checked_add(1).ok_or(OVERFLOW)?;
             }
             let hours = integer(&tx, id, "hours")?;
             if hours > 0 {
@@ -214,13 +215,21 @@ fn pay(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
             }
             cuts.push((firm, wage, scale(wage)?.max(1)));
         }
-        let paid = dues.iter().sum::<i64>();
+        let paid = dues
+            .iter()
+            .try_fold(0_i64, |total, due| total.checked_add(*due))
+            .ok_or(OVERFLOW)?;
         for (id, due) in team.iter().zip(dues) {
             let had = integer(&tx, *id, money)?;
             set_whole(&mut tx, *id, money, had.checked_add(due).ok_or(OVERFLOW)?)?;
             set_whole(&mut tx, *id, "income", due)?;
         }
-        set_whole(&mut tx, firm, money, held - paid)?;
+        set_whole(
+            &mut tx,
+            firm,
+            money,
+            held.checked_sub(paid).ok_or(OVERFLOW)?,
+        )?;
     }
     commit(tx)?;
     for (firm, old, wage) in cuts {
