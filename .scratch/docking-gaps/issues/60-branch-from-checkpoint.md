@@ -38,3 +38,4 @@ P7 (protocol §7.7, after Lengnick p.114) runs 20 histories. From a recession mo
 - [x] 5. `branch_seed(label, i)` is `hash_text("label/i")`, pinned to a literal.
 - [x] 6. `run_branches` runs every scenario from a checkpoint under each branch seed and records parent, branch tick, label, seeds and parameter changes.
 - [x] Review: an unloadable checkpoint is refused naming the checkpoint; zero branches refused.
+- [x] Review: a branched run's metadata lists the checkpoint's modules.

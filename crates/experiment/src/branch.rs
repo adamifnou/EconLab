@@ -67,6 +67,14 @@ pub fn run_branches(
             .remove("manifest_hash");
         entry["changes"] = changes;
     }
+    metadata["modules"] = json!(
+        parent
+            .manifest()
+            .modules
+            .iter()
+            .map(|m| json!({"id": m.id, "version": m.version}))
+            .collect::<Vec<_>>()
+    );
     metadata["seeds"] = json!(seeds);
     metadata["parent"] = json!(checkpoint.lines().next().and_then(|h| h.split(' ').nth(2)));
     metadata["branch_tick"] = json!(parent.tick());
