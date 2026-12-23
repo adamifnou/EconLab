@@ -49,8 +49,8 @@ fn issued_money_is_catalogued_and_counts_the_starting_money_as_issued() {
         .map(|p| (p.name.as_str(), p.value_type.clone()))
         .collect();
     assert_eq!(found, expected);
-    // Only `at`, `scale_ppm` and `once` have defaults (null, meaning the end of the period; 0;
-    // and null, meaning every period).
+    // Only `at`, `scale_ppm` and `once` have defaults, all null (the end of the period; 0;
+    // every period).
     assert!(module.parameters.iter().all(|p: &Parameter| {
         p.default.is_none() == !matches!(p.name.as_str(), "at" | "scale_ppm" | "once")
     }));
@@ -62,7 +62,7 @@ fn issued_money_is_catalogued_and_counts_the_starting_money_as_issued() {
         defaults,
         [
             ("at", &Some(Value::Null)),
-            ("scale_ppm", &Some(Value::Integer(0))),
+            ("scale_ppm", &Some(Value::Null)),
             ("once", &Some(Value::Null)),
         ]
     );
