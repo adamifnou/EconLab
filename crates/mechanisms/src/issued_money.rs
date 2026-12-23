@@ -41,13 +41,13 @@ pub(crate) fn module() -> Module {
             null_whole("once", 1),
         ],
         description: Description {
-            inputs: "The money property of holders, the issuer's issued and destroyed totals, and the amount and period.".to_string(),
-            outputs: "Money created for or withdrawn from holders each period, and the issuer's running totals.".to_string(),
+            inputs: "The money property of holders, the issuer's issued and destroyed totals, and the amount or scale, the period and the tick of a single run.".to_string(),
+            outputs: "Money created for or withdrawn from holders each period or once, and the issuer's running totals.".to_string(),
             constraints: "Money changes only by the issuer's policy, and the totals only rise and must equal the change in supply. Holders never go into debt.".to_string(),
             information: "The policy sees every holder's money and the issuer's totals.".to_string(),
-            randomness: "Uses the streams `issue` and `withdraw` to decide by chance who gets the units that do not divide evenly; none when everything is withdrawn.".to_string(),
-            failure: "Refuses to install if the property name is a reserved total, a type or property is missing, the starting money is invalid, there is not exactly one issuer, or a total does not start at 0. A change that does not match the issuer's totals is refused, which stops the run with an error. An `at` that is not `start`, `end` or null is refused.".to_string(),
-            rule: "At each period an institution creates a fixed amount of money, shared equally among holders, or destroys one, taken in proportion to what each holds, and records the amount in its running totals. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.".to_string(),
+            randomness: "Uses the streams `issue` and `withdraw` to decide by chance who gets the units that do not divide evenly; none when everything is withdrawn, and none for `scale_ppm`.".to_string(),
+            failure: "Refuses to install if the property name is a reserved total, a type or property is missing, the starting money is invalid, there is not exactly one issuer, a total does not start at 0, `amount` and `scale_ppm` are both non-zero, a holder type is listed twice, or `once` is not a tick the policy runs on. A change that does not match the issuer's totals is refused, which stops the run with an error. An `at` that is not `start`, `end` or null is refused.".to_string(),
+            rule: "At each period an institution creates a fixed amount of money, shared equally among holders, or destroys one, taken in proportion to what each holds, and records the amount in its running totals. With `scale_ppm` above 0 it instead gives each holder its balance times `scale_ppm` per million, rounded down; the remainders are not created, and `issued` records the exact sum. `holder` may list several types separated by commas, taken in the order listed. With `once` set, it acts only on that tick. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
                 (Concept::Stochasticity, "Who gets the units that do not divide evenly is drawn by chance.".to_string()),

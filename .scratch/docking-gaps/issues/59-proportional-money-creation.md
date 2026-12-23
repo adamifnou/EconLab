@@ -40,3 +40,4 @@ Add to `issued_money`:
 - `once`: the policy acts on that tick only; a tick off the schedule is refused at install.
 - `holder` lists several types separated by commas; each is checked at install and all are scaled or share equally.
 - Install refuses `amount` with `scale_ppm`, and a holder type listed twice.
+- Supply, determinism, overflow and the neutral run against `fixed_money` covered; description updated.
