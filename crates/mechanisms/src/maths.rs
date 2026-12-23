@@ -129,19 +129,60 @@ pub fn chance(random: &mut Random, num: i64, den: i64) -> Result<bool, RandomErr
     Ok(random.between(0, den.saturating_sub(1))? < num)
 }
 
+/// q^(2^j) for j = 0..64, with 64 fraction bits, q = 1 - wear/100_000, each square truncated.
+fn squares_q64(wear: i64) -> [u128; 64] {
+    let mut squares = [0u128; 64];
+    squares[0] = (u128::from((100_000 - wear) as u64) << 64) / 100_000;
+    for j in 1..64 {
+        squares[j] = mul_q64(squares[j - 1], squares[j - 1]);
+    }
+    squares
+}
+
 /// q^k with 62 fraction bits, q = 1 - wear/100_000, for 0 < wear < 100_000: the chance that
-/// k units in a row all escape wear. Repeated squaring, each product truncated. Works with 64
-/// fraction bits and drops two at the end, so the squarings' truncation error stays under the bound.
+/// k units in a row all escape wear. Works with 64 fraction bits and drops two at the end, so
+/// the truncation error stays under the bound. Factors go from the lowest bit up: the other order
+/// lets q^k rise with k at tiny values.
 pub fn survival_q62(wear: i64, k: u64) -> i128 {
-    let mut square = (u128::from((100_000 - wear) as u64) << 64) / 100_000;
+    let squares = squares_q64(wear);
     let mut result = 1u128 << 64;
-    for bit in 0..u64::BITS {
+    for (bit, square) in squares.iter().enumerate() {
         if k >> bit & 1 == 1 {
-            result = mul_q64(result, square);
+            result = mul_q64(result, *square);
         }
-        square = mul_q64(square, square);
     }
     (result >> 2) as i128
+}
+
+/// How many of `n` units wear, each with chance `wear` / 100_000: Binomial(n, p), found by
+/// skipping to each worn unit. The gap G of unworn units before the next worn one has
+/// P(G >= k) = q^k, so one uniform u in (0, 1] gives G = the largest k with q^k >= u.
+/// The cost grows with the units worn, not with `n`.
+pub fn worn_skipping(random: &mut Random, n: i64, wear: i64) -> Result<i64, RandomError> {
+    if n <= 0 || wear <= 0 {
+        return Ok(0);
+    }
+    if wear >= 100_000 {
+        return Ok(n);
+    }
+    let squares = squares_q64(wear);
+    let (mut worn, mut position) = (0i64, 0u64);
+    loop {
+        let u = random.between(1, 1 << 62)? as u128;
+        let (mut gap, mut survival) = (0u64, 1u128 << 64);
+        for bit in (0..63).rev() {
+            let next = mul_q64(survival, squares[bit]);
+            if next >> 2 >= u {
+                survival = next;
+                gap += 1 << bit;
+            }
+        }
+        position = position.saturating_add(gap).saturating_add(1);
+        if position > n as u64 {
+            return Ok(worn);
+        }
+        worn += 1;
+    }
 }
 
 /// a * b for two values in [0, 1] with 64 fraction bits, truncated. The product is below 2^128.

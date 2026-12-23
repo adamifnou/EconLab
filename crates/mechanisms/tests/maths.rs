@@ -289,5 +289,8 @@ fn worn_skipping_is_binomial_deterministic_and_in_range() {
         4.0 * se_var
     );
 
-    assert_eq!(maths::worn_skipping(&mut Random::new(1, "wear"), 0, wear), Ok(0));
+    assert_eq!(
+        maths::worn_skipping(&mut Random::new(1, "wear"), 0, wear),
+        Ok(0)
+    );
 }
