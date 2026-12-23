@@ -12,6 +12,7 @@ mod fixed_money;
 mod issued_money;
 mod market;
 mod materials_recipe;
+mod payout;
 mod population;
 mod posted_prices;
 mod random_need;
@@ -52,6 +53,7 @@ pub fn catalogue() -> Vec<Module> {
         double_auction::module(),
         fiscal::module(),
         employment::module(),
+        payout::module(),
     ]
 }
 
