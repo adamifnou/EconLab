@@ -76,6 +76,8 @@ pub enum ManifestError {
         reason: String,
     },
     Schedule(ScheduleError),
+    /// A phase name that is empty or contains `/`, which could clash with a module process name.
+    BadPhase(String),
 }
 
 impl fmt::Display for ManifestError {
@@ -163,6 +165,12 @@ impl fmt::Display for ManifestError {
             }
             Self::Install { module, reason } => {
                 write!(f, "module {module} failed to install: {reason}")
+            }
+            Self::BadPhase(phase) => {
+                write!(
+                    f,
+                    "phase {phase:?} is invalid: it must be non-empty and have no /"
+                )
             }
             Self::Schedule(reason) => {
                 write!(f, "the calendar, phases or processes are invalid: {reason}")

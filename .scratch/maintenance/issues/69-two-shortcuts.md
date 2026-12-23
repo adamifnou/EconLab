@@ -38,3 +38,5 @@ The ticket audit of 2026-12-20 found two `shortcut:` comments that no ticket cov
 2. Triaged and approved by the economist on the user's delegation (2026-12-20). Part A was approved as written. Part B was approved with the economist's algorithm and proofs.
 
 ## Progress
+
+- A: a manifest with an empty phase name, or one containing `/`, is refused with `ManifestError::BadPhase` naming it. The shortcut in `rules.rs` is removed.
