@@ -68,3 +68,43 @@ fn an_employed_workers_hours_reach_the_employer_each_tick_and_an_unemployed_work
         assert_eq!(labour_gained(&events, 3), 0);
     }
 }
+
+fn number(model: &Model, entity: u64, name: &str) -> i64 {
+    common::number(model.world(), id(entity), name)
+}
+
+fn flag(model: &Model, entity: u64, name: &str) -> bool {
+    model.world().property(id(entity), name).unwrap() == econlab_kernel::Value::Boolean(true)
+}
+
+#[test]
+fn employed_workers_are_paid_the_wage_on_the_months_last_tick_only() {
+    // Firm 0 (wage 60, money 1000); workers 1 and 2 employed, worker 3 not.
+    let workers = [
+        Worker {
+            hours: 8,
+            employer: Some(0),
+        },
+        Worker {
+            hours: 8,
+            employer: Some(0),
+        },
+        Worker {
+            hours: 8,
+            employer: None,
+        },
+    ];
+    let mut model = Model::start(employment_manifest(60, 1_000, &workers), &catalogue()).unwrap();
+    for _ in 0..20 {
+        model.step().unwrap();
+        assert_eq!([1, 2, 3].map(|w| number(&model, w, "money")), [0, 0, 0]);
+    }
+    model.step().unwrap();
+    assert_eq!([1, 2, 3].map(|w| number(&model, w, "money")), [60, 60, 0]);
+    assert_eq!(number(&model, 0, "money"), 880);
+    assert_eq!([1, 2, 3].map(|w| number(&model, w, "income")), [60, 60, 0]);
+    assert_eq!(
+        [1, 2, 3].map(|w| flag(&model, w, "jobless")),
+        [false, false, true]
+    );
+}

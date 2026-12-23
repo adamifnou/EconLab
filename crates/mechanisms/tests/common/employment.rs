@@ -43,10 +43,12 @@ pub fn employment_manifest(wage: i64, money: i64, workers: &[Worker]) -> Manifes
         text("every", "month"),
     ];
     let mut manifest = village();
-    manifest.modules = vec![module];
+    let mut fixed = uses("fixed_money");
+    fixed.parameters = vec![text("property", "money")];
+    manifest.modules = vec![fixed, module];
     manifest.absent = ALL_CATEGORIES
         .into_iter()
-        .filter(|category| *category != Category::Behavior)
+        .filter(|category| !matches!(category, Category::Behavior | Category::Finance))
         .collect();
     manifest.calendar.periods = vec![Period {
         name: "month".to_string(),
