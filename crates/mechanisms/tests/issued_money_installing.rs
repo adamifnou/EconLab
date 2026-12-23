@@ -366,3 +366,21 @@ fn the_kernel_refuses_an_unknown_period_or_a_missing_policy_phase() {
         }))
     );
 }
+
+#[test]
+fn once_must_fall_on_a_tick_the_policy_runs() {
+    let weekly = |once: i64| {
+        move |m: &mut Manifest| {
+            m.calendar.periods = vec![econlab_kernel::Period {
+                name: "week".to_string(),
+                ticks: 7,
+            }];
+            set_text(m, "every", "week");
+            common::set_parameter(m, "issued_money", "once", Value::Integer(once));
+        }
+    };
+    assert_refused("once 22, weekly", weekly(22), &["once"]);
+    let mut manifest = base();
+    weekly(21)(&mut manifest);
+    assert!(start(manifest, vec![]).is_ok());
+}

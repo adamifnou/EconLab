@@ -122,6 +122,41 @@ fn scaling_by_500_000_ppm_gives_each_holder_half_rounded_down_and_records_the_su
     assert_eq!(found[0].info.source, Some(bank));
 }
 
+#[test]
+fn once_on_tick_22_changes_money_on_that_tick_only_and_records_one_issue_event() {
+    let once = ("once".to_string(), Value::Integer(22));
+    let mut scaled = policy("household", 0, "day");
+    scaled.extend([
+        ("scale_ppm".to_string(), Value::Integer(500_000)),
+        once.clone(),
+    ]);
+    let mut shared = policy("household", 4, "day");
+    shared.push(once);
+    // (parameters, holders, money before, money after) for the scaled and the equal-share run.
+    let runs = [
+        (
+            scaled,
+            vec![holders("household", 1, 100), holders("household", 1, 7)],
+            [100, 7],
+            [150, 10],
+        ),
+        (shared, vec![holders("household", 2, 0)], [0, 0], [2, 2]),
+    ];
+    for (parameters, groups, before, after) in runs {
+        let mut model = Model::start(world_of(groups, parameters), &catalogue()).unwrap();
+        model.take_events();
+        let mut events = vec![];
+        for day in 1..=30_u64 {
+            assert_eq!(model.step(), Ok(day));
+            let wanted = if day >= 22 { after } else { before };
+            assert_eq!(households_money(&model), wanted, "day {day}");
+            events.extend(model.take_events());
+        }
+        let issued: Vec<u64> = issues(&events).iter().map(|e| e.info.tick).collect();
+        assert_eq!(issued, [22]);
+    }
+}
+
 thread_local! {
     static DRAWN:std::cell::Cell<i64> = const { std::cell::Cell::new(-1) };
     /// The stream and the highest value the probe draws on day 1.
