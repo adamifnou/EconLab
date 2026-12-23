@@ -30,13 +30,13 @@ pub(crate) fn module() -> Module {
             optional_text_parameter("cut"),
         ],
         description: Description {
-            inputs: "Each worker's employer, hours, worked, income and jobless properties, each firm's money, wage, employees, vacancies and usual wage, and the names of the worker and firm types, the labour resource, the money property and the pay period `every`, with `at` that can only be `end` or null.".to_string(),
+            inputs: "Each worker's employer, hours, worked, income and jobless properties, each firm's money, wage, employees, vacancies and, with `cut` = `period`, uncut wage, and the names of the worker and firm types, the labour resource, the money property and the pay period `every`, with `at` that can only be `end` or null.".to_string(),
             outputs: "Labour added to each employer each day, workers' worked, jobless and income properties, firms' employees, and wages paid from firm to worker at the end of each period.".to_string(),
             constraints: "Money is conserved: wages move from firm to worker and never exceed what the firm holds. A firm that cannot pay the full wage cuts it. Labour reaches only an active firm.".to_string(),
             information: "A worker's own employer and hours; a firm sees its own money, wage and linked workers; nobody sees prices or other firms.".to_string(),
             randomness: "It uses no random streams.".to_string(),
             failure: "Refuses to install if a type or resource is missing, lacks a needed property, or conflicts with posted_prices, adjusting_prices or subsistence. Stops the run with an error if an amount overflows.".to_string(),
-            rule: "Each day an employed worker's hours of labour go to its employer, and an unemployed worker supplies none. At each period's end a firm pays each linked worker the wage in proportion to the days it was linked; a firm that cannot pay pays each worker its due scaled by its money over the wage bill and cuts its wage in the same proportion (at least 1), and with `cut` = `period` the wage returns to the usual one next period. `at` is `end` (the default, also when `at` is null): pay follows the period's last working tick, so `start` is refused.".to_string(),
+            rule: "Each day an employed worker's hours of labour go to its employer, and an unemployed worker supplies none. At each period's end a firm pays each linked worker the wage in proportion to the days it was linked; a firm that cannot pay pays each worker its due scaled by its money over the wage bill and cuts its wage in the same proportion (at least 1), and with `cut` = `period` the wage returns to what it was before the cut at the next period's first tick. `at` is `end` (the default, also when `at` is null): pay follows the period's last working tick, so `start` is refused.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "A firm that cannot pay its wage bill decides to cut the wage.".to_string()),
@@ -79,7 +79,7 @@ pub(crate) fn module() -> Module {
             )?;
             check::reference(world, &worker, "employer")?;
             if restore {
-                check::entity_type(world, &firm, &["usual_wage"], &[])?;
+                check::entity_type(world, &firm, &["uncut_wage"], &["uncut_wage"])?;
             }
             let ticks = setup
                 .ticks(&every)
@@ -120,8 +120,11 @@ fn work(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
     let mut tx = tick.begin("work", None, &[], &[])?;
     if first && names.restore {
         for firm in active(&tx, &names.firm) {
-            let usual = integer(&tx, firm, "usual_wage")?;
-            set_whole(&mut tx, firm, "wage", usual)?;
+            let uncut = integer(&tx, firm, "uncut_wage")?;
+            if uncut > 0 {
+                set_whole(&mut tx, firm, "wage", uncut)?;
+                set_whole(&mut tx, firm, "uncut_wage", 0)?;
+            }
         }
     }
     let mut staff: Vec<(EntityId, i64)> = active(&tx, &names.firm)
@@ -209,7 +212,7 @@ fn pay(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
             for due in &mut dues {
                 *due = scale(*due)?;
             }
-            cuts.push((firm, scale(wage)?.max(1)));
+            cuts.push((firm, wage, scale(wage)?.max(1)));
         }
         let paid = dues.iter().sum::<i64>();
         for (id, due) in team.iter().zip(dues) {
@@ -220,9 +223,12 @@ fn pay(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
         set_whole(&mut tx, firm, money, held - paid)?;
     }
     commit(tx)?;
-    for (firm, wage) in cuts {
+    for (firm, old, wage) in cuts {
         let mut tx = tick.begin("wage_cut", Some(firm), &[], &[])?;
         set_whole(&mut tx, firm, "wage", wage)?;
+        if names.restore {
+            set_whole(&mut tx, firm, "uncut_wage", old)?;
+        }
         commit(tx)?;
     }
     Ok(())

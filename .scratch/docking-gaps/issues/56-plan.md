@@ -10,10 +10,10 @@ Tests: `crates/mechanisms/tests/employment.rs` (+ helpers in `tests/common/emplo
 
 ## Properties (the shared contract)
 Worker: `employer` (optional Reference; Null = none), `hours` (whole), `worked` (whole; ticks linked so far this period), `income` (whole; wage paid at the last period end), `jobless` (boolean; true if no employer on at least one tick of the current period).
-Firm: money property, `wage` (whole), `employees` (whole; kept = linked workers), `vacancies` (whole; only checked to exist), `usual_wage` (whole; required only when `cut` = `"period"`; the wage restored at the next period's first tick).
+Firm: money property, `wage` (whole), `employees` (whole; kept = linked workers), `vacancies` (whole; only checked to exist), `uncut_wage` (whole; required and writable only when `cut` = `"period"`; 0 = no cut pending, else the wage before the cut, stored by the `wage_cut` transaction and restored then reset to 0 at the next period's first tick).
 
 ## Timing
-- Daily process in phase `planning`: on a period's first tick reset `worked`=0, `jobless`=false (and with `cut`="period" restore `wage` from `usual_wage`). Cut links to anything not an active entity of the firm type. Each employed worker: `worked`+=1, deliver `hours` of labour to the employer by transfer (created on the worker, moved to the firm, or created on the firm — net: firm's labour rises by hours). Unemployed worker: `jobless`=true. Set each firm's `employees`.
+- Daily process in phase `planning`: on a period's first tick reset `worked`=0, `jobless`=false (and with `cut`="period" for each firm with `uncut_wage` > 0 restore `wage` from it and set it to 0). Cut links to anything not an active entity of the firm type. Each employed worker: `worked`+=1, deliver `hours` of labour to the employer by transfer (created on the worker, moved to the firm, or created on the firm — net: firm's labour rises by hours). Unemployed worker: `jobless`=true. Set each firm's `employees`.
 - Period-end process (offset 0, `every`) in phase `settlement`: each firm pays each linked worker ⌊wage·worked/ticks in period⌋; sets worker `income`. Can't pay (money < wage bill for full-period-equivalent): pays ⌊m/l⌋ each, `wage` := max(that,1), event carrying old and new wage.
 - Simplification: a worker switching employer mid-period is paid by its period-end employer for all ticks it was linked.
 

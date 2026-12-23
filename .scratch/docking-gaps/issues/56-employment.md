@@ -51,3 +51,4 @@ Who hires, fires or searches is decided by tickets 39, 40, 62 and 65, not here.
 - [x] 10. Description covered by the catalogue-wide description tests.
 - [x] Review fix A: `at` = "start" refused (pay must follow the period's last tick).
 - [x] Review fix B: a short firm pays each due scaled by m/bill; wage cut to max(⌊w·m/bill⌋,1) (equals ⌊m/l⌋ when all are linked all period).
+- [x] Review fix C: `uncut_wage` (0 = none) stores the pre-cut wage; only a cut is undone next period.
