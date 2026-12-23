@@ -1,6 +1,6 @@
 # 69: Two shortcuts: phase names with `/`, and capital wear at scale
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (part B changes how random draws are made)
 **Blocked by:** none
 **SRS:** 12.2, 17.2, 23.9
@@ -23,15 +23,15 @@ The ticket audit of 2026-12-20 found two `shortcut:` comments that no ticket cov
 
 ## Acceptance criteria
 
-- [ ] A: a manifest with phase `a/b` is refused with `ManifestError`, naming `a/b`. Existing manifests still load.
-- [ ] B: below the threshold, every existing business fixture and seed is unchanged.
-- [ ] B: above it, over 10,000 seeds with n = 10⁶ and wear = 50, the mean and variance of units worn fall within 4 standard errors of n·p and n·p·(1−p).
-- [ ] B: qᵏ never rises as k grows. Its relative error stays within 2·log₂n·2⁻⁶² of exact i128 values for k ≤ 7. This is the reference `survival_q62`.
-- [ ] B (amended, decision 3): the sampler's own product H(k) stays within 100,000/wear + 128 ulps of exact qᵏ at 63 fraction bits, tested over the wears {1, 50, 999, 50,000, 99,999} and k up to where H reaches 0. `worn_skipping`'s doc states this bound and the total-variation bound that follows from it.
-- [ ] B: draws are keyed per business, so adding a business does not change another's wear.
-- [ ] B: cost scales with units worn. At n = 10⁷ and wear 50 it is at least 100 times faster than the per-unit loop, measured by the benchmark (ticket 18).
-- [ ] B: capital is conserved, runs are deterministic, and checkpoint-then-resume matches an uninterrupted run.
-- [ ] Both `shortcut:` comments are removed.
+- [x] A: a manifest with phase `a/b` is refused with `ManifestError`, naming `a/b`. Existing manifests still load.
+- [x] B: below the threshold, every existing business fixture and seed is unchanged.
+- [x] B: above it, over 10,000 seeds with n = 10⁶ and wear = 50, the mean and variance of units worn fall within 4 standard errors of n·p and n·p·(1−p).
+- [x] B: qᵏ never rises as k grows. Its relative error stays within 2·log₂n·2⁻⁶² of exact i128 values for k ≤ 7. This is the reference `survival_q62`.
+- [x] B (amended, decision 3): the sampler's own product H(k) stays within 100,000/wear + 128 ulps of exact qᵏ at 63 fraction bits, tested over the wears {1, 50, 999, 50,000, 99,999} and k up to where H reaches 0. `worn_skipping`'s doc states this bound and the total-variation bound that follows from it.
+- [x] B: draws are keyed per business, so adding a business does not change another's wear.
+- [x] B: cost scales with units worn. At n = 10⁷ and wear 50 it is at least 100 times faster than the per-unit loop, measured by the benchmark (ticket 18).
+- [x] B: capital is conserved, runs are deterministic, and checkpoint-then-resume matches an uninterrupted run.
+- [x] Both `shortcut:` comments are removed.
 
 ## Decisions
 
