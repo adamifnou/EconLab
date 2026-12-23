@@ -1,6 +1,6 @@
 # 58: Reservation wages: cut after an unemployed period, raised to income
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** 56
 **SRS:** 7.2, 7.3, 9.3
@@ -20,11 +20,11 @@ Build an opt-in rule, run at the end of the period:
 
 ## Acceptance criteria
 
-- [ ] ω = 100, κ = 10, unemployed all month: ω becomes 90, then 81. It never falls below 1.
-- [ ] ω = 50, paid 60: ω becomes 60. ω = 70, paid 60: ω stays 70.
-- [ ] A worker without an employer for 1 tick of the month and paid 40 with ω = 100 gets ω = 90. Paid 120 with ω = 100, it gets ω = 120.
-- [ ] Runs are deterministic, and checkpoint-then-resume matches an uninterrupted run.
-- [ ] Without the module, existing fixtures are unchanged. The description is complete.
+- [x] ω = 100, κ = 10, unemployed all month: ω becomes 90, then 81. It never falls below 1.
+- [x] ω = 50, paid 60: ω becomes 60. ω = 70, paid 60: ω stays 70.
+- [x] A worker without an employer for 1 tick of the month and paid 40 with ω = 100 gets ω = 90. Paid 120 with ω = 100, it gets ω = 120.
+- [x] Runs are deterministic, and checkpoint-then-resume matches an uninterrupted run.
+- [x] Without the module, existing fixtures are unchanged. The description is complete.
 
 ## Decisions
 
@@ -32,3 +32,8 @@ Build an opt-in rule, run at the end of the period:
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 
 ## Progress
+
+- Module `reservation_wage` (parameters `worker`, `every`, `at`, `cut_pct`): a jobless worker's ω falls by κ each period (100 → 90 → 81).
+- Floor of 1, raise to income, the raise winning over a part-month cut, determinism, checkpoint resume and install refusals: these tests passed on their first run, since the first GREEN built the whole rule. Each was checked by mutation: breaking the matching branch makes it fail.
+- Review: no blocking findings. The non-blocking tidy-ups were done as a refactor, and the description now says `every` must match employment's pay period.
+- Escalation: once, `dev` ran the formatter over a test file. You approved reverting it, and `qa` then made the formatting fix itself.
