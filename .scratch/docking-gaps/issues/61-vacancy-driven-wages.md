@@ -38,3 +38,4 @@ Build an opt-in rule, run at the start of the period:
 
 - [x] 1. Raise: an open vacancy raises the wage by a step in [0, δ] from period 2; a firm without one stays put.
 - [x] 2. Sliding cut: γ full periods cut the wage each period from period γ+1; a vacancy raises and restarts the count.
+- [x] 3. Reset option (S6): with `reset`, γ = 3 cuts in periods 4, 7, 10 only.
