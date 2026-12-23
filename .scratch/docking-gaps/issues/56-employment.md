@@ -47,3 +47,5 @@ Who hires, fires or searches is decided by tickets 39, 40, 62 and 65, not here.
 - [x] 5. `cut` = "period" restores `usual_wage` on the next period's first tick.
 - [x] 6. Firm `employees` kept equal to its linked workers.
 - [x] 7. Links to closed firms or non-firms are cut at the next tick.
+- [x] 8–9. Refusal beside posted_prices, conservation, determinism, mid-month checkpoint (guards; passed on arrival).
+- [x] 10. Description covered by the catalogue-wide description tests.

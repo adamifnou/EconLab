@@ -319,3 +319,114 @@ fn a_link_to_something_that_is_not_a_firm_is_cut_on_the_first_tick() {
     model.step().unwrap();
     assert_eq!(employer(&model, 2), Value::Null);
 }
+
+#[test]
+fn employment_is_refused_beside_posted_prices_naming_both_modules() {
+    let mut manifest = employment_manifest(60, 1_000, &[]);
+    let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
+    let mut prices = common::uses("posted_prices");
+    prices.parameters = vec![
+        text("household", "worker"),
+        text("producer", "firm"),
+        text("labour", "labour"),
+        text("good", "bread"),
+        text("money", "money"),
+        ("wage".to_string(), Value::Integer(1)),
+        ("price".to_string(), Value::Integer(2)),
+    ];
+    manifest.modules.insert(0, common::uses("demand_stub"));
+    manifest.modules.push(prices);
+    let mut modules = catalogue();
+    modules.push(common::demand_stub(2));
+    let refused = Model::start(manifest, &modules).err().unwrap();
+    assert!(
+        matches!(refused, econlab_model::ManifestError::Conflict { .. }),
+        "{refused:?}"
+    );
+    let message = refused.to_string();
+    assert!(
+        message.contains("employment") && message.contains("posted_prices"),
+        "{message}"
+    );
+}
+
+const TWO_MONTHS: u64 = 42;
+
+/// A firm with 50 and a wage of 60 that cannot pay; worker 2 is linked throughout, worker 1 is
+/// linked on tick 15 (so for the second month's 21 ticks and 7 of the first's).
+fn two_months() -> (econlab_model::Manifest, Vec<econlab_model::Module>) {
+    let worker = |employer| Worker { hours: 8, employer };
+    let mut manifest = employment_manifest(60, 50, &[worker(None), worker(Some(0))]);
+    manifest.modules.push(common::uses("linker"));
+    let mut modules = catalogue();
+    modules.push(common::module(
+        "linker",
+        vec![],
+        vec![],
+        vec![],
+        install_linker,
+    ));
+    (manifest, modules)
+}
+
+fn total_money(model: &Model) -> i64 {
+    (0..3).map(|entity| number(model, entity, "money")).sum()
+}
+
+#[test]
+fn money_and_labour_are_conserved_over_two_months() {
+    let (manifest, modules) = two_months();
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let (mut created, mut delivered) = (0, 0);
+    for _ in 0..TWO_MONTHS {
+        model.step().unwrap();
+        assert_eq!(total_money(&model), 50);
+        let events = model.take_events();
+        created += events
+            .iter()
+            .flat_map(|event| event.changes.iter())
+            .map(|change| match change {
+                Change::Added {
+                    resource, amount, ..
+                } if resource == "labour" => *amount,
+                _ => 0,
+            })
+            .sum::<i64>();
+        delivered += labour_gained(&events, 0);
+    }
+    // Worker 2 works 42 days of 8 hours; worker 1 works days 15 to 42.
+    assert_eq!(delivered, 42 * 8 + 28 * 8);
+    assert_eq!(created, delivered);
+}
+
+/// What each tick looked like: the world and the events.
+fn history(model: &mut Model, from: u64, to: u64) -> Vec<(Vec<String>, String)> {
+    (from..=to)
+        .map(|tick| {
+            assert_eq!(model.step(), Ok(tick));
+            (common::observe(model), format!("{:?}", model.take_events()))
+        })
+        .collect()
+}
+
+#[test]
+fn two_runs_with_the_same_seed_are_identical() {
+    let (manifest, modules) = two_months();
+    let mut first = Model::start(manifest.clone(), &modules).unwrap();
+    let mut second = Model::start(manifest, &modules).unwrap();
+    assert_eq!(
+        history(&mut first, 1, TWO_MONTHS),
+        history(&mut second, 1, TWO_MONTHS)
+    );
+}
+
+#[test]
+fn a_checkpoint_mid_month_resumed_matches_the_uninterrupted_run() {
+    let (manifest, modules) = two_months();
+    let mut whole = Model::start(manifest.clone(), &modules).unwrap();
+    let expected = history(&mut whole, 1, TWO_MONTHS);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    history(&mut model, 1, 10);
+    let mut resumed = Model::load(&model.save().unwrap(), &modules).unwrap();
+    assert_eq!(history(&mut resumed, 11, TWO_MONTHS), expected[10..]);
+}
