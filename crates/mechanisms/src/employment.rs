@@ -144,6 +144,10 @@ fn work(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
             }
         } else {
             jobless = true;
+            // A link to a closed firm, or to anything not a firm, is cut.
+            if tx.property(id, "employer")? != Value::Null {
+                tx.set_property(id, "employer", Value::Null)?;
+            }
         }
         set_whole(&mut tx, id, "worked", worked)?;
         if tx.property(id, "jobless")? != Value::Boolean(jobless) {
