@@ -26,12 +26,8 @@ pub fn run_branches(
         return Err(RunError::NoBranches);
     }
     let seeds: Vec<u64> = (0..count).map(|i| branch_seed(label, i)).collect();
-    let load = |scenario: &str, reason| RunError::Load {
-        scenario: scenario.to_string(),
-        seed: seeds[0],
-        reason,
-    };
-    let parent = Model::load(checkpoint, catalogue).map_err(|e| load("", e))?;
+    let parent = Model::load(checkpoint, catalogue)
+        .map_err(|reason| RunError::Load { run: None, reason })?;
     let (mut runs, mut events, mut changes) = (vec![], vec![], vec![]);
     for scenario in experiment.scenarios() {
         let changed = experiment
@@ -40,8 +36,7 @@ pub fn run_branches(
         for (i, &seed) in seeds.iter().enumerate() {
             let (model, differences) = Model::branch_changed(checkpoint, catalogue, seed, &changed)
                 .map_err(|reason| RunError::Load {
-                    scenario: scenario.to_string(),
-                    seed,
+                    run: Some((scenario.to_string(), seed)),
                     reason,
                 })?;
             if i == 0 {

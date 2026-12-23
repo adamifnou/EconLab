@@ -27,10 +27,10 @@ pub enum RunError {
         seed: u64,
         reason: String,
     },
-    /// A branch could not be loaded from the checkpoint.
+    /// The checkpoint could not be loaded, or a branch could not be started from it: `run` is
+    /// the scenario and seed of that branch, `None` for the checkpoint itself.
     Load {
-        scenario: String,
-        seed: u64,
+        run: Option<(String, u64)>,
         reason: LoadError,
     },
     /// A branched run needs at least one branch.
@@ -64,14 +64,16 @@ impl fmt::Display for RunError {
                 )
             }
             Self::Load {
-                scenario,
-                seed,
+                run: Some((scenario, seed)),
                 reason,
             } => {
                 write!(
                     f,
                     "scenario `{scenario}` seed {seed} did not branch: {reason}"
                 )
+            }
+            Self::Load { run: None, reason } => {
+                write!(f, "the checkpoint cannot be used: {reason}")
             }
             Self::NoBranches => write!(f, "a branched run needs at least one branch"),
             Self::Overflow {
