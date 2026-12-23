@@ -384,3 +384,27 @@ fn once_must_fall_on_a_tick_the_policy_runs() {
     weekly(21)(&mut manifest);
     assert!(start(manifest, vec![]).is_ok());
 }
+
+#[test]
+fn every_listed_holder_type_must_exist_and_hold_money() {
+    let listed = |change: fn(&mut Manifest)| {
+        move |m: &mut Manifest| {
+            m.entity_types.push(holder_type("firm"));
+            change(m);
+            set_text(m, "holder", "household,firm");
+        }
+    };
+    assert_refused(
+        "firm not declared",
+        |m| set_text(m, "holder", "household,firm"),
+        &["firm"],
+    );
+    assert_refused(
+        "firm without money",
+        listed(|m| without_property(m, "firm", "money")),
+        &["firm"],
+    );
+    let mut manifest = base();
+    listed(|_| {})(&mut manifest);
+    assert!(start(manifest, vec![]).is_ok());
+}

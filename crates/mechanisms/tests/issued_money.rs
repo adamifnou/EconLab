@@ -157,6 +157,45 @@ fn once_on_tick_22_changes_money_on_that_tick_only_and_records_one_issue_event()
     }
 }
 
+/// Households then firms, all holding money, under the given policy parameters.
+fn households_and_firms(
+    households: i64,
+    firms: i64,
+    mut parameters: Vec<(String, Value)>,
+) -> Model {
+    for (name, value) in parameters.iter_mut() {
+        if name == "holder" {
+            *value = Value::String("household,firm".to_string());
+        }
+    }
+    let mut manifest = world_of(
+        vec![
+            holders("household", 2, households),
+            holders("firm", 2, firms),
+        ],
+        parameters,
+    );
+    manifest.entity_types.push(common::holder_type("firm"));
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    model.take_events();
+    model
+}
+
+#[test]
+fn holders_of_two_types_are_both_scaled_and_both_get_equal_shares() {
+    let mut scaled = policy("household", 0, "day");
+    scaled.push(("scale_ppm".to_string(), Value::Integer(500_000)));
+    let mut model = households_and_firms(100, 7, scaled);
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(everyones_money(model.world()), [150, 150, 10, 10]);
+    let bank = model.world().entity_ids().next().unwrap();
+    assert_eq!(number(model.world(), bank, "issued"), 214 + 106);
+
+    let mut model = households_and_firms(0, 0, policy("household", 4, "day"));
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(everyones_money(model.world()), [1, 1, 1, 1]);
+}
+
 thread_local! {
     static DRAWN:std::cell::Cell<i64> = const { std::cell::Cell::new(-1) };
     /// The stream and the highest value the probe draws on day 1.
