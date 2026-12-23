@@ -49,3 +49,4 @@ Who hires, fires or searches is decided by tickets 39, 40, 62 and 65, not here.
 - [x] 7. Links to closed firms or non-firms are cut at the next tick.
 - [x] 8–9. Refusal beside posted_prices, conservation, determinism, mid-month checkpoint (guards; passed on arrival).
 - [x] 10. Description covered by the catalogue-wide description tests.
+- [x] Review fix A: `at` = "start" refused (pay must follow the period's last tick).
