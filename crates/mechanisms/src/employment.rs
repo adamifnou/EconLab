@@ -1,11 +1,11 @@
 //! One employer per worker: workers' labour goes to the employer each day.
 
-use econlab_kernel::{Status, Tick, Value};
+use econlab_kernel::{EntityId, Process, Status, Tick, Value, World};
 use econlab_model::{Category, Concept, Description, Module};
 
 use crate::{
-    Failure, active, check, commit, daily, integer, optional_text_parameter, period_offset, text,
-    text_parameter,
+    Failure, OVERFLOW, active, check, commit, daily, integer, optional_text_parameter,
+    period_offset, set_whole, text, text_parameter,
 };
 
 pub(crate) fn module() -> Module {
@@ -44,9 +44,9 @@ pub(crate) fn module() -> Module {
             ],
         },
         install: |setup| {
-            setup.declare_events(&["work"]);
-            // Only validates `at` until the period-end pay run exists.
-            period_offset(setup)?;
+            setup.declare_events(&["work", "pay"]);
+            let offset = period_offset(setup)?;
+            let every = text(setup, "every")?;
             let worker = text(setup, "worker")?;
             let firm = text(setup, "firm")?;
             let labour = text(setup, "labour")?;
@@ -67,27 +67,100 @@ pub(crate) fn module() -> Module {
                 &["wage", "employees"],
             )?;
             check::reference(world, &worker, "employer")?;
+            let ticks = setup
+                .ticks(&every)
+                .filter(|ticks| *ticks > 0)
+                .ok_or_else(|| format!("{every} is not a unit or period of the calendar"))?;
+            check::transferable(setup.world(), &labour)?;
+            let names = Names { worker, firm, labour, money };
+            let paying = names.clone();
             setup.add_process(daily("work", "planning", move |tick| {
-                work(tick, &worker, &firm, &labour)
+                work(tick, &names, ticks)
             }));
+            setup.add_process(Process {
+                name: "pay".to_string(),
+                phase: "settlement".to_string(),
+                every,
+                offset,
+                run: Box::new(move |tick| pay(tick, &paying, ticks)),
+            });
             Ok(())
         },
     }
 }
 
-/// Each employed worker's hours of labour go to its employer, if that is an active firm.
-fn work(tick: &mut Tick<'_>, worker: &str, firm: &str, labour: &str) -> Result<(), Failure> {
+/// The firm a worker is linked to: its employer if that is an active entity of the firm type.
+fn employer_of(world: &World, id: EntityId, firm: &str) -> Result<Option<EntityId>, Failure> {
+    let Value::Reference(employer) = world.property(id, "employer")? else {
+        return Ok(None);
+    };
+    let linked = world.type_name(employer).is_ok_and(|name| name == firm)
+        && matches!(world.status(employer), Ok(Status::Active));
+    Ok(linked.then_some(employer))
+}
+
+/// Each worker counts the tick it is linked or jobless (both start afresh on a period's first
+/// tick), and an employed worker's hours of labour go straight to its employer.
+fn work(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
+    let first = (tick.number() - 1) % ticks == 0;
     let mut tx = tick.begin("work", None, &[], &[])?;
-    for id in active(&tx, worker) {
-        let Value::Reference(employer) = tx.property(id, "employer")? else {
-            continue;
+    for id in active(&tx, &names.worker) {
+        let mut worked = if first {
+            0
+        } else {
+            integer(&tx, id, "worked")?
         };
-        let works_for_firm = tx.type_name(employer).is_ok_and(|name| name == firm)
-            && matches!(tx.status(employer), Ok(Status::Active));
-        let hours = integer(&tx, id, "hours")?;
-        if works_for_firm && hours > 0 {
-            tx.add(employer, labour, hours)?;
+        let mut jobless = !first && tx.property(id, "jobless")? == Value::Boolean(true);
+        if let Some(employer) = employer_of(&tx, id, &names.firm)? {
+            worked = worked.checked_add(1).ok_or(OVERFLOW)?;
+            let hours = integer(&tx, id, "hours")?;
+            if hours > 0 {
+                tx.add(id, &names.labour, hours)?;
+                tx.transfer(id, employer, &names.labour, hours)?;
+            }
+        } else {
+            jobless = true;
+        }
+        set_whole(&mut tx, id, "worked", worked)?;
+        if tx.property(id, "jobless")? != Value::Boolean(jobless) {
+            tx.set_property(id, "jobless", Value::Boolean(jobless))?;
         }
     }
     commit(tx)
+}
+
+/// Each firm pays each linked worker the wage for the ticks it was linked this period, and the
+/// worker's `income` is what it was paid.
+/// shortcut: a payment the firm's money cannot cover is skipped, until the wage-cut rule exists.
+fn pay(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
+    let ticks = i64::try_from(ticks).map_err(|_| OVERFLOW)?;
+    let money = &names.money;
+    let mut tx = tick.begin("pay", None, &[], &[])?;
+    for id in active(&tx, &names.worker) {
+        let mut paid = 0;
+        if let Some(employer) = employer_of(&tx, id, &names.firm)? {
+            let due = integer(&tx, employer, "wage")?
+                .checked_mul(integer(&tx, id, "worked")?)
+                .ok_or(OVERFLOW)?
+                / ticks;
+            let firm_had = integer(&tx, employer, money)?;
+            if due <= firm_had {
+                let had = integer(&tx, id, money)?;
+                set_whole(&mut tx, id, money, had.checked_add(due).ok_or(OVERFLOW)?)?;
+                set_whole(&mut tx, employer, money, firm_had - due)?;
+                paid = due;
+            }
+        }
+        set_whole(&mut tx, id, "income", paid)?;
+    }
+    commit(tx)
+}
+
+/// The names the module works with.
+#[derive(Clone)]
+struct Names {
+    worker: String,
+    firm: String,
+    labour: String,
+    money: String,
 }
