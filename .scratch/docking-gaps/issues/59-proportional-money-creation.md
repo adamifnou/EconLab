@@ -37,3 +37,4 @@ Add to `issued_money`:
 
 ## Progress
 - Proportional creation by `scale_ppm` (default null, meaning 0): ⌊m·x/10⁶⌋ per holder, one issue event, `issued` rises by the sum.
+- `once`: the policy acts on that tick only; a tick off the schedule is refused at install.

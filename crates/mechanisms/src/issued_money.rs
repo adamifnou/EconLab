@@ -69,6 +69,15 @@ pub(crate) fn module() -> Module {
             if TOTALS.contains(&property.as_str()) {
                 return Err(format!("the money property cannot be named {property}").into());
             }
+            let once = match setup.parameter("once") {
+                Some(Value::Integer(tick)) => Some(u64::try_from(*tick)?),
+                _ => None,
+            };
+            if let (Some(tick), Some(length)) = (once, setup.ticks(&every))
+                && tick % length != offset
+            {
+                return Err(format!("once {tick} is not a tick the policy runs on").into());
+            }
             let world = setup.world();
             check::entity_type(world, &issuer, TOTALS, TOTALS)?;
             check::entity_type(world, &holder, &[&property], &[])?;
@@ -111,7 +120,12 @@ pub(crate) fn module() -> Module {
                 phase: "policy".to_string(),
                 every,
                 offset,
-                run: Box::new(move |tick| policy(tick, bank, &holder, &property, amount, scale)),
+                run: Box::new(move |tick| {
+                    if once.is_some_and(|only| only != tick.number()) {
+                        return Ok(());
+                    }
+                    policy(tick, bank, &holder, &property, amount, scale)
+                }),
             });
             Ok(())
         },
