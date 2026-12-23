@@ -5,7 +5,8 @@ use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
     Failure, OVERFLOW, active, check, commit, integer, maths, optional_text,
-    optional_text_parameter, set_whole, text, text_parameter, whole, whole_parameter,
+    optional_text_parameter, period_offset, set_whole, text, text_parameter, whole,
+    whole_parameter,
 };
 
 pub(crate) fn module() -> Module {
@@ -33,7 +34,7 @@ pub(crate) fn module() -> Module {
         description: Description {
             inputs: "Each firm's wage, full_periods and vacancies properties, the name of the firm type, the period `every`, with `at` that can only be `start` or null (`end` is refused), `delta_ppm`, the largest step δ in parts per million from 0 to 1,000,000, and `gamma`, γ, a whole number of at least 1: the periods in a row without a vacancy after which a firm cuts its wage, and `reset`, a true or false flag, false unless set, that restarts that count after each cut (the sensitivity run S6).".to_string(),
             outputs: "Each active firm's wage and full_periods, set once at each period's start after the first.".to_string(),
-            constraints: "A wage moves by at most δ of itself in a period, the step rounded down, and a cut never takes it below 1. full_periods is never below 0.".to_string(),
+            constraints: "A wage moves by at most δ of itself in a period, the step rounded down, and a cut never takes it below 1. full_periods is never below 0. A cut at wage 0 raises it to 1, the floor. full_periods should start at 0: a higher start counts as earlier history and can bring the first cut before period γ+1.".to_string(),
             information: "Each firm sees only its own wage, vacancies and full_periods.".to_string(),
             randomness: "Uses one stream, `step`, with one draw for each firm that raises or cuts, keyed by the firm so results do not depend on visiting order.".to_string(),
             failure: "Refuses to install if `at` is `end`, `gamma` is below 1, `delta_ppm` is outside 0 to 1,000,000, the type is missing, or it lacks a whole-number `wage`, `full_periods` (both writable) or `vacancies`. Stops the run with an error if an amount overflows.".to_string(),
@@ -46,6 +47,8 @@ pub(crate) fn module() -> Module {
             ],
         },
         install: |setup| {
+            // Refuses text other than start or end; null means start here, so its offset is not used.
+            period_offset(setup)?;
             if optional_text(setup, "at").as_deref() == Some("end") {
                 return Err("at = end is refused: wages are set on a period's first tick".into());
             }
