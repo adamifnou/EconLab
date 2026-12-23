@@ -222,7 +222,9 @@ fn after_a_cut(cut: &str) -> Model {
 
 #[test]
 fn with_cut_period_the_wage_returns_to_60_on_the_next_periods_first_tick() {
-    assert_eq!(number(&after_a_cut("period"), 0, "wage"), 60);
+    let model = after_a_cut("period");
+    assert_eq!(number(&model, 0, "wage"), 60);
+    assert_eq!(number(&model, 0, "uncut_wage"), 0);
 }
 
 #[test]
@@ -475,4 +477,45 @@ fn a_short_firm_scales_each_workers_due_in_proportion_to_what_it_has() {
         wage_cuts(&mut model),
         [(Value::Integer(60), Value::Integer(30))]
     );
+}
+
+fn install_raiser(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(common::daily("raise", "policy", |tick| {
+        if tick.number() == 5 {
+            let mut tx = tick.begin("raise", None, &[], &[])?;
+            tx.set_property(id(0), "wage", Value::Integer(63))?;
+            common::finish(tx)?;
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+#[test]
+fn with_cut_period_and_no_cut_another_modules_wage_change_is_not_undone() {
+    let worker = || Worker {
+        hours: 8,
+        employer: Some(0),
+    };
+    let mut manifest = employment_manifest(60, 1_000, &[worker(), worker()]);
+    common::set_parameter(
+        &mut manifest,
+        "employment",
+        "cut",
+        Value::String("period".to_string()),
+    );
+    manifest.modules.push(common::uses("raiser"));
+    let mut modules = catalogue();
+    modules.push(common::module(
+        "raiser",
+        vec![],
+        vec![],
+        vec![],
+        install_raiser,
+    ));
+    let mut model = Model::start(manifest, &modules).unwrap();
+    for _ in 0..22 {
+        model.step().unwrap();
+    }
+    assert_eq!(number(&model, 0, "wage"), 63);
 }

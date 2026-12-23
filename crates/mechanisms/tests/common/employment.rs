@@ -58,7 +58,7 @@ pub fn employment_manifest(wage: i64, money: i64, workers: &[Worker]) -> Manifes
         EntityType {
             name: "firm".to_string(),
             version: 1,
-            properties: ["money", "wage", "employees", "vacancies", "usual_wage"]
+            properties: ["money", "wage", "employees", "vacancies", "uncut_wage"]
                 .map(whole)
                 .to_vec(),
         },
@@ -92,11 +92,7 @@ pub fn employment_manifest(wage: i64, money: i64, workers: &[Worker]) -> Manifes
     manifest.initial = vec![EntityGroup {
         entity_type: "firm".to_string(),
         count: 1,
-        values: vec![
-            held("money", money),
-            held("wage", wage),
-            held("usual_wage", wage),
-        ],
+        values: vec![held("money", money), held("wage", wage)],
         stocks: vec![],
     }];
     for worker in workers {
