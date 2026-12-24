@@ -53,6 +53,7 @@ Ticket 40 samples k sellers and switches on a price gap. Lengnick rewires one li
 - `uniform_replacement` (S10): the replacement is uniform despite `search_weight`, with no fallback counted.
 - Price search: with chance `price_search_ppm` (drawn first), one known link and one unknown seller (uniform); the link moves if 100·p_new ≤ (100 − `switch_percent`)·p_old. Replaces ticket 40's switch step.
 - Price search draws its unknown seller by `search_weight` too, with the same fallback and count.
+- Install refuses inconsistent options, including `switch_ppm` with `price_search_ppm`.
 
 ## Comments
 

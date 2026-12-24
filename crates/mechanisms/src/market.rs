@@ -801,6 +801,13 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     {
         return Err("parameter switch_percent needs the parameter price_search_ppm".into());
     }
+    if matches!(setup.parameter("price_search_ppm"), Some(Value::Integer(_)))
+        && matches!(setup.parameter("switch_ppm"), Some(Value::Integer(_)))
+    {
+        return Err(
+            "parameter switch_ppm is refused together with the parameter price_search_ppm".into(),
+        );
+    }
     let price = match setup.parameter("price_search_ppm") {
         Some(Value::Integer(ppm)) => Some((*ppm, optional_whole(setup, "switch_percent", 0))),
         _ => None,
