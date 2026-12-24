@@ -38,6 +38,7 @@ Beside `adjusting_prices`, opt-in. A firm compares its inventory with its expect
 
 - Bands and hiring: below the lower band a firm adds 1 to `vacancies` on each period's first tick, the first included; inside the band nothing changes.
 - Firing: above the upper band a firm unlinks one of its workers, picked by a draw keyed by firm and tick, on each period's first tick.
+- Raising: below the lower band a firm raises its price by a fresh step from U[0, raise_ppm] only while 20·63000·p < 23·w (in ppm form); at p = 115 it keeps its price but still hires.
 
 ## Comments
 
