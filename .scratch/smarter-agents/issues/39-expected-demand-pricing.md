@@ -1,6 +1,6 @@
 # 39: Firms set prices, wages and hiring from expected demand, with an inaction band
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 32, 37, 38, 54, 56
 **SRS:** 7.2, 7.3, 8.4, 8.5, 9.2, 9.3
@@ -13,19 +13,20 @@ Beside `adjusting_prices`, opt-in. A firm compares its inventory with its expect
 
 ## Acceptance criteria
 
-- [ ] A wider band lowers the share of firm-days with a price change: one-sided paired Wilcoxon, p < 0.01, 50 seeds.
-- [ ] A permanent rise in demand raises prices and employment against a paired baseline.
-- [ ] The firm reads only its own state and its own expectations.
-- [ ] Goods and money are conserved; runs are deterministic.
-- [ ] Bands (example w = 6,300,000, so mc = w/63,000 = 100 per milli-good; d_old = 100): i = 24 is below (4·24 = 96 < 100), so the firm hires and may raise. i = 25 and i = 100 are inside, so nothing changes. i = 101 is above, so the firm fires and may cut.
-- [ ] Upper bound: below the band, p = 114 raises (20·63000·114 < 23·w) and p = 115 does not, though the firm still hires.
+- [x] A wider band lowers the share of firm-days with a price change: one-sided paired Wilcoxon, p < 0.01, 50 seeds.
+- [x] A permanent rise in demand raises prices and employment against a paired baseline.
+- [x] The firm reads only its own state and its own expectations.
+- [x] Goods and money are conserved; runs are deterministic.
+- [x] Bands (example w = 6,300,000, so mc = w/63,000 = 100 per milli-good; d_old = 100): i = 24 is below (4·24 = 96 < 100), so the firm hires and may raise. i = 25 and i = 100 are inside, so nothing changes. i = 101 is above, so the firm fires and may cut.
+- [x] Upper bound: below the band, p = 114 raises (20·63000·114 < 23·w) and p = 115 does not, though the firm still hires.
 - Cutting (A4): above the upper band a firm cuts by a fresh step from U[0, cut_ppm] only while 40·63000·p > 41·w; p = 103 and 110 cut, 102 does not. A price never falls below 1.
 - Protection (passed at once): a fresh step per change, determinism, checkpoint-then-resume, and the order after `vacancy_wage`.
 - Direction (passed at once, `crates/experiment/tests/inventory_pricing.rs`, test-only market stand-in): a wider band lowers the share of firm-days with a price change, and a lasting 1.5× rise in demand raises mean price and employment; one-sided Wilcoxon signed-rank, 50 paired seeds, p < 0.01.
 - Review round 1: band edge, random fire pick and install refusals tested; demand-rise price measured over the post-shock months from a mid-band start at ϑ = 2%; `cut_ppm` of 1,000,000 refused (so a price never reaches 0 by arithmetic); overflow stops the run with an error; Description made current.
-- [ ] Lower bound (A4): above the band, p = 103 cuts (40·63000·103 > 41·w) and p = 102 does not. p = 110 cuts; the Fig 3 typo would forbid that cut.
-- [ ] Each price change draws a fresh step ν from U[0, ϑ], keyed by firm and tick. Two raises by one firm in successive months use different draws.
-- [ ] A price is considered only when inventory is outside the bands. θ is ticket 62.
+- Verify: conservation of goods and money and own-state reading tested. `npm run check` passes.
+- [x] Lower bound (A4): above the band, p = 103 cuts (40·63000·103 > 41·w) and p = 102 does not. p = 110 cuts; the Fig 3 typo would forbid that cut.
+- [x] Each price change draws a fresh step ν from U[0, ϑ], keyed by firm and tick. Two raises by one firm in successive months use different draws.
+- [x] A price is considered only when inventory is outside the bands. θ is ticket 62.
 
 ## Decisions
 
