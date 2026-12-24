@@ -1,13 +1,14 @@
 //! One daily market, shared by `posted_prices` and `adjusting_prices`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use econlab_kernel::{EntityId, Status, Tick, Value};
 use econlab_model::Setup;
 
 use crate::{
-    Failure, OVERFLOW, Setting, active, check, commit, daily, integer, optional_text, set_whole,
-    setting,
+    Failure, OVERFLOW, Setting, active, check, commit, daily, integer,
+    maths::chance,
+    optional_text, set_whole, setting,
     share::{split, sum},
     text,
 };
@@ -43,6 +44,9 @@ pub(crate) struct Search {
     pub(crate) known: Setting,
     /// How far, in parts per million, a new seller's price must be below the old one's to switch.
     pub(crate) switch_ppm: i64,
+    /// The chance, in parts per million, that a buyer replaces a seller picked in proportion to its
+    /// shortfall, and the link property holding that shortfall, if buyers search by quantity.
+    pub(crate) quantity: Option<(i64, String)>,
     /// Buyers visit one seller at a time, if set.
     pub(crate) sequence: Option<Sequence>,
 }
@@ -104,6 +108,7 @@ fn find_sellers(
         link,
         known,
         switch_ppm,
+        quantity,
         ..
     } = search;
     let end = |id, name| match tick.property(id, name) {
@@ -115,6 +120,15 @@ fn find_sellers(
     for id in tick.living(link) {
         if let (Some(buyer), Some(seller)) = (end(id, "buyer"), end(id, "seller")) {
             linked.entry(buyer).or_default().push((id, seller));
+        }
+    }
+    // What each link fell short by, read before any link is rewritten.
+    let mut short = BTreeMap::new();
+    if let Some((_, name)) = quantity {
+        for (id, seller) in linked.values().flatten() {
+            if sellers.contains(seller) {
+                short.insert(*id, integer(tick, *id, name)?);
+            }
         }
     }
     let stream = tick.random("search");
@@ -162,6 +176,7 @@ fn find_sellers(
         commit(tx)?;
     }
     let mut switches = vec![];
+    let mut rewritten = BTreeSet::new();
     for buyer in buyers {
         let mine = &linked[buyer];
         let unknown: Vec<_> = sellers
@@ -178,6 +193,7 @@ fn find_sellers(
         let (p_new, p_old) = (integer(tick, new, price)?, integer(tick, old, price)?);
         if i128::from(p_new) * 1_000_000 < i128::from(p_old) * i128::from(1_000_000 - switch_ppm) {
             switches.push((buyer, old_link, new));
+            rewritten.insert(old_link);
         }
     }
     if !switches.is_empty() {
@@ -191,6 +207,59 @@ fn find_sellers(
             }
         }
         commit(tx)?;
+    }
+    if let Some((ppm, _)) = quantity {
+        let mut moves = vec![];
+        for buyer in buyers {
+            let mine = &linked[buyer];
+            let weights: Vec<_> = mine
+                .iter()
+                .map(|l| match rewritten.contains(&l.0) {
+                    true => 0,
+                    false => short.get(&l.0).copied().unwrap_or(0).max(0),
+                })
+                .collect();
+            let total: i64 = weights
+                .iter()
+                .try_fold(0i64, |a, w| a.checked_add(*w))
+                .ok_or(OVERFLOW)?;
+            let unknown: Vec<_> = sellers
+                .iter()
+                .filter(|s| !mine.iter().any(|l| l.1 == **s))
+                .collect();
+            if total == 0 || unknown.is_empty() {
+                continue;
+            }
+            // A third stream, apart from the top-up's (0) and the switch's (1).
+            let mut draw = stream.for_entity(*buyer).split(2);
+            // Walk the cumulative weights in seller-identifier order (protocol 8.6).
+            let mut order: Vec<_> = (0..mine.len()).collect();
+            order.sort_by_key(|i| mine[*i].1);
+            let mut u = draw.between(0, total - 1)?;
+            let picked = order
+                .into_iter()
+                .find(|i| {
+                    u -= weights[*i];
+                    u < 0
+                })
+                .ok_or(OVERFLOW)?;
+            let new = *unknown[draw.between(0, unknown.len() as i64 - 1)? as usize];
+            if chance(&mut draw, *ppm, 1_000_000)? {
+                moves.push((buyer, mine[picked].0, new));
+            }
+        }
+        if !moves.is_empty() {
+            let mut tx = tick.begin("search", None, &[], &[])?;
+            for (buyer, id, seller) in moves {
+                tx.set_property(id, "seller", Value::Reference(seller))?;
+                for l in linked.get_mut(buyer).into_iter().flatten() {
+                    if l.0 == id {
+                        l.1 = seller;
+                    }
+                }
+            }
+            commit(tx)?;
+        }
     }
     Ok(linked)
 }
@@ -607,6 +676,15 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         kind: "hire",
         search: None,
     };
+    let quantity = match setup.parameter("quantity_search_ppm") {
+        Some(Value::Integer(ppm)) => Some((
+            *ppm,
+            shortfall
+                .clone()
+                .ok_or("parameter quantity_search_ppm needs the parameter shortfall")?,
+        )),
+        _ => None,
+    };
     let search = match link {
         Some(link) => Some(Search {
             link,
@@ -615,6 +693,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
                 Some(Value::Integer(ppm)) => *ppm,
                 _ => 0,
             },
+            quantity,
             sequence,
         }),
         None => None,
