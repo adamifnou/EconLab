@@ -74,7 +74,7 @@ fn shopping(plan: i64, stocks: [i64; 3], stop: i64, seed: u64, mode: bool) -> Ma
     if mode {
         set_parameter(&mut manifest, used, "visits", Value::Integer(3));
         set_parameter(&mut manifest, used, "plan", text("plan"));
-        set_parameter(&mut manifest, used, "every", text("day"));
+        set_parameter(&mut manifest, used, "plan_period", text("day"));
         set_parameter(&mut manifest, used, "stop_percent", Value::Integer(stop));
     }
     manifest
