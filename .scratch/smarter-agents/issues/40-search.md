@@ -58,3 +58,9 @@ Buyers see a keyed random sample of k sellers (k per agent) and keep a set of kn
 **Master, 2026-12-20 (economist triage of 54–65):** The labour side needs 56 (lasting employment) as a blocker. Strike "which adapts": the reservation-wage rule is ticket 58. Lengnick's variants are ticket 63 (sequential purchases), ticket 64 (price and quantity search) and ticket 65 (on-the-job search, first-acceptable acceptance).
 
 **Master, 2026-12-24 (economist review of 39):** Under 39's default, `vacancies` only grows: each month below the band adds 1, and a fire does not cancel an open vacancy. Three unfilled months leave 3 open, so search could fill three jobs in one month, against fn 18's one hire a month, and `vacancy_wage` keeps raising the wage of a firm that is firing. The paper (p.106) speaks of "a position offered last month". Decide here, or in 62, whether a vacancy expires after a month or is capped at 1.
+
+**Master, 2026-12-24 (review of 40):**
+- Equal-price known sellers sell lowest identifier first, while the old path breaks ties by chance — revisit in 63.
+- `staff` fills firms in identifier order, so with fewer workers than firms × staff the high-id firms get none (harmless at Lengnick's 1000/100/10).
+- Links of closed households are never closed and are read every day, so with population turnover they accumulate — no ticket yet.
+- The docking gaps in (A) (`docs/docking/lengnick-2013.md`, row "Seven type A links").
