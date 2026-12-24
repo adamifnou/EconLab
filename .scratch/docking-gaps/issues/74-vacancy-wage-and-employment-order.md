@@ -30,3 +30,4 @@ Also settle: `vacancy_wage` reads an omitted `at` as `start`, while ticket 54 ma
 ## Progress
 - With `cut = "period"`, `pay` pays the scaled dues and the `wage_cut` event sets `wage` to the cut value and back, so the event carries old→new and the wage is unchanged; the first-tick restore is gone. A raise after a cut gives 1019 in either module order.
 - `employment` no longer requires `uncut_wage`; its `inputs` and `rule` say a period-only cut leaves the wage unchanged and that wage-setting modules may run before or after it.
+- `vacancy_wage` refuses an omitted, null or `end` `at` with "set at = start"; fixtures set `at = "start"`. Its descriptions and `docs/docking/lengnick-2013.md` (A8, S4) state that the modules compose in either order.

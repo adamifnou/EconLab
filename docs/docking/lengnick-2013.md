@@ -178,7 +178,7 @@ Table 2 restates five rules and cites the sources of each.
 | A5 | Household φ = 0.25 has no rule. | Unused. Recorded, not implemented. | |
 | A6 | Initial conditions are not given (p.109). | Pinned in section 6.1 (IC-1). Post-burn-in statistics must agree under IC-2. | S2: IC-2 |
 | A7 | Price index, units, timing of unemployment and vacancies. Fig 5's ΔP axis prints ×10³; the minus sign is lost (C9), so it is ×10⁻³ and ΔP runs from about −0.004 to +0.006 per month. The scale can be docked. Fig 10's price-index axis is read the same way, so its "12" is 0.012. | Price index = unweighted mean of posted prices at month end. ΔP_t = relative change from month t−1. Unemployment U_t^end at month end. Vacancies V_t = open positions after the month's hiring decisions, before household search; paired with U_t^start (unemployed at that moment). P2 and P3 test rank correlations. The 1st–99th percentile range of ΔP_t is reported against −0.004 to +0.006 (section 7.10). | S3: sales-weighted index; ΔP over 3 and 12 months; V and U both at month end |
-| A8 | Emergency wage cut: "sufficient to keep the firm operating", only rarely (p.109, fn 24). | When money after the buffer is gone is below the wage bill, pay ⌊m_f / l_f⌋ per worker (possibly 0) and set the posted w_f to the larger of that and 1 nano. The cut is lasting because the paper gives no restoration rule. The ticket proposed "this month only". Report cuts of 5% or more and of 10% or more against fn 24 (0.01 and 0.006), both per cut and per firm-month, since the denominator is unknown. | S4: this month only |
+| A8 | Emergency wage cut: "sufficient to keep the firm operating", only rarely (p.109, fn 24). | When money after the buffer is gone is below the wage bill, pay ⌊m_f / l_f⌋ per worker (possibly 0) and set the posted w_f to the larger of that and 1 nano. The cut is lasting because the paper gives no restoration rule. The ticket proposed "this month only". Report cuts of 5% or more and of 10% or more against fn 24 (0.01 and 0.006), both per cut and per firm-month, since the denominator is unknown. | S4: this month only (vacancy_wage and employment compose in either order) |
 | A9 | Profit shares: "current liquidity" (p.109). | Households' money after all wages are paid. | |
 | A10 | Order within a month. | §2.2 → 21 × §2.3 → §2.4, as the text. Households served in keyed random order (p.108). Within §2.2: firms first, then households do price search, quantity search, labour search, then plan consumption. | |
 | A11 | (m/P)^α is not neutral to the goods unit: the consumption share is (m/P)^(α−1). | Keep the paper's unit: one good, λ = 3 per worker-day. Integer subunits (milli-goods) are for representation only. | |
@@ -379,7 +379,7 @@ Each uses 20 runs (`sens-<name>/0` to `/19`), burn-in 1,000, 1,000 measured mont
 | S1 (A2) | d_old = sales only |
 | S2 (A6) | IC-2 |
 | S3 (A7) | sales-weighted price index; ΔP over 3 and 12 months; V and U both at month end |
-| S4 (A8) | emergency cut for this month only |
+| S4 (A8) | emergency cut for this month only (employment `cut` = `period`: the cut applies to that period's pay and the wage is left unchanged, so vacancy_wage and employment compose in either order) |
 | S5 (N1) | at most one open vacancy per firm |
 | S6 (N2) | wage-cut counter resets after each cut |
 | S7 (N4) | visits with replacement |
