@@ -157,12 +157,10 @@ fn a_quits_vacancy_is_counted_before_vacancy_wage_reads_it() {
     );
 }
 
-#[test]
-fn a_fire_decision_marks_a_worker_who_is_paid_this_period_and_is_unlinked_at_the_next_start() {
-    // Firm 0 (i = 101, above the band, rich) has workers 1 and 2. After tick 1 its demand rises to
-    // 101, so it is inside the band in period 2 and decides nothing more.
+/// Firm 0 (i = `inventory`, demand 100, rich) has workers 1 and 2, `employment`, `target` and `marked`.
+fn fire_world(inventory: i64) -> Manifest {
     let firms = [Firm {
-        inventory: 101,
+        inventory,
         price: 102,
     }];
     let mut manifest = world_with_workers(&firms, &[0, 0]);
@@ -214,6 +212,14 @@ fn a_fire_decision_marks_a_worker_who_is_paid_this_period_and_is_unlinked_at_the
         .position(|module| module.id == "inventory_pricing")
         .unwrap();
     manifest.modules.insert(pricing, employment);
+    manifest
+}
+
+#[test]
+fn a_fire_decision_marks_a_worker_who_is_paid_this_period_and_is_unlinked_at_the_next_start() {
+    // Firm 0 (i = 101) is above the band. After tick 1 its demand rises to 101, so it is inside the
+    // band in period 2 and decides nothing more.
+    let mut manifest = fire_world(101);
     manifest.modules.push(uses("shrink"));
     let shrink = module("shrink", vec![], vec![], vec![], |setup| {
         setup.add_process(daily("shrink", "settlement", |tick| {
@@ -249,4 +255,98 @@ fn a_fire_decision_marks_a_worker_who_is_paid_this_period_and_is_unlinked_at_the
     assert_eq!(read(&model, other, "employer"), Value::Reference(id(0)));
     assert_eq!(read(&model, id(0), "marked"), Value::Null);
     assert_eq!(number(model.world(), id(0), "target"), 1, "L* fell by 1");
+}
+
+#[test]
+fn a_marked_worker_who_quits_before_the_cut_costs_a_target_step_and_opens_no_vacancy() {
+    // Firm 0 is above the band in period 1 (demand 101 from tick 2 keeps it quiet in period 2).
+    // Whoever is marked quits on tick 5.
+    let mut manifest = fire_world(101);
+    manifest.modules.push(uses("quitter"));
+    let quitter = module("quitter", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("quitter", "settlement", |tick| {
+            let marked = tick.property(id(0), "marked").unwrap();
+            match (tick.number(), marked) {
+                (1, _) => {
+                    let mut tx = tick.begin("shrink", None, &[], &[])?;
+                    tx.set_property(id(0), "demand", Value::Integer(101))?;
+                    tx.commit()?;
+                }
+                (5, Value::Reference(worker)) => {
+                    let mut tx = tick.begin("quit", None, &[], &[])?;
+                    tx.set_property(worker, "employer", Value::Null)?;
+                    tx.commit()?;
+                }
+                _ => {}
+            }
+            Ok(())
+        }));
+        Ok(())
+    });
+    let mut modules = catalogue();
+    modules.push(quitter);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    assert_eq!(model.step_days(1).1, None);
+    let Value::Reference(marked) = model.world().property(id(0), "marked").unwrap() else {
+        panic!("no worker marked after tick 1");
+    };
+    let other = if marked == id(1) { id(2) } else { id(1) };
+    assert_eq!(model.step_days(4).1, None);
+    assert_eq!(model.world().property(marked, "employer").unwrap(), Value::Null);
+    assert_eq!(number(model.world(), id(0), "target"), 2, "L* unchanged by the quit until the next start");
+    assert_eq!(model.step_days(MONTH as u32 - 4).1, None);
+    let read = |entity, name: &str| model.world().property(entity, name).unwrap();
+    assert_eq!(number(model.world(), id(0), "target"), 1, "L* fell by 1");
+    assert_eq!(number(model.world(), id(0), "vacancies"), 0);
+    assert_eq!(read(other, "employer"), Value::Reference(id(0)));
+    assert_eq!(read(id(0), "marked"), Value::Null);
+}
+
+#[test]
+fn a_firm_makes_at_most_one_decision_a_period_never_a_hire_and_a_fire_together() {
+    // Demand cycles by period over i = 50 (inside the band): 300 puts the firm below it, 20 above it.
+    let mut manifest = fire_world(50);
+    manifest.modules.push(uses("swing"));
+    let swing = module("swing", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("swing", "settlement", |tick| {
+            let demand = match tick.number() {
+                1 | 64 | 106 => 300,
+                22 | 85 => 20,
+                43 => 100,
+                _ => return Ok(()),
+            };
+            let mut tx = tick.begin("swing", None, &[], &[])?;
+            tx.set_property(id(0), "demand", Value::Integer(demand))?;
+            tx.commit()?;
+            Ok(())
+        }));
+        Ok(())
+    });
+    let mut modules = catalogue();
+    modules.push(swing);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let state = |model: &Model| {
+        let target = number(model.world(), id(0), "target");
+        let marked = model.world().property(id(0), "marked").unwrap() != Value::Null;
+        (target, marked)
+    };
+    // The first period's start sees demand 100 and i = 50: inside the band, no decision.
+    let (mut last_target, _) = {
+        model.step_days(1);
+        state(&model)
+    };
+    let mut rises = 0;
+    let mut marks = 0;
+    for period in 1..6 {
+        model.step_days(MONTH as u32 - 1);
+        model.step_days(1);
+        let (target, marked) = state(&model);
+        let rise = target - last_target;
+        assert!(rise <= 1, "period {}: L* rose by {rise}", period + 1);
+        assert!(!(rise == 1 && marked), "period {}: a hire and a fire", period + 1);
+        rises += i64::from(rise == 1);
+        marks += i64::from(marked);
+        last_target = target;
+    }
+    assert!(rises > 0 && marks > 0, "both bands were never crossed");
 }
