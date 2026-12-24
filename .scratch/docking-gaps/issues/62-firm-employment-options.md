@@ -54,3 +54,5 @@ All options. Defaults reproduce ticket 39 exactly.
 - B1: `target` starts at l_f on the first period start; a hire decision raises it by 1 and opens one vacancy.
 - B2–B3: an unfilled vacancy carries over, and a quit opens a vacancy before `vacancy_wage` reads it (both tests passed at once).
 - B4: `marked` gives the firing lag: the marked worker is paid this period and unlinked at the next start, with L* lowered by 1.
+- B5–B6: a marked worker who quits opens no vacancy, and a firm makes at most one decision a period (both tests passed at once).
+- B7: `one_vacancy` caps open vacancies at 1.

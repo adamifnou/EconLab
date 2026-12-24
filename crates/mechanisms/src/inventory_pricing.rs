@@ -37,6 +37,13 @@ pub(crate) fn module() -> Module {
             optional_text_parameter("at"),
             optional_text_parameter("target"),
             optional_text_parameter("marked"),
+            Parameter {
+                name: "one_vacancy".to_string(),
+                value_type: ValueType::Boolean,
+                default: Some(Value::Boolean(false)),
+                unit: None,
+                per_agent: false,
+            },
             whole_parameter("lower_band_ppm", 0, None),
             whole_parameter("upper_band_ppm", 0, None),
             whole_parameter("lower_bound_ppm", 0, None),
@@ -93,6 +100,10 @@ pub(crate) fn module() -> Module {
             }
             let target = optional_text(setup, "target");
             let marked = optional_text(setup, "marked");
+            let one_vacancy = setup.parameter("one_vacancy") == Some(&Value::Boolean(true));
+            if one_vacancy && target.is_none() {
+                return Err("one_vacancy needs a target".into());
+            }
             let world = setup.world();
             check::entity_type(world, &worker, &[], &[])?;
             check::reference(world, &worker, "employer")?;
@@ -122,16 +133,18 @@ pub(crate) fn module() -> Module {
                 cut,
                 target,
                 marked,
+                one_vacancy,
             };
             if rule.target.is_some() || rule.marked.is_some() {
                 let (worker, firm) = (rule.worker.clone(), rule.firm.clone());
                 let (target, marked) = (rule.target.clone(), rule.marked.clone());
+                let one_vacancy = rule.one_vacancy;
                 setup.add_process(Process {
                     name: "inventory_pricing_refresh".to_string(),
                     phase: "information".to_string(),
                     every: every.clone(),
                     offset,
-                    run: Box::new(move |tick| refresh(tick, &worker, &firm, target.as_deref(), marked.as_deref())),
+                    run: Box::new(move |tick| refresh(tick, &worker, &firm, target.as_deref(), marked.as_deref(), one_vacancy)),
                 });
             }
             setup.add_process(Process {
@@ -161,6 +174,7 @@ struct Rule {
     cut: Setting,
     target: Option<String>,
     marked: Option<String>,
+    one_vacancy: bool,
 }
 
 /// The active workers whose employer is the firm.
@@ -183,6 +197,7 @@ fn refresh(
     firm: &str,
     target: Option<&str>,
     marked: Option<&str>,
+    one_vacancy: bool,
 ) -> Result<(), Failure> {
     let first = tick.number() == 1;
     let mut tx = tick.begin("inventory_pricing_refresh", None, &[], &[])?;
@@ -207,7 +222,11 @@ fn refresh(
         }
         if let Some(target) = target {
             let count = i64::try_from(workers.len()).map_err(|_| OVERFLOW)?;
-            let open = integer(&tx, id, target)?.saturating_sub(count).max(0);
+            let mut open = integer(&tx, id, target)?.saturating_sub(count).max(0);
+            if one_vacancy && open > 1 {
+                open = 1;
+                set_whole(&mut tx, id, target, count.checked_add(1).ok_or(OVERFLOW)?)?;
+            }
             set_whole(&mut tx, id, "vacancies", open)?;
         }
     }
@@ -229,7 +248,9 @@ fn step(tick: &mut Tick<'_>, rule: &Rule) -> Result<(), Failure> {
             .checked_mul(1_000_000)
             .ok_or(OVERFLOW)?;
         if stock * 1_000_000 < i128::from(rule.lower_band) * expected {
+            let open = integer(&tx, id, "vacancies")?;
             let vacancies = match &rule.target {
+                _ if rule.one_vacancy && open >= 1 => open,
                 Some(target) => {
                     let goal = integer(&tx, id, target)?.checked_add(1).ok_or(OVERFLOW)?;
                     set_whole(&mut tx, id, target, goal)?;
@@ -237,9 +258,7 @@ fn step(tick: &mut Tick<'_>, rule: &Rule) -> Result<(), Failure> {
                         i64::try_from(staff(&tx, &rule.worker, id).len()).map_err(|_| OVERFLOW)?;
                     (goal - workers).max(0)
                 }
-                None => integer(&tx, id, "vacancies")?
-                    .checked_add(1)
-                    .ok_or(OVERFLOW)?,
+                None => open.checked_add(1).ok_or(OVERFLOW)?,
             };
             set_whole(&mut tx, id, "vacancies", vacancies)?;
             if revenue_ppm < i128::from(rule.upper_bound) * i128::from(wage) {
