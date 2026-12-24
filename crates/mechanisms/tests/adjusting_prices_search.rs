@@ -114,6 +114,13 @@ fn knowing(wanted: i64, shops: [(i64, i64); 3], known: [u64; 2], seed: u64) -> M
     plain.entity_types = manifest.entity_types;
     plain.modules = manifest.modules;
     manifest = plain;
+    // The unknown seller is cheaper, but nobody may switch to it.
+    set_parameter(
+        &mut manifest,
+        "adjusting_prices",
+        "switch_ppm",
+        Value::Integer(1_000_000),
+    );
     for seller in known {
         manifest.initial.push(econlab_model::EntityGroup {
             entity_type: "link".to_string(),
@@ -242,5 +249,65 @@ fn every_buyers_mean_position_in_a_new_keyed_random_order_each_day_is_2_5() {
             (2.02..=2.98).contains(&mean),
             "buyer {buyer}: mean position {mean}"
         );
+    }
+}
+
+/// One household (id 0, buys nothing) knowing bakery 1 (price `old`), with bakery 2 (price `new`)
+/// unknown; k is 1, so each day's draw is forced.
+fn comparing(old: i64, new: i64, switch_ppm: i64, seed: u64) -> Manifest {
+    let producers = [(0, 0, old), (0, 0, new)];
+    let mut manifest = adjusting_manifest((0, 0), seed, &[(0, 100, 0, 1)], &producers);
+    let searching = searching(0, 1, seed);
+    manifest.entity_types = searching.entity_types;
+    manifest.modules = searching.modules;
+    set_parameter(
+        &mut manifest,
+        "adjusting_prices",
+        "switch_ppm",
+        Value::Integer(switch_ppm),
+    );
+    manifest.initial.push(econlab_model::EntityGroup {
+        entity_type: "link".to_string(),
+        count: 1,
+        values: vec![
+            (
+                "buyer".to_string(),
+                Value::Reference(common::population::id(0)).into(),
+            ),
+            (
+                "seller".to_string(),
+                Value::Reference(common::population::id(1)).into(),
+            ),
+        ],
+        stocks: vec![],
+    });
+    manifest
+}
+
+#[test]
+fn a_household_switches_to_an_unknown_seller_only_if_its_price_is_below_the_threshold() {
+    // (old price, new price, switch_ppm, switches): the rule is
+    // new * 1,000,000 < old * (1,000,000 - switch_ppm).
+    let cases = [
+        (100, 50, 0, true),
+        (100, 99, 0, true),
+        (100, 100, 0, false),
+        (100, 101, 0, false),
+        (100, 89, 100_000, true),
+        (100, 90, 100_000, false),
+        (100, 91, 100_000, false),
+        (100, 50, 1_000_000, false),
+    ];
+    for (old, new, ppm, switches) in cases {
+        for seed in 0..8 {
+            let mut model =
+                Model::start(comparing(old, new, ppm, seed), &market_modules()).unwrap();
+            model.step().unwrap();
+            let world = model.world();
+            let found = links(world);
+            let want = common::population::id(if switches { 2 } else { 1 });
+            let row = format!("{old} -> {new} at {ppm} ppm, seed {seed}");
+            assert_eq!(found, vec![(common::population::id(0), want)], "{row}");
+        }
     }
 }
