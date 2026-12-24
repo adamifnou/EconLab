@@ -28,3 +28,4 @@ Also settle: `vacancy_wage` reads an omitted `at` as `start`, while ticket 54 ma
 3. Triaged and approved by the economist on the user's delegation (2026-12-24). **`at`:** require `at = "start"` explicitly and refuse null with "set at = start". Under ticket 54 an omitted `at` never means start anywhere.
 
 ## Progress
+- With `cut = "period"`, `pay` pays the scaled dues and the `wage_cut` event sets `wage` to the cut value and back, so the event carries old→new and the wage is unchanged; the first-tick restore is gone. A raise after a cut gives 1019 in either module order.

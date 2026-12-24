@@ -119,15 +119,6 @@ fn employer_of(world: &World, id: EntityId, firm: &str) -> Result<Option<EntityI
 fn work(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
     let first = (tick.number() - 1) % ticks == 0;
     let mut tx = tick.begin("work", None, &[], &[])?;
-    if first && names.restore {
-        for firm in active(&tx, &names.firm) {
-            let uncut = integer(&tx, firm, "uncut_wage")?;
-            if uncut > 0 {
-                set_whole(&mut tx, firm, "wage", uncut)?;
-                set_whole(&mut tx, firm, "uncut_wage", 0)?;
-            }
-        }
-    }
     let mut staff: Vec<(EntityId, i64)> = active(&tx, &names.firm)
         .into_iter()
         .map(|firm| (firm, 0))
@@ -236,7 +227,8 @@ fn pay(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
         let mut tx = tick.begin("wage_cut", Some(firm), &[], &[])?;
         set_whole(&mut tx, firm, "wage", wage)?;
         if names.restore {
-            set_whole(&mut tx, firm, "uncut_wage", old)?;
+            // A period-only cut is announced by the event, then undone at once.
+            set_whole(&mut tx, firm, "wage", old)?;
         }
         commit(tx)?;
     }
