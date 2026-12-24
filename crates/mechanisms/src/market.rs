@@ -127,10 +127,10 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
     let mut income = vec![0i64; sellers.len()];
     let mut sold = vec![0i64; sellers.len()];
     let mut trades: Vec<(EntityId, EntityId, i64)> = vec![];
-    let mut start = 0;
     if let Some(known) = known {
         // One buyer at a time, in the order they are served, from its known sellers, cheapest first.
-        let order: Vec<usize> = (0..buyers.len()).collect();
+        let mut order: Vec<usize> = (0..buyers.len()).collect();
+        tick.random("service").shuffle(&mut order);
         for b in order {
             let mine = known.get(&buyers[b]).map_or(&[][..], Vec::as_slice);
             for (at, (price, id, offer)) in sellers.iter().enumerate() {
@@ -148,53 +148,54 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
                 }
             }
         }
-        start = sellers.len();
-    }
-    while start < sellers.len() {
-        let price = sellers[start].0;
-        let end = start + sellers[start..].iter().take_while(|s| s.0 == price).count();
-        let mut demands: Vec<i64> = cash
-            .iter()
-            .zip(&left)
-            .map(|(cash, left)| (cash / price).min(*left))
-            .collect();
-        let demanded = sum(&demands)?;
-        // Cash only falls and prices only rise from here, so nobody can buy more.
-        if demanded == 0 {
-            break;
-        }
-        let mut offers: Vec<i64> = sellers[start..end].iter().map(|s| s.2).collect();
-        let offered = sum(&offers)?;
-        // Only the larger side is rationed, by one draw below its total.
-        if demanded > offered {
-            let u = rationing.between(0, demanded - 1)?;
-            demands = split(&demands, offered, u);
-        } else if offered > demanded {
-            let u = rationing.between(0, offered - 1)?;
-            offers = split(&offers, demanded, u);
-        }
-        // Both sides now trade everything left, at the group's price.
-        let (mut b, mut s) = (0, 0);
-        while b < buyers.len() && s < offers.len() {
-            let amount = demands[b].min(offers[s]);
-            if amount > 0 {
-                let cost = amount.checked_mul(price).ok_or(OVERFLOW)?;
-                cash[b] = cash[b].checked_sub(cost).ok_or(OVERFLOW)?;
-                left[b] -= amount;
-                income[start + s] = income[start + s].checked_add(cost).ok_or(OVERFLOW)?;
-                sold[start + s] += amount;
-                trades.push((sellers[start + s].1, buyers[b], amount));
+    } else {
+        let mut start = 0;
+        while start < sellers.len() {
+            let price = sellers[start].0;
+            let end = start + sellers[start..].iter().take_while(|s| s.0 == price).count();
+            let mut demands: Vec<i64> = cash
+                .iter()
+                .zip(&left)
+                .map(|(cash, left)| (cash / price).min(*left))
+                .collect();
+            let demanded = sum(&demands)?;
+            // Cash only falls and prices only rise from here, so nobody can buy more.
+            if demanded == 0 {
+                break;
             }
-            demands[b] -= amount;
-            offers[s] -= amount;
-            if demands[b] == 0 {
-                b += 1;
+            let mut offers: Vec<i64> = sellers[start..end].iter().map(|s| s.2).collect();
+            let offered = sum(&offers)?;
+            // Only the larger side is rationed, by one draw below its total.
+            if demanded > offered {
+                let u = rationing.between(0, demanded - 1)?;
+                demands = split(&demands, offered, u);
+            } else if offered > demanded {
+                let u = rationing.between(0, offered - 1)?;
+                offers = split(&offers, demanded, u);
             }
-            if offers[s] == 0 {
-                s += 1;
+            // Both sides now trade everything left, at the group's price.
+            let (mut b, mut s) = (0, 0);
+            while b < buyers.len() && s < offers.len() {
+                let amount = demands[b].min(offers[s]);
+                if amount > 0 {
+                    let cost = amount.checked_mul(price).ok_or(OVERFLOW)?;
+                    cash[b] = cash[b].checked_sub(cost).ok_or(OVERFLOW)?;
+                    left[b] -= amount;
+                    income[start + s] = income[start + s].checked_add(cost).ok_or(OVERFLOW)?;
+                    sold[start + s] += amount;
+                    trades.push((sellers[start + s].1, buyers[b], amount));
+                }
+                demands[b] -= amount;
+                offers[s] -= amount;
+                if demands[b] == 0 {
+                    b += 1;
+                }
+                if offers[s] == 0 {
+                    s += 1;
+                }
             }
+            start = end;
         }
-        start = end;
     }
     if !trades.is_empty() {
         let mut tx = tick.begin(kind, None, &[], &[])?;
