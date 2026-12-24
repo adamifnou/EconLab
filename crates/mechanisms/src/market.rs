@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use econlab_kernel::{EntityId, Status, Tick, Value};
+use econlab_kernel::{EntityId, Random, Status, Tick, Value};
 use econlab_model::Setup;
 
 use crate::{
@@ -47,6 +47,8 @@ pub(crate) struct Search {
     /// The chance, in parts per million, that a buyer replaces a seller picked in proportion to its
     /// shortfall, and the link property holding that shortfall, if buyers search by quantity.
     pub(crate) quantity: Option<(i64, String)>,
+    /// The seller property weighting the replacement draw, if any.
+    pub(crate) weight: Option<String>,
     /// Buyers visit one seller at a time, if set.
     pub(crate) sequence: Option<Sequence>,
 }
@@ -93,6 +95,23 @@ impl Sequence {
     }
 }
 
+/// Draws an index in proportion to `weights`, walking their cumulative sum in the order given
+/// (protocol 8.6): one draw from 0 to the total less 1. None if every weight is 0.
+fn walk(draw: &mut Random, weights: &[i64]) -> Result<Option<usize>, Failure> {
+    let total = weights
+        .iter()
+        .try_fold(0i64, |a, w| a.checked_add(*w))
+        .ok_or(OVERFLOW)?;
+    if total == 0 {
+        return Ok(None);
+    }
+    let mut u = draw.between(0, total - 1)?;
+    Ok(weights.iter().position(|w| {
+        u -= w;
+        u < 0
+    }))
+}
+
 /// Gives each buyer with fewer than `known` links to active sellers new links to sellers it does
 /// not know, drawn by a shuffle keyed to the buyer, until it has that many or knows them all.
 /// Then each buyer draws one unknown active seller and one known seller, and moves that link to
@@ -109,6 +128,7 @@ fn find_sellers(
         known,
         switch_ppm,
         quantity,
+        weight,
         ..
     } = search;
     let end = |id, name| match tick.property(id, name) {
@@ -219,31 +239,37 @@ fn find_sellers(
                     false => short.get(&l.0).copied().unwrap_or(0).max(0),
                 })
                 .collect();
-            let total: i64 = weights
-                .iter()
-                .try_fold(0i64, |a, w| a.checked_add(*w))
-                .ok_or(OVERFLOW)?;
             let unknown: Vec<_> = sellers
                 .iter()
                 .filter(|s| !mine.iter().any(|l| l.1 == **s))
                 .collect();
-            if total == 0 || unknown.is_empty() {
+            if unknown.is_empty() {
                 continue;
             }
             // A third stream, apart from the top-up's (0) and the switch's (1).
             let mut draw = stream.for_entity(*buyer).split(2);
-            // Walk the cumulative weights in seller-identifier order (protocol 8.6).
             let mut order: Vec<_> = (0..mine.len()).collect();
             order.sort_by_key(|i| mine[*i].1);
-            let mut u = draw.between(0, total - 1)?;
-            let picked = order
-                .into_iter()
-                .find(|i| {
-                    u -= weights[*i];
-                    u < 0
-                })
-                .ok_or(OVERFLOW)?;
-            let new = *unknown[draw.between(0, unknown.len() as i64 - 1)? as usize];
+            let by_id: Vec<_> = order.iter().map(|i| weights[*i]).collect();
+            let Some(picked) = walk(&mut draw, &by_id)? else {
+                continue;
+            };
+            let picked = order[picked];
+            let new = match weight {
+                Some(name) => {
+                    let by_weight = unknown
+                        .iter()
+                        .map(|s| integer(tick, **s, name))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    walk(&mut draw, &by_weight)?
+                }
+                None => None,
+            };
+            // Without weights, or with every one 0, the draw is uniform.
+            let new = match new {
+                Some(i) => *unknown[i],
+                None => *unknown[draw.between(0, unknown.len() as i64 - 1)? as usize],
+            };
             if chance(&mut draw, *ppm, 1_000_000)? {
                 moves.push((buyer, mine[picked].0, new));
             }
@@ -685,6 +711,13 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         )),
         _ => None,
     };
+    let weight = optional_text(setup, "search_weight");
+    if let Some(name) = &weight {
+        if quantity.is_none() {
+            return Err("parameter search_weight needs the parameter quantity_search_ppm".into());
+        }
+        check::entity_type(setup.world(), &producer, &[name], &[])?;
+    }
     let search = match link {
         Some(link) => Some(Search {
             link,
@@ -694,6 +727,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
                 _ => 0,
             },
             quantity,
+            weight,
             sequence,
         }),
         None => None,

@@ -47,6 +47,8 @@ Ticket 40 samples k sellers and switches on a price gap. Lengnick rewires one li
 ## Progress
 
 - Quantity search: picks a link in proportion to the previous tick's shortfall and, with chance `quantity_search_ppm`, moves it to an unknown seller (uniform replacement for now).
+- Chance 0, or plans cut only by money, never rewire (test only; already held).
+- `search_weight`: the replacement is drawn among unknown sellers in proportion to a producer property (§8.6 walk, seller-id order), uniform if every weight is 0.
 
 ## Comments
 
