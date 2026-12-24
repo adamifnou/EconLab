@@ -2,7 +2,7 @@
 
 use econlab_kernel::Value;
 use econlab_mechanisms::catalogue;
-use econlab_model::Model;
+use econlab_model::{Manifest, Model};
 
 mod common;
 use common::population::id;
@@ -177,4 +177,143 @@ fn every_workers_mean_position_in_a_new_keyed_random_order_each_period_is_2_5() 
             "worker {worker}: mean position {mean}"
         );
     }
+}
+
+/// Three firms with no vacancy and 35 jobless workers (ids 0 to 34, firms 35 to 37) with `staff`
+/// 10, so that only the staffing at the start of the run can give anyone a job.
+fn staffed(seed: u64) -> Manifest {
+    let mut manifest = world(100, &[(150, 0); 3], 1, true);
+    manifest.initial[0].count = 35;
+    manifest.seed = seed;
+    manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "job_search")
+        .unwrap()
+        .parameters
+        .push(("staff".to_string(), Value::Integer(10)));
+    manifest
+}
+
+/// Each firm's workers (by id number), and the jobless ones.
+fn staff_of(model: &Model) -> (Vec<Vec<u64>>, Vec<u64>) {
+    let world = model.world();
+    let mut firms = vec![vec![]; 3];
+    let mut jobless = vec![];
+    for worker in 0..35 {
+        match world.property(id(worker), "employer").unwrap() {
+            Value::Reference(firm) => {
+                let firm = (0..3).find(|f| id(35 + f) == firm).unwrap();
+                firms[firm as usize].push(worker);
+            }
+            _ => jobless.push(worker),
+        }
+    }
+    (firms, jobless)
+}
+
+#[test]
+fn staff_gives_each_firm_that_many_random_jobless_workers_on_the_first_tick_only() {
+    let mut firsts = vec![];
+    for seed in 0..8 {
+        let mut model = Model::start(staffed(seed), &catalogue()).unwrap();
+        model.step().unwrap();
+        let (firms, jobless) = staff_of(&model);
+        assert_eq!(
+            firms.iter().map(Vec::len).collect::<Vec<_>>(),
+            [10, 10, 10],
+            "seed {seed}"
+        );
+        assert_eq!(jobless.len(), 5, "seed {seed}");
+        let first = staff_of(&model);
+        for _ in 0..30 {
+            model.step().unwrap();
+        }
+        assert_eq!(
+            staff_of(&model),
+            first,
+            "seed {seed}: later ticks change nothing"
+        );
+        let mut again = Model::start(staffed(seed), &catalogue()).unwrap();
+        again.step().unwrap();
+        assert_eq!(
+            staff_of(&again),
+            first,
+            "seed {seed}: same seed, same staffing"
+        );
+        firsts.push(firms[0].clone());
+    }
+    assert!(
+        firsts.iter().any(|f| *f != firsts[0]),
+        "the same workers for every seed"
+    );
+}
+
+#[test]
+fn staff_runs_before_inventory_pricing_sets_each_firms_target_so_the_first_target_is_the_staff() {
+    // Three firms with stock inside the band (so nothing hires or fires), their target 0 and no
+    // workers; inventory_pricing is listed before job_search, as it must be.
+    let firm = || common::pricing::Firm {
+        inventory: 50,
+        price: 100,
+    };
+    let firms = [firm(), firm(), firm()];
+    let mut manifest = common::pricing::world(&firms);
+    let kind = manifest
+        .entity_types
+        .iter_mut()
+        .find(|t| t.name == "worker")
+        .unwrap();
+    let mut property = kind.properties[0].clone();
+    property.name = "reservation_wage".to_string();
+    kind.properties.push(property);
+    let kind = manifest
+        .entity_types
+        .iter_mut()
+        .find(|t| t.name == "firm")
+        .unwrap();
+    let mut property = kind.properties[0].clone();
+    property.name = "target".to_string();
+    kind.properties.push(property);
+    for group in &mut manifest.initial {
+        group
+            .values
+            .push(("target".to_string(), Value::Integer(0).into()));
+    }
+    manifest.initial.push(econlab_model::EntityGroup {
+        entity_type: "worker".to_string(),
+        count: 35,
+        values: vec![("reservation_wage".to_string(), Value::Integer(100).into())],
+        stocks: vec![],
+    });
+    let pricing = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "inventory_pricing")
+        .unwrap();
+    pricing
+        .parameters
+        .push(("target".to_string(), Value::String("target".to_string())));
+    let mut search = uses("job_search");
+    search.parameters = [
+        ("worker", "worker"),
+        ("firm", "firm"),
+        ("every", "month"),
+        ("at", "start"),
+    ]
+    .map(|(name, value)| (name.to_string(), Value::String(value.to_string())))
+    .to_vec();
+    search
+        .parameters
+        .push(("sample".to_string(), Value::Integer(1)));
+    search
+        .parameters
+        .push(("staff".to_string(), Value::Integer(10)));
+    manifest.modules.push(search);
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    model.step().unwrap();
+    let targets: Vec<i64> = (0..3)
+        .map(|firm| number(model.world(), id(firm), "target"))
+        .collect();
+    assert_eq!(targets, [10, 10, 10]);
 }
