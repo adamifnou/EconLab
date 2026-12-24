@@ -64,3 +64,4 @@ All options. Defaults reproduce ticket 39 exactly.
 **Master, 2026-12-24 (economist review of 62):** Two protocol questions are left open, and neither is a code defect:
 1. A fire while vacancies are open leaves them open: L* and l_f both fall by 1. N1/N3 should record whether a fire closes an open vacancy before it cuts a worker. This may move P3 (Beveridge) and N12.
 2. A quit's vacancy is counted only at the next period start, so search (ticket 40/65) cannot fill it in the month of the quit. If search should see it at once, it needs to read L* − l_f, not `vacancies`.
+- Review fix: with `target` and no `marked`, an immediate fire lowers L* by 1.

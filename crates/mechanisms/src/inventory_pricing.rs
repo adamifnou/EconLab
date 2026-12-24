@@ -300,7 +300,14 @@ fn step(tick: &mut Tick<'_>, rule: &Rule) -> Result<(), Failure> {
                 let drawn = staff[usize::try_from(pick)?];
                 match &rule.marked {
                     Some(marked) => tx.set_property(id, marked, Value::Reference(drawn))?,
-                    None => tx.set_property(drawn, "employer", Value::Null)?,
+                    None => {
+                        tx.set_property(drawn, "employer", Value::Null)?;
+                        if let Some(target) = &rule.target {
+                            let lowered =
+                                integer(&tx, id, target)?.checked_sub(1).ok_or(OVERFLOW)?;
+                            set_whole(&mut tx, id, target, lowered)?;
+                        }
+                    }
                 }
             }
         }
