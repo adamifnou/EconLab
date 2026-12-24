@@ -962,6 +962,22 @@ fn two_buyers_knowing_the_same_sellers_do_not_always_visit_them_in_the_same_orde
             .values
             .push(("plan".to_string(), Value::Integer(1).into()));
         manifest.initial.splice(0..0, vec![household; 2]);
+        // Both buyers get the same three links in the same order (households are ids 0 and 1,
+        // bakeries 2 to 4) and nobody switches, so only the visit shuffle can tell them apart.
+        for buyer in 0..2 {
+            for seller in 2..5 {
+                let end = |id| Value::Reference(common::population::id(id)).into();
+                manifest.initial.push(EntityGroup {
+                    entity_type: "link".to_string(),
+                    count: 1,
+                    values: vec![
+                        ("buyer".to_string(), end(buyer)),
+                        ("seller".to_string(), end(seller)),
+                    ],
+                    stocks: vec![],
+                });
+            }
+        }
         set_parameter(
             &mut manifest,
             "adjusting_prices",
