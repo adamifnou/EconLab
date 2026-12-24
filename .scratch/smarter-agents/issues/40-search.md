@@ -1,6 +1,6 @@
 # 40: Limited information and search in the goods and labour markets
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 32, 37, 56 (labour side)
 **SRS:** 7.3, 9.1 to 9.3, 17.2, 23.9
@@ -13,10 +13,10 @@ Buyers see a keyed random sample of k sellers (k per agent) and keep a set of kn
 
 ## Acceptance criteria
 
-- [ ] A "full information" setting reproduces today's market exactly.
-- [ ] Smaller k leaves more price dispersion, measured as the coefficient of variation of posted prices: paired one-sided test, p < 0.01, 50 seeds. (The spec's own example.)
-- [ ] A higher switching threshold gives longer customer relationships.
-- [ ] Every buyer's mean position in the service order is uniform within a binomial interval.
+- [x] A "full information" setting reproduces today's market exactly.
+- [x] Smaller k leaves more price dispersion, measured as the coefficient of variation of posted prices: paired one-sided test, p < 0.01, 50 seeds. (The spec's own example.)
+- [x] A higher switching threshold gives longer customer relationships.
+- [x] Every buyer's mean position in the service order is uniform within a binomial interval.
 
 ## Decisions
 
@@ -50,6 +50,7 @@ Buyers see a keyed random sample of k sellers (k per agent) and keep a set of kn
 - L2: unemployed workers are served in a new keyed random order each period (stream `job_order`); edge cases (no acceptable wage, fewer firms than m, filled firm not drawn, employed do not search) passed at once.
 - L3: `staff` assigns starting workers to each firm on the first tick, in `demographics` before targets are set (stream `job_staff`).
 - L4–L5: Decision 2 month order (hired on first tick paid 60, not jobless, ω not cut), install refusals and checkpoint resume: all passed at once.
+- Review: reviewer and economist found nothing blocking; descriptions completed, G8 uses equal starting prices (k=2 CV ≈ 0.025 vs k=8 0, 50/50), per-agent `known` and `sample` tested. Fresh QA verified (mutations of service order, switch threshold and job order each fail a test).
 
 ## Comments
 
