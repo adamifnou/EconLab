@@ -261,3 +261,74 @@ fn the_replacement_is_drawn_among_unknown_sellers_in_proportion_to_the_search_we
         "{third} of 400 chose the seller of weight 3"
     );
 }
+
+/// `weighted` with a mutable whole household property `fallbacks`, named by the parameter of
+/// that name if `named`.
+fn counting_fallbacks(weights: [i64; 4], named: bool, seed: u64) -> Manifest {
+    let mut manifest = weighted(weights, true, seed);
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "household")
+        .unwrap()
+        .properties
+        .push(whole("fallbacks"));
+    if named {
+        set_parameter(
+            &mut manifest,
+            "adjusting_prices",
+            "fallbacks",
+            text("fallbacks"),
+        );
+    }
+    manifest
+}
+
+/// After one day: the sellers linked and the household's `fallbacks`.
+fn day_with_fallbacks(manifest: Manifest) -> (BTreeSet<EntityId>, i64) {
+    let mut model = Model::start(manifest, &market_modules()).unwrap();
+    model.step().unwrap();
+    let world = model.world();
+    let sellers = common::of_type(world, "link")
+        .into_iter()
+        .map(|link| match world.property(link, "seller") {
+            Ok(Value::Reference(seller)) => seller,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    let household = common::population::id(0);
+    (sellers, common::number(world, household, "fallbacks"))
+}
+
+#[test]
+fn when_every_unknown_weight_is_0_the_draw_is_uniform_and_counted_in_fallbacks() {
+    let id = common::population::id;
+    // The fixture is sound without the parameter: it runs, two links, nothing counted.
+    let (found, counted) = day_with_fallbacks(counting_fallbacks([1000, 1000, 0, 0], false, 0));
+    assert_eq!((found.len(), counted), (2, 0));
+
+    // Both unknown sellers weigh 0: each is chosen half the time, 200 of 400 seeds (standard
+    // deviation 10, 4 of them: 160 to 240), and each draw adds 1 to `fallbacks`.
+    let mut third = 0;
+    for seed in 0..400 {
+        let (found, counted) =
+            day_with_fallbacks(counting_fallbacks([1000, 1000, 0, 0], true, seed));
+        assert_eq!(found.len(), 2, "seed {seed}");
+        assert_eq!(counted, 1, "seed {seed}: one fallback draw");
+        third += i64::from(found.contains(&id(3)));
+        assert!(
+            found.contains(&id(3)) != found.contains(&id(4)),
+            "seed {seed}"
+        );
+    }
+    assert!(
+        (160..=240).contains(&third),
+        "{third} of 400 chose seller 3"
+    );
+
+    // With a positive weight among the unknown sellers nothing falls back.
+    for seed in 0..20 {
+        let (_, counted) = day_with_fallbacks(counting_fallbacks([1000, 1000, 3, 0], true, seed));
+        assert_eq!(counted, 0, "seed {seed}: a positive weight is drawn on");
+    }
+}
