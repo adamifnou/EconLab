@@ -1,6 +1,6 @@
 # 79: Coverage report and test progress
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Light (tooling and config, no behaviour change)
 **Blocked by:** none
 **Test command:** `npm run coverage`
@@ -16,11 +16,11 @@ The user wants numbers when asking about the state of work: tests passed out of 
 
 ## Acceptance criteria
 
-- [ ] `npm run coverage` prints a per-file and total line-coverage table for the kernel and mechanisms crates and writes the HTML report to a git-ignored folder.
-- [ ] `npm run test:count` prints the number of tests passed out of the total.
-- [ ] `npm run check` is unchanged in what it runs and still passes.
-- [ ] CLAUDE.md and the `deliver` skill name the two commands, and the skill's final report includes the coverage of the changed files.
-- [ ] The install steps (tools and toolchain component) are written down, and pinned versions are used.
+- [x] `npm run coverage` prints a per-file and total line-coverage table for the kernel and mechanisms crates and writes the HTML report to a git-ignored folder.
+- [x] `npm run test:count` prints the number of tests passed out of the total.
+- [x] `npm run check` is unchanged in what it runs and still passes.
+- [x] CLAUDE.md and the `deliver` skill name the two commands, and the skill's final report includes the coverage of the changed files.
+- [x] The install steps (tools and toolchain component) are written down, and pinned versions are used.
 
 ## Decisions
 
