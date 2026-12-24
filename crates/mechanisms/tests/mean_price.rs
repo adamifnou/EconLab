@@ -1,7 +1,7 @@
 //! `mean_price`: each agent's `mean` is the average of the sellers' prices.
 
-use econlab_mechanisms::catalogue;
 use econlab_kernel::Value;
+use econlab_mechanisms::catalogue;
 use econlab_model::Model;
 
 mod common;
@@ -87,4 +87,17 @@ fn weekly_means(at: &str) -> Vec<i64> {
 fn the_mean_updates_only_on_its_period_at_the_start_or_the_end_of_it() {
     assert_eq!(weekly_means("end"), [7, 7, 7, 7, 7, 7, 10, 10]);
     assert_eq!(weekly_means("start"), [10; 8]);
+}
+
+#[test]
+fn two_runs_of_the_same_manifest_end_in_the_same_state_and_events() {
+    let run = || {
+        let mut model = Model::start(manifest_with_prices(&[9, 10, 12, 15]), &catalogue()).unwrap();
+        assert_eq!(model.step_days(10).1, None);
+        (
+            common::observe(&model),
+            format!("{:?}", model.take_events()),
+        )
+    };
+    assert_eq!(run(), run());
 }

@@ -35,3 +35,5 @@ This ticket builds the **full-information mode**: the mean over all active selle
 - Behaviour 2: ties round half to even (10.5 → 10, 11.5 → 12). The test passed at once, since dev had written the rounding; a mutation check showed it fails without it.
 - Behaviour 3: with no active sellers each agent keeps its manifest value. Passed at once; a mutation that writes 0 makes it fail at the assertion.
 - Behaviour 4: runs on its period with `every` and `at` (start or end). Passed at once; mutations of every and offset each fail it.
+- Behaviour 5: two identical runs give identical state and events. Without the rule, existing fixtures are unchanged (full suite green).
+- Behaviour 6: install refuses a missing agent type, seller type, price or mean, an immutable mean and an unknown `every`. Both passed at once; mutations of the checks fail them.
