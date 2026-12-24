@@ -44,6 +44,9 @@ pub(crate) struct Search {
     pub(crate) known: Setting,
     /// How far, in parts per million, a new seller's price must be below the old one's to switch.
     pub(crate) switch_ppm: i64,
+    /// With price search, the chance in parts per million that a buyer looks at one seller, and
+    /// the percentage the new price must be below the old; it replaces the switch step.
+    pub(crate) price: Option<(i64, i64)>,
     /// The chance, in parts per million, that a buyer replaces a seller picked in proportion to its
     /// shortfall, and the link property holding that shortfall, if buyers search by quantity.
     pub(crate) quantity: Option<(i64, String)>,
@@ -131,6 +134,7 @@ fn find_sellers(
         link,
         known,
         switch_ppm,
+        price: searching,
         quantity,
         weight,
         fallbacks,
@@ -213,11 +217,27 @@ fn find_sellers(
             continue;
         }
         // Another stream than the top-up's, so the two draws do not repeat each other.
-        let mut draw = stream.for_entity(*buyer).split(1);
+        let mut draw = stream
+            .for_entity(*buyer)
+            .split(if searching.is_some() { 3 } else { 1 });
+        if let Some((ppm, _)) = searching {
+            if !chance(&mut draw, *ppm, 1_000_000)? {
+                continue;
+            }
+        }
         let new = *unknown[draw.between(0, unknown.len() as i64 - 1)? as usize];
         let (old_link, old) = mine[draw.between(0, mine.len() as i64 - 1)? as usize];
         let (p_new, p_old) = (integer(tick, new, price)?, integer(tick, old, price)?);
-        if i128::from(p_new) * 1_000_000 < i128::from(p_old) * i128::from(1_000_000 - switch_ppm) {
+        let better = match searching {
+            Some((_, percent)) => {
+                i128::from(p_new) * 100 <= i128::from(p_old) * i128::from(100 - percent)
+            }
+            None => {
+                i128::from(p_new) * 1_000_000
+                    < i128::from(p_old) * i128::from(1_000_000 - switch_ppm)
+            }
+        };
+        if better {
             switches.push((buyer, old_link, new));
             rewritten.insert(old_link);
         }
@@ -597,7 +617,13 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     if link.is_some() {
         setup.declare_events(&["search"]);
     } else {
-        for name in ["known", "switch_ppm", "visits"] {
+        for name in [
+            "known",
+            "switch_ppm",
+            "price_search_ppm",
+            "switch_percent",
+            "visits",
+        ] {
             if matches!(setup.parameter(name), Some(value) if *value != Value::Null) {
                 return Err(format!("parameter {name} needs the parameter link").into());
             }
@@ -736,6 +762,13 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         )),
         _ => None,
     };
+    if setup
+        .parameter("price_search_ppm")
+        .is_none_or(|v| *v == Value::Null)
+        && matches!(setup.parameter("switch_percent"), Some(value) if *value != Value::Null)
+    {
+        return Err("parameter switch_percent needs the parameter price_search_ppm".into());
+    }
     let weight = optional_text(setup, "search_weight");
     if let Some(name) = &weight {
         if quantity.is_none() {
@@ -761,6 +794,12 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         Some(link) => Some(Search {
             link,
             known: setting(setup, "known", &household)?,
+            price: match setup.parameter("price_search_ppm") {
+                Some(Value::Integer(ppm)) => {
+                    Some((*ppm, optional_whole(setup, "switch_percent", 0)))
+                }
+                _ => None,
+            },
             switch_ppm: match setup.parameter("switch_ppm") {
                 Some(Value::Integer(ppm)) => *ppm,
                 _ => 0,
