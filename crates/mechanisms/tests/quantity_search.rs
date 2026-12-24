@@ -1,0 +1,151 @@
+//! Quantity search on `adjusting_prices` (ticket 64, Lengnick p.107, protocol N13).
+
+use std::collections::BTreeSet;
+
+use econlab_kernel::{EntityId, Property, Value, ValueType};
+use econlab_model::{EntityGroup, Manifest, Model};
+
+mod common;
+use common::{adjusting_manifest, market_modules, set_parameter};
+
+fn text(value: &str) -> Value {
+    Value::String(value.to_string())
+}
+
+fn whole(name: &str) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type: ValueType::Integer {
+            min: Some(0),
+            max: None,
+        },
+        optional: false,
+        default: Value::Integer(0).into(),
+        unit: None,
+        mutable: true,
+    }
+}
+
+/// One household (id 0, plan 1 a day, 100 money) and four bakeries (ids 1 to 4, 100 loaves at
+/// price 5). It knows bakeries 1 and 2 through links whose `shortfall` starts at `short`
+/// (the previous tick's record); bakeries 3 and 4 are unknown. Nobody switches on price.
+/// `quantity` is the value of `quantity_search_ppm`, if any.
+fn shopping(short: [i64; 2], quantity: Option<i64>, seed: u64) -> Manifest {
+    let mut manifest = adjusting_manifest((0, 0), seed, &[(0, 100, 0, 1)], &[(0, 100, 5); 4]);
+    let reference = |name: &str| Property {
+        name: name.to_string(),
+        value_type: ValueType::Reference,
+        optional: true,
+        default: Value::Null.into(),
+        unit: None,
+        mutable: true,
+    };
+    manifest.entity_types.push(econlab_kernel::EntityType {
+        name: "link".to_string(),
+        version: 1,
+        properties: vec![reference("buyer"), reference("seller"), whole("short")],
+    });
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "household")
+        .unwrap()
+        .properties
+        .push(whole("plan"));
+    manifest.initial[0]
+        .values
+        .push(("plan".to_string(), Value::Integer(1).into()));
+    for (seller, short) in [(1, short[0]), (2, short[1])] {
+        manifest.initial.push(EntityGroup {
+            entity_type: "link".to_string(),
+            count: 1,
+            values: vec![
+                (
+                    "buyer".to_string(),
+                    Value::Reference(common::population::id(0)).into(),
+                ),
+                (
+                    "seller".to_string(),
+                    Value::Reference(common::population::id(seller)).into(),
+                ),
+                ("short".to_string(), Value::Integer(short).into()),
+            ],
+            stocks: vec![],
+        });
+    }
+    let used = "adjusting_prices";
+    for (name, value) in [
+        ("link", text("link")),
+        ("known", Value::Integer(2)),
+        ("switch_ppm", Value::Integer(1_000_000)),
+        ("visits", Value::Integer(1)),
+        ("plan", text("plan")),
+        ("plan_period", text("day")),
+        ("shortfall", text("short")),
+    ] {
+        set_parameter(&mut manifest, used, name, value);
+    }
+    if let Some(ppm) = quantity {
+        set_parameter(
+            &mut manifest,
+            used,
+            "quantity_search_ppm",
+            Value::Integer(ppm),
+        );
+    }
+    manifest
+}
+
+/// The sellers the household's links point to after one day.
+fn known_after_a_day(manifest: Manifest) -> BTreeSet<EntityId> {
+    let mut model = Model::start(manifest, &market_modules()).unwrap();
+    model.step().unwrap();
+    let world = model.world();
+    common::of_type(world, "link")
+        .into_iter()
+        .map(|link| match world.property(link, "seller") {
+            Ok(Value::Reference(seller)) => seller,
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn with_quantity_search_always_on_a_household_drops_the_seller_that_fell_short_in_proportion() {
+    let id = common::population::id;
+    // The fixture is sound without the parameter: it installs, runs, keeps both links.
+    assert_eq!(
+        known_after_a_day(shopping([3, 1], None, 0)),
+        BTreeSet::from([id(1), id(2)])
+    );
+
+    // Shortfalls 3 and 1: the first seller is dropped 3/4 of the time. Of 400 seeds the mean
+    // is 300, the standard deviation sqrt(400 x 3/16) = 8.7, the interval 4 of them: 265 to 335.
+    let mut dropped_first = 0;
+    for seed in 0..400 {
+        let found = known_after_a_day(shopping([3, 1], Some(1_000_000), seed));
+        assert_eq!(
+            found.len(),
+            2,
+            "seed {seed}: the count of known sellers is kept"
+        );
+        let new: Vec<_> = found
+            .iter()
+            .filter(|s| **s == id(3) || **s == id(4))
+            .collect();
+        assert_eq!(
+            new.len(),
+            1,
+            "seed {seed}: one unknown seller replaces the dropped one"
+        );
+        match (found.contains(&id(1)), found.contains(&id(2))) {
+            (false, true) => dropped_first += 1,
+            (true, false) => {}
+            other => panic!("seed {seed}: kept {other:?}, {found:?}"),
+        }
+    }
+    assert!(
+        (265..=335).contains(&dropped_first),
+        "{dropped_first} of 400 dropped the first seller"
+    );
+}
