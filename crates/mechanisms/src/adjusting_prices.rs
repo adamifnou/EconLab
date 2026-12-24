@@ -56,15 +56,34 @@ pub(crate) fn module() -> Module {
                 default: Some(Value::Null),
                 ..whole_parameter("known", 1, None)
             }),
+            Parameter {
+                default: Some(Value::Null),
+                ..whole_parameter("visits", 1, None)
+            },
+            optional_text_parameter("plan"),
+            optional_text_parameter("plan_period"),
+            // Left null unless set, so the manifests of models without `visits` do not change.
+            Parameter {
+                default: Some(Value::Null),
+                ..whole_parameter("plan_scale", 1, None)
+            },
+            Parameter {
+                value_type: ValueType::Integer {
+                    min: Some(1),
+                    max: Some(100),
+                },
+                default: Some(Value::Null),
+                ..whole_parameter("stop_percent", 1, None)
+            },
         ],
         description: Description {
-            inputs: "As posted_prices, plus each household's wage and each producer's price, and the percentage each moves by. Optional `link` names a link entity type with mutable optional Reference properties `buyer` and `seller`, and `known` (whole, at least 1, per agent) is how many sellers each household keeps links to; `switch_ppm` (0 to 1,000,000, 0 if absent) is how far below its known seller's price, in parts per million, an unknown seller's price must be for a household to switch.".to_string(),
+            inputs: "As posted_prices, plus each household's wage and each producer's price, and the percentage each moves by. Optional `link` names a link entity type with mutable optional Reference properties `buyer` and `seller`, and `known` (whole, at least 1, per agent) is how many sellers each household keeps links to; `switch_ppm` (0 to 1,000,000, 0 if absent) is how far below its known seller's price, in parts per million, an unknown seller's price must be for a household to switch. Optional `visits` (whole, at least 1; needs `link`, `plan` and `plan_period`) turns on sequential shopping: `plan` is a household property (required whole number, 0 or more) with the period's planned quantity in sub-units of `plan_scale` (whole, at least 1, default 1) per good, `plan_period` the plan's period (day 0 is its first tick), and `stop_percent` (1 to 100, default 100) the share of the day's plan after which a household stops. `wanted` is then neither read nor required.".to_string(),
             outputs: "Labour and the good traded for money, and each seller's own wage or price moved after the market. With `link`, link entities, created with status Active, and the `seller` of an existing link rewritten when a household replaces or switches a seller.".to_string(),
             constraints: "Money is conserved. A price never falls below 1. Each seller changes its price by a percentage from 0 to 100.".to_string(),
             information: "With `link`, each household also knows the sellers it has a link entity to. Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price.".to_string(),
-            randomness: "Uses the stream `rationing` to decide by chance who is rationed on the long side of each price group, and, with `link`, the stream `search`, keyed by household, to pick the sellers a household links to.".to_string(),
-            failure: "Refuses to install if a type or property is missing, a needed interface is not provided, the money parameter names a property the module sets, or `known` or `switch_ppm` is given without `link`, or the link type lacks a mutable optional Reference `buyer` or `seller`. Stops the run with an error if an amount overflows.".to_string(),
-            rule: "With `link`, before trade each household with fewer than `known` links to active sellers gets new links to distinct sellers it does not know until it has `known` or knows every active seller (links to closed sellers are reused, their `seller` rewritten, before new links are created); then each household draws one unknown active seller and one known seller and moves that link to the new seller if new price x 1,000,000 < old price x (1,000,000 - `switch_ppm`); households are then served one at a time in a random order, new each day, each buying from its linked sellers, cheapest first (ties by identifier), instead of the price groups below. Each seller sets its own price. Sellers with something to offer are grouped by price and trade from the cheapest group up; within a group the longer side is rationed by chance. After the market, a seller that sold out raises its price by its percentage and one that did not lowers it (never below 1); sellers with nothing to offer keep their price.".to_string(),
+            randomness: "Uses the stream `rationing` to decide by chance who is rationed on the long side of each price group, and, with `link`, the stream `search`, keyed by household, to pick the sellers a household links to. With `visits`, the stream `plan`, keyed by household, for the phase of its plan, `service` for the order of households and `visits`, keyed by household, for the order of its visits.".to_string(),
+            failure: "Refuses to install if a type or property is missing, a needed interface is not provided, the money parameter names a property the module sets, or `known`, `switch_ppm` or `visits` is given without `link`, `visits` is given without `plan` or `plan_period` or `plan_period` is not a period of the calendar, or `plan` is not a required whole number of the household type, or the link type lacks a mutable optional Reference `buyer` or `seller`. Stops the run with an error if an amount overflows.".to_string(),
+            rule: "With `link`, before trade each household with fewer than `known` links to active sellers gets new links to distinct sellers it does not know until it has `known` or knows every active seller (links to closed sellers are reused, their `seller` rewritten, before new links are created); then each household draws one unknown active seller and one known seller and moves that link to the new seller if new price x 1,000,000 < old price x (1,000,000 - `switch_ppm`); households are then served one at a time in a random order, new each day, each buying from its linked sellers, cheapest first (ties by identifier), instead of the price groups below. With `visits`, a household's goods for the day are floor((c(d+1)+u)/(T S)) - floor((cd+u)/(T S)) for its plan c, day d (from 0) of a period of T ticks, scale S and a draw u from 0 to T S - 1 made each tick (shortcut: a multi-tick period needs it fixed over the period); it visits its linked active sellers in a fresh random order, each once and at most `visits`, buying at each the least of what it still wants, what its money buys and the seller's stock, and stops once 100 x bought is at least `stop_percent` x the day's goods; what it did not buy lapses. Each seller sets its own price. Sellers with something to offer are grouped by price and trade from the cheapest group up; within a group the longer side is rationed by chance. After the market, a seller that sold out raises its price by its percentage and one that did not lowers it (never below 1); sellers with nothing to offer keep their price.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "Each seller sets its own wage or price and raises it after selling out, lowers it otherwise.".to_string()),

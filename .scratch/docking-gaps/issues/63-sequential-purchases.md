@@ -38,3 +38,5 @@ Build an opt-in market mode:
 4. Ruled by the economist (2026-12-24): 63 writes each seller's units requested this tick (after the affordability cap, unmet included) to a named property, overwritten each tick. 66 sums it into the month's d_old (speed 100%, `every: month`, `at: start`). 63 does not total by period.
 
 ## Progress
+
+- [x] 1. AC1: opt-in mode (`visits`, `plan`, `plan_scale`, `plan_period`, `stop_percent` on `adjusting_prices`); a buyer visits shuffled known sellers and stops at the plan.

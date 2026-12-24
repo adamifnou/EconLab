@@ -43,6 +43,42 @@ pub(crate) struct Search {
     pub(crate) known: Setting,
     /// How far, in parts per million, a new seller's price must be below the old one's to switch.
     pub(crate) switch_ppm: i64,
+    /// Buyers visit one seller at a time, if set.
+    pub(crate) sequence: Option<Sequence>,
+}
+
+/// Buyers who shop around in person, at most `visits` sellers a day, for a share of a plan.
+pub(crate) struct Sequence {
+    pub(crate) visits: usize,
+    /// The household property with the period's planned quantity, in sub-units.
+    pub(crate) plan: String,
+    /// Sub-units in a whole good.
+    pub(crate) scale: i64,
+    /// Ticks in the plan's period.
+    pub(crate) ticks: u64,
+    /// A buyer stops once it has bought this percentage of the day's plan.
+    pub(crate) stop_percent: i64,
+}
+
+impl Sequence {
+    /// The whole goods buyer `id` plans for this tick: day d of the period gets
+    /// floor((c(d+1)+u)/(T S)) - floor((cd+u)/(T S)) of the plan c, u drawn each tick (shortcut: fixed over a period only when T is 1).
+    fn today(&self, tick: &Tick<'_>, id: EntityId) -> Result<i64, Failure> {
+        let day = (tick.number() - 1) % self.ticks;
+        let width = i128::from(self.ticks) * i128::from(self.scale);
+        let u = tick
+            .random("plan")
+            .for_entity(id)
+            .between(0, i64::try_from(width - 1)?)?;
+        let (c, d, u) = (
+            i128::from(integer(tick, id, &self.plan)?),
+            i128::from(day),
+            i128::from(u),
+        );
+        Ok(i64::try_from(
+            ((c * (d + 1) + u) / width) - ((c * d + u) / width),
+        )?)
+    }
 }
 
 /// Gives each buyer with fewer than `known` links to active sellers new links to sellers it does
@@ -60,6 +96,7 @@ fn find_sellers(
         link,
         known,
         switch_ppm,
+        ..
     } = search;
     let end = |id, name| match tick.property(id, name) {
         Ok(Value::Reference(to)) => Some(to),
@@ -207,11 +244,35 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
         // One buyer at a time, in the order they are served, from its known sellers, cheapest first.
         let mut order: Vec<usize> = (0..buyers.len()).collect();
         tick.random("service").shuffle(&mut order);
+        let sequence = search.as_ref().and_then(|s| s.sequence.as_ref());
+        let visiting = tick.random("visits");
         for b in order {
             let mine = known.get(&buyers[b]).map_or(&[][..], Vec::as_slice);
-            for (at, (price, id, offer)) in sellers.iter().enumerate() {
-                if !mine.contains(id) {
-                    continue;
+            let mut route: Vec<usize> = (0..sellers.len())
+                .filter(|at| mine.contains(&sellers[*at].1))
+                .collect();
+            let mut day = 0;
+            if let Some(sequence) = sequence {
+                // Each known active seller once, in a fresh shuffle: a seller with nothing
+                // still takes up a visit.
+                let mut visited: Vec<EntityId> =
+                    mine.iter().copied().filter(|s| open.contains(s)).collect();
+                visiting.for_entity(buyers[b]).shuffle(&mut visited);
+                visited.truncate(sequence.visits);
+                route = visited
+                    .iter()
+                    .filter_map(|id| sellers.iter().position(|s| s.1 == *id))
+                    .collect();
+                day = sequence.today(tick, buyers[b])?;
+                left[b] = day;
+            }
+            for at in route {
+                let (price, id, offer) = &sellers[at];
+                if let Some(sequence) = sequence
+                    && 100 * i128::from(day - left[b])
+                        >= i128::from(sequence.stop_percent) * i128::from(day)
+                {
+                    break;
                 }
                 let amount = (cash[b] / price).min(left[b]).min(offer - sold[at]);
                 if amount > 0 {
@@ -323,6 +384,14 @@ impl Price {
     }
 }
 
+/// A whole-number parameter, or `default` if it is null.
+fn optional_whole(setup: &Setup<'_>, name: &str, default: i64) -> i64 {
+    match setup.parameter(name) {
+        Some(Value::Integer(value)) => *value,
+        _ => default,
+    }
+}
+
 /// Installs the two daily markets, `labour` in planning and `goods` in allocation, with the
 /// prices `hire` and `sell`. Own prices live in the `wage` of households and the `price` of
 /// producers, which must be required, mutable whole numbers with a minimum of exactly 1.
@@ -339,27 +408,61 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     if link.is_some() {
         setup.declare_events(&["search"]);
     } else {
-        for name in ["known", "switch_ppm"] {
+        for name in ["known", "switch_ppm", "visits"] {
             if matches!(setup.parameter(name), Some(value) if *value != Value::Null) {
                 return Err(format!("parameter {name} needs the parameter link").into());
             }
         }
     }
-    let others = wage.into_iter().chain(price).chain(["wanted"]);
+    let plan = optional_text(setup, "plan");
+    let others = wage
+        .into_iter()
+        .chain(price)
+        .chain(["wanted"])
+        .chain(plan.as_deref());
     for set_by_module in others.chain(hiring.as_deref()) {
         if money == set_by_module {
             return Err(format!("parameter money names the property {money}").into());
         }
     }
+    let sequence = match (&link, setup.parameter("visits")) {
+        (Some(_), Some(Value::Integer(visits))) => {
+            let visits = usize::try_from(*visits)?;
+            let plan = plan
+                .clone()
+                .ok_or("parameter visits needs the parameter plan")?;
+            let every = optional_text(setup, "plan_period")
+                .ok_or("parameter visits needs the parameter plan_period")?;
+            let ticks = setup
+                .ticks(&every)
+                .filter(|ticks| *ticks > 0)
+                .ok_or_else(|| format!("{every} is not a unit or period of the calendar"))?;
+            let scale = optional_whole(setup, "plan_scale", 1);
+            ticks.checked_mul(u64::try_from(scale)?).ok_or(OVERFLOW)?;
+            Some(Sequence {
+                visits,
+                plan,
+                scale,
+                ticks,
+                stop_percent: optional_whole(setup, "stop_percent", 100),
+            })
+        }
+        _ => None,
+    };
     let world = setup.world();
     let mut households = vec![&money[..]];
     households.extend(wage);
     let mut producers = vec![&money[..]];
     producers.extend(price);
+    // Sequential buyers read their plan, not `wanted`.
+    let read = match &sequence {
+        Some(sequence) => &sequence.plan,
+        None => "wanted",
+    };
     check::entity_type(
         world,
         &household,
-        &[&["wanted"][..], &households].concat(),
+        &[&[read][..], &households].concat(),
         &households,
     )?;
     let used = [
@@ -399,16 +502,18 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
                 Some(Value::Integer(ppm)) => *ppm,
                 _ => 0,
             },
+            sequence,
         }),
         None => None,
     };
+    let sequenced = search.as_ref().is_some_and(|s| s.sequence.is_some());
     let sell = Market {
         buyers: household,
         sellers: producer,
         resource: good,
         money,
         price: sell,
-        wanted: Some("wanted".to_string()),
+        wanted: (!sequenced).then(|| "wanted".to_string()),
         kind: "sell",
         search,
     };
