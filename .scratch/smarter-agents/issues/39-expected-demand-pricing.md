@@ -22,6 +22,7 @@ Beside `adjusting_prices`, opt-in. A firm compares its inventory with its expect
 - Cutting (A4): above the upper band a firm cuts by a fresh step from U[0, cut_ppm] only while 40·63000·p > 41·w; p = 103 and 110 cut, 102 does not. A price never falls below 1.
 - Protection (passed at once): a fresh step per change, determinism, checkpoint-then-resume, and the order after `vacancy_wage`.
 - Direction (passed at once, `crates/experiment/tests/inventory_pricing.rs`, test-only market stand-in): a wider band lowers the share of firm-days with a price change, and a lasting 1.5× rise in demand raises mean price and employment; one-sided Wilcoxon signed-rank, 50 paired seeds, p < 0.01.
+- Review round 1: band edge, random fire pick and install refusals tested; demand-rise price measured over the post-shock months from a mid-band start at ϑ = 2%; `cut_ppm` of 1,000,000 refused (so a price never reaches 0 by arithmetic); overflow stops the run with an error; Description made current.
 - [ ] Lower bound (A4): above the band, p = 103 cuts (40·63000·103 > 41·w) and p = 102 does not. p = 110 cuts; the Fig 3 typo would forbid that cut.
 - [ ] Each price change draws a fresh step ν from U[0, ϑ], keyed by firm and tick. Two raises by one firm in successive months use different draws.
 - [ ] A price is considered only when inventory is outside the bands. θ is ticket 62.
