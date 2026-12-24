@@ -1,6 +1,6 @@
 # 63: Sequential daily purchases with a stop threshold
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (transactions)
 **Blocked by:** 40, 54
 **SRS:** 9.1, 9.2, 7.3
@@ -22,13 +22,13 @@ Build an opt-in market mode:
 
 ## Acceptance criteria
 
-- [ ] Plan 10, sellers with stock 4, 4 and 10 visited in that order, s = 95: the buyer gets 4, 4, 2 and stops.
-- [ ] With s = 95 and plan 20, a buyer who gets 19 from the first seller stops there; one who gets 18 visits the next.
-- [ ] A buyer with money for 3 units requests 3, and the record says 3.
-- [ ] Unmet demand lapses at the end of the tick.
-- [ ] With the eating option, a buyer holds no goods after the tick, and goods are conserved once consumption is counted.
-- [ ] Every buyer's mean position in the order is uniform within a binomial interval.
-- [ ] Goods and money are conserved and runs are deterministic. Existing market fixtures are unchanged.
+- [x] Plan 10, sellers with stock 4, 4 and 10 visited in that order, s = 95: the buyer gets 4, 4, 2 and stops.
+- [x] With s = 95 and plan 20, a buyer who gets 19 from the first seller stops there; one who gets 18 visits the next.
+- [x] A buyer with money for 3 units requests 3, and the record says 3.
+- [x] Unmet demand lapses at the end of the tick.
+- [x] With the eating option, a buyer holds no goods after the tick, and goods are conserved once consumption is counted.
+- [x] Every buyer's mean position in the order is uniform within a binomial interval.
+- [x] Goods and money are conserved and runs are deterministic. Existing market fixtures are unchanged.
 
 ## Decisions
 
@@ -38,3 +38,14 @@ Build an opt-in market mode:
 4. Ruled by the economist (2026-12-24): 63 writes each seller's units requested this tick (after the affordability cap, unmet included) to a named property, overwritten each tick. 66 sums it into the month's d_old (speed 100%, `every: month`, `at: start`). 63 does not total by period.
 
 ## Progress
+
+- [x] 1. AC1: opt-in mode (`visits`, `plan`, `plan_scale`, `plan_period`, `stop_percent` on `adjusting_prices`); a buyer visits shuffled known sellers and stops at the plan.
+- [x] 2–3. AC2 stop threshold and the cap of n visits (tests passed at once; kept).
+- [x] 4. AC3: `requested` seller record, after the affordability cap, unmet included, overwritten each tick.
+- [x] 5. `shortfall` link record: ask minus got per buyer and seller, overwritten each tick.
+- [x] 6. Daily plan split over `plan_period` with `plan_scale` and one keyed phase draw per household per period (generic kernel `Tick::random_at`).
+- [x] 7. AC4: unmet demand lapses (test passed at once; kept).
+- [x] 8. `replacement`: visits drawn with replacement (sensitivity S7).
+- [x] 9. AC5: `eat` removes the goods bought that day in a `consume` event right after the trades (allocation phase, not a separate process: processes keep no state).
+- [x] 10–12. AC6 uniform order and fresh per-buyer shuffle; AC7 conservation and determinism with every option; install refusals (tests passed at once; kept).
+- [x] Review: stronger phase, per-buyer shuffle and mean-position tests; refuse plan options without `visits` and `requested` naming a property the module sets.

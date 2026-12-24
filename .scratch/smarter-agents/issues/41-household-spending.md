@@ -44,3 +44,5 @@ Households plan spending from their money and the prices they know. Saving emerg
 **Economist, re-triage of ticket 37 against the paper (2026-12-19):** Still needs the user's decision on how spending combines with need. For docking, need must be switchable off: Lengnick's consumption is c = min((m/P)^0.9, m/P) with no need (p.108).
 
 **Master, 2026-12-20 (economist's ordering review):** Recommended answer to the open question: Lengnick's c = min((m/P)^α, m/P) as the first rule, with buffer-stock as a later option. The rule writes a planned-spending property that the market reads instead of `need`, never capped by it, because a cap reproduces the satiated-demand leak. P comes from ticket 68, not from this ticket. Blocked also by 54 and 55 (x^α).
+
+**Economist, review of 63 (2026-12-24):** 63 splits the plan over the period assuming it is set on the period's first tick and held constant. Run this rule with `at: start`; with `at: end` the plan changes on the last day of a split period and that month is off by up to about one unit.
