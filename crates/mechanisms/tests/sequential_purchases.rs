@@ -245,3 +245,72 @@ fn requested_records_what_the_buyer_could_afford_to_ask_unmet_included_and_is_ov
         }
     }
 }
+
+/// `asking` with a whole-number link property `short`; `record` names it as `shortfall`.
+fn falling_short(stocks: [i64; 3], seed: u64, record: bool) -> Manifest {
+    let mut manifest = asking(stocks, seed, false);
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "link")
+        .unwrap()
+        .properties
+        .push(Property {
+            name: "short".to_string(),
+            value_type: ValueType::Integer {
+                min: Some(0),
+                max: None,
+            },
+            optional: false,
+            default: Value::Integer(0).into(),
+            unit: None,
+            mutable: true,
+        });
+    if record {
+        set_parameter(
+            &mut manifest,
+            "adjusting_prices",
+            "shortfall",
+            text("short"),
+        );
+    }
+    manifest
+}
+
+fn shortfalls(model: &Model) -> Vec<i64> {
+    common::of_type(model.world(), "link")
+        .into_iter()
+        .map(|link| common::number(model.world(), link, "short"))
+        .collect()
+}
+
+#[test]
+fn shortfall_on_each_link_is_what_the_buyer_asked_minus_what_it_got_and_is_overwritten() {
+    for seed in 0..8 {
+        // The fixture runs without the record.
+        let mut plain =
+            Model::start(falling_short([1, 1, 1], seed, false), &market_modules()).unwrap();
+        plain.step().unwrap();
+
+        // The buyer affords 3 and visits one seller holding 1: asks 3, gets 1, short 2 on that
+        // link and 0 on the two it did not visit. Where the seller holds 5 nothing is short.
+        let mut model =
+            Model::start(falling_short([1, 1, 1], seed, true), &market_modules()).unwrap();
+        model.step().unwrap();
+        let mut found = shortfalls(&model);
+        found.sort();
+        assert_eq!(found, [0, 0, 2], "seed {seed}");
+
+        // Day 2: it holds 10 and asks 2 of one seller. If that seller is the one already
+        // emptied it gets 0, short 2; if another (holding 1) it gets 1, short 1, and the
+        // first link is back to 0. Stale values would add up to 3.
+        model.step().unwrap();
+        let total: i64 = shortfalls(&model).iter().sum();
+        assert!([1, 2].contains(&total), "seed {seed}, day 2: {total}");
+
+        let mut full =
+            Model::start(falling_short([5, 5, 5], seed, true), &market_modules()).unwrap();
+        full.step().unwrap();
+        assert_eq!(shortfalls(&full), [0, 0, 0], "seed {seed}");
+    }
+}
