@@ -589,3 +589,63 @@ fn a_job_search_run_saved_and_loaded_matches_an_uninterrupted_run() {
         }
     }
 }
+
+#[test]
+fn sample_given_as_a_worker_property_gives_each_worker_its_own_m() {
+    // Two vacancies at the one firm paying 150; three firms pay 50, below both workers' 100. A
+    // worker looking at all four always finds the 150; one looking at a single firm does so in
+    // one draw in four.
+    let (mut sampled, mut missed) = (0, 0);
+    for seed in 0..40 {
+        let mut manifest = world(100, &[(150, 2), (50, 1), (50, 1), (50, 1)], 1, true);
+        let used = manifest
+            .modules
+            .iter_mut()
+            .find(|used| used.id == "job_search")
+            .unwrap();
+        used.parameters.retain(|(name, _)| name != "sample");
+        used.parameters
+            .push(("sample".to_string(), Value::String("m".to_string())));
+        let worker = manifest
+            .entity_types
+            .iter_mut()
+            .find(|entity| entity.name == "worker")
+            .unwrap();
+        let mut property = worker.properties[0].clone();
+        property.name = "m".to_string();
+        property.value_type = econlab_kernel::ValueType::Integer {
+            min: Some(1),
+            max: None,
+        };
+        property.default = Value::Integer(1).into();
+        worker.properties.push(property);
+        let mut second = manifest.initial[0].clone();
+        manifest.initial[0]
+            .values
+            .push(("m".to_string(), Value::Integer(4).into()));
+        second
+            .values
+            .push(("m".to_string(), Value::Integer(1).into()));
+        manifest.initial.push(second);
+        manifest.seed = seed;
+        let mut model = Model::start(manifest, &catalogue()).unwrap();
+        model.step().unwrap();
+        let world = model.world();
+        assert_eq!(
+            world.property(id(0), "employer"),
+            Ok(Value::Reference(id(1))),
+            "seed {seed}: m = 4 always finds it"
+        );
+        match world.property(id(5), "employer").unwrap() {
+            Value::Reference(firm) => {
+                assert_eq!(firm, id(1), "seed {seed}");
+                sampled += 1;
+            }
+            _ => missed += 1,
+        }
+    }
+    assert!(
+        sampled > 0 && missed > 0,
+        "m = 1 hired {sampled} times, missed {missed}"
+    );
+}

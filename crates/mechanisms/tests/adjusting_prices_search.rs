@@ -565,3 +565,44 @@ fn a_search_run_saved_after_day_10_and_loaded_matches_an_uninterrupted_run_to_da
         }
     }
 }
+
+#[test]
+fn known_given_as_a_household_property_gives_each_household_its_own_k() {
+    for seed in 0..8 {
+        let mut manifest = searching(6, 1, seed);
+        set_parameter(
+            &mut manifest,
+            "adjusting_prices",
+            "known",
+            Value::String("k".to_string()),
+        );
+        let household = manifest
+            .entity_types
+            .iter_mut()
+            .find(|entity| entity.name == "household")
+            .unwrap();
+        let mut property = household.properties[0].clone();
+        property.name = "k".to_string();
+        property.value_type = ValueType::Integer {
+            min: Some(1),
+            max: None,
+        };
+        property.default = Value::Integer(1).into();
+        household.properties.push(property);
+        for (group, k) in manifest.initial.iter_mut().take(3).zip([1, 3, 5]) {
+            group
+                .values
+                .push(("k".to_string(), Value::Integer(k).into()));
+        }
+        let found = first_day(manifest);
+        let counts: Vec<usize> = (0..3)
+            .map(|buyer| {
+                found
+                    .iter()
+                    .filter(|l| l.0 == common::population::id(buyer))
+                    .count()
+            })
+            .collect();
+        assert_eq!(counts, [1, 3, 5], "seed {seed}");
+    }
+}

@@ -125,7 +125,7 @@ fn reference(name: &str) -> Property {
     }
 }
 
-/// Forty households and ten bakeries whose prices start at 80, 84, ... 116 and move 5% a day;
+/// Forty households and ten bakeries whose prices all start at 100 and move 5% a day;
 /// each household knows `known` bakeries and switches to a cheaper one it finds only if the gap
 /// is above `switch_ppm`.
 fn manifest(seed: u64, known: i64, switch_ppm: i64) -> Manifest {
@@ -198,7 +198,7 @@ fn manifest(seed: u64, known: i64, switch_ppm: i64) -> Manifest {
         manifest.initial.push(EntityGroup {
             entity_type: "bakery".to_string(),
             count: 1,
-            values: vec![whole("money", 0), whole("price", 80 + 4 * bakery)],
+            values: vec![whole("money", 0), whole("price", 100)],
             stocks: vec![("bread".to_string(), 3)],
         });
     }
