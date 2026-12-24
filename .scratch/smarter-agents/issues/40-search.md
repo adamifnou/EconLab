@@ -49,6 +49,7 @@ Buyers see a keyed random sample of k sellers (k per agent) and keep a set of kn
 - L1: new module `job_search`: an unemployed worker takes the highest acceptable wage among m sampled firms with vacancies; that firm loses a vacancy.
 - L2: unemployed workers are served in a new keyed random order each period (stream `job_order`); edge cases (no acceptable wage, fewer firms than m, filled firm not drawn, employed do not search) passed at once.
 - L3: `staff` assigns starting workers to each firm on the first tick, in `demographics` before targets are set (stream `job_staff`).
+- L4–L5: Decision 2 month order (hired on first tick paid 60, not jobless, ω not cut), install refusals and checkpoint resume: all passed at once.
 
 ## Comments
 
