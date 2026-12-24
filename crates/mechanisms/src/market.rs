@@ -259,6 +259,9 @@ fn find_sellers(
                 continue;
             };
             let picked = order[picked];
+            if !chance(&mut draw, *ppm, 1_000_000)? {
+                continue;
+            }
             let new = match weight {
                 Some(name) => {
                     let by_weight = unknown
@@ -277,9 +280,7 @@ fn find_sellers(
                     *unknown[draw.between(0, unknown.len() as i64 - 1)? as usize]
                 }
             };
-            if chance(&mut draw, *ppm, 1_000_000)? {
-                moves.push((buyer, mine[picked].0, new));
-            }
+            moves.push((buyer, mine[picked].0, new));
         }
         if !moves.is_empty() || !fell.is_empty() {
             let mut counts = vec![];
