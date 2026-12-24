@@ -39,6 +39,7 @@ pub fn manifest_with_prices(prices: &[i64]) -> Manifest {
         ("seller", "bakery"),
         ("price", "price"),
         ("mean", "mean"),
+        ("every", "day"),
     ] {
         set_parameter(
             &mut manifest,

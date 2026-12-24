@@ -101,3 +101,46 @@ fn two_runs_of_the_same_manifest_end_in_the_same_state_and_events() {
     };
     assert_eq!(run(), run());
 }
+
+fn install_closing(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(common::daily("close", "demographics", |tick| {
+        if tick.number() == 1 {
+            let mut tx = tick.begin("close", None, &[], &[])?;
+            // Household 1 and the dear bakery (the fourth).
+            for entity in [1, 5] {
+                tx.set_status(
+                    common::population::id(entity),
+                    econlab_kernel::Status::Inactive,
+                )?;
+            }
+            common::finish(tx)?;
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+#[test]
+fn an_inactive_seller_is_not_averaged_and_an_inactive_agent_keeps_its_mean() {
+    // Active sellers 10, 10, 10 give 10; with the inactive seller at 30 the mean would be 15.
+    let mut manifest = manifest_with_prices(&[10, 10, 10, 30]);
+    manifest.modules.push(common::uses("close"));
+    for group in &mut manifest.initial[..2] {
+        group
+            .values
+            .push(("mean".to_string(), Value::Integer(7).into()));
+    }
+    let mut modules = catalogue();
+    modules.push(common::module(
+        "close",
+        vec![],
+        vec![],
+        vec![],
+        install_closing,
+    ));
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().take(2).collect();
+    assert_eq!(model.step_days(3).1, None);
+    assert_eq!(whole_of(&model, ids[0], "mean"), 10);
+    assert_eq!(whole_of(&model, ids[1], "mean"), 7);
+}
