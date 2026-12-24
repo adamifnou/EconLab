@@ -239,11 +239,7 @@ fn every_buyers_mean_position_in_a_new_keyed_random_order_each_day_is_2_5() {
     // 0, 3, 4, 3 for s = 0..3, 2.5 on average. A mean of 400 days has variance 2.5 / 400, so a
     // standard deviation of about 0.079; the interval is six of them, 2.5 plus or minus 0.48.
     for buyer in 0..4 {
-        let total: i64 = days
-            .iter()
-            .enumerate()
-            .map(|(_, got)| if got[buyer] { 0 } else { 4 })
-            .sum();
+        let total: i64 = days.iter().map(|got| if got[buyer] { 0 } else { 4 }).sum();
         let mean = total as f64 / DAYS as f64;
         assert!(
             (2.02..=2.98).contains(&mean),
@@ -423,7 +419,8 @@ fn with_link(manifest: &mut Manifest, known: Option<i64>, switch_ppm: Option<i64
 
 #[test]
 fn search_options_are_refused_when_the_link_type_or_the_other_options_are_wrong() {
-    let cases: Vec<(&str, Box<dyn Fn(&mut Manifest)>, &str)> = vec![
+    type Case = (&'static str, Box<dyn Fn(&mut Manifest)>, &'static str);
+    let cases: Vec<Case> = vec![
         (
             "valid",
             Box::new(|m| with_link(m, Some(3), Some(100_000))),

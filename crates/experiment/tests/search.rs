@@ -194,7 +194,7 @@ fn manifest(seed: u64, known: i64, switch_ppm: i64) -> Manifest {
         ],
         stocks: vec![],
     }];
-    for bakery in 0..BAKERIES {
+    for _ in 0..BAKERIES {
         manifest.initial.push(EntityGroup {
             entity_type: "bakery".to_string(),
             count: 1,
