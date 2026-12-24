@@ -32,6 +32,8 @@ Beside `adjusting_prices`, opt-in. A firm compares its inventory with its expect
 5. Audit (economist and reviewer, 2026-12-24; approved by the user). On a month's first tick the order is fixed by ticket 40's decision: fire-cut → `vacancy_wage` → hire decision → search → `employment` planning.
 6. Criteria for the paper's rules added by the economist (2026-12-24), from decision 2.
 
+7. **Seams and readings confirmed by the user at delivery (2026-12-24).** Band, bound and step rules through `step_days` in `crates/mechanisms/tests/`. Direction tests in `crates/experiment/tests/` with a test-only stand-in that sells and produces, as ticket 61 did, since no goods market works with `employment` yet (ticket 40). New module `inventory_pricing`, phase `planning`, at each period's start, listed after `vacancy_wage`; demand is a named firm property (A2 and S1 differ only in the name). Bands, price bounds and steps in ppm; separate raise and cut step limits. One hire or fire per period. A hire adds 1 to `vacancies`; a fire unlinks one worker by keyed draw at once (62 adds the lag). The bounds gate the decision only, as in the paper: the new price is not clamped. Price never below 1.
+
 ## Progress
 
 ## Comments
