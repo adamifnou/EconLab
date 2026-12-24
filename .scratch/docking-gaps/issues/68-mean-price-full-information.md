@@ -30,3 +30,5 @@ This ticket builds the **full-information mode**: the mean over all active selle
 2. Split at the economist's triage of 70 (2026-12-20): full information here, with no blocker; known sellers in 71.
 
 ## Progress
+
+- Behaviour 1: `mean_price` writes the rounded mean of all active sellers' prices to every agent (seven sellers at 10×6, 11 give 10).
