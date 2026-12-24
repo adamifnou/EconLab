@@ -506,3 +506,55 @@ fn a_run_with_every_option_on_repeats_and_resumes_from_a_checkpoint_across_a_pen
     assert_eq!(loaded.step_days(130 - 43).1, None);
     assert_eq!(loaded.save().unwrap(), expected.0, "resumed state");
 }
+
+#[test]
+fn install_refuses_bad_option_parameters() {
+    type Edit = fn(&mut Manifest);
+    fn set(manifest: &mut Manifest, name: &str, value: Value) {
+        common::set_parameter(manifest, "inventory_pricing", name, value);
+    }
+    fn frozen(manifest: &mut Manifest, property: &str) {
+        let kind = manifest
+            .entity_types
+            .iter_mut()
+            .find(|t| t.name == "firm")
+            .unwrap();
+        kind.properties
+            .iter_mut()
+            .find(|p| p.name == property)
+            .unwrap()
+            .mutable = false;
+    }
+    let cases: [(&str, Edit); 9] = [
+        ("one_vacancy without target", |m| {
+            let firms = [Firm { inventory: 24, price: 115 }];
+            *m = world_with_workers(&firms, &[0]);
+            set(m, "one_vacancy", Value::Boolean(true));
+        }),
+        ("target missing", |m| set(m, "target", Value::String("nope".into()))),
+        ("target not whole", |m| {
+            let kind = m.entity_types.iter_mut().find(|t| t.name == "firm").unwrap();
+            let mut flag = kind.properties[0].clone();
+            flag.name = "flag".to_string();
+            flag.value_type = econlab_kernel::ValueType::Boolean;
+            flag.default = Value::Boolean(false).into();
+            kind.properties.push(flag);
+            set(m, "target", Value::String("flag".into()));
+        }),
+        ("target immutable", |m| frozen(m, "target")),
+        ("marked missing", |m| set(m, "marked", Value::String("nope".into()))),
+        ("marked not a reference", |m| set(m, "marked", Value::String("money".into()))),
+        ("marked immutable", |m| frozen(m, "marked")),
+        ("adopt_ppm above 1,000,000", |m| set(m, "adopt_ppm", Value::Integer(1_000_001))),
+        ("adopt_ppm below 0", |m| set(m, "adopt_ppm", Value::Integer(-1))),
+    ];
+    let mut accepted = vec![];
+    for (label, edit) in cases {
+        let mut manifest = fire_world(101);
+        edit(&mut manifest);
+        if Model::start(manifest, &catalogue()).is_ok() {
+            accepted.push(label);
+        }
+    }
+    assert!(accepted.is_empty(), "accepted: {accepted:?}");
+}
