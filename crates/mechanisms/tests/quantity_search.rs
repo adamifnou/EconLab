@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use econlab_kernel::{EntityId, Property, Value, ValueType};
-use econlab_model::{EntityGroup, Manifest, Model};
+use econlab_model::{EntityGroup, Manifest, ManifestError, Model};
 
 mod common;
 use common::{adjusting_manifest, market_modules, set_parameter};
@@ -384,4 +384,145 @@ fn uniform_replacement_draws_uniformly_despite_the_search_weight_and_counts_no_f
         (160..=240).contains(&third),
         "{third} of 400 chose seller 3"
     );
+}
+
+fn without(manifest: &mut Manifest, names: &[&str]) {
+    for used in &mut manifest.modules {
+        used.parameters
+            .retain(|(name, _)| !names.contains(&name.as_str()));
+    }
+}
+
+#[test]
+fn search_options_are_refused_when_inconsistent_or_malformed_and_the_message_names_the_parameter() {
+    type Case = (&'static str, &'static str, Box<dyn Fn(&mut Manifest)>);
+    let used = "adjusting_prices";
+    let base = |m: &mut Manifest| *m = counting_fallbacks([1000, 1000, 3, 1], true, 0);
+    let edit = |change: fn(&mut Manifest)| {
+        Box::new(move |m: &mut Manifest| {
+            base(m);
+            change(m);
+        }) as Box<dyn Fn(&mut Manifest)>
+    };
+    let property = |entity: &'static str, name: &'static str, change: fn(&mut Property)| {
+        Box::new(move |m: &mut Manifest| {
+            base(m);
+            common::change_property(m, entity, name, change);
+        }) as Box<dyn Fn(&mut Manifest)>
+    };
+    let optional: fn(&mut Property) = |p| p.optional = true;
+    let fixed: fn(&mut Property) = |p| p.mutable = false;
+    let not_whole: fn(&mut Property) = |p| {
+        p.value_type = ValueType::Boolean;
+        p.default = Value::Boolean(false).into();
+    };
+    let cases: Vec<Case> = vec![
+        ("valid", "", edit(|_| {})),
+        (
+            "switch_ppm with price_search_ppm",
+            "switch_ppm",
+            edit(|m| set_parameter(m, "adjusting_prices", "price_search_ppm", Value::Integer(5))),
+        ),
+        (
+            "switch_percent without price_search_ppm",
+            "switch_percent",
+            edit(|m| set_parameter(m, "adjusting_prices", "switch_percent", Value::Integer(1))),
+        ),
+        (
+            "quantity_search_ppm without shortfall",
+            "shortfall",
+            edit(|m| without(m, &["shortfall"])),
+        ),
+        (
+            "search_weight without either search",
+            "search_weight",
+            edit(|m| without(m, &["quantity_search_ppm"])),
+        ),
+        (
+            "search_weight names nothing",
+            "search_weight nowhere",
+            edit(|m| set_parameter(m, "adjusting_prices", "search_weight", text("nowhere"))),
+        ),
+        (
+            "search_weight optional",
+            "search_weight weight",
+            property("bakery", "weight", optional),
+        ),
+        (
+            "search_weight not whole",
+            "search_weight weight",
+            Box::new(move |m: &mut Manifest| {
+                base(m);
+                common::change_property(m, "bakery", "weight", not_whole);
+                for group in &mut m.initial {
+                    group.values.retain(|(name, _)| name != "weight");
+                }
+            }),
+        ),
+        (
+            "fallbacks without search_weight",
+            "fallbacks",
+            edit(|m| without(m, &["search_weight"])),
+        ),
+        (
+            "fallbacks not mutable",
+            "fallbacks",
+            property("household", "fallbacks", fixed),
+        ),
+        (
+            "fallbacks not whole",
+            "fallbacks",
+            property("household", "fallbacks", not_whole),
+        ),
+        (
+            "uniform_replacement without quantity_search_ppm",
+            "uniform_replacement",
+            edit(|m| {
+                without(m, &["quantity_search_ppm", "search_weight", "fallbacks"]);
+                set_parameter(
+                    m,
+                    "adjusting_prices",
+                    "uniform_replacement",
+                    Value::Boolean(true),
+                );
+            }),
+        ),
+        (
+            "price_search_ppm without link",
+            "price_search_ppm",
+            edit(|m| {
+                without(
+                    m,
+                    &[
+                        "link",
+                        "known",
+                        "switch_ppm",
+                        "visits",
+                        "plan",
+                        "plan_period",
+                        "shortfall",
+                        "quantity_search_ppm",
+                        "search_weight",
+                        "fallbacks",
+                    ],
+                );
+                set_parameter(m, "adjusting_prices", "price_search_ppm", Value::Integer(5));
+            }),
+        ),
+    ];
+    let mut wrong = vec![];
+    for (case, word, change) in cases {
+        let mut manifest = counting_fallbacks([1000, 1000, 3, 1], true, 0);
+        change(&mut manifest);
+        match Model::start(manifest, &market_modules()).err() {
+            None if word.is_empty() => {}
+            Some(ManifestError::Install { module, reason })
+                if module == used && word.split(' ').any(|w| reason.contains(w)) => {}
+            Some(ManifestError::InvalidParameter {
+                module, parameter, ..
+            }) if module == used && word.split(' ').any(|w| parameter == w) => {}
+            other => wrong.push(format!("{case}: {other:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
