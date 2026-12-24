@@ -1,11 +1,11 @@
 //! Every agent knows the mean of all the sellers' prices.
 
-use econlab_kernel::Process;
+use econlab_kernel::{EntityId, Process, Value, World};
 use econlab_model::{Category, Concept, Description, Module};
 
 use crate::{
-    OVERFLOW, active, check, commit, integer, optional_text_parameter, period_offset, set_whole,
-    text, text_parameter,
+    Failure, OVERFLOW, active, check, commit, integer, optional_text, optional_text_parameter,
+    period_offset, set_whole, text, text_parameter,
 };
 
 pub(crate) fn module() -> Module {
@@ -23,18 +23,19 @@ pub(crate) fn module() -> Module {
             text_parameter("mean"),
             text_parameter("every"),
             optional_text_parameter("at"),
+            optional_text_parameter("link"),
         ],
         description: Description {
-            inputs: "The names of the agent and seller types, the seller property `price`, the agent property `mean`, the period `every`, and optionally `at` (`start` or `end`, default `end`).".to_string(),
+            inputs: "The names of the agent and seller types, the seller property `price`, the agent property `mean`, the period `every`, and optionally `at` (`start` or `end`, default `end`) and `link`, a link type with Reference properties `buyer` and `seller`.".to_string(),
             outputs: "Each active agent's `mean`, set once each period.".to_string(),
             constraints: "The price must be a whole number from 0 and the mean a mutable whole number from 0 with no maximum. The mean is a whole number of the price's unit.".to_string(),
-            information: "Full information: every agent sees the price of every active seller.".to_string(),
+            information: "Without `link`, full information: every agent sees the price of every active seller. With `link`, an agent sees only the active sellers that a living link with it as `buyer` names as `seller`.".to_string(),
             randomness: "Uses no random streams.".to_string(),
             failure: "Refuses to install if a type or property is missing or invalid, `every` is omitted or not a unit or period of the calendar, or `at` is not valid. Stops the run with an error if an amount overflows.".to_string(),
-            rule: "Each period, over all active sellers, the mean is the sum of their prices divided by their number, rounded to the nearest whole unit with ties going to the even number. Every active agent takes it. With no active sellers each agent keeps its value.".to_string(),
-            source: "Full-information price benchmark, a design choice of EconLab: the rounding is round-half-to-even.".to_string(),
+            rule: "Each period, over all active sellers (with `link`, over each agent's known active sellers), the mean is the sum of their prices divided by their number, rounded to the nearest whole unit with ties going to the even number. Every active agent takes its mean. With no such sellers an agent keeps its value.".to_string(),
+            source: "Without `link`, a full-information price benchmark, a design choice of EconLab; with `link`, Lengnick 2013 eq 11, p.108: the mean over the household's known sellers. The rounding is round-half-to-even.".to_string(),
             concepts: vec![
-                (Concept::Interaction, "Every agent's information comes from all the sellers.".to_string()),
+                (Concept::Interaction, "Every agent's information comes from the sellers: all of them, or with `link` the ones it knows.".to_string()),
                 (Concept::Prediction, "The mean price is what an agent can expect to pay.".to_string()),
             ],
         },
@@ -44,6 +45,7 @@ pub(crate) fn module() -> Module {
             let every = text(setup, "every")?;
             let (agent, seller) = (text(setup, "agent")?, text(setup, "seller")?);
             let (price, mean) = (text(setup, "price")?, text(setup, "mean")?);
+            let link = optional_text(setup, "link");
             let world = setup.world();
             check::entity_type(world, &agent, &[&mean], &[&mean])?;
             check::entity_type(world, &seller, &[&price], &[])?;
@@ -59,17 +61,22 @@ pub(crate) fn module() -> Module {
                 run: Box::new(move |tick| {
                     let mut tx = tick.begin("mean_price", None, &[], &[])?;
                     let sellers = active(&tx, &seller);
-                    if let Ok(count) = i64::try_from(sellers.len())
-                        && count > 0
-                    {
-                        let mut sum = 0_i64;
-                        for id in sellers {
-                            sum = sum.checked_add(integer(&tx, id, &price)?).ok_or(OVERFLOW)?;
+                    // Each living link as (buyer, seller); empty without `link`.
+                    let mut links = vec![];
+                    for id in link.iter().flat_map(|link| tx.living(link)) {
+                        if let (Ok(Value::Reference(buyer)), Ok(Value::Reference(to))) =
+                            (tx.property(id, "buyer"), tx.property(id, "seller"))
+                        {
+                            links.push((buyer, to));
                         }
-                        let (low, rest) = (sum.div_euclid(count), sum.rem_euclid(count));
-                        let up = 2 * rest > count || (2 * rest == count && low.rem_euclid(2) == 1);
-                        let rounded = low + i64::from(up);
-                        for id in active(&tx, &agent) {
+                    }
+                    for id in active(&tx, &agent) {
+                        let known: Vec<EntityId> = sellers
+                            .iter()
+                            .copied()
+                            .filter(|to| link.is_none() || links.contains(&(id, *to)))
+                            .collect();
+                        if let Some(rounded) = rounded_mean(&tx, &known, &price)? {
                             set_whole(&mut tx, id, &mean, rounded)?;
                         }
                     }
@@ -79,4 +86,23 @@ pub(crate) fn module() -> Module {
             Ok(())
         },
     }
+}
+
+/// The mean price of `sellers`, to the nearest whole unit with ties to the even number; `None` if there are none.
+fn rounded_mean(world: &World, sellers: &[EntityId], price: &str) -> Result<Option<i64>, Failure> {
+    let Ok(count) = i64::try_from(sellers.len()) else {
+        return Ok(None);
+    };
+    if count == 0 {
+        return Ok(None);
+    }
+    let mut sum = 0_i64;
+    for id in sellers {
+        sum = sum
+            .checked_add(integer(world, *id, price)?)
+            .ok_or(OVERFLOW)?;
+    }
+    let (low, rest) = (sum.div_euclid(count), sum.rem_euclid(count));
+    let up = 2 * rest > count || (2 * rest == count && low.rem_euclid(2) == 1);
+    Ok(Some(low + i64::from(up)))
 }

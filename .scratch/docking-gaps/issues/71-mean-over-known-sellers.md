@@ -23,3 +23,5 @@ Lengnick's P_h is the mean price of a household's 7 known sellers (eq 11, p.108)
 1. Split from 68 at the economist's triage of 70 (2026-12-20), with 68's approved criteria for this mode. Drafted by the Master, on the user's request.
 
 ## Progress
+
+- [x] With `link`, each agent averages only its known active sellers, 68's rounding (7 at 10…11 → 10; 10,10,10,11,11,11 → 10; 11,11,11,12,12,12 → 12).
