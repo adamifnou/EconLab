@@ -1,6 +1,6 @@
 # 64: Seller search variants: price search and quantity search
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (randomness)
 **Blocked by:** 40, 55, 63
 **SRS:** 7.3, 9.2
@@ -23,12 +23,12 @@ Ticket 40 samples k sellers and switches on a price gap. Lengnick rewires one li
 
 ## Acceptance criteria
 
-- [ ] A household with shortfalls 3 and 1 picks the first seller 3/4 of the time, within a binomial interval.
-- [ ] With ψ = 0 nothing changes. A household whose sellers all supplied what it requested never rewires, even if its plan went unmet for lack of money.
-- [ ] Price search with ξ = 1: an unknown seller at 99 replaces a known one at 100. At 99.5 (as 995 against 1,000) it does not.
-- [ ] The replacement is never a seller already known, and is drawn in proportion to the property, within a binomial interval.
-- [ ] The count of known sellers stays constant.
-- [ ] Runs are deterministic. Without the option, ticket 40's fixtures are unchanged.
+- [x] A household with shortfalls 3 and 1 picks the first seller 3/4 of the time, within a binomial interval.
+- [x] With ψ = 0 nothing changes. A household whose sellers all supplied what it requested never rewires, even if its plan went unmet for lack of money.
+- [x] Price search with ξ = 1: an unknown seller at 99 replaces a known one at 100. At 99.5 (as 995 against 1,000) it does not.
+- [x] The replacement is never a seller already known, and is drawn in proportion to the property, within a binomial interval.
+- [x] The count of known sellers stays constant.
+- [x] Runs are deterministic. Without the option, ticket 40's fixtures are unchanged.
 
 ## Decisions
 
@@ -53,7 +53,8 @@ Ticket 40 samples k sellers and switches on a price gap. Lengnick rewires one li
 - `uniform_replacement` (S10): the replacement is uniform despite `search_weight`, with no fallback counted.
 - Price search: with chance `price_search_ppm` (drawn first), one known link and one unknown seller (uniform); the link moves if 100·p_new ≤ (100 − `switch_percent`)·p_old. Replaces ticket 40's switch step.
 - Price search draws its unknown seller by `search_weight` too, with the same fallback and count.
-- Install refuses inconsistent options, including `switch_ppm` with `price_search_ppm`.
+- Install refuses inconsistent options, including `switch_ppm` with `price_search_ppm`, and `fallbacks` naming a property the module sets.
+- Review: guards on links rewritten the same tick and links reused from closed sellers are tested; refactor into one commit helper.
 
 ## Comments
 
