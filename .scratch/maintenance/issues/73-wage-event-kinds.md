@@ -1,6 +1,6 @@
 # 73: Wage modules declare their event kinds
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** none
 **SRS:** 16.5
@@ -13,10 +13,10 @@ Ticket 53 says every module declares the event kinds it records. `reservation_wa
 
 ## Acceptance criteria
 
-- [ ] `reservation_wage` and `vacancy_wage` declare the kinds they record; an experiment flow naming either is accepted.
-- [ ] Every id in `catalogue()` has a case in the guard, and an id with no case fails the test, so `fiscal`, `employment`, `payout`, `reservation_wage` and `vacancy_wage` are all checked.
-- [ ] The declared kinds equal the transaction names, `reservation_wage` (reservation_wage.rs:72) and `vacancy_wage` (vacancy_wage.rs:100).
-- [ ] Existing fixtures are unchanged.
+- [x] `reservation_wage` and `vacancy_wage` declare the kinds they record; an experiment flow naming either is accepted.
+- [x] Every id in `catalogue()` has a case in the guard, and an id with no case fails the test, so `fiscal`, `employment`, `payout`, `reservation_wage` and `vacancy_wage` are all checked.
+- [x] The declared kinds equal the transaction names, `reservation_wage` (reservation_wage.rs:72) and `vacancy_wage` (vacancy_wage.rs:100).
+- [x] Existing fixtures are unchanged.
 
 ## Decisions
 
@@ -24,3 +24,5 @@ Ticket 53 says every module declares the event kinds it records. `reservation_wa
 2. Triaged and approved by the economist on the user's delegation (2026-12-24). A loop over `catalogue()` cannot build a manifest per module, so a completeness check is the seam.
 
 ## Progress
+- Both wage modules declare their kind; experiment flows on `vacancy_wage` and `reservation_wage` are accepted.
+- The guard checks every catalogue id and fails on an id with no case; it fails on the original bug (verified by reverting the wage declarations).

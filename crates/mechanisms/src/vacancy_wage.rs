@@ -47,6 +47,7 @@ pub(crate) fn module() -> Module {
             ],
         },
         install: |setup| {
+            setup.declare_events(&["vacancy_wage"]);
             // Refuses text other than start or end; null means start here, so its offset is not used.
             period_offset(setup)?;
             if optional_text(setup, "at").as_deref() == Some("end") {

@@ -1,6 +1,9 @@
 use econlab_experiment::{Experiment, ExperimentError};
 use econlab_mechanisms::catalogue;
 
+mod common;
+use common::firms_manifest;
+
 const EXPERIMENT: &str = r#"{
   "manifest": "../../examples/varied-village.json",
   "days": 30,
@@ -362,6 +365,74 @@ fn a_flow_on_an_event_kind_the_model_never_records_is_refused_naming_the_known_k
     }
     for event in ["consume", "expire"] {
         let accepted = Experiment::from_text(&with_event(event), &manifest, &catalogue());
+        assert!(accepted.is_ok(), "{event}: {:?}", accepted.err());
+    }
+}
+
+/// `firms_manifest` plus `reservation_wage` over one worker.
+fn wage_modules_manifest() -> String {
+    use econlab_kernel::{EntityType, Property, Value, ValueType};
+    use econlab_model::{EntityGroup, ModuleUse};
+
+    let property = |name: &str, value_type: ValueType, default: Value| Property {
+        name: name.to_string(),
+        value_type,
+        optional: false,
+        default: default.into(),
+        unit: None,
+        mutable: true,
+    };
+    let whole = |name: &str| {
+        let kind = ValueType::Integer {
+            min: Some(0),
+            max: None,
+        };
+        property(name, kind, Value::Integer(0))
+    };
+    let mut manifest = firms_manifest();
+    manifest.modules.push(ModuleUse {
+        id: "reservation_wage".to_string(),
+        version: 1,
+        parameters: vec![
+            ("worker".to_string(), Value::String("worker".to_string())),
+            ("every".to_string(), Value::String("month".to_string())),
+            ("cut_pct".to_string(), Value::Integer(10)),
+        ],
+    });
+    manifest.entity_types.push(EntityType {
+        name: "worker".to_string(),
+        version: 1,
+        properties: vec![
+            whole("income"),
+            whole("reservation_wage"),
+            property("jobless", ValueType::Boolean, Value::Boolean(false)),
+        ],
+    });
+    manifest.initial.push(EntityGroup {
+        entity_type: "worker".to_string(),
+        count: 1,
+        values: vec![],
+        stocks: vec![],
+    });
+    manifest.to_text()
+}
+
+#[test]
+fn a_flow_on_the_vacancy_wage_or_reservation_wage_event_kind_is_accepted() {
+    let manifest = wage_modules_manifest();
+    for event in ["vacancy_wage", "reservation_wage"] {
+        let text = format!(
+            r#"{{
+      "manifest": "unused",
+      "days": 21, "every": 21,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{{"name": "base", "overrides": []}}],
+      "sweeps": [],
+      "metrics": [{{"name": "m", "flow": {{"change": "events", "event": "{event}"}}}}]
+    }}"#
+        );
+        let accepted = Experiment::from_text(&text, &manifest, &catalogue());
         assert!(accepted.is_ok(), "{event}: {:?}", accepted.err());
     }
 }

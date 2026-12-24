@@ -8,8 +8,10 @@ use econlab_model::{EntityGroup, Manifest, Model, Module, ModuleUse};
 
 mod common;
 use common::double_auction::{manifest as auction_manifest, paper_market};
+use common::employment::{Worker, employment_manifest};
 use common::expectations::manifest_of;
 use common::population::spec;
+use common::wages::{fiscal_world, payout_world, reservation_wage_world, tax_only, world_with};
 use common::{
     adjusting_village, demand_stub, holders, household, market_modules, money_stub, policy,
     set_parameter, uses, village_of, world_of,
@@ -145,72 +147,77 @@ fn with_materials_recipe() -> Manifest {
 fn each_catalogue_module_declares_exactly_the_kinds_of_its_row_and_trade_village_lists_eight() {
     let real = catalogue();
     let market = market_modules();
-    check("subsistence", village(), &real, &["consume", "work"]);
-    check("recipe", village(), &real, &["produce"]);
-    check(
-        "administrative_allocation",
-        village(),
-        &real,
-        &["allocate", "assign"],
-    );
-    check(
-        "materials_recipe",
-        with_materials_recipe(),
-        &real,
-        &["produce"],
-    );
-    check("fixed_money", money_village(), &market, &[]);
-    check(
-        "posted_prices",
-        money_village(),
-        &market,
-        &["hire", "reprice", "sell"],
-    );
-    check(
-        "adjusting_prices",
-        adjusting_village(1, 75, 150),
-        &market,
-        &["hire", "reprice", "sell"],
-    );
-    check(
-        "business",
-        common::business::adjusting_with_business(1, 1),
-        &market,
-        &["build", "close", "found", "pay", "plan", "wear"],
-    );
-    check(
-        "issued_money",
-        world_of(
-            vec![holders("household", 2, 5)],
-            policy("household", 0, "day"),
-        ),
-        &real,
-        &["issue", "withdraw"],
-    );
-    check(
-        "population",
-        spec().manifest(),
-        &real,
-        &["birth", "count", "death", "leave", "settle"],
-    );
-    check(
-        "random_need",
-        with_random_need(),
-        &real,
-        &["consume", "draw need", "work"],
-    );
-    check(
-        "adaptive_expectations",
-        manifest_of(&[(10, 1000, 50)]),
-        &real,
-        &["update expectations"],
-    );
-    check(
-        "double_auction",
-        auction_manifest(&paper_market(1), "zi_constrained", 1, 200),
-        &real,
-        &["cap", "close", "open", "trade"],
-    );
+    for module in &real {
+        let id = module.id.as_str();
+        let (manifest, modules, expected): (Manifest, &[Module], &[&str]) = match id {
+            "subsistence" => (village(), &real, &["consume", "work"]),
+            "recipe" => (village(), &real, &["produce"]),
+            "administrative_allocation" => (village(), &real, &["allocate", "assign"]),
+            "materials_recipe" => (with_materials_recipe(), &real, &["produce"]),
+            "fixed_money" => (money_village(), &market, &[]),
+            "posted_prices" => (money_village(), &market, &["hire", "reprice", "sell"]),
+            "adjusting_prices" => (
+                adjusting_village(1, 75, 150),
+                &market,
+                &["hire", "reprice", "sell"],
+            ),
+            "business" => (
+                common::business::adjusting_with_business(1, 1),
+                &market,
+                &["build", "close", "found", "pay", "plan", "wear"],
+            ),
+            "issued_money" => (
+                world_of(
+                    vec![holders("household", 2, 5)],
+                    policy("household", 0, "day"),
+                ),
+                &real,
+                &["issue", "withdraw"],
+            ),
+            "population" => (
+                spec().manifest(),
+                &real,
+                &["birth", "count", "death", "leave", "settle"],
+            ),
+            "random_need" => (with_random_need(), &real, &["consume", "draw need", "work"]),
+            "adaptive_expectations" => (
+                manifest_of(&[(10, 1000, 50)]),
+                &real,
+                &["update expectations"],
+            ),
+            "double_auction" => (
+                auction_manifest(&paper_market(1), "zi_constrained", 1, 200),
+                &real,
+                &["cap", "close", "open", "trade"],
+            ),
+            "fiscal" => (
+                fiscal_world(&[100], tax_only(100, 0)),
+                &real,
+                &["tax", "transfer"],
+            ),
+            "employment" => (
+                employment_manifest(
+                    60,
+                    1_000,
+                    &[Worker {
+                        hours: 8,
+                        employer: Some(0),
+                    }],
+                ),
+                &real,
+                &["pay", "wage_cut", "work"],
+            ),
+            "payout" => (payout_world(320, [40, 240], &[], 0), &real, &["payout"]),
+            "reservation_wage" => (
+                reservation_wage_world(60, 100, 10, false),
+                &real,
+                &["reservation_wage"],
+            ),
+            "vacancy_wage" => (world_with(100, 1), &real, &["vacancy_wage"]),
+            other => panic!("no case for {other}"),
+        };
+        check(id, manifest, modules, expected);
+    }
 
     let trade_village = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
