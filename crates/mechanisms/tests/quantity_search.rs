@@ -149,3 +149,50 @@ fn with_quantity_search_always_on_a_household_drops_the_seller_that_fell_short_i
         "{dropped_first} of 400 dropped the first seller"
     );
 }
+
+/// Every link as (buyer, seller) after each of `days` days.
+fn links_each_day(manifest: Manifest, days: usize) -> Vec<Vec<(Value, Value)>> {
+    let mut model = Model::start(manifest, &market_modules()).unwrap();
+    (0..days)
+        .map(|_| {
+            model.step().unwrap();
+            let world = model.world();
+            common::of_type(world, "link")
+                .into_iter()
+                .map(|link| {
+                    (
+                        world.property(link, "buyer").unwrap(),
+                        world.property(link, "seller").unwrap(),
+                    )
+                })
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn links_never_change_with_probability_0_or_when_every_seller_supplied_what_was_asked() {
+    let start = links_each_day(shopping([0, 0], None, 0), 1).remove(0);
+    for seed in 0..20 {
+        // (a) Probability 0, shortfalls 3 and 1: nothing moves over five days.
+        for found in links_each_day(shopping([3, 1], Some(0), seed), 5) {
+            assert_eq!(found, start, "seed {seed}, probability 0");
+        }
+        // (b) Probability 1, but money buys 2 goods of a plan of 50 from sellers holding 100:
+        // each supplies all that is asked, so no shortfall and no rewiring, even after the
+        // money runs out.
+        let mut manifest = shopping([0, 0], Some(1_000_000), seed);
+        manifest.initial[0]
+            .values
+            .retain(|(name, _)| name != "money" && name != "plan");
+        manifest.initial[0]
+            .values
+            .push(("money".to_string(), Value::Integer(10).into()));
+        manifest.initial[0]
+            .values
+            .push(("plan".to_string(), Value::Integer(50).into()));
+        for found in links_each_day(manifest, 5) {
+            assert_eq!(found, start, "seed {seed}, no shortfall");
+        }
+    }
+}
