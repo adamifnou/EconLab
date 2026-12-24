@@ -25,3 +25,4 @@ Ticket 53 says every module declares the event kinds it records. `reservation_wa
 
 ## Progress
 - Both wage modules declare their kind; experiment flows on `vacancy_wage` and `reservation_wage` are accepted.
+- The guard checks every catalogue id and fails on an id with no case; it fails on the original bug (verified by reverting the wage declarations).
