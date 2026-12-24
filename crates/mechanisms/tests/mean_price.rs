@@ -51,3 +51,40 @@ fn with_no_active_sellers_every_agent_keeps_its_mean() {
         assert_eq!(whole_of(&model, agent, "mean"), 7);
     }
 }
+
+/// Two agents at mean 7 and two sellers at 10, updating every 7 days at `at`: the first agent's
+/// mean after each of the first 8 days.
+fn weekly_means(at: &str) -> Vec<i64> {
+    let mut manifest = manifest_with_prices(&[10, 10]);
+    manifest.calendar.periods.push(econlab_kernel::Period {
+        name: "week".to_string(),
+        ticks: 7,
+    });
+    for group in &mut manifest.initial[..2] {
+        group
+            .values
+            .push(("mean".to_string(), Value::Integer(7).into()));
+    }
+    for (name, value) in [("every", "week"), ("at", at)] {
+        common::set_parameter(
+            &mut manifest,
+            "mean_price",
+            name,
+            Value::String(value.to_string()),
+        );
+    }
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let agent = model.world().entity_ids().next().unwrap();
+    (0..8)
+        .map(|_| {
+            assert_eq!(model.step_days(1).1, None);
+            whole_of(&model, agent, "mean")
+        })
+        .collect()
+}
+
+#[test]
+fn the_mean_updates_only_on_its_period_at_the_start_or_the_end_of_it() {
+    assert_eq!(weekly_means("end"), [7, 7, 7, 7, 7, 7, 10, 10]);
+    assert_eq!(weekly_means("start"), [10; 8]);
+}
