@@ -32,3 +32,5 @@ A clean-room reference implementation, written by `qa` from the paper as in tick
 ## Comments
 
 **Economist, re-triage of ticket 37 against the paper (2026-12-19):** The helicopter drop (p.113) must go through an authorised money-creation mechanism. Lengnick's Java source is available on request (fn 10, p.104) and would settle the open cost question better than a clean-room rewrite. The protocol's mapping table will list rules with no ticket yet: profit pro rata to money, the χ buffer, the emergency wage cut, reservation wages.
+
+**Economist, review of 63 (2026-12-24):** sequential shopping (63) is reachable only through `adjusting_prices`, which also runs a daily labour market, owns `price` and `wage`, and reprices sellers after each market. Settle how Lengnick's monthly price and wage rules compose with it (property ownership); price percent 0 freezes the daily repricing.
