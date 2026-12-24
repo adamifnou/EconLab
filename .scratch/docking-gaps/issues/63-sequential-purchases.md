@@ -44,3 +44,5 @@ Build an opt-in market mode:
 - [x] 4. AC3: `requested` seller record, after the affordability cap, unmet included, overwritten each tick.
 - [x] 5. `shortfall` link record: ask minus got per buyer and seller, overwritten each tick.
 - [x] 6. Daily plan split over `plan_period` with `plan_scale` and one keyed phase draw per household per period (generic kernel `Tick::random_at`).
+- [x] 7. AC4: unmet demand lapses (test passed at once; kept).
+- [x] 8. `replacement`: visits drawn with replacement (sensitivity S7).

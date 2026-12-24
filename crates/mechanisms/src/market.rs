@@ -62,6 +62,8 @@ pub(crate) struct Sequence {
     pub(crate) requested: Option<String>,
     /// The link property that records the units asked at that seller and not got this tick.
     pub(crate) shortfall: Option<String>,
+    /// Whether each visit is an independent draw, so a seller may be visited twice.
+    pub(crate) replacement: bool,
 }
 
 impl Sequence {
@@ -265,8 +267,16 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
                 // still takes up a visit.
                 let mut visited: Vec<EntityId> =
                     mine.iter().copied().filter(|s| open.contains(s)).collect();
-                visiting.for_entity(buyers[b]).shuffle(&mut visited);
-                visited.truncate(sequence.visits);
+                let mut draw = visiting.for_entity(buyers[b]);
+                if sequence.replacement {
+                    let from = std::mem::take(&mut visited);
+                    for _ in (0..sequence.visits).filter(|_| !from.is_empty()) {
+                        visited.push(from[draw.between(0, from.len() as i64 - 1)? as usize]);
+                    }
+                } else {
+                    draw.shuffle(&mut visited);
+                    visited.truncate(sequence.visits);
+                }
                 route = vec![];
                 for id in visited {
                     let at = sellers.iter().position(|s| s.1 == id);
@@ -487,13 +497,19 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
                 stop_percent: optional_whole(setup, "stop_percent", 100),
                 requested: requested.clone(),
                 shortfall: shortfall.clone(),
+                replacement: matches!(setup.parameter("replacement"), Some(Value::Boolean(true))),
             })
         }
         _ => None,
     };
     if sequence.is_none() {
-        for (name, set) in [("requested", &requested), ("shortfall", &shortfall)] {
-            if set.is_some() {
+        let replaced = matches!(setup.parameter("replacement"), Some(Value::Boolean(true)));
+        for (name, set) in [
+            ("requested", requested.is_some()),
+            ("shortfall", shortfall.is_some()),
+            ("replacement", replaced),
+        ] {
+            if set {
                 return Err(format!("parameter {name} needs the parameter visits").into());
             }
         }
