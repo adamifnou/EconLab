@@ -106,7 +106,7 @@ Each tick runs the phases in this order, and the processes of a phase in the ord
 - Background: subsistence: EconLab design; no published source. issued_money: EconLab design; no published source. recipe: EconLab design; no published source. adjusting_prices: EconLab design; no published source. business: EconLab design; no published source. population: Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.
 - Decision-making: subsistence: A household decides how much of the good to want: its need plus a reserve, less what it holds. adjusting_prices: Each seller sets its own wage or price and raises it after selling out, lowers it otherwise. business: A business plans its hiring from its capital and invests when it sells out.
 - Learning: not modelled
-- Sensing: subsistence: Only the household's own properties and stock; it sees no prices and no other agent. issued_money: The policy sees every holder's money and the issuer's totals. recipe: Only the producer's own labour stock. adjusting_prices: Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price. business: A business sees its own capital, money and sales; a household sees only its own money. population: Each person's age and age row, and who lives in each household.
+- Sensing: subsistence: Only the household's own properties and stock; it sees no prices and no other agent. issued_money: The policy sees every holder's money and the issuer's totals. recipe: Only the producer's own labour stock. adjusting_prices: With `link`, each household also knows the sellers it has a link entity to. Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price. business: A business sees its own capital, money and sales; a household sees only its own money. population: Each person's age and age row, and who lives in each household.
 - Prediction: not modelled
 - Interaction: adjusting_prices: Buyers and sellers trade, cheapest price first.
 - Collectives: population: People live in households, which close when no adult remains.
@@ -263,20 +263,23 @@ None beyond the manifest.
 - wage_change = 5
 - price_change = 5
 - hiring = hiring
+- link = null
+- switch_ppm = null
+- known = null
 
-**Inputs.** As posted_prices, plus each household's wage and each producer's price, and the percentage each moves by.
+**Inputs.** As posted_prices, plus each household's wage and each producer's price, and the percentage each moves by. Optional `link` names a link entity type with mutable optional Reference properties `buyer` and `seller`, and `known` (whole, at least 1, per agent) is how many sellers each household keeps links to; `switch_ppm` (0 to 1,000,000, 0 if absent) is how far below its known seller's price, in parts per million, an unknown seller's price must be for a household to switch.
 
-**Outputs.** Labour and the good traded for money, and each seller's own wage or price moved after the market.
+**Outputs.** Labour and the good traded for money, and each seller's own wage or price moved after the market. With `link`, link entities, created with status Active, and the `seller` of an existing link rewritten when a household replaces or switches a seller.
 
 **Constraints.** Money is conserved. A price never falls below 1. Each seller changes its price by a percentage from 0 to 100.
 
-**Information.** Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price.
+**Information.** With `link`, each household also knows the sellers it has a link entity to. Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price.
 
-**Randomness.** Uses one stream, `rationing`, to decide by chance who is rationed on the long side of each price group.
+**Randomness.** Uses the stream `rationing` to decide by chance who is rationed on the long side of each price group, and, with `link`, the stream `search`, keyed by household, to pick the sellers a household links to.
 
-**Failure.** Refuses to install if a type or property is missing, a needed interface is not provided, or the money parameter names a property the module sets. Stops the run with an error if an amount overflows.
+**Failure.** Refuses to install if a type or property is missing, a needed interface is not provided, the money parameter names a property the module sets, or `known` or `switch_ppm` is given without `link`, or the link type lacks a mutable optional Reference `buyer` or `seller`. Stops the run with an error if an amount overflows.
 
-**Rule.** Each seller sets its own price. Sellers with something to offer are grouped by price and trade from the cheapest group up; within a group the longer side is rationed by chance. After the market, a seller that sold out raises its price by its percentage and one that did not lowers it (never below 1); sellers with nothing to offer keep their price.
+**Rule.** With `link`, before trade each household with fewer than `known` links to active sellers gets new links to distinct sellers it does not know until it has `known` or knows every active seller (links to closed sellers are reused, their `seller` rewritten, before new links are created); then each household draws one unknown active seller and one known seller and moves that link to the new seller if new price x 1,000,000 < old price x (1,000,000 - `switch_ppm`); households are then served one at a time in a random order, new each day, each buying from its linked sellers, cheapest first (ties by identifier), instead of the price groups below. Each seller sets its own price. Sellers with something to offer are grouped by price and trade from the cheapest group up; within a group the longer side is rationed by chance. After the market, a seller that sold out raises its price by its percentage and one that did not lowers it (never below 1); sellers with nothing to offer keep their price.
 
 **Source.** EconLab design; no published source.
 

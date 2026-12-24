@@ -1,10 +1,13 @@
 //! One daily market, shared by `posted_prices` and `adjusting_prices`.
 
-use econlab_kernel::{EntityId, Tick};
+use std::collections::BTreeMap;
+
+use econlab_kernel::{EntityId, Status, Tick, Value};
 use econlab_model::Setup;
 
 use crate::{
     Failure, OVERFLOW, Setting, active, check, commit, daily, integer, optional_text, set_whole,
+    setting,
     share::{split, sum},
     text,
 };
@@ -28,6 +31,126 @@ pub(crate) struct Market {
     pub(crate) wanted: Option<String>,
     /// The kind of event the market records.
     pub(crate) kind: &'static str,
+    /// Households that each keep `known` links to sellers, if the buyers search.
+    pub(crate) search: Option<Search>,
+}
+
+/// How buyers keep and change the sellers they know.
+pub(crate) struct Search {
+    /// The link entity type, with a `buyer` and a `seller` reference.
+    pub(crate) link: String,
+    /// How many sellers each buyer keeps links to.
+    pub(crate) known: Setting,
+    /// How far, in parts per million, a new seller's price must be below the old one's to switch.
+    pub(crate) switch_ppm: i64,
+}
+
+/// Gives each buyer with fewer than `known` links to active sellers new links to sellers it does
+/// not know, drawn by a shuffle keyed to the buyer, until it has that many or knows them all.
+/// Then each buyer draws one unknown active seller and one known seller, and moves that link to
+/// the new seller if its `price` is low enough. Returns the sellers each buyer is linked to.
+fn find_sellers(
+    tick: &mut Tick<'_>,
+    search: &Search,
+    price: &str,
+    buyers: &[EntityId],
+    sellers: &[EntityId],
+) -> Result<BTreeMap<EntityId, Vec<EntityId>>, Failure> {
+    let Search {
+        link,
+        known,
+        switch_ppm,
+    } = search;
+    let end = |id, name| match tick.property(id, name) {
+        Ok(Value::Reference(to)) => Some(to),
+        _ => None,
+    };
+    // For each buyer, its links as (link entity, seller).
+    let mut linked: BTreeMap<EntityId, Vec<(EntityId, EntityId)>> = BTreeMap::new();
+    for id in tick.living(link) {
+        if let (Some(buyer), Some(seller)) = (end(id, "buyer"), end(id, "seller")) {
+            linked.entry(buyer).or_default().push((id, seller));
+        }
+    }
+    let stream = tick.random("search");
+    let mut new = vec![];
+    for buyer in buyers {
+        let mine = linked.entry(*buyer).or_default();
+        let have = sellers
+            .iter()
+            .filter(|s| mine.iter().any(|l| l.1 == **s))
+            .count();
+        let want = usize::try_from(known.of(tick, *buyer)?)?.saturating_sub(have);
+        let mut unknown: Vec<_> = sellers
+            .iter()
+            .filter(|s| !mine.iter().any(|l| l.1 == **s))
+            .collect();
+        stream.for_entity(*buyer).shuffle(&mut unknown);
+        // Dead links, whose seller has closed, are reused before new ones are created.
+        let mut dead = mine.iter().filter(|l| !sellers.contains(&l.1)).map(|l| l.0);
+        new.extend(
+            unknown
+                .into_iter()
+                .take(want)
+                .map(|s| (*buyer, *s, dead.next())),
+        );
+    }
+    if !new.is_empty() {
+        let mut tx = tick.begin("search", None, &[], &[])?;
+        for (buyer, seller, dead) in new {
+            let mine = linked.entry(buyer).or_default();
+            if let Some(id) = dead {
+                tx.set_property(id, "seller", Value::Reference(seller))?;
+                mine.iter_mut()
+                    .filter(|l| l.0 == id)
+                    .for_each(|l| l.1 = seller);
+            } else {
+                let values = [
+                    ("buyer", Value::Reference(buyer)),
+                    ("seller", Value::Reference(seller)),
+                ];
+                let id = tx.create_entity(link, &values)?;
+                tx.set_status(id, Status::Active)?;
+                mine.push((id, seller));
+            }
+        }
+        commit(tx)?;
+    }
+    let mut switches = vec![];
+    for buyer in buyers {
+        let mine = &linked[buyer];
+        let unknown: Vec<_> = sellers
+            .iter()
+            .filter(|s| !mine.iter().any(|l| l.1 == **s))
+            .collect();
+        if unknown.is_empty() || mine.is_empty() {
+            continue;
+        }
+        // Another stream than the top-up's, so the two draws do not repeat each other.
+        let mut draw = stream.for_entity(*buyer).split(1);
+        let new = *unknown[draw.between(0, unknown.len() as i64 - 1)? as usize];
+        let (old_link, old) = mine[draw.between(0, mine.len() as i64 - 1)? as usize];
+        let (p_new, p_old) = (integer(tick, new, price)?, integer(tick, old, price)?);
+        if i128::from(p_new) * 1_000_000 < i128::from(p_old) * i128::from(1_000_000 - switch_ppm) {
+            switches.push((buyer, old_link, new));
+        }
+    }
+    if !switches.is_empty() {
+        let mut tx = tick.begin("search", None, &[], &[])?;
+        for (buyer, id, seller) in switches {
+            tx.set_property(id, "seller", Value::Reference(seller))?;
+            for l in linked.get_mut(buyer).into_iter().flatten() {
+                if l.0 == id {
+                    l.1 = seller;
+                }
+            }
+        }
+        commit(tx)?;
+    }
+    Ok(linked
+        .into_iter()
+        .map(|(buyer, links)| (buyer, links.into_iter().map(|l| l.1).collect()))
+        .collect())
 }
 
 /// One day's market: `sellers` offer all they hold of `resource`; `buyers` demand what they can
@@ -43,6 +166,7 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
         price,
         wanted,
         kind,
+        search,
     } = market;
     let (mut buyers, mut cash, mut left) = (vec![], vec![], vec![]);
     for id in active(tick, buyer_type) {
@@ -55,7 +179,8 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
     }
     // Sellers with something to offer: (price, seller, offer), cheapest first, ties by identifier.
     let mut sellers: Vec<(i64, EntityId, i64)> = vec![];
-    for id in active(tick, seller_type) {
+    let open = active(tick, seller_type);
+    for id in open.iter().copied() {
         let offer = tick.stock(id, resource)?;
         if offer > 0 {
             let price = match price {
@@ -65,58 +190,88 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
             sellers.push((price, id, offer));
         }
     }
+    let known = match (search, price) {
+        (Some(search), Price::Own(property, _)) => {
+            Some(find_sellers(tick, search, property, &buyers, &open)?)
+        }
+        _ => None,
+    };
+    // Stable, so equal prices stay in identifier order.
     sellers.sort_by_key(|seller| seller.0);
 
     let mut rationing = tick.random("rationing");
     let mut income = vec![0i64; sellers.len()];
     let mut sold = vec![0i64; sellers.len()];
     let mut trades: Vec<(EntityId, EntityId, i64)> = vec![];
-    let mut start = 0;
-    while start < sellers.len() {
-        let price = sellers[start].0;
-        let end = start + sellers[start..].iter().take_while(|s| s.0 == price).count();
-        let mut demands: Vec<i64> = cash
-            .iter()
-            .zip(&left)
-            .map(|(cash, left)| (cash / price).min(*left))
-            .collect();
-        let demanded = sum(&demands)?;
-        // Cash only falls and prices only rise from here, so nobody can buy more.
-        if demanded == 0 {
-            break;
-        }
-        let mut offers: Vec<i64> = sellers[start..end].iter().map(|s| s.2).collect();
-        let offered = sum(&offers)?;
-        // Only the larger side is rationed, by one draw below its total.
-        if demanded > offered {
-            let u = rationing.between(0, demanded - 1)?;
-            demands = split(&demands, offered, u);
-        } else if offered > demanded {
-            let u = rationing.between(0, offered - 1)?;
-            offers = split(&offers, demanded, u);
-        }
-        // Both sides now trade everything left, at the group's price.
-        let (mut b, mut s) = (0, 0);
-        while b < buyers.len() && s < offers.len() {
-            let amount = demands[b].min(offers[s]);
-            if amount > 0 {
-                let cost = amount.checked_mul(price).ok_or(OVERFLOW)?;
-                cash[b] = cash[b].checked_sub(cost).ok_or(OVERFLOW)?;
-                left[b] -= amount;
-                income[start + s] = income[start + s].checked_add(cost).ok_or(OVERFLOW)?;
-                sold[start + s] += amount;
-                trades.push((sellers[start + s].1, buyers[b], amount));
-            }
-            demands[b] -= amount;
-            offers[s] -= amount;
-            if demands[b] == 0 {
-                b += 1;
-            }
-            if offers[s] == 0 {
-                s += 1;
+    if let Some(known) = known {
+        // One buyer at a time, in the order they are served, from its known sellers, cheapest first.
+        let mut order: Vec<usize> = (0..buyers.len()).collect();
+        tick.random("service").shuffle(&mut order);
+        for b in order {
+            let mine = known.get(&buyers[b]).map_or(&[][..], Vec::as_slice);
+            for (at, (price, id, offer)) in sellers.iter().enumerate() {
+                if !mine.contains(id) {
+                    continue;
+                }
+                let amount = (cash[b] / price).min(left[b]).min(offer - sold[at]);
+                if amount > 0 {
+                    let cost = amount.checked_mul(*price).ok_or(OVERFLOW)?;
+                    cash[b] = cash[b].checked_sub(cost).ok_or(OVERFLOW)?;
+                    left[b] -= amount;
+                    income[at] = income[at].checked_add(cost).ok_or(OVERFLOW)?;
+                    sold[at] += amount;
+                    trades.push((*id, buyers[b], amount));
+                }
             }
         }
-        start = end;
+    } else {
+        let mut start = 0;
+        while start < sellers.len() {
+            let price = sellers[start].0;
+            let end = start + sellers[start..].iter().take_while(|s| s.0 == price).count();
+            let mut demands: Vec<i64> = cash
+                .iter()
+                .zip(&left)
+                .map(|(cash, left)| (cash / price).min(*left))
+                .collect();
+            let demanded = sum(&demands)?;
+            // Cash only falls and prices only rise from here, so nobody can buy more.
+            if demanded == 0 {
+                break;
+            }
+            let mut offers: Vec<i64> = sellers[start..end].iter().map(|s| s.2).collect();
+            let offered = sum(&offers)?;
+            // Only the larger side is rationed, by one draw below its total.
+            if demanded > offered {
+                let u = rationing.between(0, demanded - 1)?;
+                demands = split(&demands, offered, u);
+            } else if offered > demanded {
+                let u = rationing.between(0, offered - 1)?;
+                offers = split(&offers, demanded, u);
+            }
+            // Both sides now trade everything left, at the group's price.
+            let (mut b, mut s) = (0, 0);
+            while b < buyers.len() && s < offers.len() {
+                let amount = demands[b].min(offers[s]);
+                if amount > 0 {
+                    let cost = amount.checked_mul(price).ok_or(OVERFLOW)?;
+                    cash[b] = cash[b].checked_sub(cost).ok_or(OVERFLOW)?;
+                    left[b] -= amount;
+                    income[start + s] = income[start + s].checked_add(cost).ok_or(OVERFLOW)?;
+                    sold[start + s] += amount;
+                    trades.push((sellers[start + s].1, buyers[b], amount));
+                }
+                demands[b] -= amount;
+                offers[s] -= amount;
+                if demands[b] == 0 {
+                    b += 1;
+                }
+                if offers[s] == 0 {
+                    s += 1;
+                }
+            }
+            start = end;
+        }
     }
     if !trades.is_empty() {
         let mut tx = tick.begin(kind, None, &[], &[])?;
@@ -180,6 +335,16 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     let money = text(setup, "money")?;
     let (wage, price) = (hire.own(), sell.own());
     let hiring = optional_text(setup, "hiring");
+    let link = optional_text(setup, "link");
+    if link.is_some() {
+        setup.declare_events(&["search"]);
+    } else {
+        for name in ["known", "switch_ppm"] {
+            if matches!(setup.parameter(name), Some(value) if *value != Value::Null) {
+                return Err(format!("parameter {name} needs the parameter link").into());
+            }
+        }
+    }
     let others = wage.into_iter().chain(price).chain(["wanted"]);
     for set_by_module in others.chain(hiring.as_deref()) {
         if money == set_by_module {
@@ -208,6 +373,10 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
             check::minimum(world, name, property, 1)?;
         }
     }
+    if let Some(link) = &link {
+        check::reference(world, link, "buyer")?;
+        check::reference(world, link, "seller")?;
+    }
     check::transferable(world, &labour)?;
     check::transferable(world, &good)?;
     check::different("type", ("household", &household), ("producer", &producer))?;
@@ -220,6 +389,18 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         price: hire,
         wanted: hiring,
         kind: "hire",
+        search: None,
+    };
+    let search = match link {
+        Some(link) => Some(Search {
+            link,
+            known: setting(setup, "known", &household)?,
+            switch_ppm: match setup.parameter("switch_ppm") {
+                Some(Value::Integer(ppm)) => *ppm,
+                _ => 0,
+            },
+        }),
+        None => None,
     };
     let sell = Market {
         buyers: household,
@@ -229,6 +410,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         price: sell,
         wanted: Some("wanted".to_string()),
         kind: "sell",
+        search,
     };
     setup.add_process(daily("labour", "planning", move |tick| market(tick, &hire)));
     setup.add_process(daily("goods", "allocation", move |tick| {
