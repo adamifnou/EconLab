@@ -17,17 +17,18 @@ Revised 2026-12-24 after the audit by the reviewer (resolved tickets against the
 | 9 | 63 Sequential purchases | B | After 40. |
 | 10 | 62 Options on 39 | B | After 39. |
 | 11 | 64 Seller search variants | B | After 40 and 63. |
-| 12 | 65 Job search variants | B | After 40. |
-| 13 | 71 Mean over known sellers | B | After 40 and 68. |
-| 14 | 77 Series read inside a period | B | After 39 and 40; 67 needs it. |
-| 15 | 67 Lengnick series | B | After 62, 63 and 77. |
-| 16 | 43 Lengnick replication | | Needs everything above. No longer waits on 42. |
-| 17 | 42 Pattern report | | Not on the docking path. |
-| 18 | 52 Runner outflows and inputs | C | |
-| 19 | 51 Runner overrides | C | After 42, as its own note says. |
-| 20 | 50 Newcomer defaults | | After 70. Branch `feature/50-varied-village-newcomer-defaults` holds its RED test (3f2187d). Start from it, don't delete it. |
-| 21 | 47 Zombie businesses | D | Not on the docking path: Lengnick has no firm exit. |
-| 22 | 46 Capital on closure | D | After 47. |
+| 12 | 79 Coverage report and test progress | | Requested by the user (2026-12-24): numbers in status reports. Light. |
+| 13 | 65 Job search variants | B | After 40. |
+| 14 | 71 Mean over known sellers | B | After 40 and 68. |
+| 15 | 77 Series read inside a period | B | After 39 and 40; 67 needs it. |
+| 16 | 67 Lengnick series | B | After 62, 63 and 77. |
+| 17 | 43 Lengnick replication | | Needs everything above. No longer waits on 42. |
+| 18 | 42 Pattern report | | Not on the docking path. |
+| 19 | 52 Runner outflows and inputs | C | |
+| 20 | 51 Runner overrides | C | After 42, as its own note says. |
+| 21 | 50 Newcomer defaults | | After 70. Branch `feature/50-varied-village-newcomer-defaults` holds its RED test (3f2187d). Start from it, don't delete it. |
+| 22 | 47 Zombie businesses | D | Not on the docking path: Lengnick has no firm exit. |
+| 23 | 46 Capital on closure | D | After 47. |
 
 Streams B (Lengnick building blocks) and C (runner) are independent. Stream D is lowest priority.
 
@@ -40,4 +41,5 @@ New tickets 73–77 were triaged and approved by the economist on 2026-12-24.
 | Ticket | Why |
 |---|---|
 | 31 Relative need variation | Deferred to Phase 5 by the economist. |
+| 78 Monthly seller search | Needs triage by the economist. Raised in the review of 64. |
 | 44 Balance sheets | Needs the user's approval of the Phase 3 accounting ADR, which the user decided (2026-12-23) to draft after the docking. |
