@@ -51,6 +51,8 @@ pub(crate) struct Search {
     pub(crate) weight: Option<String>,
     /// The household property counting draws that fell back to uniform because every weight was 0.
     pub(crate) fallbacks: Option<String>,
+    /// The replacement is uniform even with `weight`.
+    pub(crate) uniform: bool,
     /// Buyers visit one seller at a time, if set.
     pub(crate) sequence: Option<Sequence>,
 }
@@ -132,6 +134,7 @@ fn find_sellers(
         quantity,
         weight,
         fallbacks,
+        uniform,
         ..
     } = search;
     let end = |id, name| match tick.property(id, name) {
@@ -232,6 +235,8 @@ fn find_sellers(
         commit(tx)?;
     }
     if let Some((ppm, _)) = quantity {
+        // Uniform replacement ignores the weights, so no draw falls back.
+        let weight = weight.as_ref().filter(|_| !uniform);
         let mut moves = vec![];
         let mut fell: Vec<&EntityId> = vec![];
         for buyer in buyers {
@@ -745,6 +750,13 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         }
         check::entity_type(setup.world(), &household, &[name], &[name])?;
     }
+    let uniform = matches!(
+        setup.parameter("uniform_replacement"),
+        Some(Value::Boolean(true))
+    );
+    if uniform && quantity.is_none() {
+        return Err("parameter uniform_replacement needs the parameter quantity_search_ppm".into());
+    }
     let search = match link {
         Some(link) => Some(Search {
             link,
@@ -756,6 +768,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
             quantity,
             weight,
             fallbacks,
+            uniform,
             sequence,
         }),
         None => None,

@@ -50,6 +50,7 @@ Ticket 40 samples k sellers and switches on a price gap. Lengnick rewires one li
 - Chance 0, or plans cut only by money, never rewire (test only; already held).
 - `search_weight`: the replacement is drawn among unknown sellers in proportion to a producer property (§8.6 walk, seller-id order), uniform if every weight is 0.
 - `fallbacks`: each weighted draw that falls back to uniform adds 1 to the household's counter (N5), only when the household drops a seller (chance drawn first).
+- `uniform_replacement` (S10): the replacement is uniform despite `search_weight`, with no fallback counted.
 
 ## Comments
 
