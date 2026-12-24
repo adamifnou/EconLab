@@ -33,6 +33,7 @@ pub fn firms_manifest() -> Manifest {
         vec![
             text("firm", "firm"),
             text("every", "month"),
+            text("at", "start"),
             ("delta_ppm".to_string(), Value::Integer(19_000)),
             ("gamma".to_string(), Value::Integer(6)),
         ],

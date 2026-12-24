@@ -58,7 +58,7 @@ pub fn employment_manifest(wage: i64, money: i64, workers: &[Worker]) -> Manifes
         EntityType {
             name: "firm".to_string(),
             version: 1,
-            properties: ["money", "wage", "employees", "vacancies", "uncut_wage"]
+            properties: ["money", "wage", "employees", "vacancies"]
                 .map(whole)
                 .to_vec(),
         },

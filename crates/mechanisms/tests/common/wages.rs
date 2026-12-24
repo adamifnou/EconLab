@@ -137,6 +137,7 @@ pub fn world_with(gamma: i64, vacancies: i64) -> Manifest {
     module.parameters = vec![
         ("firm".to_string(), Value::String("firm".to_string())),
         ("every".to_string(), Value::String("month".to_string())),
+        ("at".to_string(), Value::String("start".to_string())),
         ("delta_ppm".to_string(), Value::Integer(DELTA_PPM)),
         ("gamma".to_string(), Value::Integer(gamma)),
     ];

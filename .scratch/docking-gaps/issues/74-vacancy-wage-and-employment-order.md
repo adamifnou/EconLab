@@ -1,6 +1,6 @@
 # 74: Wage raises survive employment's period cut
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (it sets wages)
 **Blocked by:** none
 **SRS:** 7.2, 9.3
@@ -15,11 +15,11 @@ Also settle: `vacancy_wage` reads an omitted `at` as `start`, while ticket 54 ma
 
 ## Acceptance criteria
 
-- [ ] Firm with wage 1000, 10 workers, money 8000, `cut = "period"`: each worker is paid 800 and `wage_cut` records 1000→800. Next month the firm has a vacancy and draws k = 19,000 ppm. Its wage is 1019 whichever module is listed first. (Today, with `vacancy_wage` first, it is 800→815, then restored to 1000, so the raise is lost.) A cut after γ full periods likewise starts from 1000, not 800.
-- [ ] `uncut_wage` is no longer required. The ticket-56 test at crates/mechanisms/tests/employment.rs:227 is replaced (qa).
-- [ ] The rule's description and `docs/docking/lengnick-2013.md` state the required order.
-- [ ] `vacancy_wage` refuses an omitted `at` and `at = "end"`, and the message names `start`. Existing `vacancy_wage` manifests gain `at = "start"`, and their results are unchanged. The module's `inputs` and `failure` text match.
-- [ ] Without `cut = "period"`, existing fixtures are unchanged.
+- [x] Firm with wage 1000, 10 workers, money 8000, `cut = "period"`: each worker is paid 800 and `wage_cut` records 1000→800. Next month the firm has a vacancy and draws k = 19,000 ppm. Its wage is 1019 whichever module is listed first. (Today, with `vacancy_wage` first, it is 800→815, then restored to 1000, so the raise is lost.) A cut after γ full periods likewise starts from 1000, not 800.
+- [x] `uncut_wage` is no longer required. The ticket-56 test at crates/mechanisms/tests/employment.rs:227 is replaced (qa).
+- [x] The rule's description and `docs/docking/lengnick-2013.md` state the required order.
+- [x] `vacancy_wage` refuses an omitted `at` and `at = "end"`, and the message names `start`. Existing `vacancy_wage` manifests gain `at = "start"`, and their results are unchanged. The module's `inputs` and `failure` text match.
+- [x] Without `cut = "period"`, existing fixtures are unchanged.
 
 ## Decisions
 
@@ -28,3 +28,7 @@ Also settle: `vacancy_wage` reads an omitted `at` as `start`, while ticket 54 ma
 3. Triaged and approved by the economist on the user's delegation (2026-12-24). **`at`:** require `at = "start"` explicitly and refuse null with "set at = start". Under ticket 54 an omitted `at` never means start anywhere.
 
 ## Progress
+- With `cut = "period"`, `pay` pays the scaled dues and the `wage_cut` event sets `wage` to the cut value and back, so the event carries old→new and the wage is unchanged; the first-tick restore is gone. A raise after a cut gives 1019 in either module order.
+- `employment` no longer requires `uncut_wage`; its `inputs` and `rule` say a period-only cut leaves the wage unchanged and that wage-setting modules may run before or after it.
+- `vacancy_wage` refuses an omitted, null or `end` `at` with "set at = start"; fixtures set `at = "start"`. Its descriptions and `docs/docking/lengnick-2013.md` (A8, S4) state that the modules compose in either order.
+- Review notes (non-blocking): the `wage_cut` event's first wage change is the cut; analyses must read that one, not net the event. `payout` in settlement now reads the uncut wage after a period-only cut; the firm then holds only a rounding remainder, so the effect is below one money unit per worker.
