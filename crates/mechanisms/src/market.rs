@@ -147,20 +147,37 @@ fn replacement(
     })
 }
 
-/// Each buyer in `fell` with its `fallbacks` property, if named, one higher.
-fn count_fallbacks<'a>(
-    tick: &Tick<'_>,
-    name: Option<&'a String>,
+/// Commits one `search` transaction: each buyer in `fell` has its `fallbacks` property, if
+/// named, raised by one, and each move rewrites a link's seller, in `linked` too.
+fn commit_search(
+    tick: &mut Tick<'_>,
+    linked: &mut BTreeMap<EntityId, Vec<(EntityId, EntityId)>>,
+    fallbacks: Option<&String>,
     fell: &[&EntityId],
-) -> Result<Vec<(EntityId, &'a str, i64)>, Failure> {
+    moves: Vec<(&EntityId, EntityId, EntityId)>,
+) -> Result<(), Failure> {
     let mut counts = vec![];
-    for buyer in fell.iter().filter(|_| name.is_some()) {
-        let n = integer(tick, **buyer, name.unwrap())?
-            .checked_add(1)
-            .ok_or(OVERFLOW)?;
-        counts.push((**buyer, name.unwrap().as_str(), n));
+    if let Some(name) = fallbacks {
+        for buyer in fell {
+            let n = integer(tick, **buyer, name)?
+                .checked_add(1)
+                .ok_or(OVERFLOW)?;
+            counts.push((**buyer, name, n));
+        }
     }
-    Ok(counts)
+    let mut tx = tick.begin("search", None, &[], &[])?;
+    for (buyer, name, n) in counts {
+        set_whole(&mut tx, buyer, name, n)?;
+    }
+    for (buyer, id, seller) in moves {
+        tx.set_property(id, "seller", Value::Reference(seller))?;
+        for l in linked.get_mut(buyer).into_iter().flatten() {
+            if l.0 == id {
+                l.1 = seller;
+            }
+        }
+    }
+    commit(tx)
 }
 
 /// Gives each buyer with fewer than `known` links to active sellers new links to sellers it does
@@ -295,20 +312,7 @@ fn find_sellers(
         }
     }
     if !switches.is_empty() || !fell.is_empty() {
-        let counts = count_fallbacks(tick, fallbacks.as_ref(), &fell)?;
-        let mut tx = tick.begin("search", None, &[], &[])?;
-        for (buyer, name, n) in counts {
-            set_whole(&mut tx, buyer, name, n)?;
-        }
-        for (buyer, id, seller) in switches {
-            tx.set_property(id, "seller", Value::Reference(seller))?;
-            for l in linked.get_mut(buyer).into_iter().flatten() {
-                if l.0 == id {
-                    l.1 = seller;
-                }
-            }
-        }
-        commit(tx)?;
+        commit_search(tick, &mut linked, fallbacks.as_ref(), &fell, switches)?;
     }
     if let Some((ppm, _)) = quantity {
         // Uniform replacement ignores the weights, so no draw falls back.
@@ -321,7 +325,7 @@ fn find_sellers(
                 .iter()
                 .map(|l| match rewritten.contains(&l.0) {
                     true => 0,
-                    false => short.get(&l.0).copied().unwrap_or(0).max(0),
+                    false => short.get(&l.0).copied().unwrap_or(0),
                 })
                 .collect();
             let unknown: Vec<_> = sellers
@@ -348,20 +352,7 @@ fn find_sellers(
             moves.push((buyer, mine[picked].0, new));
         }
         if !moves.is_empty() || !fell.is_empty() {
-            let counts = count_fallbacks(tick, fallbacks.as_ref(), &fell)?;
-            let mut tx = tick.begin("search", None, &[], &[])?;
-            for (buyer, name, n) in counts {
-                set_whole(&mut tx, buyer, name, n)?;
-            }
-            for (buyer, id, seller) in moves {
-                tx.set_property(id, "seller", Value::Reference(seller))?;
-                for l in linked.get_mut(buyer).into_iter().flatten() {
-                    if l.0 == id {
-                        l.1 = seller;
-                    }
-                }
-            }
-            commit(tx)?;
+            commit_search(tick, &mut linked, fallbacks.as_ref(), &fell, moves)?;
         }
     }
     Ok(linked)
