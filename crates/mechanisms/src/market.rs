@@ -485,11 +485,16 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         .into_iter()
         .chain(price)
         .chain(["wanted"])
-        .chain(plan.as_deref())
-        .chain(requested.as_deref());
+        .chain(plan.as_deref());
     for set_by_module in others.chain(hiring.as_deref()) {
         if money == set_by_module {
             return Err(format!("parameter money names the property {money}").into());
+        }
+    }
+    if let Some(requested) = &requested {
+        let taken = [Some(&money[..]), price, hiring.as_deref()];
+        if taken.contains(&Some(requested)) {
+            return Err(format!("parameter requested names the property {requested}, which the module uses for something else").into());
         }
     }
     let sequence = match (&link, setup.parameter("visits")) {
@@ -503,7 +508,9 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
             let ticks = setup
                 .ticks(&every)
                 .filter(|ticks| *ticks > 0)
-                .ok_or_else(|| format!("{every} is not a unit or period of the calendar"))?;
+                .ok_or_else(|| {
+                    format!("parameter plan_period {every} is not a unit or period of the calendar")
+                })?;
             let scale = optional_whole(setup, "plan_scale", 1);
             ticks.checked_mul(u64::try_from(scale)?).ok_or(OVERFLOW)?;
             Some(Sequence {
@@ -521,6 +528,11 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         _ => None,
     };
     if sequence.is_none() {
+        for name in ["plan", "plan_period", "plan_scale", "stop_percent"] {
+            if matches!(setup.parameter(name), Some(value) if *value != Value::Null) {
+                return Err(format!("parameter {name} needs the parameter visits").into());
+            }
+        }
         let replaced = matches!(setup.parameter("replacement"), Some(Value::Boolean(true)));
         for (name, set) in [
             ("requested", requested.is_some()),

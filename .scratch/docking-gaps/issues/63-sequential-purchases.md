@@ -48,3 +48,4 @@ Build an opt-in market mode:
 - [x] 8. `replacement`: visits drawn with replacement (sensitivity S7).
 - [x] 9. AC5: `eat` removes the goods bought that day in a `consume` event right after the trades (allocation phase, not a separate process: processes keep no state).
 - [x] 10–12. AC6 uniform order and fresh per-buyer shuffle; AC7 conservation and determinism with every option; install refusals (tests passed at once; kept).
+- [x] Review: stronger phase, per-buyer shuffle and mean-position tests; refuse plan options without `visits` and `requested` naming a property the module sets.
