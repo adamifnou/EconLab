@@ -76,3 +76,45 @@ fn a_firm_above_the_upper_band_unlinks_one_worker_on_each_periods_first_tick() {
     );
     assert_eq!(counts[2 * MONTH as usize - 1], [1, 1]);
 }
+
+#[test]
+fn a_firm_below_the_band_raises_its_price_only_below_the_upper_bound() {
+    // Firms 0 to 19: i = 24, p = 114 (may raise). Firms 20 to 22: i = 24, p = 115 (may not).
+    // Firm 23: i = 50, inside the band, p = 114 (not considered).
+    let mut firms: Vec<Firm> = (0..20)
+        .map(|_| Firm {
+            inventory: 24,
+            price: 114,
+        })
+        .collect();
+    firms.extend((0..3).map(|_| Firm {
+        inventory: 24,
+        price: 115,
+    }));
+    firms.push(Firm {
+        inventory: 50,
+        price: 114,
+    });
+    let mut manifest = world(&firms);
+    common::set_parameter(
+        &mut manifest,
+        "inventory_pricing",
+        "raise_ppm",
+        Value::Integer(1_000_000),
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    model.step().unwrap();
+    let read = |firm: u64, name: &str| number(model.world(), id(firm), name);
+    let raised: Vec<i64> = (0..20).map(|firm| read(firm, "price")).collect();
+    assert!(raised.iter().all(|p| (114..=228).contains(p)), "{raised:?}");
+    assert!(
+        raised.iter().any(|p| *p > 114),
+        "no firm raised: {raised:?}"
+    );
+    for firm in 20..23 {
+        assert_eq!(read(firm, "price"), 115, "firm {firm} above the bound");
+        assert_eq!(read(firm, "vacancies"), 1, "firm {firm} still hires");
+    }
+    assert_eq!(read(23, "price"), 114, "a firm inside the band");
+    assert_eq!(read(23, "vacancies"), 0);
+}
