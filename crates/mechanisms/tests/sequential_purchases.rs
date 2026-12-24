@@ -1,0 +1,118 @@
+//! Sequential daily purchases on `adjusting_prices` (ticket 63, protocol 8.3 rows A2, N4, S7).
+
+use econlab_kernel::{Property, Value, ValueType};
+use econlab_model::{EntityGroup, Manifest, Model};
+
+mod common;
+use common::{adjusting_manifest, market_modules, set_parameter};
+
+fn text(value: &str) -> Value {
+    Value::String(value.to_string())
+}
+
+/// One household (id 0, 100 money, `wanted` 0) with a `plan` of `plan` goods, knowing three
+/// bakeries (ids 1, 2, 3) holding `stocks` loaves at price 5 each, through links. The mode is
+/// on: `visits` 3, `stop_percent` `stop`, the plan per day.
+fn shopping(plan: i64, stocks: [i64; 3], stop: i64, seed: u64, mode: bool) -> Manifest {
+    let producers: Vec<_> = stocks.iter().map(|bread| (0, *bread, 5)).collect();
+    let mut manifest = adjusting_manifest((0, 0), seed, &[(0, 100, 0, 1)], &producers);
+    manifest.entity_types.push(econlab_kernel::EntityType {
+        name: "link".to_string(),
+        version: 1,
+        properties: ["buyer", "seller"]
+            .map(|name| Property {
+                name: name.to_string(),
+                value_type: ValueType::Reference,
+                optional: true,
+                default: Value::Null.into(),
+                unit: None,
+                mutable: true,
+            })
+            .to_vec(),
+    });
+    let household = manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "household")
+        .unwrap();
+    household.properties.push(Property {
+        name: "plan".to_string(),
+        value_type: ValueType::Integer {
+            min: Some(0),
+            max: None,
+        },
+        optional: false,
+        default: Value::Integer(0).into(),
+        unit: None,
+        mutable: true,
+    });
+    manifest.initial[0]
+        .values
+        .push(("plan".to_string(), Value::Integer(plan).into()));
+    for seller in 1..=3 {
+        manifest.initial.push(EntityGroup {
+            entity_type: "link".to_string(),
+            count: 1,
+            values: vec![
+                (
+                    "buyer".to_string(),
+                    Value::Reference(common::population::id(0)).into(),
+                ),
+                (
+                    "seller".to_string(),
+                    Value::Reference(common::population::id(seller)).into(),
+                ),
+            ],
+            stocks: vec![],
+        });
+    }
+    let used = "adjusting_prices";
+    set_parameter(&mut manifest, used, "link", text("link"));
+    set_parameter(&mut manifest, used, "known", Value::Integer(3));
+    // Nobody may switch sellers, so the three links stay.
+    set_parameter(&mut manifest, used, "switch_ppm", Value::Integer(1_000_000));
+    if mode {
+        set_parameter(&mut manifest, used, "visits", Value::Integer(3));
+        set_parameter(&mut manifest, used, "plan", text("plan"));
+        set_parameter(&mut manifest, used, "every", text("day"));
+        set_parameter(&mut manifest, used, "stop_percent", Value::Integer(stop));
+    }
+    manifest
+}
+
+#[test]
+fn a_buyer_with_plan_10_visiting_stocks_4_4_10_in_turn_gets_4_4_2_and_stops() {
+    // The fixture is sound without the mode: the same world starts and steps.
+    let mut model =
+        Model::start(shopping(10, [4, 4, 10], 95, 0, false), &market_modules()).unwrap();
+    model.step().unwrap();
+
+    // The visit order of one buyer is a keyed shuffle of its three links, so it cannot be set
+    // by the manifest. Each seed gives one order, seen in what the sellers have left: with
+    // stocks (a, b, c) = (4, 4, 10), the order a, b, c or b, a, c leaves (0, 0, 8); a, c, b
+    // takes 4 then 6 and leaves (0, 4, 4); b, c, a leaves (4, 0, 4); c first takes all 10 and
+    // leaves (4, 4, 0). Whatever the order, the buyer ends with 10 goods and pays 5 each.
+    let possible = [[0, 0, 8], [0, 4, 4], [4, 0, 4], [4, 4, 0]];
+    let mut stopped_after_three = 0;
+    for seed in 0..24 {
+        let mut model =
+            Model::start(shopping(10, [4, 4, 10], 95, seed, true), &market_modules()).unwrap();
+        model.step().unwrap();
+        let world = model.world();
+        let left: Vec<i64> = (1..=3)
+            .map(|at| world.stock(common::population::id(at), "bread").unwrap())
+            .collect();
+        let buyer = common::population::id(0);
+        assert!(
+            possible.contains(&[left[0], left[1], left[2]]),
+            "seed {seed}: {left:?}"
+        );
+        assert_eq!(world.stock(buyer, "bread"), Ok(10), "seed {seed}");
+        assert_eq!(common::money_of(world, buyer), 50, "seed {seed}");
+        if left == [0, 0, 8] {
+            stopped_after_three += 1;
+        }
+    }
+    // The order 4, 4, 10 (a, b before c) comes up for a third of the seeds: at least one of 24.
+    assert!(stopped_after_three > 0, "no seed visited the 10 last");
+}
