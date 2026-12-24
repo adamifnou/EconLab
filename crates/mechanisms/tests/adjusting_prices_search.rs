@@ -311,3 +311,99 @@ fn a_household_switches_to_an_unknown_seller_only_if_its_price_is_below_the_thre
         }
     }
 }
+
+/// A test module that, on day 2 before the markets, closes bakery 2 and creates an active household.
+fn day_two() -> econlab_model::Module {
+    common::module("day_two", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("day_two", "demographics", |tick| {
+            if tick.number() == 2 {
+                let mut tx = tick.begin("day_two", None, &[], &[])?;
+                tx.set_status(common::population::id(2), econlab_kernel::Status::Inactive)?;
+                let whole = |name, n| (name, Value::Integer(n));
+                let newcomer = tx.create_entity(
+                    "household",
+                    &[
+                        whole("wanted", 0),
+                        whole("money", 100),
+                        whole("hours", 0),
+                        whole("wage", 1),
+                    ],
+                )?;
+                tx.set_status(newcomer, econlab_kernel::Status::Active)?;
+                common::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn links_to_closed_sellers_are_replaced_and_a_newcomer_gets_k_links() {
+    // Households 0 and 1 know two of the bakeries 2 to 5 each, both know bakery 2, which closes
+    // on day 2, when a third household appears.
+    for seed in 0..8 {
+        let producers = [(0, 0, 5); 4];
+        let mut manifest = adjusting_manifest((0, 0), seed, &[(0, 100, 0, 1); 2], &producers);
+        let searching = searching(0, 2, seed);
+        manifest.entity_types = searching.entity_types;
+        manifest.modules = searching.modules;
+        manifest.modules.push(common::uses("day_two"));
+        // Nobody may switch, so that only the replacement of dead links can change them.
+        set_parameter(
+            &mut manifest,
+            "adjusting_prices",
+            "switch_ppm",
+            Value::Integer(1_000_000),
+        );
+        for (buyer, seller) in [(0, 2), (0, 3), (1, 2), (1, 4)] {
+            manifest.initial.push(econlab_model::EntityGroup {
+                entity_type: "link".to_string(),
+                count: 1,
+                values: vec![
+                    (
+                        "buyer".to_string(),
+                        Value::Reference(common::population::id(buyer)).into(),
+                    ),
+                    (
+                        "seller".to_string(),
+                        Value::Reference(common::population::id(seller)).into(),
+                    ),
+                ],
+                stocks: vec![],
+            });
+        }
+        let mut modules = market_modules();
+        modules.push(day_two());
+        let mut model = Model::start(manifest, &modules).unwrap();
+        model.step().unwrap();
+        model.step().unwrap();
+        let world = model.world();
+        let active = |id| world.status(id) == Ok(econlab_kernel::Status::Active);
+        let households: Vec<_> = of_type(world, "household")
+            .into_iter()
+            .filter(|h| active(*h))
+            .collect();
+        assert_eq!(households.len(), 3, "seed {seed}: the newcomer");
+        let live: Vec<_> = of_type(world, "link")
+            .into_iter()
+            .filter(|l| active(*l))
+            .map(
+                |l| match (world.property(l, "buyer"), world.property(l, "seller")) {
+                    (Ok(Value::Reference(buyer)), Ok(Value::Reference(seller))) => (buyer, seller),
+                    other => panic!("{other:?}"),
+                },
+            )
+            .collect();
+        for household in households {
+            let own: Vec<_> = live
+                .iter()
+                .filter(|l| l.0 == household)
+                .map(|l| l.1)
+                .collect();
+            let open: BTreeSet<_> = own.iter().copied().filter(|s| active(*s)).collect();
+            assert_eq!(open.len(), 2, "seed {seed}, {household:?} knows {own:?}");
+            assert!(own.len() <= 2, "seed {seed}, {household:?} holds {own:?}");
+        }
+    }
+}
