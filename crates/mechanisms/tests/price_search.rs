@@ -17,13 +17,13 @@ fn reference(name: &str) -> Property {
     }
 }
 
-/// One household (id 0, buys nothing) knowing bakery 1 (price `old`), with bakery 2 (price
-/// `new`) unknown; `known` is 1, so the draws are forced. `search` is the module's rule for
+/// One household (id 0, buys nothing) knowing bakery 1 (price `old`), with bakeries 2 and up (prices
+/// `news`) unknown; `known` is 1, so the draws are forced. `search` is the module's rule for
 /// moving a link: `("price_search_ppm", ppm)` with `switch_percent` 1, or ticket 40's
 /// `("switch_ppm", ppm)`.
-fn comparing(old: i64, new: i64, search: (&str, i64), seed: u64) -> Manifest {
-    let mut manifest =
-        adjusting_manifest((0, 0), seed, &[(0, 100, 0, 1)], &[(0, 0, old), (0, 0, new)]);
+fn comparing(old: i64, news: &[i64], search: (&str, i64), seed: u64) -> Manifest {
+    let producers: Vec<_> = [old].iter().chain(news).map(|p| (0, 0, *p)).collect();
+    let mut manifest = adjusting_manifest((0, 0), seed, &[(0, 100, 0, 1)], &producers);
     manifest.entity_types.push(EntityType {
         name: "link".to_string(),
         version: 1,
@@ -74,7 +74,7 @@ fn price_search_moves_a_link_when_100_times_the_new_price_is_at_most_99_percent_
     let seller = |at| Value::Reference(common::population::id(at));
     // The fixture is sound under ticket 40's rule: 99 against 100 at 0 ppm switches there.
     assert_eq!(
-        seller_after_a_day(comparing(100, 99, ("switch_ppm", 0), 0)),
+        seller_after_a_day(comparing(100, &[99], ("switch_ppm", 0), 0)),
         seller(2)
     );
 
@@ -92,9 +92,63 @@ fn price_search_moves_a_link_when_100_times_the_new_price_is_at_most_99_percent_
     ];
     for (old, new, ppm, switches) in cases {
         for seed in 0..8 {
-            let found = seller_after_a_day(comparing(old, new, ("price_search_ppm", ppm), seed));
+            let found = seller_after_a_day(comparing(old, &[new], ("price_search_ppm", ppm), seed));
             let want = seller(if switches { 2 } else { 1 });
             assert_eq!(found, want, "{old} -> {new} at {ppm} ppm, seed {seed}");
         }
     }
+}
+
+#[test]
+fn price_search_draws_the_unknown_seller_in_proportion_to_the_search_weight() {
+    let seller = |at| Value::Reference(common::population::id(at));
+    // The fixture is sound under ticket 40's rule: known bakery 1 at 100, unknown 2 and 3 at 50.
+    let found = seller_after_a_day(comparing(100, &[50, 50], ("switch_ppm", 0), 0));
+    assert!(found == seller(2) || found == seller(3));
+
+    // Known seller weight 1,000 (never drawn), unknown 3 and 1: both are far cheaper, so the
+    // link always moves to the one drawn, seller 2 for 3/4 of 400 seeds (mean 300, standard
+    // deviation 8.7, 4 of them: 265 to 335).
+    let mut first = 0;
+    for seed in 0..400 {
+        let mut manifest = comparing(100, &[50, 50], ("price_search_ppm", 1_000_000), seed);
+        manifest
+            .entity_types
+            .iter_mut()
+            .find(|entity| entity.name == "bakery")
+            .unwrap()
+            .properties
+            .push(Property {
+                name: "weight".to_string(),
+                value_type: ValueType::Integer {
+                    min: Some(0),
+                    max: None,
+                },
+                optional: false,
+                default: Value::Integer(0).into(),
+                unit: None,
+                mutable: true,
+            });
+        for (group, weight) in manifest.initial[1..=3].iter_mut().zip([1000, 3, 1]) {
+            group
+                .values
+                .push(("weight".to_string(), Value::Integer(weight).into()));
+        }
+        set_parameter(
+            &mut manifest,
+            "adjusting_prices",
+            "search_weight",
+            Value::String("weight".to_string()),
+        );
+        let found = seller_after_a_day(manifest);
+        assert!(
+            found == seller(2) || found == seller(3),
+            "seed {seed}: {found:?}"
+        );
+        first += i64::from(found == seller(2));
+    }
+    assert!(
+        (265..=335).contains(&first),
+        "{first} of 400 chose the seller of weight 3"
+    );
 }
