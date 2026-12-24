@@ -1,6 +1,6 @@
 # 73: Wage modules declare their event kinds
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** none
 **SRS:** 16.5
@@ -13,10 +13,10 @@ Ticket 53 says every module declares the event kinds it records. `reservation_wa
 
 ## Acceptance criteria
 
-- [ ] `reservation_wage` and `vacancy_wage` declare the kinds they record; an experiment flow naming either is accepted.
-- [ ] Every id in `catalogue()` has a case in the guard, and an id with no case fails the test, so `fiscal`, `employment`, `payout`, `reservation_wage` and `vacancy_wage` are all checked.
-- [ ] The declared kinds equal the transaction names, `reservation_wage` (reservation_wage.rs:72) and `vacancy_wage` (vacancy_wage.rs:100).
-- [ ] Existing fixtures are unchanged.
+- [x] `reservation_wage` and `vacancy_wage` declare the kinds they record; an experiment flow naming either is accepted.
+- [x] Every id in `catalogue()` has a case in the guard, and an id with no case fails the test, so `fiscal`, `employment`, `payout`, `reservation_wage` and `vacancy_wage` are all checked.
+- [x] The declared kinds equal the transaction names, `reservation_wage` (reservation_wage.rs:72) and `vacancy_wage` (vacancy_wage.rs:100).
+- [x] Existing fixtures are unchanged.
 
 ## Decisions
 
