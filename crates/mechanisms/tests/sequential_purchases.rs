@@ -116,3 +116,51 @@ fn a_buyer_with_plan_10_visiting_stocks_4_4_10_in_turn_gets_4_4_2_and_stops() {
     // The order 4, 4, 10 (a, b before c) comes up for a third of the seeds: at least one of 24.
     assert!(stopped_after_three > 0, "no seed visited the 10 last");
 }
+
+#[test]
+fn at_95_percent_of_plan_20_a_buyer_with_19_stops_and_one_with_18_visits_the_next_seller() {
+    // Two sellers hold `first` each and a third holds nothing; the order is a keyed shuffle, so
+    // the test holds for every order. 19 of 20 is 95%: stop, the buyer keeps 19 and pays 95.
+    // 18 of 20 is 90%: the buyer goes on, takes 2 more from the next seller holding any, and
+    // ends with 20 for 100.
+    for (first, goods) in [(19, 19), (18, 20)] {
+        for seed in 0..8 {
+            let mut model = Model::start(
+                shopping(20, [first, first, 0], 95, seed, true),
+                &market_modules(),
+            )
+            .unwrap();
+            model.step().unwrap();
+            let world = model.world();
+            let buyer = common::population::id(0);
+            let row = format!("{first} each, seed {seed}");
+            assert_eq!(world.stock(buyer, "bread"), Ok(goods), "{row}");
+            assert_eq!(common::money_of(world, buyer), 100 - 5 * goods, "{row}");
+        }
+    }
+}
+
+#[test]
+fn a_buyer_visits_at_most_n_of_its_known_sellers_even_when_none_meets_the_plan() {
+    // Three sellers hold 1 each against a plan of 10: with n = 2 the buyer buys from two of
+    // them, whichever the shuffle puts first, and one seller keeps its loaf.
+    for seed in 0..8 {
+        let mut manifest = shopping(10, [1, 1, 1], 95, seed, true);
+        set_parameter(
+            &mut manifest,
+            "adjusting_prices",
+            "visits",
+            Value::Integer(2),
+        );
+        let mut model = Model::start(manifest, &market_modules()).unwrap();
+        model.step().unwrap();
+        let world = model.world();
+        let buyer = common::population::id(0);
+        let left: i64 = (1..=3)
+            .map(|at| world.stock(common::population::id(at), "bread").unwrap())
+            .sum();
+        assert_eq!(world.stock(buyer, "bread"), Ok(2), "seed {seed}");
+        assert_eq!(left, 1, "seed {seed}");
+        assert_eq!(common::money_of(world, buyer), 90, "seed {seed}");
+    }
+}
