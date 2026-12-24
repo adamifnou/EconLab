@@ -405,3 +405,104 @@ fn with_adopt_ppm_three_quarters_about_three_quarters_of_called_for_price_change
         "{adopted} of {N} adopted, expected 750 +- 55"
     );
 }
+
+/// Sets firm 0's demand on the ticks given: 1 and 64 to 300 (below the band at i = 50), 22 and 85
+/// to 20 (above it), 43 and 106 to 100 (inside it).
+fn swing_module() -> econlab_model::Module {
+    module("swing", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("swing", "settlement", |tick| {
+            let demand = match tick.number() {
+                1 | 64 => 300,
+                22 | 85 => 20,
+                43 | 106 => 100,
+                _ => return Ok(()),
+            };
+            let mut tx = tick.begin("swing", None, &[], &[])?;
+            tx.set_property(id(0), "demand", Value::Integer(demand))?;
+            tx.commit()?;
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn a_vacancy_opened_on_a_periods_first_tick_raises_the_wage_of_the_next_period_not_this_one() {
+    // Firm 0 is inside the band in period 1 and below it from period 2 on, with `vacancy_wage`
+    // listed before `inventory_pricing`.
+    let mut manifest = target_world();
+    manifest.initial[0].stocks = vec![("bread".to_string(), 50)];
+    let kind = manifest
+        .entity_types
+        .iter_mut()
+        .find(|t| t.name == "firm")
+        .unwrap();
+    let mut property = kind.properties[0].clone();
+    property.name = "full_periods".to_string();
+    kind.properties.push(property);
+    manifest.initial[0]
+        .values
+        .push(("full_periods".to_string(), Value::Integer(0).into()));
+    let mut wage = uses("vacancy_wage");
+    wage.parameters = vec![
+        common::wages::text("firm", "firm"),
+        common::wages::text("every", "month"),
+        common::wages::text("at", "start"),
+        common::wages::whole("delta_ppm", 1_000_000),
+        common::wages::whole("gamma", 100),
+    ];
+    let pricing = manifest
+        .modules
+        .iter()
+        .position(|module| module.id == "inventory_pricing")
+        .unwrap();
+    manifest.modules.insert(pricing, wage);
+    manifest.modules.push(uses("swing"));
+    let mut modules = catalogue();
+    modules.push(swing_module());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    assert_eq!(model.step_days(22).1, None);
+    assert_eq!(number(model.world(), id(0), "vacancies"), 1, "hire decision");
+    assert_eq!(number(model.world(), id(0), "wage"), WAGE, "same-tick vacancy");
+    assert_eq!(model.step_days(MONTH as u32).1, None);
+    assert!(number(model.world(), id(0), "wage") > WAGE, "next period");
+}
+
+/// Firm 0 above or below its band by period, with every option on.
+fn all_options() -> Manifest {
+    let mut manifest = fire_world(50);
+    for (name, value) in [
+        ("one_vacancy", Value::Boolean(true)),
+        ("adopt_ppm", Value::Integer(500_000)),
+        ("raise_ppm", Value::Integer(50_000)),
+        ("cut_ppm", Value::Integer(50_000)),
+    ] {
+        common::set_parameter(&mut manifest, "inventory_pricing", name, value);
+    }
+    manifest.modules.push(uses("swing"));
+    manifest
+}
+
+#[test]
+fn a_run_with_every_option_on_repeats_and_resumes_from_a_checkpoint_across_a_pending_fire() {
+    let mut modules = catalogue();
+    modules.push(swing_module());
+    let finish = |model: &mut Model| {
+        assert_eq!(model.step_days(130).1, None);
+        (model.save().unwrap(), format!("{:?}", model.take_events()))
+    };
+    let mut whole = Model::start(all_options(), &modules).unwrap();
+    let expected = finish(&mut whole);
+    let mut again = Model::start(all_options(), &modules).unwrap();
+    assert_eq!(finish(&mut again), expected, "two identical runs");
+
+    // Period 3 starts on tick 43 with the firm above its band: a worker is marked, not yet cut.
+    let mut first = Model::start(all_options(), &modules).unwrap();
+    assert_eq!(first.step_days(43).1, None);
+    assert_ne!(first.world().property(id(0), "marked").unwrap(), Value::Null);
+    let text = first.save().unwrap();
+    let mut loaded = Model::load(&text, &modules).unwrap();
+    loaded.take_events();
+    assert_eq!(loaded.step_days(130 - 43).1, None);
+    assert_eq!(loaded.save().unwrap(), expected.0, "resumed state");
+}
