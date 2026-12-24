@@ -196,3 +196,97 @@ fn a_cut_never_takes_the_price_below_one() {
         .unwrap();
     assert!(lowest < 3, "no firm cut from 3");
 }
+
+/// Firms 0 to 4 below the band (p = 114), 5 to 9 above it (p = 110) with three workers each.
+fn mixed(seed: u64) -> econlab_model::Manifest {
+    let firms: Vec<Firm> = (0..10)
+        .map(|firm| Firm {
+            inventory: if firm < 5 { 24 } else { 101 },
+            price: if firm < 5 { 114 } else { 110 },
+        })
+        .collect();
+    let employers: Vec<u64> = (5..10).flat_map(|firm| [firm; 3]).collect();
+    let mut manifest = world_with_workers(&firms, &employers);
+    manifest.seed = seed;
+    for name in ["raise_ppm", "cut_ppm"] {
+        common::set_parameter(
+            &mut manifest,
+            "inventory_pricing",
+            name,
+            Value::Integer(1_000_000),
+        );
+    }
+    manifest
+}
+
+#[test]
+fn each_raise_draws_a_fresh_step() {
+    // A wage so high that the upper bound is out of reach, and a price of 1,000,000.
+    let mut manifest = world(&[Firm {
+        inventory: 24,
+        price: 1_000_000,
+    }]);
+    for group in &mut manifest.initial {
+        group.values.retain(|(name, _)| name != "wage");
+        group
+            .values
+            .push(("wage".to_string(), Value::Integer(1_000_000_000_000).into()));
+    }
+    common::set_parameter(
+        &mut manifest,
+        "inventory_pricing",
+        "raise_ppm",
+        Value::Integer(100_000),
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let mut before = 1_000_000;
+    let mut steps = std::collections::BTreeSet::new();
+    for _ in 0..8 {
+        for _ in 0..MONTH {
+            model.step().unwrap();
+        }
+        let price = number(model.world(), id(0), "price");
+        // The step as a share of the price, in parts per million.
+        steps.insert((price - before) * 1_000_000 / before);
+        before = price;
+    }
+    assert!(steps.iter().all(|s| (0..=100_000).contains(s)), "{steps:?}");
+    assert!(steps.len() >= 4, "steps repeat: {steps:?}");
+}
+
+#[test]
+fn the_same_seed_gives_the_same_prices_vacancies_and_employers_and_another_seed_differs() {
+    let run = |seed| {
+        let mut model = Model::start(mixed(seed), &catalogue()).unwrap();
+        for _ in 0..3 * MONTH {
+            model.step().unwrap();
+        }
+        common::observe(&model)
+    };
+    let first = run(1);
+    assert_eq!(run(1), first);
+    assert!((2..20).any(|seed| run(seed) != first));
+}
+
+#[test]
+fn a_run_saved_and_loaded_mid_period_matches_an_unbroken_run_across_the_next_boundary() {
+    let mut whole = Model::start(mixed(1), &catalogue()).unwrap();
+    let mut split = Model::start(mixed(1), &catalogue()).unwrap();
+    for _ in 0..MONTH + 10 {
+        split.step().unwrap();
+    }
+    let mut loaded = Model::load(&split.save().unwrap(), &catalogue()).unwrap();
+    for _ in 0..MONTH + 10 {
+        whole.step().unwrap();
+    }
+    assert_eq!(common::observe(&loaded), common::observe(&whole));
+    for tick in 0..2 * MONTH {
+        whole.step().unwrap();
+        loaded.step().unwrap();
+        assert_eq!(
+            common::observe(&loaded),
+            common::observe(&whole),
+            "tick {tick} after the save"
+        );
+    }
+}
