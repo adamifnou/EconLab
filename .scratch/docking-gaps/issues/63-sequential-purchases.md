@@ -40,3 +40,5 @@ Build an opt-in market mode:
 ## Progress
 
 - [x] 1. AC1: opt-in mode (`visits`, `plan`, `plan_scale`, `plan_period`, `stop_percent` on `adjusting_prices`); a buyer visits shuffled known sellers and stops at the plan.
+- [x] 2–3. AC2 stop threshold and the cap of n visits (tests passed at once; kept).
+- [x] 4. AC3: `requested` seller record, after the affordability cap, unmet included, overwritten each tick.
