@@ -198,8 +198,9 @@ fn a_firm_with_1_and_two_workers_at_wage_60_pays_0_each_keeps_1_and_posts_a_wage
     assert_eq!(number(&model, 0, "wage"), 1);
 }
 
-/// Two linked workers, firm money 50 and wage 60, with `cut` set to this; 22 ticks run.
-fn after_a_cut(cut: &str) -> Model {
+/// Two linked workers, firm money 50 and wage 60, with `cut` set to this; 21 ticks run, so the
+/// cut has just happened. Events of the last tick are kept.
+fn on_the_cut_tick(cut: &str) -> Model {
     let worker = || Worker {
         hours: 8,
         employer: Some(0),
@@ -212,24 +213,33 @@ fn after_a_cut(cut: &str) -> Model {
         Value::String(cut.to_string()),
     );
     let mut model = Model::start(manifest, &catalogue()).unwrap();
-    for _ in 0..21 {
+    for _ in 0..20 {
         model.step().unwrap();
     }
-    assert_eq!(number(&model, 0, "wage"), 25);
+    model.take_events();
     model.step().unwrap();
     model
 }
 
 #[test]
-fn with_cut_period_the_wage_returns_to_60_on_the_next_periods_first_tick() {
-    let model = after_a_cut("period");
+fn with_cut_period_the_cut_pays_the_scaled_dues_and_records_60_to_25_but_the_wage_stays_60() {
+    let mut model = on_the_cut_tick("period");
+    assert_eq!([1, 2].map(|w| number(&model, w, "money")), [25, 25]);
+    assert_eq!(
+        wage_cuts(&mut model)[0],
+        (Value::Integer(60), Value::Integer(25))
+    );
     assert_eq!(number(&model, 0, "wage"), 60);
-    assert_eq!(number(&model, 0, "uncut_wage"), 0);
+    model.step().unwrap();
+    assert_eq!(number(&model, 0, "wage"), 60);
 }
 
 #[test]
 fn with_cut_lasting_the_wage_stays_25_in_the_next_period() {
-    assert_eq!(number(&after_a_cut("lasting"), 0, "wage"), 25);
+    let mut model = on_the_cut_tick("lasting");
+    assert_eq!(number(&model, 0, "wage"), 25);
+    model.step().unwrap();
+    assert_eq!(number(&model, 0, "wage"), 25);
 }
 
 fn install_late_linker(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
