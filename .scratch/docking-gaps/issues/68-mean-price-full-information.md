@@ -32,3 +32,4 @@ This ticket builds the **full-information mode**: the mean over all active selle
 ## Progress
 
 - Behaviour 1: `mean_price` writes the rounded mean of all active sellers' prices to every agent (seven sellers at 10×6, 11 give 10).
+- Behaviour 2: ties round half to even (10.5 → 10, 11.5 → 12). The test passed at once, since dev had written the rounding; a mutation check showed it fails without it.

@@ -20,3 +20,17 @@ fn with_full_information_every_agent_averages_the_price_of_all_sellers() {
         assert_eq!(whole_of(&model, agent, "mean"), 10);
     }
 }
+
+#[test]
+fn a_mean_exactly_between_two_whole_prices_rounds_to_the_even_one() {
+    // 63 / 6 = 10.5 and 69 / 6 = 11.5.
+    for (prices, mean) in [
+        ([10, 10, 10, 11, 11, 11], 10),
+        ([11, 11, 11, 12, 12, 12], 12),
+    ] {
+        let mut model = Model::start(manifest_with_prices(&prices), &catalogue()).unwrap();
+        let agent = model.world().entity_ids().next().unwrap();
+        assert_eq!(model.step_days(1).1, None);
+        assert_eq!(whole_of(&model, agent, "mean"), mean, "{prices:?}");
+    }
+}
