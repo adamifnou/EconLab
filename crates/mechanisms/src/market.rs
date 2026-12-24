@@ -265,10 +265,10 @@ fn find_sellers(
         let mut draw = stream
             .for_entity(*buyer)
             .split(if searching.is_some() { 3 } else { 1 });
-        if let Some((ppm, _)) = searching {
-            if !chance(&mut draw, *ppm, 1_000_000)? {
-                continue;
-            }
+        if let Some((ppm, _)) = searching
+            && !chance(&mut draw, *ppm, 1_000_000)?
+        {
+            continue;
         }
         let (new, fall) = replacement(
             tick,
