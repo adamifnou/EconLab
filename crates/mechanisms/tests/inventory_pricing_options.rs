@@ -8,7 +8,7 @@ mod common;
 use common::employment::MONTH;
 use common::number;
 use common::population::id;
-use common::pricing::{Firm, world_with_workers};
+use common::pricing::{Firm, WAGE, world_with_workers};
 use common::{daily, module, uses};
 
 /// Firm 0 (i = 24, below the band) has two workers and a `target` property that starts at 0.
@@ -155,4 +155,98 @@ fn a_quits_vacancy_is_counted_before_vacancy_wage_reads_it() {
         number(model.world(), id(0), "wage") > before,
         "the quit's vacancy did not raise the wage"
     );
+}
+
+#[test]
+fn a_fire_decision_marks_a_worker_who_is_paid_this_period_and_is_unlinked_at_the_next_start() {
+    // Firm 0 (i = 101, above the band, rich) has workers 1 and 2. After tick 1 its demand rises to
+    // 101, so it is inside the band in period 2 and decides nothing more.
+    let firms = [Firm {
+        inventory: 101,
+        price: 102,
+    }];
+    let mut manifest = world_with_workers(&firms, &[0, 0]);
+    let worker_employer = manifest
+        .entity_types
+        .iter()
+        .find(|t| t.name == "worker")
+        .unwrap()
+        .properties
+        .iter()
+        .find(|p| p.name == "employer")
+        .unwrap()
+        .clone();
+    let kind = manifest
+        .entity_types
+        .iter_mut()
+        .find(|t| t.name == "firm")
+        .unwrap();
+    for name in ["target", "marked"] {
+        let mut property = if name == "marked" {
+            worker_employer.clone()
+        } else {
+            kind.properties[0].clone()
+        };
+        property.name = name.to_string();
+        kind.properties.push(property);
+    }
+    let firm = &mut manifest.initial[0].values;
+    firm.retain(|(name, _)| name != "money");
+    firm.push(("money".to_string(), Value::Integer(100_000_000).into()));
+    firm.push(("target".to_string(), Value::Integer(0).into()));
+    for (name, value) in [("target", "target"), ("marked", "marked")] {
+        common::set_parameter(
+            &mut manifest,
+            "inventory_pricing",
+            name,
+            Value::String(value.to_string()),
+        );
+    }
+    let mut employment = uses("employment");
+    employment.parameters = ["worker", "firm", "labour", "money"]
+        .map(|name| common::wages::text(name, if name == "money" { "money" } else { name }))
+        .into_iter()
+        .chain([common::wages::text("every", "month")])
+        .collect();
+    let pricing = manifest
+        .modules
+        .iter()
+        .position(|module| module.id == "inventory_pricing")
+        .unwrap();
+    manifest.modules.insert(pricing, employment);
+    manifest.modules.push(uses("shrink"));
+    let shrink = module("shrink", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("shrink", "settlement", |tick| {
+            if tick.number() == 1 {
+                let mut tx = tick.begin("shrink", None, &[], &[])?;
+                tx.set_property(id(0), "demand", Value::Integer(101))?;
+                tx.commit()?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    });
+    let mut modules = catalogue();
+    modules.push(shrink);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let read = |model: &Model, entity, name: &str| model.world().property(entity, name).unwrap();
+
+    assert_eq!(model.step_days(1).1, None);
+    let Value::Reference(marked) = read(&model, id(0), "marked") else {
+        panic!("no worker marked after tick 1");
+    };
+    assert!([id(1), id(2)].contains(&marked), "{marked:?}");
+    let other = if marked == id(1) { id(2) } else { id(1) };
+    assert_eq!(read(&model, marked, "employer"), Value::Reference(id(0)));
+
+    assert_eq!(model.step_days(MONTH as u32 - 1).1, None);
+    for worker in [marked, other] {
+        assert_eq!(number(model.world(), worker, "money"), WAGE, "paid at period 1's end");
+    }
+
+    assert_eq!(model.step_days(1).1, None);
+    assert_eq!(read(&model, marked, "employer"), Value::Null, "unlinked");
+    assert_eq!(read(&model, other, "employer"), Value::Reference(id(0)));
+    assert_eq!(read(&model, id(0), "marked"), Value::Null);
+    assert_eq!(number(model.world(), id(0), "target"), 1, "L* fell by 1");
 }
