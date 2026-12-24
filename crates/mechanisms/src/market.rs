@@ -32,35 +32,59 @@ pub(crate) struct Market {
     /// The kind of event the market records.
     pub(crate) kind: &'static str,
     /// Households that each keep `known` links to sellers, if the buyers search.
-    pub(crate) search: Option<(String, Setting)>,
+    pub(crate) search: Option<Search>,
+}
+
+/// How buyers keep and change the sellers they know.
+pub(crate) struct Search {
+    /// The link entity type, with a `buyer` and a `seller` reference.
+    pub(crate) link: String,
+    /// How many sellers each buyer keeps links to.
+    pub(crate) known: Setting,
+    /// How far, in parts per million, a new seller's price must be below the old one's to switch.
+    pub(crate) switch_ppm: i64,
 }
 
 /// Gives each buyer with fewer than `known` links to active sellers new links to sellers it does
 /// not know, drawn by a shuffle keyed to the buyer, until it has that many or knows them all.
-/// Returns the sellers each buyer is linked to, indexed once per call.
+/// Then each buyer draws one unknown active seller and one known seller, and moves that link to
+/// the new seller if its `price` is low enough. Returns the sellers each buyer is linked to.
 fn find_sellers(
     tick: &mut Tick<'_>,
-    (link, known): &(String, Setting),
+    search: &Search,
+    price: &str,
     buyers: &[EntityId],
     sellers: &[EntityId],
 ) -> Result<BTreeMap<EntityId, Vec<EntityId>>, Failure> {
+    let Search {
+        link,
+        known,
+        switch_ppm,
+    } = search;
     let end = |id, name| match tick.property(id, name) {
         Ok(Value::Reference(to)) => Some(to),
         _ => None,
     };
-    let mut known_by: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
+    // For each buyer, its links as (link entity, seller).
+    let mut linked: BTreeMap<EntityId, Vec<(EntityId, EntityId)>> = BTreeMap::new();
     for id in tick.living(link) {
         if let (Some(buyer), Some(seller)) = (end(id, "buyer"), end(id, "seller")) {
-            known_by.entry(buyer).or_default().push(seller);
+            linked.entry(buyer).or_default().push((id, seller));
         }
     }
     let stream = tick.random("search");
     let mut new = vec![];
     for buyer in buyers {
-        let mine = known_by.entry(*buyer).or_default();
-        let have = sellers.iter().filter(|s| mine.contains(s)).count();
+        let mine = linked.entry(*buyer).or_default();
+        let have = sellers
+            .iter()
+            .filter(|s| mine.iter().any(|l| l.1 == **s))
+            .count();
         let want = usize::try_from(known.of(tick, *buyer)?)?.saturating_sub(have);
-        let mut unknown: Vec<_> = sellers.iter().filter(|s| !mine.contains(s)).collect();
+        let mut unknown: Vec<_> = sellers
+            .iter()
+            .filter(|s| !mine.iter().any(|l| l.1 == **s))
+            .collect();
         stream.for_entity(*buyer).shuffle(&mut unknown);
         new.extend(unknown.into_iter().take(want).map(|s| (*buyer, *s)));
     }
@@ -71,12 +95,46 @@ fn find_sellers(
                 ("buyer", Value::Reference(buyer)),
                 ("seller", Value::Reference(seller)),
             ];
-            tx.create_entity(link, &values)?;
-            known_by.entry(buyer).or_default().push(seller);
+            let id = tx.create_entity(link, &values)?;
+            linked.entry(buyer).or_default().push((id, seller));
         }
         commit(tx)?;
     }
-    Ok(known_by)
+    let mut switches = vec![];
+    for buyer in buyers {
+        let mine = &linked[buyer];
+        let unknown: Vec<_> = sellers
+            .iter()
+            .filter(|s| !mine.iter().any(|l| l.1 == **s))
+            .collect();
+        if unknown.is_empty() || mine.is_empty() {
+            continue;
+        }
+        // Another stream than the top-up's, so the two draws do not repeat each other.
+        let mut draw = stream.for_entity(*buyer).split(1);
+        let new = *unknown[draw.between(0, unknown.len() as i64 - 1)? as usize];
+        let (old_link, old) = mine[draw.between(0, mine.len() as i64 - 1)? as usize];
+        let (p_new, p_old) = (integer(tick, new, price)?, integer(tick, old, price)?);
+        if i128::from(p_new) * 1_000_000 < i128::from(p_old) * i128::from(1_000_000 - switch_ppm) {
+            switches.push((buyer, old_link, new));
+        }
+    }
+    if !switches.is_empty() {
+        let mut tx = tick.begin("search", None, &[], &[])?;
+        for (buyer, id, seller) in switches {
+            tx.set_property(id, "seller", Value::Reference(seller))?;
+            for l in linked.get_mut(buyer).into_iter().flatten() {
+                if l.0 == id {
+                    l.1 = seller;
+                }
+            }
+        }
+        commit(tx)?;
+    }
+    Ok(linked
+        .into_iter()
+        .map(|(buyer, links)| (buyer, links.into_iter().map(|l| l.1).collect()))
+        .collect())
 }
 
 /// One day's market: `sellers` offer all they hold of `resource`; `buyers` demand what they can
@@ -116,9 +174,11 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
             sellers.push((price, id, offer));
         }
     }
-    let known = match search {
-        Some(search) => Some(find_sellers(tick, search, &buyers, &open)?),
-        None => None,
+    let known = match (search, price) {
+        (Some(search), Price::Own(property, _)) => {
+            Some(find_sellers(tick, search, property, &buyers, &open)?)
+        }
+        _ => None,
     };
     // Stable, so equal prices stay in identifier order.
     sellers.sort_by_key(|seller| seller.0);
@@ -310,7 +370,14 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         search: None,
     };
     let search = match link {
-        Some(link) => Some((link, setting(setup, "known", &household)?)),
+        Some(link) => Some(Search {
+            link,
+            known: setting(setup, "known", &household)?,
+            switch_ppm: match setup.parameter("switch_ppm") {
+                Some(Value::Integer(ppm)) => *ppm,
+                _ => 0,
+            },
+        }),
         None => None,
     };
     let sell = Market {

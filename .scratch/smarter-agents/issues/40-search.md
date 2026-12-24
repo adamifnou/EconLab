@@ -41,6 +41,7 @@ Buyers see a keyed random sample of k sellers (k per agent) and keep a set of kn
 - G1: with `link` and `known`, each household gets links to k distinct active sellers before trade (stream `search`).
 - G2: with `link`, households buy only from known sellers, cheapest first, ties by identifier.
 - G3: buyers are served in a new keyed random order each day (stream `service`).
+- G4: each day a household compares one unknown and one known seller and rewrites the link past `switch_ppm`.
 
 ## Comments
 
