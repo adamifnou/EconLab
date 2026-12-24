@@ -310,7 +310,13 @@ impl Tick<'_> {
     /// The random stream `stream` of this process at this tick. Asking for the same stream twice
     /// in one run of the process starts the same numbers again.
     pub fn random(&self, stream: &str) -> Random {
-        Random::keyed(self.seed, self.process, stream, self.number)
+        self.random_at(stream, self.number)
+    }
+
+    /// The random stream `stream` of this process as it starts at tick `number`: asking at the
+    /// same `number` on later ticks gives the same numbers, so a draw can hold over many ticks.
+    pub fn random_at(&self, stream: &str, number: u64) -> Random {
+        Random::keyed(self.seed, self.process, stream, number)
     }
 
     pub fn begin(

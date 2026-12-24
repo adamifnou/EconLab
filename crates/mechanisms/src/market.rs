@@ -66,12 +66,12 @@ pub(crate) struct Sequence {
 
 impl Sequence {
     /// The whole goods buyer `id` plans for this tick: day d of the period gets
-    /// floor((c(d+1)+u)/(T S)) - floor((cd+u)/(T S)) of the plan c, u drawn each tick (shortcut: fixed over a period only when T is 1).
+    /// floor((c(d+1)+u)/(T S)) - floor((cd+u)/(T S)) of the plan c, u drawn once a period.
     fn today(&self, tick: &Tick<'_>, id: EntityId) -> Result<i64, Failure> {
         let day = (tick.number() - 1) % self.ticks;
         let width = i128::from(self.ticks) * i128::from(self.scale);
         let u = tick
-            .random("plan")
+            .random_at("plan", tick.number() - day)
             .for_entity(id)
             .between(0, i64::try_from(width - 1)?)?;
         let (c, d, u) = (

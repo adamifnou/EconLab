@@ -43,3 +43,4 @@ Build an opt-in market mode:
 - [x] 2–3. AC2 stop threshold and the cap of n visits (tests passed at once; kept).
 - [x] 4. AC3: `requested` seller record, after the affordability cap, unmet included, overwritten each tick.
 - [x] 5. `shortfall` link record: ask minus got per buyer and seller, overwritten each tick.
+- [x] 6. Daily plan split over `plan_period` with `plan_scale` and one keyed phase draw per household per period (generic kernel `Tick::random_at`).
