@@ -38,6 +38,7 @@ pub(crate) fn module() -> Module {
             ],
         },
         install: |setup| {
+            setup.declare_events(&["reservation_wage"]);
             let offset = period_offset(setup)?;
             if optional_text(setup, "at").as_deref() == Some("start") {
                 return Err("at = start is refused: reservation wages follow the period's last tick".into());

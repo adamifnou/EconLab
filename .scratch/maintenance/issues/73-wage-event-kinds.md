@@ -24,3 +24,4 @@ Ticket 53 says every module declares the event kinds it records. `reservation_wa
 2. Triaged and approved by the economist on the user's delegation (2026-12-24). A loop over `catalogue()` cannot build a manifest per module, so a completeness check is the seam.
 
 ## Progress
+- Both wage modules declare their kind; experiment flows on `vacancy_wage` and `reservation_wage` are accepted.
