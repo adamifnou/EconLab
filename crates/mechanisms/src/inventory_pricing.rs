@@ -36,6 +36,7 @@ pub(crate) fn module() -> Module {
             text_parameter("every"),
             optional_text_parameter("at"),
             optional_text_parameter("target"),
+            optional_text_parameter("marked"),
             whole_parameter("lower_band_ppm", 0, None),
             whole_parameter("upper_band_ppm", 0, None),
             whole_parameter("lower_bound_ppm", 0, None),
@@ -91,6 +92,7 @@ pub(crate) fn module() -> Module {
                 Setting::Same(_) => {}
             }
             let target = optional_text(setup, "target");
+            let marked = optional_text(setup, "marked");
             let world = setup.world();
             check::entity_type(world, &worker, &[], &[])?;
             check::reference(world, &worker, "employer")?;
@@ -98,6 +100,9 @@ pub(crate) fn module() -> Module {
             used.extend(target.as_deref());
             set.extend(target.as_deref());
             check::entity_type(world, &firm, &used, &set)?;
+            if let Some(marked) = &marked {
+                check::reference(world, &firm, marked)?;
+            }
             check::resource(world, &good)?;
             setup
                 .ticks(&every)
@@ -116,15 +121,17 @@ pub(crate) fn module() -> Module {
                 raise,
                 cut,
                 target,
+                marked,
             };
-            if let Some(target) = rule.target.clone() {
+            if rule.target.is_some() || rule.marked.is_some() {
                 let (worker, firm) = (rule.worker.clone(), rule.firm.clone());
+                let (target, marked) = (rule.target.clone(), rule.marked.clone());
                 setup.add_process(Process {
                     name: "inventory_pricing_refresh".to_string(),
                     phase: "information".to_string(),
                     every: every.clone(),
                     offset,
-                    run: Box::new(move |tick| refresh(tick, &worker, &firm, &target)),
+                    run: Box::new(move |tick| refresh(tick, &worker, &firm, target.as_deref(), marked.as_deref())),
                 });
             }
             setup.add_process(Process {
@@ -153,6 +160,7 @@ struct Rule {
     raise: Setting,
     cut: Setting,
     target: Option<String>,
+    marked: Option<String>,
 }
 
 /// The active workers whose employer is the firm.
@@ -167,18 +175,41 @@ fn staff(world: &World, worker: &str, firm: EntityId) -> Vec<EntityId> {
         .collect()
 }
 
-/// Opens each firm's vacancies up to its target; the run's first period start sets the target to
-/// its workers.
-fn refresh(tick: &mut Tick<'_>, worker: &str, firm: &str, target: &str) -> Result<(), Failure> {
+/// The run's first period start sets each firm's target to its workers; a marked worker is then
+/// unlinked (if still linked) and the target lowered; vacancies are opened up to the target.
+fn refresh(
+    tick: &mut Tick<'_>,
+    worker: &str,
+    firm: &str,
+    target: Option<&str>,
+    marked: Option<&str>,
+) -> Result<(), Failure> {
     let first = tick.number() == 1;
     let mut tx = tick.begin("inventory_pricing_refresh", None, &[], &[])?;
     for id in active(&tx, firm) {
-        let workers = i64::try_from(staff(&tx, worker, id).len()).map_err(|_| OVERFLOW)?;
-        if first {
-            set_whole(&mut tx, id, target, workers)?;
+        let mut workers = staff(&tx, worker, id);
+        if let Some(target) = target.filter(|_| first) {
+            let count = i64::try_from(workers.len()).map_err(|_| OVERFLOW)?;
+            set_whole(&mut tx, id, target, count)?;
         }
-        let open = integer(&tx, id, target)?.saturating_sub(workers).max(0);
-        set_whole(&mut tx, id, "vacancies", open)?;
+        if let Some(marked) = marked
+            && let Value::Reference(fired) = tx.property(id, marked)?
+        {
+            if workers.contains(&fired) {
+                tx.set_property(fired, "employer", Value::Null)?;
+                workers.retain(|w| *w != fired);
+            }
+            if let Some(target) = target {
+                let lowered = integer(&tx, id, target)?.checked_sub(1).ok_or(OVERFLOW)?;
+                set_whole(&mut tx, id, target, lowered)?;
+            }
+            tx.set_property(id, marked, Value::Null)?;
+        }
+        if let Some(target) = target {
+            let count = i64::try_from(workers.len()).map_err(|_| OVERFLOW)?;
+            let open = integer(&tx, id, target)?.saturating_sub(count).max(0);
+            set_whole(&mut tx, id, "vacancies", open)?;
+        }
     }
     commit(tx)
 }
@@ -227,7 +258,11 @@ fn step(tick: &mut Tick<'_>, rule: &Rule) -> Result<(), Failure> {
             if !staff.is_empty() {
                 let last = i64::try_from(staff.len() - 1).map_err(|_| OVERFLOW)?;
                 let pick = fire.for_entity(id).between(0, last)?;
-                tx.set_property(staff[usize::try_from(pick)?], "employer", Value::Null)?;
+                let drawn = staff[usize::try_from(pick)?];
+                match &rule.marked {
+                    Some(marked) => tx.set_property(id, marked, Value::Reference(drawn))?,
+                    None => tx.set_property(drawn, "employer", Value::Null)?,
+                }
             }
         }
     }
