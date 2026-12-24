@@ -1,7 +1,7 @@
 //! Sequential daily purchases on `adjusting_prices` (ticket 63, protocol 8.3 rows A2, N4, S7).
 
 use econlab_kernel::{Property, Value, ValueType};
-use econlab_model::{EntityGroup, Manifest, Model};
+use econlab_model::{EntityGroup, Manifest, ManifestError, Model};
 
 mod common;
 use common::{adjusting_manifest, market_modules, set_parameter};
@@ -498,4 +498,358 @@ fn with_eat_the_goods_bought_are_consumed_each_tick_and_goods_are_conserved() {
             }
         }
     }
+}
+
+/// `n` households with plan 1 and 100,000 money, knowing one bakery (price 5) that holds `stock`.
+fn crowd(n: usize, stock: i64, seed: u64) -> Manifest {
+    let mut manifest = shopping(1, [stock, 0, 0], 100, seed, true);
+    let household = manifest.initial.remove(0);
+    manifest.initial.truncate(1);
+    manifest.initial.splice(0..0, vec![household; n]);
+    for group in &mut manifest.initial[..n] {
+        group.values.retain(|(name, _)| name != "money");
+        group
+            .values
+            .push(("money".to_string(), Value::Integer(100_000).into()));
+    }
+    set_parameter(
+        &mut manifest,
+        "adjusting_prices",
+        "known",
+        Value::Integer(1),
+    );
+    manifest
+}
+
+#[test]
+fn buyers_are_served_in_a_uniform_random_order_and_each_visits_its_sellers_in_a_fresh_one() {
+    // Four buyers, one loaf, one seller: whoever is served first gets it. Over 400 seeds each
+    // wins with p = 1/4: mean 100, standard deviation 8.7; the interval is 3.3 of them
+    // (99.9%), 71 to 129.
+    let mut wins = [0; 4];
+    for seed in 0..400 {
+        let mut model = Model::start(crowd(4, 1, seed), &market_modules()).unwrap();
+        model.step().unwrap();
+        let buyers = common::of_type(model.world(), "household");
+        let got: Vec<_> = (0..4)
+            .filter(|at| model.world().stock(buyers[*at], "bread") == Ok(1))
+            .collect();
+        assert_eq!(got.len(), 1, "seed {seed}");
+        wins[got[0]] += 1;
+    }
+    for (buyer, won) in wins.iter().enumerate() {
+        assert!((71..=129).contains(won), "buyer {buyer} won {won} of 400");
+    }
+
+    // One buyer, three sellers each holding plenty, plan 1: it buys from the first it visits.
+    // Over 300 days each seller is first about 100 times (p = 1/3: standard deviation 8.2, the
+    // interval 3.3 of them, 73 to 127), so the shuffle is new each day.
+    let mut manifest = shopping(1, [1000, 1000, 1000], 100, 5, true);
+    manifest.initial[0]
+        .values
+        .retain(|(name, _)| name != "money");
+    manifest.initial[0]
+        .values
+        .push(("money".to_string(), Value::Integer(100_000).into()));
+    let mut model = Model::start(manifest, &market_modules()).unwrap();
+    for _ in 0..300 {
+        model.step().unwrap();
+    }
+    for at in 1..=3 {
+        let sold = 1000
+            - model
+                .world()
+                .stock(common::population::id(at), "bread")
+                .unwrap();
+        assert!(
+            (73..=127).contains(&sold),
+            "seller {at} was first {sold} of 300 days"
+        );
+    }
+}
+
+/// Three households (plan 7, scale 3, a week of 4 days, 100,000 money) knowing two of three
+/// bakeries holding 300 each, two visits a day, stop at 95%, with every option on.
+fn everything(seed: u64, replacement: bool) -> Manifest {
+    let mut manifest = falling_short([300, 300, 300], seed, true);
+    manifest.initial.retain(|group| group.entity_type != "link");
+    let mut household = manifest.initial.remove(0);
+    household
+        .values
+        .retain(|(name, _)| name != "money" && name != "plan");
+    household
+        .values
+        .push(("money".to_string(), Value::Integer(100_000).into()));
+    household
+        .values
+        .push(("plan".to_string(), Value::Integer(7).into()));
+    manifest.initial.splice(0..0, vec![household; 3]);
+    manifest.calendar.periods.push(econlab_kernel::Period {
+        name: "week".to_string(),
+        ticks: 4,
+    });
+    let used = "adjusting_prices";
+    for (name, value) in [
+        ("known", Value::Integer(2)),
+        ("visits", Value::Integer(2)),
+        ("plan_period", text("week")),
+        ("plan_scale", Value::Integer(3)),
+        ("requested", text("asked")),
+        ("replacement", Value::Boolean(replacement)),
+        ("eat", Value::Boolean(true)),
+    ] {
+        set_parameter(&mut manifest, used, name, value);
+    }
+    manifest
+}
+
+#[test]
+fn with_every_option_on_money_and_goods_are_conserved_and_runs_repeat_by_seed() {
+    let total_money = |model: &Model| common::everyones_money(model.world()).iter().sum::<i64>();
+    let run = |seed, replacement| {
+        let mut model = Model::start(everything(seed, replacement), &market_modules()).unwrap();
+        let money = total_money(&model);
+        let mut eaten = 0;
+        for day in 1..=10 {
+            model.step().unwrap();
+            eaten += model
+                .take_events()
+                .iter()
+                .filter(|event| event.info.kind == "consume")
+                .flat_map(|event| event.changes.iter())
+                .map(|change| match change {
+                    econlab_kernel::Change::Removed { amount, .. } => *amount,
+                    _ => 0,
+                })
+                .sum::<i64>();
+            let world = model.world();
+            let held: i64 = world
+                .entity_ids()
+                .filter_map(|id| world.stock(id, "bread").ok())
+                .sum();
+            assert_eq!(total_money(&model), money, "money, seed {seed}, day {day}");
+            assert_eq!(held + eaten, 900, "goods, seed {seed}, day {day}");
+        }
+        assert!(eaten > 0, "something was bought");
+        common::observe(&model)
+    };
+    for replacement in [false, true] {
+        for seed in 0..4 {
+            assert!(
+                run(seed, replacement) == run(seed, replacement),
+                "same seed, same world"
+            );
+        }
+        assert!(
+            run(0, replacement) != run(1, replacement),
+            "a different seed differs"
+        );
+    }
+}
+
+fn whole_property(name: &str) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type: ValueType::Integer {
+            min: Some(0),
+            max: None,
+        },
+        optional: false,
+        default: Value::Integer(0).into(),
+        unit: None,
+        mutable: true,
+    }
+}
+
+/// The empty world of `refusal` with a valid sequential-purchase set-up: the link type, a
+/// household `plan`, a bakery `asked`, a link `short`, and every parameter of the mode.
+fn sequential(manifest: &mut Manifest) {
+    let mut link = shopping(0, [0, 0, 0], 100, 0, false)
+        .entity_types
+        .pop()
+        .unwrap();
+    link.properties.push(whole_property("short"));
+    manifest.entity_types.push(link);
+    for (entity, name) in [("household", "plan"), ("bakery", "asked")] {
+        manifest
+            .entity_types
+            .iter_mut()
+            .find(|e| e.name == entity)
+            .unwrap()
+            .properties
+            .push(whole_property(name));
+    }
+    let used = "adjusting_prices";
+    for (name, value) in [
+        ("link", text("link")),
+        ("known", Value::Integer(3)),
+        ("visits", Value::Integer(2)),
+        ("plan", text("plan")),
+        ("plan_period", text("day")),
+        ("requested", text("asked")),
+        ("shortfall", text("short")),
+    ] {
+        set_parameter(manifest, used, name, value);
+    }
+}
+
+fn without_parameters(manifest: &mut Manifest, names: &[&str]) {
+    for used in &mut manifest.modules {
+        used.parameters
+            .retain(|(name, _)| !names.contains(&name.as_str()));
+    }
+}
+
+#[test]
+fn sequential_purchase_options_are_refused_when_they_are_inconsistent_or_malformed() {
+    type Case = (&'static str, Box<dyn Fn(&mut Manifest)>, Vec<&'static str>);
+    let used = "adjusting_prices";
+    let set = move |name: &'static str, value: Value| {
+        Box::new(move |m: &mut Manifest| {
+            sequential(m);
+            set_parameter(m, used, name, value.clone());
+        }) as Box<dyn Fn(&mut Manifest)>
+    };
+    let without = move |names: &'static [&'static str]| {
+        Box::new(move |m: &mut Manifest| {
+            sequential(m);
+            without_parameters(m, names);
+        }) as Box<dyn Fn(&mut Manifest)>
+    };
+    let property = |entity: &'static str, name: &'static str, change: fn(&mut Property)| {
+        Box::new(move |m: &mut Manifest| {
+            sequential(m);
+            common::change_property(m, entity, name, change);
+        }) as Box<dyn Fn(&mut Manifest)>
+    };
+    let not_whole: fn(&mut Property) = |p| {
+        p.value_type = ValueType::Boolean;
+        p.default = Value::Boolean(false).into();
+    };
+    let fixed: fn(&mut Property) = |p| p.mutable = false;
+    const OFF: [&str; 3] = ["visits", "plan", "plan_period"];
+    let cases: Vec<Case> = vec![
+        ("valid", Box::new(sequential), vec![]),
+        (
+            "visits without link",
+            without(&["link", "known"]),
+            vec!["visits", "link"],
+        ),
+        ("visits without plan", without(&["plan"]), vec!["plan"]),
+        (
+            "visits without plan_period",
+            without(&["plan_period"]),
+            vec!["plan_period"],
+        ),
+        (
+            "unknown plan_period",
+            set("plan_period", text("fortnight")),
+            vec!["plan_period", "fortnight"],
+        ),
+        ("visits 0", set("visits", Value::Integer(0)), vec!["visits"]),
+        (
+            "requested without visits",
+            without(&OFF),
+            vec!["requested", "visits"],
+        ),
+        (
+            "replacement without visits",
+            {
+                let mut names = OFF.to_vec();
+                names.extend(["requested", "shortfall"]);
+                Box::new(move |m| {
+                    sequential(m);
+                    without_parameters(m, &names);
+                    set_parameter(m, used, "replacement", Value::Boolean(true));
+                })
+            },
+            vec!["replacement", "visits"],
+        ),
+        (
+            "eat without visits",
+            {
+                let mut names = OFF.to_vec();
+                names.extend(["requested", "shortfall"]);
+                Box::new(move |m| {
+                    sequential(m);
+                    without_parameters(m, &names);
+                    set_parameter(m, used, "eat", Value::Boolean(true));
+                })
+            },
+            vec!["eat", "visits"],
+        ),
+        (
+            "shortfall without visits",
+            {
+                Box::new(move |m| {
+                    sequential(m);
+                    without_parameters(m, &["visits", "plan", "plan_period", "requested"]);
+                })
+            },
+            vec!["shortfall", "visits"],
+        ),
+        (
+            "requested not whole",
+            property("bakery", "asked", not_whole),
+            vec!["requested", "asked"],
+        ),
+        (
+            "requested not mutable",
+            property("bakery", "asked", fixed),
+            vec!["requested", "asked"],
+        ),
+        (
+            "requested names nothing",
+            set("requested", text("nowhere")),
+            vec!["requested", "nowhere"],
+        ),
+        (
+            "shortfall not whole",
+            property("link", "short", not_whole),
+            vec!["shortfall", "short"],
+        ),
+        (
+            "shortfall not mutable",
+            property("link", "short", fixed),
+            vec!["shortfall", "short"],
+        ),
+        (
+            "shortfall names nothing",
+            set("shortfall", text("nowhere")),
+            vec!["shortfall", "nowhere"],
+        ),
+        (
+            "plan not whole",
+            property("household", "plan", not_whole),
+            vec!["plan"],
+        ),
+        (
+            "stop_percent 0",
+            set("stop_percent", Value::Integer(0)),
+            vec!["stop_percent"],
+        ),
+        (
+            "stop_percent 101",
+            set("stop_percent", Value::Integer(101)),
+            vec!["stop_percent"],
+        ),
+        (
+            "plan_scale 0",
+            set("plan_scale", Value::Integer(0)),
+            vec!["plan_scale"],
+        ),
+    ];
+    let mut wrong = vec![];
+    for (case, change, words) in cases {
+        match common::refusal(used, change) {
+            None if words.is_empty() => {}
+            Some(ManifestError::Install { module, reason })
+                if module == used && words.iter().any(|w| reason.contains(w)) => {}
+            Some(ManifestError::InvalidParameter {
+                module, parameter, ..
+            }) if module == used && words.contains(&parameter.as_str()) => {}
+            other => wrong.push(format!("{case}: {other:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
