@@ -6,6 +6,7 @@ pub mod double_auction;
 pub mod employment;
 pub mod expectations;
 pub mod population;
+pub mod wages;
 
 use econlab_kernel::StepError;
 use econlab_kernel::{Change, Process, TransactionError};

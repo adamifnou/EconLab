@@ -2,56 +2,15 @@
 
 use econlab_kernel::Value;
 use econlab_mechanisms::catalogue;
-use econlab_model::{EntityGroup, Manifest, Model};
+use econlab_model::{Manifest, Model};
 
 mod common;
-use common::employment::{MONTH, employment_manifest};
+use common::employment::MONTH;
 use common::population::id;
+use common::wages::{DELTA_PPM, FIRMS_WITH_VACANCY, WAGE, world, world_with};
 use common::{number, uses};
 
-const WAGE: i64 = 1_000_000;
-const DELTA_PPM: i64 = 100_000;
 const MONTHS: usize = 5;
-const FIRMS_WITH_VACANCY: u32 = 5;
-
-/// Firm 0 has no vacancy; firms 1 to 5 each have one. All pay `WAGE` and run `vacancy_wage`
-/// monthly with δ = 10% and γ = 100, so no cut happens within the run.
-fn world() -> Manifest {
-    world_with(100, 1)
-}
-
-/// The same world with this γ, and this many vacancies at each of firms 1 to 5.
-fn world_with(gamma: i64, vacancies: i64) -> Manifest {
-    let mut manifest = employment_manifest(WAGE, 1_000, &[]);
-    manifest.modules.retain(|module| module.id != "employment");
-    let firm = manifest
-        .entity_types
-        .iter_mut()
-        .find(|t| t.name == "firm")
-        .unwrap();
-    let mut property = firm.properties[0].clone();
-    property.name = "full_periods".to_string();
-    firm.properties.push(property);
-    manifest.initial.push(EntityGroup {
-        entity_type: "firm".to_string(),
-        count: FIRMS_WITH_VACANCY,
-        values: vec![
-            ("money".to_string(), Value::Integer(1_000).into()),
-            ("wage".to_string(), Value::Integer(WAGE).into()),
-            ("vacancies".to_string(), Value::Integer(vacancies).into()),
-        ],
-        stocks: vec![],
-    });
-    let mut module = uses("vacancy_wage");
-    module.parameters = vec![
-        ("firm".to_string(), Value::String("firm".to_string())),
-        ("every".to_string(), Value::String("month".to_string())),
-        ("delta_ppm".to_string(), Value::Integer(DELTA_PPM)),
-        ("gamma".to_string(), Value::Integer(gamma)),
-    ];
-    manifest.modules.push(module);
-    manifest
-}
 
 /// The wages of firms 0 to 5 at the end of each of `MONTHS` months.
 fn wages_by_month() -> Vec<Vec<i64>> {

@@ -5,38 +5,10 @@ use econlab_mechanisms::catalogue;
 use econlab_model::{Manifest, Model};
 
 mod common;
-use common::employment::{MONTH, Worker, employment_manifest};
+use common::employment::MONTH;
 use common::population::id;
+use common::wages::reservation_wage_world as world;
 use common::{number, uses};
-
-/// Firm 0 (wage `wage`, money 1000) and worker 1 (reservation wage `omega`, linked to the firm
-/// if `employed`), with `reservation_wage` cutting by `cut_pct` percent each month.
-fn world(wage: i64, omega: i64, cut_pct: i64, employed: bool) -> Manifest {
-    let worker = Worker {
-        hours: 8,
-        employer: employed.then_some(0),
-    };
-    let mut manifest = employment_manifest(wage, 1_000, &[worker]);
-    let kind = manifest
-        .entity_types
-        .iter_mut()
-        .find(|t| t.name == "worker")
-        .unwrap();
-    let mut property = kind.properties[0].clone();
-    property.name = "reservation_wage".to_string();
-    kind.properties.push(property);
-    manifest.initial[1]
-        .values
-        .push(("reservation_wage".to_string(), Value::Integer(omega).into()));
-    let mut module = uses("reservation_wage");
-    module.parameters = vec![
-        ("worker".to_string(), Value::String("worker".to_string())),
-        ("every".to_string(), Value::String("month".to_string())),
-        ("cut_pct".to_string(), Value::Integer(cut_pct)),
-    ];
-    manifest.modules.push(module);
-    manifest
-}
 
 /// The worker's reservation wage after each of `months` months.
 fn after_months(manifest: Manifest, months: u64) -> Vec<i64> {

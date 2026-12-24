@@ -7,8 +7,9 @@ use econlab_model::Model;
 mod common;
 use common::employment::{Worker, employment_manifest};
 use common::population::id;
+use common::wages::payout_world as world;
 use common::{number, observe, uses};
-use econlab_model::{EntityGroup, Manifest};
+use econlab_model::Manifest;
 
 #[test]
 fn a_firm_keeps_its_buffer_and_pays_the_rest_to_households_in_proportion_to_their_money() {
@@ -41,50 +42,6 @@ fn a_firm_keeps_its_buffer_and_pays_the_rest_to_households_in_proportion_to_thei
     // Buffer 10% of 120 = 12; payout 188, shared 100:300 = 47 and 141.
     let money = |entity| number(model.world(), id(entity), "money");
     assert_eq!([money(0), money(1), money(2)], [12, 100 + 47, 300 + 141]);
-}
-
-/// Firm 0 (wage 60) with workers 1 and 2, and the firms of `extra` (wage, money) each with one
-/// worker, after the others. Workers start with `held` money (those of the extra firms with 0).
-/// `payout` has a 10% buffer.
-fn world(firm_money: i64, held: [i64; 2], extra: &[(i64, i64)], seed: u64) -> Manifest {
-    let workers = [1, 2].map(|_| Worker {
-        hours: 8,
-        employer: Some(0),
-    });
-    let mut manifest = employment_manifest(60, firm_money, &workers);
-    manifest.seed = seed;
-    for (group, money) in [(1, held[0]), (2, held[1])] {
-        manifest.initial[group]
-            .values
-            .push(("money".to_string(), Value::Integer(money).into()));
-    }
-    let worker = manifest.initial[1].clone();
-    let firm = manifest.initial[0].clone();
-    for (wage, money) in extra {
-        let boss = manifest.initial.len() as u64;
-        let mut group: EntityGroup = firm.clone();
-        group.values = vec![
-            ("money".to_string(), Value::Integer(*money).into()),
-            ("wage".to_string(), Value::Integer(*wage).into()),
-        ];
-        manifest.initial.push(group);
-        let mut hand = worker.clone();
-        hand.values
-            .retain(|(name, _)| name != "employer" && name != "money");
-        hand.values
-            .push(("employer".to_string(), Value::Reference(id(boss)).into()));
-        manifest.initial.push(hand);
-    }
-    let mut payout = uses("payout");
-    payout.parameters = vec![
-        ("holder".to_string(), Value::String("worker".to_string())),
-        ("firm".to_string(), Value::String("firm".to_string())),
-        ("money".to_string(), Value::String("money".to_string())),
-        ("every".to_string(), Value::String("month".to_string())),
-        ("buffer_ppm".to_string(), Value::Integer(100_000)),
-    ];
-    manifest.modules.push(payout);
-    manifest
 }
 
 fn month(manifest: Manifest) -> Model {

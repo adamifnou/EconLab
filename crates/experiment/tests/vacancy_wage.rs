@@ -1,13 +1,14 @@
 //! The module `vacancy_wage` over many seeds: more open vacancies, a higher mean wage.
 
 use econlab_experiment::{Experiment, run};
-use econlab_kernel::{EntityType, Period, Process, Property, Value, ValueType};
-use econlab_mechanisms::{catalogue, village};
-use econlab_model::{Category, Description, EntityGroup, Manifest, Module, ModuleUse, Parameter};
+use econlab_kernel::{Process, Value, ValueType};
+use econlab_mechanisms::catalogue;
+use econlab_model::{Category, Description, Module, ModuleUse, Parameter};
 use serde_json::{Value as Json, json};
 
-const FIRMS: u32 = 40;
-const START_WAGE: i64 = 1_000_000;
+mod common;
+use common::firms_manifest;
+
 const SEEDS: u64 = 50;
 /// P[Bin(50, 1/2) >= 33] is about 0.0077, under 0.01; P[>= 32] is about 0.016. Ties count against.
 const POSITIVE_NEEDED: usize = 33;
@@ -64,65 +65,14 @@ fn demand() -> Module {
     }
 }
 
-/// 40 firms paying 1,000,000 under `vacancy_wage` (δ = 1.9%, γ = 6, monthly) and `demand`.
+/// `firms_manifest` and `demand`.
 fn model() -> String {
-    let whole = |name: &str| Property {
-        name: name.to_string(),
-        value_type: ValueType::Integer {
-            min: Some(0),
-            max: None,
-        },
-        optional: false,
-        default: Value::Integer(0).into(),
-        unit: None,
-        mutable: true,
-    };
-    let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
-    let used = |id: &str, parameters| ModuleUse {
-        id: id.to_string(),
+    let mut manifest = firms_manifest();
+    manifest.modules.push(ModuleUse {
+        id: "demand".to_string(),
         version: 1,
-        parameters,
-    };
-    let mut manifest: Manifest = village();
-    manifest.modules = vec![
-        used(
-            "vacancy_wage",
-            vec![
-                text("firm", "firm"),
-                text("every", "month"),
-                ("delta_ppm".to_string(), Value::Integer(19_000)),
-                ("gamma".to_string(), Value::Integer(6)),
-            ],
-        ),
-        used("demand", vec![("open_pct".to_string(), Value::Integer(0))]),
-    ];
-    manifest.absent = [
-        Category::Information,
-        Category::Demographics,
-        Category::Production,
-        Category::Allocation,
-        Category::Finance,
-        Category::Ownership,
-        Category::Institutions,
-        Category::ExternalSector,
-    ]
-    .to_vec();
-    manifest.calendar.periods = vec![Period {
-        name: "month".to_string(),
-        ticks: 21,
-    }];
-    manifest.entity_types = vec![EntityType {
-        name: "firm".to_string(),
-        version: 1,
-        properties: ["wage", "vacancies", "full_periods"].map(whole).to_vec(),
-    }];
-    manifest.resources = vec![];
-    manifest.initial = vec![EntityGroup {
-        entity_type: "firm".to_string(),
-        count: FIRMS,
-        values: vec![("wage".to_string(), Value::Integer(START_WAGE).into())],
-        stocks: vec![],
-    }];
+        parameters: vec![("open_pct".to_string(), Value::Integer(0))],
+    });
     manifest.to_text()
 }
 

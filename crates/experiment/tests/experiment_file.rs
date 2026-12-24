@@ -1,6 +1,9 @@
 use econlab_experiment::{Experiment, ExperimentError};
 use econlab_mechanisms::catalogue;
 
+mod common;
+use common::firms_manifest;
+
 const EXPERIMENT: &str = r#"{
   "manifest": "../../examples/varied-village.json",
   "days": 30,
@@ -366,11 +369,10 @@ fn a_flow_on_an_event_kind_the_model_never_records_is_refused_naming_the_known_k
     }
 }
 
-/// A manifest with `vacancy_wage` over firms and `reservation_wage` over workers, nothing else.
+/// `firms_manifest` plus `reservation_wage` over one worker.
 fn wage_modules_manifest() -> String {
-    use econlab_kernel::{EntityType, Period, Property, Value, ValueType};
-    use econlab_mechanisms::village;
-    use econlab_model::{Category, EntityGroup, Manifest, ModuleUse};
+    use econlab_kernel::{EntityType, Property, Value, ValueType};
+    use econlab_model::{EntityGroup, ModuleUse};
 
     let property = |name: &str, value_type: ValueType, default: Value| Property {
         name: name.to_string(),
@@ -381,68 +383,37 @@ fn wage_modules_manifest() -> String {
         mutable: true,
     };
     let whole = |name: &str| {
-        let kind = ValueType::Integer { min: Some(0), max: None };
+        let kind = ValueType::Integer {
+            min: Some(0),
+            max: None,
+        };
         property(name, kind, Value::Integer(0))
     };
-    let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
-    let used = |id: &str, parameters| ModuleUse { id: id.to_string(), version: 1, parameters };
-    let mut manifest: Manifest = village();
-    manifest.modules = vec![
-        used(
-            "vacancy_wage",
-            vec![
-                text("firm", "firm"),
-                text("every", "month"),
-                ("delta_ppm".to_string(), Value::Integer(19_000)),
-                ("gamma".to_string(), Value::Integer(6)),
-            ],
-        ),
-        used(
-            "reservation_wage",
-            vec![
-                text("worker", "worker"),
-                text("every", "month"),
-                ("cut_pct".to_string(), Value::Integer(10)),
-            ],
-        ),
-    ];
-    manifest.absent = [
-        Category::Information,
-        Category::Demographics,
-        Category::Production,
-        Category::Allocation,
-        Category::Finance,
-        Category::Ownership,
-        Category::Institutions,
-        Category::ExternalSector,
-    ]
-    .to_vec();
-    manifest.calendar.periods = vec![Period { name: "month".to_string(), ticks: 21 }];
-    manifest.entity_types = vec![
-        EntityType {
-            name: "firm".to_string(),
-            version: 1,
-            properties: ["wage", "vacancies", "full_periods"].map(whole).to_vec(),
-        },
-        EntityType {
-            name: "worker".to_string(),
-            version: 1,
-            properties: vec![
-                whole("income"),
-                whole("reservation_wage"),
-                property("jobless", ValueType::Boolean, Value::Boolean(false)),
-            ],
-        },
-    ];
-    manifest.resources = vec![];
-    manifest.initial = ["firm", "worker"]
-        .map(|kind| EntityGroup {
-            entity_type: kind.to_string(),
-            count: 1,
-            values: vec![],
-            stocks: vec![],
-        })
-        .to_vec();
+    let mut manifest = firms_manifest();
+    manifest.modules.push(ModuleUse {
+        id: "reservation_wage".to_string(),
+        version: 1,
+        parameters: vec![
+            ("worker".to_string(), Value::String("worker".to_string())),
+            ("every".to_string(), Value::String("month".to_string())),
+            ("cut_pct".to_string(), Value::Integer(10)),
+        ],
+    });
+    manifest.entity_types.push(EntityType {
+        name: "worker".to_string(),
+        version: 1,
+        properties: vec![
+            whole("income"),
+            whole("reservation_wage"),
+            property("jobless", ValueType::Boolean, Value::Boolean(false)),
+        ],
+    });
+    manifest.initial.push(EntityGroup {
+        entity_type: "worker".to_string(),
+        count: 1,
+        values: vec![],
+        stocks: vec![],
+    });
     manifest.to_text()
 }
 

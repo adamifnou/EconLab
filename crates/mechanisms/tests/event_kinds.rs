@@ -2,18 +2,19 @@
 
 use std::collections::BTreeSet;
 
-use econlab_kernel::{Period, Property, Resource, ResourceNature, Value, ValueType};
+use econlab_kernel::{Property, Resource, ResourceNature, Value, ValueType};
 use econlab_mechanisms::{catalogue, money_village, village};
-use econlab_model::{Category, EntityGroup, Manifest, Model, Module, ModuleUse};
+use econlab_model::{EntityGroup, Manifest, Model, Module, ModuleUse};
 
 mod common;
 use common::double_auction::{manifest as auction_manifest, paper_market};
-use common::employment::{MONTH, Worker, employment_manifest};
+use common::employment::{Worker, employment_manifest};
 use common::expectations::manifest_of;
 use common::population::spec;
+use common::wages::{fiscal_world, payout_world, reservation_wage_world, tax_only, world_with};
 use common::{
-    ALL_CATEGORIES, adjusting_village, demand_stub, holder_type, holders, household,
-    market_modules, money_stub, policy, set_parameter, uses, village_of, world_of,
+    adjusting_village, demand_stub, holders, household, market_modules, money_stub, policy,
+    set_parameter, uses, village_of, world_of,
 };
 
 fn kinds(manifest: Manifest, modules: &[Module]) -> BTreeSet<String> {
@@ -59,12 +60,7 @@ fn declared_by(manifest: &Manifest, id: &str, modules: &[Module]) -> Vec<String>
         .collect()
 }
 
-thread_local! {
-    static CHECKED: std::cell::RefCell<BTreeSet<String>> = const { std::cell::RefCell::new(BTreeSet::new()) };
-}
-
 fn check(id: &str, manifest: Manifest, modules: &[Module], expected: &[&str]) {
-    CHECKED.with(|checked| checked.borrow_mut().insert(id.to_string()));
     assert_eq!(declared_by(&manifest, id, modules), expected, "{id}");
 }
 
@@ -147,225 +143,81 @@ fn with_materials_recipe() -> Manifest {
     manifest
 }
 
-fn text(name: &str, value: &str) -> (String, Value) {
-    (name.to_string(), Value::String(value.to_string()))
-}
-
-fn whole(name: &str, value: i64) -> (String, Value) {
-    (name.to_string(), Value::Integer(value))
-}
-
-/// `fixed_money` and `fiscal` over one state and one household.
-fn with_fiscal() -> Manifest {
-    let mut fiscal = uses("fiscal");
-    fiscal.parameters = vec![
-        text("state", "state"),
-        text("money", "money"),
-        text("taxed", "household"),
-        whole("tax", 100),
-        whole("exempt", 0),
-        text("paid", "household"),
-        whole("at_most", 0),
-        text("every", "month"),
-    ];
-    let mut fixed = uses("fixed_money");
-    fixed.parameters = vec![text("property", "money")];
-    let mut manifest = Manifest {
-        modules: vec![fixed, fiscal],
-        absent: ALL_CATEGORIES
-            .into_iter()
-            .filter(|c| !matches!(c, Category::Finance | Category::Institutions))
-            .collect(),
-        entity_types: vec![holder_type("state"), holder_type("household")],
-        resources: vec![],
-        initial: vec![holders("state", 1, 0), holders("household", 1, 100)],
-        ..village()
-    };
-    manifest.calendar.periods = vec![Period {
-        name: "month".to_string(),
-        ticks: MONTH,
-    }];
-    manifest
-}
-
-/// One firm, `employment` for one employed worker, and `payout` after it.
-fn with_payout() -> Manifest {
-    let worker = Worker {
-        hours: 8,
-        employer: Some(0),
-    };
-    let mut manifest = employment_manifest(60, 320, &[worker]);
-    let mut payout = uses("payout");
-    payout.parameters = vec![
-        text("holder", "worker"),
-        text("firm", "firm"),
-        text("money", "money"),
-        text("every", "month"),
-        whole("buffer_ppm", 100_000),
-    ];
-    manifest.modules.push(payout);
-    manifest
-}
-
-/// One firm and a jobless worker, with `reservation_wage` cutting by 10% a month.
-fn with_reservation_wage() -> Manifest {
-    let mut manifest = employment_manifest(
-        60,
-        1_000,
-        &[Worker {
-            hours: 8,
-            employer: None,
-        }],
-    );
-    let worker = manifest
-        .entity_types
-        .iter_mut()
-        .find(|t| t.name == "worker")
-        .unwrap();
-    let mut property = worker.properties[0].clone();
-    property.name = "reservation_wage".to_string();
-    worker.properties.push(property);
-    manifest.initial[1]
-        .values
-        .push(("reservation_wage".to_string(), Value::Integer(100).into()));
-    let mut module = uses("reservation_wage");
-    module.parameters = vec![
-        text("worker", "worker"),
-        text("every", "month"),
-        whole("cut_pct", 10),
-    ];
-    manifest.modules.push(module);
-    manifest
-}
-
-/// One firm with a vacancy, with `vacancy_wage` (δ = 10%, γ = 100) running monthly.
-fn with_vacancy_wage() -> Manifest {
-    let mut manifest = employment_manifest(1_000_000, 1_000, &[]);
-    manifest.modules.retain(|module| module.id != "employment");
-    let firm = manifest
-        .entity_types
-        .iter_mut()
-        .find(|t| t.name == "firm")
-        .unwrap();
-    let mut property = firm.properties[0].clone();
-    property.name = "full_periods".to_string();
-    firm.properties.push(property);
-    let mut module = uses("vacancy_wage");
-    module.parameters = vec![
-        text("firm", "firm"),
-        text("every", "month"),
-        whole("delta_ppm", 100_000),
-        whole("gamma", 100),
-    ];
-    manifest.modules.push(module);
-    manifest
-}
-
 #[test]
 fn each_catalogue_module_declares_exactly_the_kinds_of_its_row_and_trade_village_lists_eight() {
     let real = catalogue();
     let market = market_modules();
-    check("subsistence", village(), &real, &["consume", "work"]);
-    check("recipe", village(), &real, &["produce"]);
-    check(
-        "administrative_allocation",
-        village(),
-        &real,
-        &["allocate", "assign"],
-    );
-    check(
-        "materials_recipe",
-        with_materials_recipe(),
-        &real,
-        &["produce"],
-    );
-    check("fixed_money", money_village(), &market, &[]);
-    check(
-        "posted_prices",
-        money_village(),
-        &market,
-        &["hire", "reprice", "sell"],
-    );
-    check(
-        "adjusting_prices",
-        adjusting_village(1, 75, 150),
-        &market,
-        &["hire", "reprice", "sell"],
-    );
-    check(
-        "business",
-        common::business::adjusting_with_business(1, 1),
-        &market,
-        &["build", "close", "found", "pay", "plan", "wear"],
-    );
-    check(
-        "issued_money",
-        world_of(
-            vec![holders("household", 2, 5)],
-            policy("household", 0, "day"),
-        ),
-        &real,
-        &["issue", "withdraw"],
-    );
-    check(
-        "population",
-        spec().manifest(),
-        &real,
-        &["birth", "count", "death", "leave", "settle"],
-    );
-    check(
-        "random_need",
-        with_random_need(),
-        &real,
-        &["consume", "draw need", "work"],
-    );
-    check(
-        "adaptive_expectations",
-        manifest_of(&[(10, 1000, 50)]),
-        &real,
-        &["update expectations"],
-    );
-    check(
-        "double_auction",
-        auction_manifest(&paper_market(1), "zi_constrained", 1, 200),
-        &real,
-        &["cap", "close", "open", "trade"],
-    );
-    check("fiscal", with_fiscal(), &real, &["tax", "transfer"]);
-    check(
-        "employment",
-        employment_manifest(
-            60,
-            1_000,
-            &[Worker {
-                hours: 8,
-                employer: Some(0),
-            }],
-        ),
-        &real,
-        &["pay", "wage_cut", "work"],
-    );
-    check("payout", with_payout(), &real, &["payout"]);
-    check(
-        "reservation_wage",
-        with_reservation_wage(),
-        &real,
-        &["reservation_wage"],
-    );
-    check(
-        "vacancy_wage",
-        with_vacancy_wage(),
-        &real,
-        &["vacancy_wage"],
-    );
-
-    // Every id in the catalogue has a case above.
-    let ids: BTreeSet<String> = real.iter().map(|module| module.id.clone()).collect();
-    let checked = CHECKED.with(|checked| checked.borrow().clone());
-    assert_eq!(
-        checked, ids,
-        "catalogue ids with no case, or cases with no id"
-    );
+    for module in &real {
+        let id = module.id.as_str();
+        let (manifest, modules, expected): (Manifest, &[Module], &[&str]) = match id {
+            "subsistence" => (village(), &real, &["consume", "work"]),
+            "recipe" => (village(), &real, &["produce"]),
+            "administrative_allocation" => (village(), &real, &["allocate", "assign"]),
+            "materials_recipe" => (with_materials_recipe(), &real, &["produce"]),
+            "fixed_money" => (money_village(), &market, &[]),
+            "posted_prices" => (money_village(), &market, &["hire", "reprice", "sell"]),
+            "adjusting_prices" => (
+                adjusting_village(1, 75, 150),
+                &market,
+                &["hire", "reprice", "sell"],
+            ),
+            "business" => (
+                common::business::adjusting_with_business(1, 1),
+                &market,
+                &["build", "close", "found", "pay", "plan", "wear"],
+            ),
+            "issued_money" => (
+                world_of(
+                    vec![holders("household", 2, 5)],
+                    policy("household", 0, "day"),
+                ),
+                &real,
+                &["issue", "withdraw"],
+            ),
+            "population" => (
+                spec().manifest(),
+                &real,
+                &["birth", "count", "death", "leave", "settle"],
+            ),
+            "random_need" => (with_random_need(), &real, &["consume", "draw need", "work"]),
+            "adaptive_expectations" => (
+                manifest_of(&[(10, 1000, 50)]),
+                &real,
+                &["update expectations"],
+            ),
+            "double_auction" => (
+                auction_manifest(&paper_market(1), "zi_constrained", 1, 200),
+                &real,
+                &["cap", "close", "open", "trade"],
+            ),
+            "fiscal" => (
+                fiscal_world(&[100], tax_only(100, 0)),
+                &real,
+                &["tax", "transfer"],
+            ),
+            "employment" => (
+                employment_manifest(
+                    60,
+                    1_000,
+                    &[Worker {
+                        hours: 8,
+                        employer: Some(0),
+                    }],
+                ),
+                &real,
+                &["pay", "wage_cut", "work"],
+            ),
+            "payout" => (payout_world(320, [40, 240], &[], 0), &real, &["payout"]),
+            "reservation_wage" => (
+                reservation_wage_world(60, 100, 10, false),
+                &real,
+                &["reservation_wage"],
+            ),
+            "vacancy_wage" => (world_with(100, 1), &real, &["vacancy_wage"]),
+            other => panic!("no case for {other}"),
+        };
+        check(id, manifest, modules, expected);
+    }
 
     let trade_village = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
