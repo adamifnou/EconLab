@@ -1,5 +1,7 @@
 //! One daily market, shared by `posted_prices` and `adjusting_prices`.
 
+use std::collections::BTreeMap;
+
 use econlab_kernel::{EntityId, Tick, Value};
 use econlab_model::Setup;
 
@@ -35,28 +37,27 @@ pub(crate) struct Market {
 
 /// Gives each buyer with fewer than `known` links to active sellers new links to sellers it does
 /// not know, drawn by a shuffle keyed to the buyer, until it has that many or knows them all.
+/// Returns the sellers each buyer is linked to, indexed once per call.
 fn find_sellers(
     tick: &mut Tick<'_>,
     (link, known): &(String, Setting),
     buyers: &[EntityId],
     sellers: &[EntityId],
-) -> Result<(), Failure> {
+) -> Result<BTreeMap<EntityId, Vec<EntityId>>, Failure> {
     let end = |id, name| match tick.property(id, name) {
         Ok(Value::Reference(to)) => Some(to),
         _ => None,
     };
-    let links: Vec<_> = tick
-        .living(link)
-        .filter_map(|id| Some((end(id, "buyer")?, end(id, "seller")?)))
-        .collect();
+    let mut known_by: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
+    for id in tick.living(link) {
+        if let (Some(buyer), Some(seller)) = (end(id, "buyer"), end(id, "seller")) {
+            known_by.entry(buyer).or_default().push(seller);
+        }
+    }
     let stream = tick.random("search");
     let mut new = vec![];
     for buyer in buyers {
-        let mine: Vec<_> = links
-            .iter()
-            .filter(|l| l.0 == *buyer)
-            .map(|l| l.1)
-            .collect();
+        let mine = known_by.entry(*buyer).or_default();
         let have = sellers.iter().filter(|s| mine.contains(s)).count();
         let want = usize::try_from(known.of(tick, *buyer)?)?.saturating_sub(have);
         let mut unknown: Vec<_> = sellers.iter().filter(|s| !mine.contains(s)).collect();
@@ -71,10 +72,11 @@ fn find_sellers(
                 ("seller", Value::Reference(seller)),
             ];
             tx.create_entity(link, &values)?;
+            known_by.entry(buyer).or_default().push(seller);
         }
         commit(tx)?;
     }
-    Ok(())
+    Ok(known_by)
 }
 
 /// One day's market: `sellers` offer all they hold of `resource`; `buyers` demand what they can
@@ -114,9 +116,11 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
             sellers.push((price, id, offer));
         }
     }
-    if let Some(search) = search {
-        find_sellers(tick, search, &buyers, &open)?;
-    }
+    let known = match search {
+        Some(search) => Some(find_sellers(tick, search, &buyers, &open)?),
+        None => None,
+    };
+    // Stable, so equal prices stay in identifier order.
     sellers.sort_by_key(|seller| seller.0);
 
     let mut rationing = tick.random("rationing");
@@ -124,6 +128,28 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
     let mut sold = vec![0i64; sellers.len()];
     let mut trades: Vec<(EntityId, EntityId, i64)> = vec![];
     let mut start = 0;
+    if let Some(known) = known {
+        // One buyer at a time, in the order they are served, from its known sellers, cheapest first.
+        let order: Vec<usize> = (0..buyers.len()).collect();
+        for b in order {
+            let mine = known.get(&buyers[b]).map_or(&[][..], Vec::as_slice);
+            for (at, (price, id, offer)) in sellers.iter().enumerate() {
+                if !mine.contains(id) {
+                    continue;
+                }
+                let amount = (cash[b] / price).min(left[b]).min(offer - sold[at]);
+                if amount > 0 {
+                    let cost = amount.checked_mul(*price).ok_or(OVERFLOW)?;
+                    cash[b] = cash[b].checked_sub(cost).ok_or(OVERFLOW)?;
+                    left[b] -= amount;
+                    income[at] = income[at].checked_add(cost).ok_or(OVERFLOW)?;
+                    sold[at] += amount;
+                    trades.push((*id, buyers[b], amount));
+                }
+            }
+        }
+        start = sellers.len();
+    }
     while start < sellers.len() {
         let price = sellers[start].0;
         let end = start + sellers[start..].iter().take_while(|s| s.0 == price).count();
