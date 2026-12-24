@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use econlab_kernel::{EntityId, Tick, Value};
+use econlab_kernel::{EntityId, Status, Tick, Value};
 use econlab_model::Setup;
 
 use crate::{
@@ -86,17 +86,33 @@ fn find_sellers(
             .filter(|s| !mine.iter().any(|l| l.1 == **s))
             .collect();
         stream.for_entity(*buyer).shuffle(&mut unknown);
-        new.extend(unknown.into_iter().take(want).map(|s| (*buyer, *s)));
+        // Dead links, whose seller has closed, are reused before new ones are created.
+        let mut dead = mine.iter().filter(|l| !sellers.contains(&l.1)).map(|l| l.0);
+        new.extend(
+            unknown
+                .into_iter()
+                .take(want)
+                .map(|s| (*buyer, *s, dead.next())),
+        );
     }
     if !new.is_empty() {
         let mut tx = tick.begin("search", None, &[], &[])?;
-        for (buyer, seller) in new {
-            let values = [
-                ("buyer", Value::Reference(buyer)),
-                ("seller", Value::Reference(seller)),
-            ];
-            let id = tx.create_entity(link, &values)?;
-            linked.entry(buyer).or_default().push((id, seller));
+        for (buyer, seller, dead) in new {
+            let mine = linked.entry(buyer).or_default();
+            if let Some(id) = dead {
+                tx.set_property(id, "seller", Value::Reference(seller))?;
+                mine.iter_mut()
+                    .filter(|l| l.0 == id)
+                    .for_each(|l| l.1 = seller);
+            } else {
+                let values = [
+                    ("buyer", Value::Reference(buyer)),
+                    ("seller", Value::Reference(seller)),
+                ];
+                let id = tx.create_entity(link, &values)?;
+                tx.set_status(id, Status::Active)?;
+                mine.push((id, seller));
+            }
         }
         commit(tx)?;
     }
