@@ -19,6 +19,7 @@ Beside `adjusting_prices`, opt-in. A firm compares its inventory with its expect
 - [ ] Goods and money are conserved; runs are deterministic.
 - [ ] Bands (example w = 6,300,000, so mc = w/63,000 = 100 per milli-good; d_old = 100): i = 24 is below (4·24 = 96 < 100), so the firm hires and may raise. i = 25 and i = 100 are inside, so nothing changes. i = 101 is above, so the firm fires and may cut.
 - [ ] Upper bound: below the band, p = 114 raises (20·63000·114 < 23·w) and p = 115 does not, though the firm still hires.
+- Cutting (A4): above the upper band a firm cuts by a fresh step from U[0, cut_ppm] only while 40·63000·p > 41·w; p = 103 and 110 cut, 102 does not. A price never falls below 1.
 - [ ] Lower bound (A4): above the band, p = 103 cuts (40·63000·103 > 41·w) and p = 102 does not. p = 110 cuts; the Fig 3 typo would forbid that cut.
 - [ ] Each price change draws a fresh step ν from U[0, ϑ], keyed by firm and tick. Two raises by one firm in successive months use different draws.
 - [ ] A price is considered only when inventory is outside the bands. θ is ticket 62.

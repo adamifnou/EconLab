@@ -44,13 +44,13 @@ pub(crate) fn module() -> Module {
             per_agent(ppm("cut_ppm")),
         ],
         description: Description {
-            inputs: "Each firm's stock of the good and its demand and vacancies properties, the names of the worker and firm types, the good and the demand property, the period `every`, with `at`, which must be `start` (null and `end` are refused), the band limits `lower_band_ppm` and `upper_band_ppm` and price bounds `lower_bound_ppm` and `upper_bound_ppm` in parts per million, `output` per worker a period, and the per-firm price steps `raise_ppm` and `cut_ppm` from 0 to 1,000,000 (a number, or the property each firm reads it from). `lower_bound_ppm`, `output` and `cut_ppm` are read at install but not yet used. Each firm's price and wage must be whole numbers, the price writable.".to_string(),
-            outputs: "Each active firm's vacancies, raised by at most 1 at each period's start, the `employer` of at most one worker a period, set to none, and the price of a firm that raises it.".to_string(),
-            constraints: "vacancies grows by at most 1 a period and at most one worker is unlinked from a firm a period. A firm's stock is whole and never negative.".to_string(),
-            information: "Each firm sees only its own stock and its own demand; it unlinks only workers whose employer is itself.".to_string(),
-            randomness: "Uses two streams, each keyed by the firm so results do not depend on visiting order: `fire`, with one draw for each firm above its upper band, and `step`, with one draw for each firm that raises its price.".to_string(),
+            inputs: "Each firm's stock of the good, its demand property (the one named by `demand`), its price and wage and its vacancies, each a whole number; each worker's employer; the names of the worker and firm types, the good and the demand property; the period `every`, with `at`, which must be `start` (null and `end` are refused); the band limits `lower_band_ppm` and `upper_band_ppm` and the price bounds `lower_bound_ppm` and `upper_bound_ppm`, in parts per million; `output`, the goods a worker makes in a period, of at least 1; and the largest price steps `raise_ppm` and `cut_ppm`, each from 0 to 1,000,000 (a number, or the property each firm reads it from).".to_string(),
+            outputs: "Each active firm's vacancies (raised by 1), price, and, for one of its workers, employer (set to none), all at a period's start, the run's first included.".to_string(),
+            constraints: "vacancies grows by at most 1 a period and at most one worker is unlinked from a firm a period. A price never falls below 1. The bounds only decide whether a firm raises or cuts, they do not limit the step, so a price may pass a bound by up to one step. Amounts are whole numbers and never floats.".to_string(),
+            information: "Each firm sees only its own stock, demand, price and wage; it unlinks only workers whose employer is itself.".to_string(),
+            randomness: "Uses two streams, each keyed by the firm so results do not depend on visiting order: `fire`, with one draw for each firm above its upper band that has a worker, and `step`, with one draw for each firm that raises or cuts its price.".to_string(),
             failure: "Refuses to install if the worker type lacks an `employer` reference that can be changed, `at` is omitted, null or `end`, `lower_band_ppm` exceeds `upper_band_ppm`, `lower_bound_ppm` exceeds `upper_bound_ppm`, a step is outside 0 to 1,000,000, a type or the good is missing, or the firm type lacks a whole-number `demand` or `wage` or a writable whole-number `vacancies` or `price`. Stops the run with an error if an amount overflows.".to_string(),
-            rule: "At each period's `start`, including the run's first, each active firm whose stock i of the good satisfies i times 1,000,000 below `lower_band_ppm` times its demand d adds 1 to its vacancies. Each active firm whose stock satisfies i times 1,000,000 above `upper_band_ppm` times d unlinks one of its active workers, chosen at random with equal chances, by setting that worker's employer to none; a firm with no workers does nothing. Each firm below its lower band whose price p satisfies p times `output` times 1,000,000 below `upper_bound_ppm` times its wage w draws k from 0 to its `raise_ppm` and raises p to p plus p times k divided by 1,000,000, rounded down. Price cuts are not yet implemented.".to_string(),
+            rule: "At each period's `start`, including the run's first, each active firm compares its stock i of the good with its demand d. Below the lower band (i times 1,000,000 under `lower_band_ppm` times d) it adds 1 to its vacancies, and if its price p times `output` times 1,000,000 is under `upper_bound_ppm` times its wage w it draws k from 0 to its `raise_ppm` and raises p to p plus p times k divided by 1,000,000, rounded down. Above the upper band (i times 1,000,000 over `upper_band_ppm` times d) it unlinks one of its active workers, chosen at random with equal chances, by setting that worker's employer to none (a firm with no workers does nothing), and if p times `output` times 1,000,000 is over `lower_bound_ppm` times w it draws k from 0 to its `cut_ppm` and cuts p to p minus p times k divided by 1,000,000, rounded down, but at least 1. Inside the band nothing changes.".to_string(),
             source: "Lengnick, M. (2013), \"Agent-based macroeconomics: A baseline model\", Journal of Economic Behavior & Organization 86, p.107; the parts-per-million form is EconLab design.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "A firm decides to hire when its stock is low against the demand it expects.".to_string()),
@@ -79,7 +79,7 @@ pub(crate) fn module() -> Module {
                 return Err(format!("lower_bound_ppm {lower_bound} is above upper_bound_ppm {upper_bound}").into());
             }
             let raise = setting(setup, "raise_ppm", &firm)?;
-            setting(setup, "cut_ppm", &firm)?;
+            let cut = setting(setup, "cut_ppm", &firm)?;
             let world = setup.world();
             check::entity_type(world, &worker, &[], &[])?;
             check::reference(world, &worker, "employer")?;
@@ -101,9 +101,11 @@ pub(crate) fn module() -> Module {
                 demand,
                 lower_band,
                 upper_band,
+                lower_bound,
                 upper_bound,
                 output,
                 raise,
+                cut,
             };
             setup.add_process(Process {
                 name: "inventory_pricing".to_string(),
@@ -125,9 +127,11 @@ struct Rule {
     demand: String,
     lower_band: i64,
     upper_band: i64,
+    lower_bound: i64,
     upper_bound: i64,
     output: i64,
     raise: Setting,
+    cut: Setting,
 }
 
 /// A firm whose stock is below `lower_band_ppm` of its demand adds a vacancy and may raise its
@@ -139,20 +143,26 @@ fn step(tick: &mut Tick<'_>, rule: &Rule) -> Result<(), Failure> {
     for id in active(&tx, &rule.firm) {
         let stock = i128::from(tx.stock(id, &rule.good)?);
         let expected = i128::from(integer(&tx, id, &rule.demand)?);
+        let (price, wage) = (integer(&tx, id, "price")?, integer(&tx, id, "wage")?);
+        // What a worker's output sells for in a period, in parts per million, against its wage.
+        let revenue_ppm = i128::from(price) * i128::from(rule.output) * 1_000_000;
         if stock * 1_000_000 < i128::from(rule.lower_band) * expected {
             let vacancies = integer(&tx, id, "vacancies")?
                 .checked_add(1)
                 .ok_or(OVERFLOW)?;
             set_whole(&mut tx, id, "vacancies", vacancies)?;
-            let (price, wage) = (integer(&tx, id, "price")?, integer(&tx, id, "wage")?);
-            let cost = i128::from(price) * i128::from(rule.output) * 1_000_000;
-            if cost < i128::from(rule.upper_bound) * i128::from(wage) {
+            if revenue_ppm < i128::from(rule.upper_bound) * i128::from(wage) {
                 let max = rule.raise.of(&tx, id)?;
                 let k = maths::draw_ppm(&mut steps.for_entity(id), max)?;
                 set_whole(&mut tx, id, "price", maths::step(price, k, true)?)?;
             }
         }
         if stock * 1_000_000 > i128::from(rule.upper_band) * expected {
+            if revenue_ppm > i128::from(rule.lower_bound) * i128::from(wage) {
+                let max = rule.cut.of(&tx, id)?;
+                let k = maths::draw_ppm(&mut steps.for_entity(id), max)?;
+                set_whole(&mut tx, id, "price", maths::step(price, k, false)?.max(1))?;
+            }
             let staff: Vec<_> = active(&tx, &rule.worker)
                 .into_iter()
                 .filter(|w| {
