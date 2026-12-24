@@ -1,6 +1,6 @@
 # 63: Sequential daily purchases with a stop threshold
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (transactions)
 **Blocked by:** 40, 54
 **SRS:** 9.1, 9.2, 7.3
@@ -22,13 +22,13 @@ Build an opt-in market mode:
 
 ## Acceptance criteria
 
-- [ ] Plan 10, sellers with stock 4, 4 and 10 visited in that order, s = 95: the buyer gets 4, 4, 2 and stops.
-- [ ] With s = 95 and plan 20, a buyer who gets 19 from the first seller stops there; one who gets 18 visits the next.
-- [ ] A buyer with money for 3 units requests 3, and the record says 3.
-- [ ] Unmet demand lapses at the end of the tick.
-- [ ] With the eating option, a buyer holds no goods after the tick, and goods are conserved once consumption is counted.
-- [ ] Every buyer's mean position in the order is uniform within a binomial interval.
-- [ ] Goods and money are conserved and runs are deterministic. Existing market fixtures are unchanged.
+- [x] Plan 10, sellers with stock 4, 4 and 10 visited in that order, s = 95: the buyer gets 4, 4, 2 and stops.
+- [x] With s = 95 and plan 20, a buyer who gets 19 from the first seller stops there; one who gets 18 visits the next.
+- [x] A buyer with money for 3 units requests 3, and the record says 3.
+- [x] Unmet demand lapses at the end of the tick.
+- [x] With the eating option, a buyer holds no goods after the tick, and goods are conserved once consumption is counted.
+- [x] Every buyer's mean position in the order is uniform within a binomial interval.
+- [x] Goods and money are conserved and runs are deterministic. Existing market fixtures are unchanged.
 
 ## Decisions
 
