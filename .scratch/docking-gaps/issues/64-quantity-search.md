@@ -34,6 +34,15 @@ Ticket 40 samples k sellers and switches on a price gap. Lengnick rewires one li
 
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 7 and N13 (2026-12-20), on the user's request.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
+3. Interface, set by the Master at delivery (2026-12-24). All new parameters of `adjusting_prices` default to null, so existing manifests do not change.
+   - `price_search_ppm` (0 to 1,000,000; needs `link`): ψ_Price. When set, it replaces ticket 40's switch step: with this chance (ticket 55 `chance`, out of 1,000,000), the household draws one known link uniformly and one unknown active seller in proportion to `search_weight`, and moves the link if 100·p_new ≤ (100 − `switch_percent`)·p_old. Refused together with `switch_ppm`.
+   - `switch_percent` (0 to 100, 0 if absent; needs `price_search_ppm`): ξ.
+   - `quantity_search_ppm` (0 to 1,000,000; needs `shortfall`): ψ_Quant. Reads the link `shortfall` record as it stands before the day's market (the previous tick's record), only on links whose seller is active and was not rewritten earlier the same tick.
+   - `search_weight` (optional, a whole-number producer property, 0 or more; needs `price_search_ppm` or `quantity_search_ppm`): the weight of the proportional draws. Absent: uniform.
+   - `uniform_replacement` (true or false; needs `quantity_search_ppm`): quantity search's replacement is drawn uniformly even with `search_weight` (S10).
+   - `fallbacks` (optional, a mutable whole-number household property; needs `search_weight`): increased by 1 each time a weighted draw falls back to uniform because every weight is 0 (N5).
+   - Order within a tick: top-up, price search, quantity search. Draws are keyed by household on the stream `search`, on splits distinct from ticket 40's, so the order of households does not matter.
+   - Search runs every tick the market runs, as ticket 40's does. A monthly cadence for Lengnick is out of scope here.
 
 ## Progress
 
