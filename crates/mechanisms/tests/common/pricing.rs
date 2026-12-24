@@ -5,6 +5,7 @@ use econlab_kernel::Value;
 use econlab_model::{EntityGroup, Manifest};
 
 use super::employment::employment_manifest;
+use super::population::id;
 use super::uses;
 use super::wages::{text, whole};
 
@@ -22,6 +23,11 @@ pub struct Firm {
 /// These firms (entity 0 onwards), each with expected demand `DEMAND` and `vacancies` 0, running
 /// `inventory_pricing` monthly with Lengnick's bands and bounds and no price step.
 pub fn world(firms: &[Firm]) -> Manifest {
+    world_with_workers(firms, &[])
+}
+
+/// Like `world`, with one worker (after the firms) linked to each firm number in `employers`.
+pub fn world_with_workers(firms: &[Firm], employers: &[u64]) -> Manifest {
     let mut manifest = employment_manifest(WAGE, 1_000, &[]);
     manifest.modules.retain(|module| module.id != "employment");
     let kind = manifest
@@ -48,6 +54,20 @@ pub fn world(firms: &[Firm]) -> Manifest {
             stocks: vec![("bread".to_string(), firm.inventory)],
         })
         .collect();
+    for employer in employers {
+        manifest.initial.push(EntityGroup {
+            entity_type: "worker".to_string(),
+            count: 1,
+            values: vec![
+                ("hours".to_string(), Value::Integer(8).into()),
+                (
+                    "employer".to_string(),
+                    Value::Reference(id(*employer)).into(),
+                ),
+            ],
+            stocks: vec![],
+        });
+    }
     let mut module = uses("inventory_pricing");
     module.parameters = vec![
         text("worker", "worker"),
