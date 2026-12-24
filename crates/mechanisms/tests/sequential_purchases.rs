@@ -349,7 +349,7 @@ fn a_plan_of_7_thirds_over_a_week_of_4_days_is_split_with_one_phase_draw_per_hou
         let mut model = Model::start(weekly(seed), &market_modules()).unwrap();
         let buyers = common::of_type(model.world(), "household");
         assert_eq!(buyers.len(), 3);
-        let mut held = vec![0; 3];
+        let mut held = [0; 3];
         let mut days = vec![vec![]; 3];
         for _ in 0..3 * T {
             model.step().unwrap();
@@ -374,4 +374,68 @@ fn a_plan_of_7_thirds_over_a_week_of_4_days_is_split_with_one_phase_draw_per_hou
             }
         }
     }
+}
+
+/// A test module that gives bakery 1 100 loaves at the start of day 2.
+fn restocking_on_day_two() -> econlab_model::Module {
+    common::module("top_up", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("top_up", "demographics", |tick| {
+            if tick.number() == 2 {
+                let mut tx = tick.begin("top_up", None, &[], &[])?;
+                tx.add(common::population::id(1), "bread", 100)?;
+                common::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn demand_a_buyer_could_not_meet_on_day_1_lapses_and_is_not_bought_on_day_2() {
+    for seed in 0..8 {
+        // Plan 3 a day; bakery 1 holds 2 on day 1 and is topped up on day 2.
+        let mut manifest = shopping(3, [2, 0, 0], 100, seed, true);
+        manifest.modules.push(common::uses("top_up"));
+        let mut modules = market_modules();
+        modules.push(restocking_on_day_two());
+        let mut model = Model::start(manifest, &modules).unwrap();
+        let buyer = common::population::id(0);
+        model.step().unwrap();
+        assert_eq!(model.world().stock(buyer, "bread"), Ok(2), "seed {seed}");
+        model.step().unwrap();
+        // Day 2 buys its own 3, not 3 plus the 1 missed on day 1.
+        assert_eq!(model.world().stock(buyer, "bread"), Ok(5), "seed {seed}");
+        assert_eq!(common::money_of(model.world(), buyer), 75, "seed {seed}");
+    }
+}
+
+#[test]
+fn with_replacement_a_buyer_can_visit_the_same_seller_twice_in_a_day_and_without_it_never() {
+    // Plan 10 against three sellers holding 1 each, 100 money (it affords 20), two visits. A
+    // visit to a distinct second seller asks 9 after buying 1 at the first (10 and 9 in the
+    // records); a second visit to the same, now empty, seller asks 9 again: 19 on one seller.
+    let mut repeated = [0, 0];
+    for seed in 0..24 {
+        for (with, count) in [(false, 0), (true, 1)] {
+            let mut manifest = asking([1, 1, 1], seed, true);
+            let used = "adjusting_prices";
+            set_parameter(&mut manifest, used, "visits", Value::Integer(2));
+            set_parameter(&mut manifest, used, "replacement", Value::Boolean(with));
+            manifest.initial[0]
+                .values
+                .retain(|(name, _)| name != "money");
+            manifest.initial[0]
+                .values
+                .push(("money".to_string(), Value::Integer(100).into()));
+            let mut model = Model::start(manifest, &market_modules()).unwrap();
+            model.step().unwrap();
+            let found = asked(&model);
+            let again = found.contains(&19);
+            assert!(again || found.iter().sum::<i64>() == 19, "{found:?}");
+            repeated[count] += usize::from(again);
+        }
+    }
+    assert_eq!(repeated[0], 0, "no repeat without replacement");
+    assert!(repeated[1] > 0, "a repeat with replacement in 24 seeds");
 }
