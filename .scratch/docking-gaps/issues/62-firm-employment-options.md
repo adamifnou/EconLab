@@ -51,3 +51,4 @@ All options. Defaults reproduce ticket 39 exactly.
    - **Decision** (the existing `planning` process). Below the band with `target`: unless `one_vacancy` is set and a vacancy is already open, raise L* by 1 and set vacancies to max(0, L* − l_f). Above the band with `marked`: set `marked` to the drawn worker instead of unlinking it. With neither option, it behaves as in ticket 39.
 
 ## Progress
+- B1: `target` starts at l_f on the first period start; a hire decision raises it by 1 and opens one vacancy.

@@ -1,6 +1,6 @@
 //! A firm sets its price, hiring and firing by its stock of its good against its expected demand.
 
-use econlab_kernel::{Process, Tick, Value, ValueType};
+use econlab_kernel::{EntityId, Process, Tick, Value, ValueType, World};
 use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
@@ -35,6 +35,7 @@ pub(crate) fn module() -> Module {
             text_parameter("demand"),
             text_parameter("every"),
             optional_text_parameter("at"),
+            optional_text_parameter("target"),
             whole_parameter("lower_band_ppm", 0, None),
             whole_parameter("upper_band_ppm", 0, None),
             whole_parameter("lower_bound_ppm", 0, None),
@@ -89,15 +90,14 @@ pub(crate) fn module() -> Module {
                     .map_err(|why| format!("cut_ppm: {why}"))?,
                 Setting::Same(_) => {}
             }
+            let target = optional_text(setup, "target");
             let world = setup.world();
             check::entity_type(world, &worker, &[], &[])?;
             check::reference(world, &worker, "employer")?;
-            check::entity_type(
-                world,
-                &firm,
-                &[&demand, "vacancies", "price", "wage"],
-                &["vacancies", "price"],
-            )?;
+            let (mut used, mut set) = (vec![demand.as_str(), "vacancies", "price", "wage"], vec!["vacancies", "price"]);
+            used.extend(target.as_deref());
+            set.extend(target.as_deref());
+            check::entity_type(world, &firm, &used, &set)?;
             check::resource(world, &good)?;
             setup
                 .ticks(&every)
@@ -115,7 +115,18 @@ pub(crate) fn module() -> Module {
                 output,
                 raise,
                 cut,
+                target,
             };
+            if let Some(target) = rule.target.clone() {
+                let (worker, firm) = (rule.worker.clone(), rule.firm.clone());
+                setup.add_process(Process {
+                    name: "inventory_pricing_refresh".to_string(),
+                    phase: "information".to_string(),
+                    every: every.clone(),
+                    offset,
+                    run: Box::new(move |tick| refresh(tick, &worker, &firm, &target)),
+                });
+            }
             setup.add_process(Process {
                 name: "inventory_pricing".to_string(),
                 phase: "planning".to_string(),
@@ -141,6 +152,35 @@ struct Rule {
     output: i64,
     raise: Setting,
     cut: Setting,
+    target: Option<String>,
+}
+
+/// The active workers whose employer is the firm.
+fn staff(world: &World, worker: &str, firm: EntityId) -> Vec<EntityId> {
+    active(world, worker)
+        .into_iter()
+        .filter(|w| {
+            world
+                .property(*w, "employer")
+                .is_ok_and(|e| e == Value::Reference(firm))
+        })
+        .collect()
+}
+
+/// Opens each firm's vacancies up to its target; the run's first period start sets the target to
+/// its workers.
+fn refresh(tick: &mut Tick<'_>, worker: &str, firm: &str, target: &str) -> Result<(), Failure> {
+    let first = tick.number() == 1;
+    let mut tx = tick.begin("inventory_pricing_refresh", None, &[], &[])?;
+    for id in active(&tx, firm) {
+        let workers = i64::try_from(staff(&tx, worker, id).len()).map_err(|_| OVERFLOW)?;
+        if first {
+            set_whole(&mut tx, id, target, workers)?;
+        }
+        let open = integer(&tx, id, target)?.saturating_sub(workers).max(0);
+        set_whole(&mut tx, id, "vacancies", open)?;
+    }
+    commit(tx)
 }
 
 /// A firm below its lower band adds a vacancy and may raise its price; one above its upper band
@@ -158,9 +198,18 @@ fn step(tick: &mut Tick<'_>, rule: &Rule) -> Result<(), Failure> {
             .checked_mul(1_000_000)
             .ok_or(OVERFLOW)?;
         if stock * 1_000_000 < i128::from(rule.lower_band) * expected {
-            let vacancies = integer(&tx, id, "vacancies")?
-                .checked_add(1)
-                .ok_or(OVERFLOW)?;
+            let vacancies = match &rule.target {
+                Some(target) => {
+                    let goal = integer(&tx, id, target)?.checked_add(1).ok_or(OVERFLOW)?;
+                    set_whole(&mut tx, id, target, goal)?;
+                    let workers =
+                        i64::try_from(staff(&tx, &rule.worker, id).len()).map_err(|_| OVERFLOW)?;
+                    (goal - workers).max(0)
+                }
+                None => integer(&tx, id, "vacancies")?
+                    .checked_add(1)
+                    .ok_or(OVERFLOW)?,
+            };
             set_whole(&mut tx, id, "vacancies", vacancies)?;
             if revenue_ppm < i128::from(rule.upper_bound) * i128::from(wage) {
                 let max = rule.raise.of(&tx, id)?;
@@ -174,13 +223,7 @@ fn step(tick: &mut Tick<'_>, rule: &Rule) -> Result<(), Failure> {
                 let k = maths::draw_ppm(&mut steps.for_entity(id), max)?;
                 set_whole(&mut tx, id, "price", maths::step(price, k, false)?)?;
             }
-            let staff: Vec<_> = active(&tx, &rule.worker)
-                .into_iter()
-                .filter(|w| {
-                    tx.property(*w, "employer")
-                        .is_ok_and(|e| e == Value::Reference(id))
-                })
-                .collect();
+            let staff = staff(&tx, &rule.worker, id);
             if !staff.is_empty() {
                 let last = i64::try_from(staff.len() - 1).map_err(|_| OVERFLOW)?;
                 let pick = fire.for_entity(id).between(0, last)?;
