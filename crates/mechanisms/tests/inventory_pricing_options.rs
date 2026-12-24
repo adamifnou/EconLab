@@ -610,3 +610,31 @@ fn install_refuses_bad_option_parameters() {
     }
     assert!(accepted.is_empty(), "accepted: {accepted:?}");
 }
+
+#[test]
+fn without_marked_an_immediate_fire_lowers_the_target_at_once_and_opens_no_vacancy() {
+    // Firm 0 (i = 101, above the band) has two workers and L* = 2 at the start. After tick 1 its
+    // demand rises to 101, so it is inside the band in period 2.
+    let mut manifest = target_world();
+    manifest.initial[0].stocks = vec![("bread".to_string(), 101)];
+    manifest.modules.push(uses("shrink"));
+    let shrink = module("shrink", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("shrink", "settlement", |tick| {
+            if tick.number() == 1 {
+                let mut tx = tick.begin("shrink", None, &[], &[])?;
+                tx.set_property(id(0), "demand", Value::Integer(101))?;
+                tx.commit()?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    });
+    let mut modules = catalogue();
+    modules.push(shrink);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    assert_eq!(model.step_days(1).1, None);
+    assert_eq!(number(model.world(), id(0), "target"), 1, "L* fell at once");
+    assert_eq!(model.step_days(MONTH as u32).1, None);
+    assert_eq!(number(model.world(), id(0), "vacancies"), 0, "period 2");
+    assert_eq!(number(model.world(), id(0), "target"), 1, "period 2");
+}
