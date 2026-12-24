@@ -439,3 +439,63 @@ fn with_replacement_a_buyer_can_visit_the_same_seller_twice_in_a_day_and_without
     assert_eq!(repeated[0], 0, "no repeat without replacement");
     assert!(repeated[1] > 0, "a repeat with replacement in 24 seeds");
 }
+
+/// Total bread removed from this entity in the events of kind "consume".
+fn consumed(events: &[econlab_kernel::Event], who: econlab_kernel::EntityId) -> i64 {
+    events
+        .iter()
+        .filter(|event| event.info.kind == "consume")
+        .flat_map(|event| event.changes.iter())
+        .map(|change| match change {
+            econlab_kernel::Change::Removed {
+                entity,
+                resource,
+                amount,
+            } if *entity == who && resource == "bread" => *amount,
+            _ => 0,
+        })
+        .sum()
+}
+
+#[test]
+fn with_eat_the_goods_bought_are_consumed_each_tick_and_goods_are_conserved() {
+    // Plan 4 a day from a bakery holding 100 (the others none); the buyer starts with 2 loaves
+    // of its own, which are not bought and so not eaten.
+    let buyer = common::population::id(0);
+    for seed in 0..4 {
+        for eating in [false, true] {
+            let mut manifest = shopping(4, [100, 0, 0], 100, seed, true);
+            manifest.initial[0].stocks = vec![("bread".to_string(), 2)];
+            if eating {
+                set_parameter(
+                    &mut manifest,
+                    "adjusting_prices",
+                    "eat",
+                    Value::Boolean(true),
+                );
+            }
+            let mut model = Model::start(manifest, &market_modules()).unwrap();
+            let mut eaten = 0;
+            for day in 1..=3 {
+                model.step().unwrap();
+                let events = model.take_events();
+                eaten += consumed(&events, buyer);
+                let world = model.world();
+                let held: i64 = common::of_type(world, "household")
+                    .into_iter()
+                    .chain(common::of_type(world, "bakery"))
+                    .map(|id| world.stock(id, "bread").unwrap())
+                    .sum();
+                let row = format!("eating {eating}, seed {seed}, day {day}");
+                assert_eq!(held + eaten, 102, "{row}");
+                let want = if eating {
+                    (2, 4 * day)
+                } else {
+                    (2 + 4 * day, 0)
+                };
+                assert_eq!(world.stock(buyer, "bread"), Ok(want.0), "{row}");
+                assert_eq!(eaten, want.1, "{row}");
+            }
+        }
+    }
+}
