@@ -40,7 +40,7 @@ fn target_world() -> Manifest {
 
 #[test]
 fn with_a_target_the_first_period_start_sets_it_to_the_workers_and_a_hire_decision_raises_it_by_one()
-{
+ {
     let mut model = Model::start(target_world(), &catalogue()).unwrap();
     assert_eq!(model.step_days(1).1, None);
     assert_eq!(number(model.world(), id(0), "target"), 3, "L* = l_f + 1");
@@ -113,7 +113,11 @@ fn a_quit_raises_vacancies_by_one_at_the_next_period_start_and_leaves_the_target
     let mut model = Model::start(manifest, &modules).unwrap();
     assert_eq!(model.step_days(MONTH as u32).1, None);
     assert_eq!(number(model.world(), id(0), "vacancies"), 0, "period 1");
-    assert_eq!(number(model.world(), id(0), "target"), 2, "L* = l_f at start");
+    assert_eq!(
+        number(model.world(), id(0), "target"),
+        2,
+        "L* = l_f at start"
+    );
     assert_eq!(model.step_days(1).1, None);
     assert_eq!(number(model.world(), id(0), "vacancies"), 1, "period 2");
     assert_eq!(number(model.world(), id(0), "target"), 2, "L* unchanged");
@@ -247,7 +251,11 @@ fn a_fire_decision_marks_a_worker_who_is_paid_this_period_and_is_unlinked_at_the
 
     assert_eq!(model.step_days(MONTH as u32 - 1).1, None);
     for worker in [marked, other] {
-        assert_eq!(number(model.world(), worker, "money"), WAGE, "paid at period 1's end");
+        assert_eq!(
+            number(model.world(), worker, "money"),
+            WAGE,
+            "paid at period 1's end"
+        );
     }
 
     assert_eq!(model.step_days(1).1, None);
@@ -292,8 +300,15 @@ fn a_marked_worker_who_quits_before_the_cut_costs_a_target_step_and_opens_no_vac
     };
     let other = if marked == id(1) { id(2) } else { id(1) };
     assert_eq!(model.step_days(4).1, None);
-    assert_eq!(model.world().property(marked, "employer").unwrap(), Value::Null);
-    assert_eq!(number(model.world(), id(0), "target"), 2, "L* unchanged by the quit until the next start");
+    assert_eq!(
+        model.world().property(marked, "employer").unwrap(),
+        Value::Null
+    );
+    assert_eq!(
+        number(model.world(), id(0), "target"),
+        2,
+        "L* unchanged by the quit until the next start"
+    );
     assert_eq!(model.step_days(MONTH as u32 - 4).1, None);
     let read = |entity, name: &str| model.world().property(entity, name).unwrap();
     assert_eq!(number(model.world(), id(0), "target"), 1, "L* fell by 1");
@@ -343,7 +358,11 @@ fn a_firm_makes_at_most_one_decision_a_period_never_a_hire_and_a_fire_together()
         let (target, marked) = state(&model);
         let rise = target - last_target;
         assert!(rise <= 1, "period {}: L* rose by {rise}", period + 1);
-        assert!(!(rise == 1 && marked), "period {}: a hire and a fire", period + 1);
+        assert!(
+            !(rise == 1 && marked),
+            "period {}: a hire and a fire",
+            period + 1
+        );
         rises += i64::from(rise == 1);
         marks += i64::from(marked);
         last_target = target;
@@ -392,7 +411,12 @@ fn with_adopt_ppm_three_quarters_about_three_quarters_of_called_for_price_change
             .push(("wage".to_string(), Value::Integer(6_300_000_000_000).into()));
     }
     for (name, value) in [("raise_ppm", 1_000_000), ("adopt_ppm", 750_000)] {
-        common::set_parameter(&mut manifest, "inventory_pricing", name, Value::Integer(value));
+        common::set_parameter(
+            &mut manifest,
+            "inventory_pricing",
+            name,
+            Value::Integer(value),
+        );
     }
     let mut model = Model::start(manifest, &catalogue()).unwrap();
     assert_eq!(model.step_days(1).1, None);
@@ -462,8 +486,16 @@ fn a_vacancy_opened_on_a_periods_first_tick_raises_the_wage_of_the_next_period_n
     modules.push(swing_module());
     let mut model = Model::start(manifest, &modules).unwrap();
     assert_eq!(model.step_days(22).1, None);
-    assert_eq!(number(model.world(), id(0), "vacancies"), 1, "hire decision");
-    assert_eq!(number(model.world(), id(0), "wage"), WAGE, "same-tick vacancy");
+    assert_eq!(
+        number(model.world(), id(0), "vacancies"),
+        1,
+        "hire decision"
+    );
+    assert_eq!(
+        number(model.world(), id(0), "wage"),
+        WAGE,
+        "same-tick vacancy"
+    );
     assert_eq!(model.step_days(MONTH as u32).1, None);
     assert!(number(model.world(), id(0), "wage") > WAGE, "next period");
 }
@@ -499,7 +531,10 @@ fn a_run_with_every_option_on_repeats_and_resumes_from_a_checkpoint_across_a_pen
     // Period 3 starts on tick 43 with the firm above its band: a worker is marked, not yet cut.
     let mut first = Model::start(all_options(), &modules).unwrap();
     assert_eq!(first.step_days(43).1, None);
-    assert_ne!(first.world().property(id(0), "marked").unwrap(), Value::Null);
+    assert_ne!(
+        first.world().property(id(0), "marked").unwrap(),
+        Value::Null
+    );
     let text = first.save().unwrap();
     let mut loaded = Model::load(&text, &modules).unwrap();
     loaded.take_events();
@@ -527,13 +562,22 @@ fn install_refuses_bad_option_parameters() {
     }
     let cases: [(&str, Edit); 9] = [
         ("one_vacancy without target", |m| {
-            let firms = [Firm { inventory: 24, price: 115 }];
+            let firms = [Firm {
+                inventory: 24,
+                price: 115,
+            }];
             *m = world_with_workers(&firms, &[0]);
             set(m, "one_vacancy", Value::Boolean(true));
         }),
-        ("target missing", |m| set(m, "target", Value::String("nope".into()))),
+        ("target missing", |m| {
+            set(m, "target", Value::String("nope".into()))
+        }),
         ("target not whole", |m| {
-            let kind = m.entity_types.iter_mut().find(|t| t.name == "firm").unwrap();
+            let kind = m
+                .entity_types
+                .iter_mut()
+                .find(|t| t.name == "firm")
+                .unwrap();
             let mut flag = kind.properties[0].clone();
             flag.name = "flag".to_string();
             flag.value_type = econlab_kernel::ValueType::Boolean;
@@ -542,11 +586,19 @@ fn install_refuses_bad_option_parameters() {
             set(m, "target", Value::String("flag".into()));
         }),
         ("target immutable", |m| frozen(m, "target")),
-        ("marked missing", |m| set(m, "marked", Value::String("nope".into()))),
-        ("marked not a reference", |m| set(m, "marked", Value::String("money".into()))),
+        ("marked missing", |m| {
+            set(m, "marked", Value::String("nope".into()))
+        }),
+        ("marked not a reference", |m| {
+            set(m, "marked", Value::String("money".into()))
+        }),
         ("marked immutable", |m| frozen(m, "marked")),
-        ("adopt_ppm above 1,000,000", |m| set(m, "adopt_ppm", Value::Integer(1_000_001))),
-        ("adopt_ppm below 0", |m| set(m, "adopt_ppm", Value::Integer(-1))),
+        ("adopt_ppm above 1,000,000", |m| {
+            set(m, "adopt_ppm", Value::Integer(1_000_001))
+        }),
+        ("adopt_ppm below 0", |m| {
+            set(m, "adopt_ppm", Value::Integer(-1))
+        }),
     ];
     let mut accepted = vec![];
     for (label, edit) in cases {
