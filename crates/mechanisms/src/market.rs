@@ -259,10 +259,7 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
             let links = known.get(&buyers[b]).map_or(&[][..], Vec::as_slice);
             let mine: Vec<EntityId> = links.iter().map(|l| l.1).collect();
             // Each stop is (seller, its price, its place in `sellers` if it has stock).
-            let mut route: Vec<(EntityId, i64, Option<usize>)> = (0..sellers.len())
-                .filter(|at| mine.contains(&sellers[*at].1))
-                .map(|at| (sellers[at].1, sellers[at].0, Some(at)))
-                .collect();
+            let mut route: Vec<(EntityId, i64, Option<usize>)> = vec![];
             let mut day = 0;
             if let Some(sequence) = sequence {
                 // Each known active seller once, in a fresh shuffle: a seller with nothing
@@ -279,7 +276,6 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
                     draw.shuffle(&mut visited);
                     visited.truncate(sequence.visits);
                 }
-                route = vec![];
                 for id in visited {
                     let at = sellers.iter().position(|s| s.1 == id);
                     let price = match (at, price) {
@@ -291,6 +287,13 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
                 }
                 day = sequence.today(tick, buyers[b])?;
                 left[b] = day;
+            } else {
+                // Cheapest first.
+                route.extend(
+                    (0..sellers.len())
+                        .filter(|at| mine.contains(&sellers[*at].1))
+                        .map(|at| (sellers[at].1, sellers[at].0, Some(at))),
+                );
             }
             for (id, price, at) in route {
                 if let Some(sequence) = sequence
@@ -301,9 +304,11 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
                 }
                 let ask = (cash[b] / price).min(left[b]);
                 let amount = at.map_or(0, |at| ask.min(sellers[at].2 - sold[at]));
-                *asked.entry(id).or_default() += ask;
+                let total = asked.entry(id).or_default();
+                *total = total.checked_add(ask).ok_or(OVERFLOW)?;
                 if let Some(link) = links.iter().find(|l| l.1 == id) {
-                    *short.entry(link.0).or_default() += ask - amount;
+                    let total = short.entry(link.0).or_default();
+                    *total = total.checked_add(ask - amount).ok_or(OVERFLOW)?;
                 }
                 // A seller with nothing in stock was asked but cannot supply.
                 let Some(at) = at else { continue };
