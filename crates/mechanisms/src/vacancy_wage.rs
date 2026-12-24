@@ -38,7 +38,7 @@ pub(crate) fn module() -> Module {
             information: "Each firm sees only its own wage, vacancies and full_periods.".to_string(),
             randomness: "Uses one stream, `step`, with one draw for each firm that raises or cuts, keyed by the firm so results do not depend on visiting order.".to_string(),
             failure: "Refuses to install if `at` is omitted, null or `end`, `gamma` is below 1, `delta_ppm` is outside 0 to 1,000,000, the type is missing, or it lacks a whole-number `wage`, `full_periods` (both writable) or `vacancies`. Stops the run with an error if an amount overflows.".to_string(),
-            rule: "Nothing happens in the run's first period. At each later period's `start`, each active firm with at least one vacancy draws k from 0 to δ and raises its wage w to w plus w times k divided by 1,000,000, rounded down; its full_periods return to 0, restarting the count. A firm with no vacancy adds 1 to its full_periods, and once that reaches γ it draws k from 0 to δ and cuts its wage to w minus w times k divided by 1,000,000, rounded down, but at least 1. Without `reset` the count keeps growing, so a firm cuts in each period from the γth on until a vacancy opens (a sliding window). With `reset` true each cut sets full_periods back to 0, so a firm cuts every γ full periods (sensitivity run S6). With employment's `cut` = `period` it may be listed before or after employment.".to_string(),
+            rule: "Nothing happens in the run's first period. At each later period's `start`, each active firm with at least one vacancy draws k from 0 to δ and raises its wage w to w plus w times k divided by 1,000,000, rounded down; its full_periods return to 0, restarting the count. A firm with no vacancy adds 1 to its full_periods, and once that reaches γ it draws k from 0 to δ and cuts its wage to w minus w times k divided by 1,000,000, rounded down, but at least 1. Without `reset` the count keeps growing, so a firm cuts in each period from the γth on until a vacancy opens (a sliding window). With `reset` true each cut sets full_periods back to 0, so a firm cuts every γ full periods (sensitivity run S6). It may be listed before or after employment.".to_string(),
             source: "Lengnick, M. (2013), \"Agent-based macroeconomics: A baseline model\", Journal of Economic Behavior & Organization 86, eq. 5, pp.106-107; the whole-number rounding is EconLab design.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "A firm decides to offer a higher wage when it has a vacancy and a lower one after γ full periods.".to_string()),
@@ -48,7 +48,7 @@ pub(crate) fn module() -> Module {
         },
         install: |setup| {
             setup.declare_events(&["vacancy_wage"]);
-            // Refuses text other than start or end; only start is accepted, so its offset is not used.
+            // Names any `at` other than start or end in its refusal; the offset itself is not used.
             period_offset(setup)?;
             if optional_text(setup, "at").as_deref() != Some("start") {
                 return Err("set at = start: wages are set on a period's first tick, so null and end are refused".into());
