@@ -60,12 +60,20 @@ fn it_refuses_a_missing_type_or_property_an_immutable_mean_and_an_every_not_in_t
         |m| text(m, "every", "fortnight"),
         "fortnight",
     );
-    assert_refused(
-        "every omitted",
-        |m| {
-            let used = m.modules.iter_mut().find(|used| used.id == MODULE).unwrap();
-            used.parameters.retain(|(name, _)| name != "every");
-        },
-        "every",
-    );
+    let mut manifest = manifest_with_prices(&[10, 11]);
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == MODULE)
+        .unwrap();
+    used.parameters.retain(|(name, _)| name != "every");
+    match Model::start(manifest, &catalogue()) {
+        Err(ManifestError::MissingParameter { module, parameter }) => {
+            assert_eq!((module.as_str(), parameter.as_str()), (MODULE, "every"));
+        }
+        other => panic!(
+            "every omitted: expected MissingParameter, got {:?}",
+            other.err()
+        ),
+    }
 }
