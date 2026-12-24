@@ -288,7 +288,7 @@ None beyond the manifest.
 
 **Randomness.** Uses the stream `rationing` to decide by chance who is rationed on the long side of each price group, and, with `link`, the stream `search`, keyed by household, to pick the sellers a household links to.
 
-**Failure.** Refuses to install if a type or property is missing, a needed interface is not provided, or the money parameter names a property the module sets. Stops the run with an error if an amount overflows.
+**Failure.** Refuses to install if a type or property is missing, a needed interface is not provided, the money parameter names a property the module sets, or `known` or `switch_ppm` is given without `link`, or the link type lacks a mutable optional Reference `buyer` or `seller`. Stops the run with an error if an amount overflows.
 
 **Rule.** With `link`, before trade each household with fewer than `known` links to active sellers gets new links to distinct sellers it does not know until it has `known` or knows every active seller; then each household draws one unknown active seller and one known seller and moves that link to the new seller if new price x 1,000,000 < old price x (1,000,000 - `switch_ppm`); households are then served one at a time in a random order, new each day, each buying from its linked sellers, cheapest first (ties by identifier), instead of the price groups below. Each seller sets its own price. Sellers with something to offer are grouped by price and trade from the cheapest group up; within a group the longer side is rationed by chance. After the market, a seller that sold out raises its price by its percentage and one that did not lowers it (never below 1); sellers with nothing to offer keep their price.
 

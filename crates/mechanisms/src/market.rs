@@ -338,6 +338,12 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     let link = optional_text(setup, "link");
     if link.is_some() {
         setup.declare_events(&["search"]);
+    } else {
+        for name in ["known", "switch_ppm"] {
+            if matches!(setup.parameter(name), Some(value) if *value != Value::Null) {
+                return Err(format!("parameter {name} needs the parameter link").into());
+            }
+        }
     }
     let others = wage.into_iter().chain(price).chain(["wanted"]);
     for set_by_module in others.chain(hiring.as_deref()) {

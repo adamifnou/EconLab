@@ -43,6 +43,8 @@ Buyers see a keyed random sample of k sellers (k per agent) and keep a set of kn
 - G3: buyers are served in a new keyed random order each day (stream `service`).
 - G4: each day a household compares one unknown and one known seller and rewrites the link past `switch_ppm`.
 - G5: new links are active; a link to a closed seller is rewritten to a new active seller; newcomers get k links. (Dead links beyond available sellers remain: review item.)
+- G6: install refuses bad link types, missing or out-of-range `known`, `switch_ppm` above 1,000,000, and `known` or `switch_ppm` without `link`.
+- G7: a search run resumes from a checkpoint unchanged (passed at once).
 
 ## Comments
 
