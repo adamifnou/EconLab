@@ -269,7 +269,7 @@ None beyond the manifest.
 
 **Inputs.** As posted_prices, plus each household's wage and each producer's price, and the percentage each moves by. Optional `link` names a link entity type with mutable optional Reference properties `buyer` and `seller`, and `known` (whole, at least 1, per agent) is how many sellers each household keeps links to; `switch_ppm` (0 to 1,000,000, 0 if absent) is how far below its known seller's price, in parts per million, an unknown seller's price must be for a household to switch.
 
-**Outputs.** Labour and the good traded for money, and each seller's own wage or price moved after the market.
+**Outputs.** Labour and the good traded for money, and each seller's own wage or price moved after the market. With `link`, link entities, created with status Active, and the `seller` of an existing link rewritten when a household replaces or switches a seller.
 
 **Constraints.** Money is conserved. A price never falls below 1. Each seller changes its price by a percentage from 0 to 100.
 
@@ -279,7 +279,7 @@ None beyond the manifest.
 
 **Failure.** Refuses to install if a type or property is missing, a needed interface is not provided, the money parameter names a property the module sets, or `known` or `switch_ppm` is given without `link`, or the link type lacks a mutable optional Reference `buyer` or `seller`. Stops the run with an error if an amount overflows.
 
-**Rule.** With `link`, before trade each household with fewer than `known` links to active sellers gets new links to distinct sellers it does not know until it has `known` or knows every active seller; then each household draws one unknown active seller and one known seller and moves that link to the new seller if new price x 1,000,000 < old price x (1,000,000 - `switch_ppm`); households are then served one at a time in a random order, new each day, each buying from its linked sellers, cheapest first (ties by identifier), instead of the price groups below. Each seller sets its own price. Sellers with something to offer are grouped by price and trade from the cheapest group up; within a group the longer side is rationed by chance. After the market, a seller that sold out raises its price by its percentage and one that did not lowers it (never below 1); sellers with nothing to offer keep their price.
+**Rule.** With `link`, before trade each household with fewer than `known` links to active sellers gets new links to distinct sellers it does not know until it has `known` or knows every active seller (links to closed sellers are reused, their `seller` rewritten, before new links are created); then each household draws one unknown active seller and one known seller and moves that link to the new seller if new price x 1,000,000 < old price x (1,000,000 - `switch_ppm`); households are then served one at a time in a random order, new each day, each buying from its linked sellers, cheapest first (ties by identifier), instead of the price groups below. Each seller sets its own price. Sellers with something to offer are grouped by price and trade from the cheapest group up; within a group the longer side is rationed by chance. After the market, a seller that sold out raises its price by its percentage and one that did not lowers it (never below 1); sellers with nothing to offer keep their price.
 
 **Source.** EconLab design; no published source.
 

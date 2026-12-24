@@ -33,7 +33,7 @@ pub(crate) fn module() -> Module {
             outputs: "The employer of each worker that takes a job, and one fewer vacancy at the firm it joins, set at each period's start.".to_string(),
             constraints: "A vacancy count never falls below 0: a firm with no vacancies is never drawn. A worker never takes a wage below its reservation wage.".to_string(),
             information: "A worker sees only the wage and vacancies of the m firms it draws, and its own reservation wage and employer; it does not see firms it does not draw.".to_string(),
-            randomness: "Uses one stream, `job_search`, keyed by the worker, to draw which firms a worker looks at, one, `job_order`, to put the workers in a new order each period, and, with `staff`, one, `job_staff`, to pick the workers each firm starts with.".to_string(),
+            randomness: "Uses up to three streams. `job_search`, keyed by the worker, draws which firms a worker looks at. `job_order` puts the workers in a new order each period. With `staff`, `job_staff` shuffles the jobless workers handed to the firms on the first tick.".to_string(),
             failure: "Refuses to install if `at` is omitted, null or `end`, `every` is not a unit or period of the calendar, `sample` is below 1, a type is missing, or a type lacks a needed property: a whole-number `reservation_wage` and an optional mutable Reference `employer` on workers, whole-number `wage` and writable `vacancies` on firms. Stops the run with an error if an amount overflows.".to_string(),
             rule: "At each period's `start`, the active workers with no employer are put in a random order, new each period, and each in turn draws m distinct active firms with at least one vacancy (all of them if fewer). It takes the highest wage at or above its reservation wage, the first drawn among equals, sets its employer to that firm and lowers the firm's vacancies by 1, so the next worker sees the change. A worker with no acceptable offer stays unemployed. With `staff`, on the run's first tick, in the demographics phase, the jobless active workers are put in a random order and each active firm, in identifier order, takes the next `staff` of them as its employees until the workers run out; vacancies are not changed.".to_string(),
             source: "Lengnick, M. (2013), \"Agent-based macroeconomics: A baseline model\", Journal of Economic Behavior & Organization 86, pp.106-107; the whole-number rounding and order of service are EconLab design.".to_string(),
@@ -46,8 +46,8 @@ pub(crate) fn module() -> Module {
         },
         install: |setup| {
             setup.declare_events(&["job_search"]);
-            // Names any `at` other than start or end in its refusal; the offset itself is not used.
-            period_offset(setup)?;
+            // Names any `at` other than start or end in its refusal.
+            let offset = period_offset(setup)?;
             if optional_text(setup, "at").as_deref() != Some("start") {
                 return Err("set at = start: jobs are sought on a period's first tick, so null and end are refused".into());
             }
@@ -59,7 +59,7 @@ pub(crate) fn module() -> Module {
             check::reference(world, &worker, "employer")?;
             check::entity_type(world, &firm, &["wage", "vacancies"], &["vacancies"])?;
             check::different("type", ("worker", &worker), ("firm", &firm))?;
-            let ticks = setup
+            setup
                 .ticks(&every)
                 .filter(|ticks| *ticks > 0)
                 .ok_or_else(|| format!("{every} is not a unit or period of the calendar"))?;
@@ -73,7 +73,7 @@ pub(crate) fn module() -> Module {
                 name: "job_search".to_string(),
                 phase: "planning".to_string(),
                 every,
-                offset: u64::from(ticks != 1),
+                offset,
                 run: Box::new(move |tick| step(tick, &worker, &firm, &sample)),
             });
             Ok(())
