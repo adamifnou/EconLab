@@ -196,3 +196,68 @@ fn links_never_change_with_probability_0_or_when_every_seller_supplied_what_was_
         }
     }
 }
+
+/// `shopping` with shortfalls 1 and 0 (so the first seller is certainly the one dropped), a
+/// bakery property `weight` set to `weights` for bakeries 1 to 4, and, if `named`, the
+/// parameter `search_weight` naming it.
+fn weighted(weights: [i64; 4], named: bool, seed: u64) -> Manifest {
+    let mut manifest = shopping([1, 0], Some(1_000_000), seed);
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "bakery")
+        .unwrap()
+        .properties
+        .push(whole("weight"));
+    // Groups: the household, then the four bakeries.
+    for (group, weight) in manifest.initial[1..=4].iter_mut().zip(weights) {
+        group
+            .values
+            .push(("weight".to_string(), Value::Integer(weight).into()));
+    }
+    if named {
+        set_parameter(
+            &mut manifest,
+            "adjusting_prices",
+            "search_weight",
+            text("weight"),
+        );
+    }
+    manifest
+}
+
+#[test]
+fn the_replacement_is_drawn_among_unknown_sellers_in_proportion_to_the_search_weight() {
+    let id = common::population::id;
+    // The fixture is sound without the parameter: it runs and the household keeps two links.
+    assert_eq!(
+        known_after_a_day(weighted([1000, 1000, 3, 1], false, 0)).len(),
+        2
+    );
+
+    // Known sellers weigh 1,000 each and must never be drawn (the dropped one is not "unknown"
+    // while it is still known, and the kept one never is). Unknown 3 and 4 weigh 3 and 1: seller
+    // 3 is chosen 3/4 of the time, 300 of 400 seeds (standard deviation 8.7, 4 of them: 265 to 335).
+    let mut third = 0;
+    for seed in 0..400 {
+        let found = known_after_a_day(weighted([1000, 1000, 3, 1], true, seed));
+        assert_eq!(
+            found.len(),
+            2,
+            "seed {seed}: the count of known sellers is kept"
+        );
+        assert!(
+            found.contains(&id(2)),
+            "seed {seed}: the seller that supplied stays"
+        );
+        match (found.contains(&id(3)), found.contains(&id(4))) {
+            (true, false) => third += 1,
+            (false, true) => {}
+            other => panic!("seed {seed}: {other:?}, {found:?}"),
+        }
+    }
+    assert!(
+        (265..=335).contains(&third),
+        "{third} of 400 chose the seller of weight 3"
+    );
+}
