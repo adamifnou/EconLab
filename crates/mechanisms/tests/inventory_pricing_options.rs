@@ -75,13 +75,43 @@ fn an_unfilled_vacancy_carries_over_to_the_next_period_inside_the_band() {
     assert_eq!(number(model.world(), id(0), "target"), 3, "L* unchanged");
 }
 
-/// A firm inside its band (i = 50) with workers 1 and 2 and `target` 0; worker 1 quits on tick 5.
-fn quit_world_and_modules() -> (Manifest, Vec<econlab_model::Module>) {
+/// Lists `vacancy_wage` (δ = 100%) before `inventory_pricing`, with the firm's `full_periods`.
+fn add_vacancy_wage(manifest: &mut Manifest) {
+    let kind = manifest
+        .entity_types
+        .iter_mut()
+        .find(|t| t.name == "firm")
+        .unwrap();
+    let mut property = kind.properties[0].clone();
+    property.name = "full_periods".to_string();
+    kind.properties.push(property);
+    manifest.initial[0]
+        .values
+        .push(("full_periods".to_string(), Value::Integer(0).into()));
+    let mut wage = uses("vacancy_wage");
+    wage.parameters = vec![
+        common::wages::text("firm", "firm"),
+        common::wages::text("every", "month"),
+        common::wages::text("at", "start"),
+        common::wages::whole("delta_ppm", 1_000_000),
+        common::wages::whole("gamma", 100),
+    ];
+    let pricing = manifest
+        .modules
+        .iter()
+        .position(|module| module.id == "inventory_pricing")
+        .unwrap();
+    manifest.modules.insert(pricing, wage);
+}
+
+/// A firm with i = `inventory` (50 is inside its band) with workers 1 and 2 and `target` 0; worker 1
+/// quits on tick 5.
+fn quit_world_and_modules(inventory: i64) -> (Manifest, Vec<econlab_model::Module>) {
     let mut manifest = target_world();
     manifest.initial.truncate(1);
     manifest.initial = world_with_workers(
         &[Firm {
-            inventory: 50,
+            inventory,
             price: 115,
         }],
         &[0, 0],
@@ -109,7 +139,7 @@ fn quit_world_and_modules() -> (Manifest, Vec<econlab_model::Module>) {
 
 #[test]
 fn a_quit_raises_vacancies_by_one_at_the_next_period_start_and_leaves_the_target() {
-    let (manifest, modules) = quit_world_and_modules();
+    let (manifest, modules) = quit_world_and_modules(50);
     let mut model = Model::start(manifest, &modules).unwrap();
     assert_eq!(model.step_days(MONTH as u32).1, None);
     assert_eq!(number(model.world(), id(0), "vacancies"), 0, "period 1");
@@ -125,32 +155,8 @@ fn a_quit_raises_vacancies_by_one_at_the_next_period_start_and_leaves_the_target
 
 #[test]
 fn a_quits_vacancy_is_counted_before_vacancy_wage_reads_it() {
-    let (mut manifest, modules) = quit_world_and_modules();
-    let kind = manifest
-        .entity_types
-        .iter_mut()
-        .find(|t| t.name == "firm")
-        .unwrap();
-    let mut property = kind.properties[0].clone();
-    property.name = "full_periods".to_string();
-    kind.properties.push(property);
-    manifest.initial[0]
-        .values
-        .push(("full_periods".to_string(), Value::Integer(0).into()));
-    let mut wage = uses("vacancy_wage");
-    wage.parameters = vec![
-        common::wages::text("firm", "firm"),
-        common::wages::text("every", "month"),
-        common::wages::text("at", "start"),
-        common::wages::whole("delta_ppm", 1_000_000),
-        common::wages::whole("gamma", 100),
-    ];
-    let pricing = manifest
-        .modules
-        .iter()
-        .position(|module| module.id == "inventory_pricing")
-        .unwrap();
-    manifest.modules.insert(pricing, wage);
+    let (mut manifest, modules) = quit_world_and_modules(50);
+    add_vacancy_wage(&mut manifest);
     let mut model = Model::start(manifest, &modules).unwrap();
     assert_eq!(model.step_days(MONTH as u32).1, None);
     let before = number(model.world(), id(0), "wage");
@@ -322,23 +328,8 @@ fn a_firm_makes_at_most_one_decision_a_period_never_a_hire_and_a_fire_together()
     // Demand cycles by period over i = 50 (inside the band): 300 puts the firm below it, 20 above it.
     let mut manifest = fire_world(50);
     manifest.modules.push(uses("swing"));
-    let swing = module("swing", vec![], vec![], vec![], |setup| {
-        setup.add_process(daily("swing", "settlement", |tick| {
-            let demand = match tick.number() {
-                1 | 64 | 106 => 300,
-                22 | 85 => 20,
-                43 => 100,
-                _ => return Ok(()),
-            };
-            let mut tx = tick.begin("swing", None, &[], &[])?;
-            tx.set_property(id(0), "demand", Value::Integer(demand))?;
-            tx.commit()?;
-            Ok(())
-        }));
-        Ok(())
-    });
     let mut modules = catalogue();
-    modules.push(swing);
+    modules.push(swing_module());
     let mut model = Model::start(manifest, &modules).unwrap();
     let state = |model: &Model| {
         let target = number(model.world(), id(0), "target");
@@ -456,31 +447,7 @@ fn a_vacancy_opened_on_a_periods_first_tick_raises_the_wage_of_the_next_period_n
     // listed before `inventory_pricing`.
     let mut manifest = target_world();
     manifest.initial[0].stocks = vec![("bread".to_string(), 50)];
-    let kind = manifest
-        .entity_types
-        .iter_mut()
-        .find(|t| t.name == "firm")
-        .unwrap();
-    let mut property = kind.properties[0].clone();
-    property.name = "full_periods".to_string();
-    kind.properties.push(property);
-    manifest.initial[0]
-        .values
-        .push(("full_periods".to_string(), Value::Integer(0).into()));
-    let mut wage = uses("vacancy_wage");
-    wage.parameters = vec![
-        common::wages::text("firm", "firm"),
-        common::wages::text("every", "month"),
-        common::wages::text("at", "start"),
-        common::wages::whole("delta_ppm", 1_000_000),
-        common::wages::whole("gamma", 100),
-    ];
-    let pricing = manifest
-        .modules
-        .iter()
-        .position(|module| module.id == "inventory_pricing")
-        .unwrap();
-    manifest.modules.insert(pricing, wage);
+    add_vacancy_wage(&mut manifest);
     manifest.modules.push(uses("swing"));
     let mut modules = catalogue();
     modules.push(swing_module());
@@ -637,4 +604,128 @@ fn without_marked_an_immediate_fire_lowers_the_target_at_once_and_opens_no_vacan
     assert_eq!(model.step_days(MONTH as u32).1, None);
     assert_eq!(number(model.world(), id(0), "vacancies"), 0, "period 2");
     assert_eq!(number(model.world(), id(0), "target"), 1, "period 2");
+}
+
+#[test]
+fn with_one_vacancy_a_quit_while_a_vacancy_is_open_leaves_one_vacancy_and_a_target_one_above_the_workers()
+ {
+    // Firm 0 (i = 24, below the band) hires nobody: L* = 3 and one vacancy open. Worker 1 quits on
+    // tick 5, so at period 2's start L* - l_f = 2, capped at 1.
+    let (mut manifest, modules) = quit_world_and_modules(24);
+    common::set_parameter(
+        &mut manifest,
+        "inventory_pricing",
+        "one_vacancy",
+        Value::Boolean(true),
+    );
+    let mut model = Model::start(manifest, &modules).unwrap();
+    assert_eq!(model.step_days(MONTH as u32 + 1).1, None);
+    assert_eq!(number(model.world(), id(0), "vacancies"), 1);
+    assert_eq!(number(model.world(), id(0), "target"), 2, "l_f + 1");
+}
+
+#[test]
+fn a_cut_with_an_open_vacancy_leaves_the_vacancy_open_and_the_target_one_above_the_workers() {
+    // Firm 0 (i = 24, demand 100) is below the band in period 1 (L* = 3, one vacancy, nobody
+    // hired), above it in period 2 (demand 20: a worker is marked) and inside it in period 3
+    // (demand 24), when the cut leaves L* = 2 and l_f = 1.
+    let mut manifest = fire_world(24);
+    manifest.modules.push(uses("script"));
+    let script = module("script", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("script", "settlement", |tick| {
+            let demand = match tick.number() {
+                1 => 20,
+                22 => 24,
+                _ => return Ok(()),
+            };
+            let mut tx = tick.begin("script", None, &[], &[])?;
+            tx.set_property(id(0), "demand", Value::Integer(demand))?;
+            tx.commit()?;
+            Ok(())
+        }));
+        Ok(())
+    });
+    let mut modules = catalogue();
+    modules.push(script);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    assert_eq!(model.step_days(22).1, None);
+    let Value::Reference(marked) = model.world().property(id(0), "marked").unwrap() else {
+        panic!("no worker marked at period 2's start");
+    };
+    assert_eq!(number(model.world(), id(0), "target"), 3);
+    assert_eq!(model.step_days(MONTH as u32).1, None);
+    assert_eq!(
+        number(model.world(), id(0), "target"),
+        2,
+        "L* after the cut"
+    );
+    assert_eq!(number(model.world(), id(0), "vacancies"), 1, "l_f = 1");
+    assert_eq!(
+        model.world().property(marked, "employer").unwrap(),
+        Value::Null
+    );
+}
+
+#[test]
+fn a_marked_worker_hired_by_another_firm_before_the_cut_stays_with_it() {
+    // Firm 0 (i = 101) marks a worker in period 1. That worker quits on tick 5 and joins firm 3
+    // (inside its band) on tick 6; the cut at period 2's start must not touch the new link.
+    let mut manifest = fire_world(101);
+    manifest.initial.push(econlab_model::EntityGroup {
+        entity_type: "firm".to_string(),
+        count: 1,
+        values: vec![
+            ("money".to_string(), Value::Integer(100_000_000).into()),
+            ("wage".to_string(), Value::Integer(WAGE).into()),
+            ("price".to_string(), Value::Integer(102).into()),
+            ("demand".to_string(), Value::Integer(100).into()),
+        ],
+        stocks: vec![("bread".to_string(), 50)],
+    });
+    manifest.modules.push(uses("mover"));
+    let mover = module("mover", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("mover", "settlement", |tick| {
+            let marked = tick.property(id(0), "marked").unwrap();
+            let (name, entity, property, value) = match (tick.number(), marked) {
+                (1, _) => ("shrink", id(0), "demand", Value::Integer(101)),
+                (5, Value::Reference(worker)) => ("quit", worker, "employer", Value::Null),
+                (6, _) => {
+                    let worker = [id(1), id(2)]
+                        .into_iter()
+                        .find(|w| tick.property(*w, "employer").unwrap() == Value::Null);
+                    let Some(worker) = worker else { return Ok(()) };
+                    ("join", worker, "employer", Value::Reference(id(3)))
+                }
+                _ => return Ok(()),
+            };
+            let mut tx = tick.begin(name, None, &[], &[])?;
+            tx.set_property(entity, property, value)?;
+            tx.commit()?;
+            Ok(())
+        }));
+        Ok(())
+    });
+    let mut modules = catalogue();
+    modules.push(mover);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    assert_eq!(model.step_days(6).1, None);
+    let employers: Vec<Value> = [id(1), id(2)]
+        .map(|w| model.world().property(w, "employer").unwrap())
+        .to_vec();
+    assert!(
+        employers.contains(&Value::Reference(id(3))),
+        "{employers:?}"
+    );
+    assert_eq!(model.step_days(MONTH as u32 - 5).1, None);
+    let employers: Vec<Value> = [id(1), id(2)]
+        .map(|w| model.world().property(w, "employer").unwrap())
+        .to_vec();
+    assert!(
+        employers.contains(&Value::Reference(id(3))),
+        "{employers:?}"
+    );
+    assert_eq!(
+        model.world().property(id(0), "marked").unwrap(),
+        Value::Null
+    );
 }
