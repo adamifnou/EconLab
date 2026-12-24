@@ -380,28 +380,27 @@ fn with_one_vacancy_a_second_hire_decision_while_one_is_open_adds_none() {
     assert_eq!(number(model.world(), id(0), "vacancies"), 1, "period 2");
 }
 
-#[test]
-fn with_adopt_ppm_three_quarters_about_three_quarters_of_called_for_price_changes_are_adopted() {
-    // 1,000 firms below the band, each allowed to raise: a price of 10^8 against a wage so high
-    // that the upper bound is far off, and a step of 0 to 10^6 ppm, so a step rounds to 0 with
-    // chance about 10^-6 and a price that did not move was not adopted.
-    const N: i64 = 1_000;
+/// How many of 1,000 firms with this stock (24 is below the band, 101 above it) change their price
+/// at θ = 3/4. A price of 10^8 and a step of 0 to nearly 10^6 ppm make a step round to 0 with
+/// chance about 10^-6, so a price that did not move was not adopted. The wage puts the price
+/// well inside the bound that lets the firm raise (24) or cut (101).
+fn adopted_of_1000(inventory: i64, wage: i64, step: &str) -> i64 {
     const PRICE: i64 = 100_000_000;
     let firms = vec![
         Firm {
-            inventory: 24,
+            inventory,
             price: PRICE,
         };
-        N as usize
+        1_000
     ];
     let mut manifest = world_with_workers(&firms, &[]);
     for group in &mut manifest.initial {
         group.values.retain(|(name, _)| name != "wage");
         group
             .values
-            .push(("wage".to_string(), Value::Integer(6_300_000_000_000).into()));
+            .push(("wage".to_string(), Value::Integer(wage).into()));
     }
-    for (name, value) in [("raise_ppm", 1_000_000), ("adopt_ppm", 750_000)] {
+    for (name, value) in [(step, 999_999), ("adopt_ppm", 750_000)] {
         common::set_parameter(
             &mut manifest,
             "inventory_pricing",
@@ -411,13 +410,27 @@ fn with_adopt_ppm_three_quarters_about_three_quarters_of_called_for_price_change
     }
     let mut model = Model::start(manifest, &catalogue()).unwrap();
     assert_eq!(model.step_days(1).1, None);
-    let adopted = (0..N as u64)
+    (0..1_000u64)
         .filter(|firm| number(model.world(), id(*firm), "price") != PRICE)
-        .count() as i64;
-    // Mean 750, standard deviation sqrt(1000 * 0.75 * 0.25) = 13.7; four of them is 55.
+        .count() as i64
+}
+
+// Mean 750, standard deviation sqrt(1000 * 0.75 * 0.25) = 13.7; four of them is 55.
+#[test]
+fn with_adopt_ppm_three_quarters_about_three_quarters_of_called_for_raises_are_adopted() {
+    let adopted = adopted_of_1000(24, 6_300_000_000_000, "raise_ppm");
     assert!(
         (695..=805).contains(&adopted),
-        "{adopted} of {N} adopted, expected 750 +- 55"
+        "{adopted} of 1000, expected 750 +- 55"
+    );
+}
+
+#[test]
+fn with_adopt_ppm_three_quarters_about_three_quarters_of_called_for_cuts_are_adopted() {
+    let adopted = adopted_of_1000(101, 1_000_000_000_000, "cut_ppm");
+    assert!(
+        (695..=805).contains(&adopted),
+        "{adopted} of 1000, expected 750 +- 55"
     );
 }
 
