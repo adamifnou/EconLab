@@ -28,7 +28,7 @@ All options. Defaults reproduce ticket 39 exactly.
 - [ ] Inventory above the band: one worker is marked, paid at this period's end, and unlinked at the next period's start.
 - [ ] Never more than one decision per firm per period.
 - [ ] With the one-vacancy option, a second hire decision while one vacancy is open adds none.
-- [ ] A marked worker who quits: L* falls by 1 at once, vacancies stay at 0, and nothing changes at the next period's start.
+- [ ] A marked worker who quits: L* falls by 1 at the next period's start, before anything reads L* or vacancies (Decision 5, refresh step 2), vacancies stay at 0, and nobody else is unlinked.
 - [ ] With θ = 3/4, the share of called-for price changes adopted is 0.75 within a binomial interval. With θ = 1, the result matches ticket 39.
 - [ ] Defaults leave ticket 39's fixtures unchanged. Runs are deterministic, and checkpoint-then-resume holds across a pending fire.
 
@@ -58,3 +58,9 @@ All options. Defaults reproduce ticket 39 exactly.
 - B7: `one_vacancy` caps open vacancies at 1.
 - B8: `adopt_ppm` (θ): a called-for price change is adopted with chance θ, with no draw at θ = 1.
 - B9–B11: the order against `vacancy_wage`, determinism, resuming across a pending fire, and install refusals (all tests passed at once).
+
+## Comments
+
+**Master, 2026-12-24 (economist review of 62):** Two protocol questions are left open, and neither is a code defect:
+1. A fire while vacancies are open leaves them open: L* and l_f both fall by 1. N1/N3 should record whether a fire closes an open vacancy before it cuts a worker. This may move P3 (Beveridge) and N12.
+2. A quit's vacancy is counted only at the next period start, so search (ticket 40/65) cannot fill it in the month of the quit. If search should see it at once, it needs to read L* − l_f, not `vacancies`.
