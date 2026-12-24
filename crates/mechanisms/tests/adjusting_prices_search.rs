@@ -162,3 +162,85 @@ fn households_buy_only_from_known_sellers_cheapest_first_and_ties_by_identifier(
         }
     }
 }
+
+/// A test module that gives the bakery (id 4) `day % 4` loaves at the start of each day.
+fn restocking() -> econlab_model::Module {
+    common::module("restock", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("restock", "demographics", |tick| {
+            let loaves = (tick.number() % 4) as i64;
+            if loaves > 0 {
+                let mut tx = tick.begin("restock", None, &[], &[])?;
+                tx.add(common::population::id(4), "bread", loaves)?;
+                common::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+/// Four households, each wanting 1 with 1,000, all knowing the one bakery (price 1), which is
+/// restocked every day.
+fn scarce(seed: u64) -> Manifest {
+    let mut manifest = adjusting_manifest((0, 0), seed, &[(1, 1000, 0, 1); 4], &[(0, 0, 1)]);
+    let searching = searching(1, 1, seed);
+    manifest.entity_types = searching.entity_types;
+    manifest.modules = searching.modules;
+    manifest.modules.push(common::uses("restock"));
+    manifest
+}
+
+/// For each of `days` days, which of the four households (ids 0 to 3) got a loaf.
+fn served(seed: u64, days: usize) -> Vec<[bool; 4]> {
+    let mut modules = market_modules();
+    modules.push(restocking());
+    let mut model = Model::start(scarce(seed), &modules).unwrap();
+    let mut money = [1000; 4];
+    (0..days)
+        .map(|_| {
+            model.step().unwrap();
+            let mut got = [false; 4];
+            for (buyer, before) in money.iter_mut().enumerate() {
+                let after = common::money_of(model.world(), common::population::id(buyer as u64));
+                got[buyer] = after < *before;
+                *before = after;
+            }
+            got
+        })
+        .collect()
+}
+
+#[test]
+fn every_buyers_mean_position_in_a_new_keyed_random_order_each_day_is_2_5() {
+    // Day d the bakery holds d % 4 loaves, so a buyer is unserved exactly when its position in
+    // the order is above d % 4. Its position is estimated as 4 on an unserved day and 0 on a
+    // served one: since d % 4 is 0, 1, 2 or 3 equally often, the expected value is
+    // sum over s of P(position > s) = 1 + 3/4 + 1/2 + 1/4 = 2.5 (a day with no loaf counts as
+    // unserved, since nobody is).
+    const DAYS: usize = 400;
+    let days = served(7, DAYS);
+    assert_eq!(days, served(7, DAYS), "same seed, same orders");
+    for (day, got) in days.iter().enumerate() {
+        assert_eq!(
+            got.iter().filter(|g| **g).count(),
+            (day + 1) % 4,
+            "day {}",
+            day + 1
+        );
+    }
+    // Each day contributes 4 with probability p = (4 - s) / 4, so its variance is 16 p (1 - p):
+    // 0, 3, 4, 3 for s = 0..3, 2.5 on average. A mean of 400 days has variance 2.5 / 400, so a
+    // standard deviation of about 0.079; the interval is six of them, 2.5 plus or minus 0.48.
+    for buyer in 0..4 {
+        let total: i64 = days
+            .iter()
+            .enumerate()
+            .map(|(_, got)| if got[buyer] { 0 } else { 4 })
+            .sum();
+        let mean = total as f64 / DAYS as f64;
+        assert!(
+            (2.02..=2.98).contains(&mean),
+            "buyer {buyer}: mean position {mean}"
+        );
+    }
+}
