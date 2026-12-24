@@ -1,6 +1,6 @@
 //! A firm sets its price, hiring and firing by its stock of its good against its expected demand.
 
-use econlab_kernel::{EntityId, Process, Tick, Value, ValueType, World};
+use econlab_kernel::{EntityId, Process, Random, Tick, Value, ValueType, World};
 use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
@@ -51,6 +51,10 @@ pub(crate) fn module() -> Module {
             whole_parameter("output", 1, None),
             per_agent(ppm("raise_ppm", 1_000_000)),
             per_agent(ppm("cut_ppm", 1_000_000)),
+            Parameter {
+                default: Some(Value::Integer(1_000_000)),
+                ..ppm("adopt_ppm", 1_000_000)
+            },
         ],
         description: Description {
             inputs: "Each firm's stock of the good, its demand property (the one named by `demand`), its price and wage and its vacancies, each a whole number; each worker's employer; the names of the worker and firm types, the good and the demand property; the period `every`, with `at`, which must be `start` (null and `end` are refused); the band limits `lower_band_ppm` and `upper_band_ppm` and the price bounds `lower_bound_ppm` and `upper_bound_ppm`, in parts per million; `output`, the goods a worker makes in a period, of at least 1; and the largest price steps `raise_ppm` and `cut_ppm`, each `raise_ppm` from 0 to 1,000,000 and `cut_ppm` from 0 to 999,999 (a number, or the property each firm reads it from).".to_string(),
@@ -87,6 +91,7 @@ pub(crate) fn module() -> Module {
             if lower_bound > upper_bound {
                 return Err(format!("lower_bound_ppm {lower_bound} is above upper_bound_ppm {upper_bound}").into());
             }
+            let adopt = whole(setup, "adopt_ppm")?;
             let raise = setting(setup, "raise_ppm", &firm)?;
             let cut = setting(setup, "cut_ppm", &firm)?;
             // A cut below 1,000,000 never takes a price of at least 1 to 0.
@@ -131,6 +136,7 @@ pub(crate) fn module() -> Module {
                 output,
                 raise,
                 cut,
+                adopt,
                 target,
                 marked,
                 one_vacancy,
@@ -172,6 +178,7 @@ struct Rule {
     output: i64,
     raise: Setting,
     cut: Setting,
+    adopt: i64,
     target: Option<String>,
     marked: Option<String>,
     one_vacancy: bool,
@@ -233,11 +240,20 @@ fn refresh(
     commit(tx)
 }
 
+/// Whether a firm adopts a price change the band calls for: always at 1,000,000, with no draw.
+fn adopts(adopt: &Random, id: EntityId, ppm: i64) -> Result<bool, Failure> {
+    Ok(ppm >= 1_000_000 || maths::chance(&mut adopt.for_entity(id), ppm, 1_000_000)?)
+}
+
 /// A firm below its lower band adds a vacancy and may raise its price; one above its upper band
 /// unlinks a worker and may cut its price.
 fn step(tick: &mut Tick<'_>, rule: &Rule) -> Result<(), Failure> {
     // Each draw is keyed by the firm, so it does not depend on visiting order.
-    let (fire, steps) = (tick.random("fire"), tick.random("step"));
+    let (fire, steps, adopt) = (
+        tick.random("fire"),
+        tick.random("step"),
+        tick.random("adopt"),
+    );
     let mut tx = tick.begin("inventory_pricing", None, &[], &[])?;
     for id in active(&tx, &rule.firm) {
         let stock = i128::from(tx.stock(id, &rule.good)?);
@@ -261,14 +277,18 @@ fn step(tick: &mut Tick<'_>, rule: &Rule) -> Result<(), Failure> {
                 None => open.checked_add(1).ok_or(OVERFLOW)?,
             };
             set_whole(&mut tx, id, "vacancies", vacancies)?;
-            if revenue_ppm < i128::from(rule.upper_bound) * i128::from(wage) {
+            if revenue_ppm < i128::from(rule.upper_bound) * i128::from(wage)
+                && adopts(&adopt, id, rule.adopt)?
+            {
                 let max = rule.raise.of(&tx, id)?;
                 let k = maths::draw_ppm(&mut steps.for_entity(id), max)?;
                 set_whole(&mut tx, id, "price", maths::step(price, k, true)?)?;
             }
         }
         if stock * 1_000_000 > i128::from(rule.upper_band) * expected {
-            if revenue_ppm > i128::from(rule.lower_bound) * i128::from(wage) {
+            if revenue_ppm > i128::from(rule.lower_bound) * i128::from(wage)
+                && adopts(&adopt, id, rule.adopt)?
+            {
                 let max = rule.cut.of(&tx, id)?;
                 let k = maths::draw_ppm(&mut steps.for_entity(id), max)?;
                 set_whole(&mut tx, id, "price", maths::step(price, k, false)?)?;

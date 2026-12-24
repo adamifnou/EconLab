@@ -56,3 +56,4 @@ All options. Defaults reproduce ticket 39 exactly.
 - B4: `marked` gives the firing lag: the marked worker is paid this period and unlinked at the next start, with L* lowered by 1.
 - B5–B6: a marked worker who quits opens no vacancy, and a firm makes at most one decision a period (both tests passed at once).
 - B7: `one_vacancy` caps open vacancies at 1.
+- B8: `adopt_ppm` (θ): a called-for price change is adopted with chance θ, with no draw at θ = 1.
