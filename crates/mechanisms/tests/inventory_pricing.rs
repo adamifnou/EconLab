@@ -550,3 +550,88 @@ fn a_price_and_output_too_large_to_compare_stop_the_run_with_an_error_not_a_pani
     let mut model = Model::start(manifest, &catalogue()).unwrap();
     assert!(model.step().is_err());
 }
+
+#[test]
+fn bread_and_money_summed_over_every_entity_never_change_over_several_months() {
+    let mut model = Model::start(mixed(3), &catalogue()).unwrap();
+    let totals = |model: &Model| {
+        let world = model.world();
+        let bread: i64 = world
+            .entity_ids()
+            .map(|entity| world.stock(entity, "bread").unwrap_or(0))
+            .sum();
+        let money: i64 = world
+            .entity_ids()
+            .map(|entity| match world.property(entity, "money") {
+                Ok(Value::Integer(n)) => n,
+                _ => 0,
+            })
+            .sum();
+        (bread, money)
+    };
+    let before = totals(&model);
+    assert_eq!(before.0, 5 * 24 + 5 * 101);
+    assert!(before.1 > 0);
+    for _ in 0..4 * MONTH {
+        model.step().unwrap();
+        assert_eq!(totals(&model), before);
+    }
+}
+
+/// One firm above the band with three workers, then (if `with_neighbour`) a firm below the band
+/// with other stock, price and wage, after it. Returns firm 0's price, vacancies and employed
+/// worker count at each tick.
+fn firm_zero_trace(with_neighbour: bool) -> Vec<(i64, i64, usize)> {
+    let mut firms = vec![Firm {
+        inventory: 101,
+        price: 110,
+    }];
+    if with_neighbour {
+        firms.push(Firm {
+            inventory: 5,
+            price: 7_777,
+        });
+    }
+    let mut manifest = world_with_workers(&firms, &[0, 0, 0]);
+    manifest.seed = 11;
+    for (name, limit) in [("raise_ppm", 1_000_000), ("cut_ppm", 999_999)] {
+        common::set_parameter(
+            &mut manifest,
+            "inventory_pricing",
+            name,
+            Value::Integer(limit),
+        );
+    }
+    if with_neighbour {
+        let neighbour = &mut manifest.initial[1];
+        neighbour.values.retain(|(name, _)| name != "wage");
+        neighbour
+            .values
+            .push(("wage".to_string(), Value::Integer(12_345).into()));
+    }
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    (0..4 * MONTH)
+        .map(|_| {
+            model.step().unwrap();
+            let world = model.world();
+            let employed = world
+                .living("worker")
+                .filter(|worker| world.property(*worker, "employer") == Ok(Value::Reference(id(0))))
+                .count();
+            (
+                number(world, id(0), "price"),
+                number(world, id(0), "vacancies"),
+                employed,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_firms_price_vacancies_and_workers_do_not_depend_on_another_firm_in_the_world() {
+    let alone = firm_zero_trace(false);
+    assert_eq!(alone, firm_zero_trace(true));
+    // The comparison is not vacuous: firm 0 cut its price and fired.
+    assert!(alone.last().unwrap().0 < 110);
+    assert!(alone.last().unwrap().2 < 3);
+}
