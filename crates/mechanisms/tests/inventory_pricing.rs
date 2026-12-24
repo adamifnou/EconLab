@@ -458,9 +458,11 @@ fn the_worker_a_firm_above_the_band_unlinks_is_one_of_its_own_picked_at_random()
     }
 }
 
+type Change = dyn Fn(&mut econlab_model::Manifest);
+
 #[test]
 fn it_refuses_a_missing_null_or_end_at_and_bands_or_bounds_the_wrong_way_round() {
-    let cases: [(&str, &dyn Fn(&mut econlab_model::Manifest)); 5] = [
+    let cases: [(&str, &Change); 5] = [
         ("at omitted", &|m| {
             m.modules[1].parameters.retain(|(name, _)| name != "at");
         }),
