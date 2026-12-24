@@ -824,6 +824,10 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         if weight.is_none() {
             return Err("parameter fallbacks needs the parameter search_weight".into());
         }
+        let taken = [Some(&money[..]), wage, Some("wanted"), plan.as_deref()];
+        if taken.contains(&Some(name)) {
+            return Err(format!("parameter fallbacks names the property {name}, which the module uses for something else").into());
+        }
         check::entity_type(setup.world(), &household, &[name], &[name])?;
     }
     let uniform = matches!(
