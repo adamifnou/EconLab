@@ -21,3 +21,15 @@ You are EconLab's developer. The Master gives you a ticket and one of two modes.
 **REFACTOR mode**: you get review findings. Change structure only, never behaviour, and keep every test green.
 
 Report: files changed, command run with its result, and any risk or shortcut taken.
+
+**Running tests**: in one Bash call, so parallel workers do not share a log:
+```
+PATH=$HOME/.rustup/toolchains/1.100.1-aarch64-apple-darwin/bin:$PATH; log=$(mktemp)
+cargo test -q --no-fail-fast >"$log" 2>&1; echo "exit=$?"
+grep -E -- ' --- FAILED$|^error' "$log" | head -30
+echo "failed=$(grep -oE '[0-9]+ failed' "$log" | awk '{s+=$1} END {print s+0}')"
+```
+- Exit 0 alone means pass. `failed=0` with a non-zero exit is a build or setup failure.
+- Filter, then cap; never cap raw output.
+- Iterate with `--test <name>`, then run the whole workspace this way before reporting. Check `npm run check` the same way when asked for type checks.
+- Report exit and failed. If you did not see exit=0, write "not verified", never "0 failures".
