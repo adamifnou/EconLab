@@ -74,3 +74,85 @@ fn an_unfilled_vacancy_carries_over_to_the_next_period_inside_the_band() {
     assert_eq!(number(model.world(), id(0), "vacancies"), 1, "period 2");
     assert_eq!(number(model.world(), id(0), "target"), 3, "L* unchanged");
 }
+
+/// A firm inside its band (i = 50) with workers 1 and 2 and `target` 0; worker 1 quits on tick 5.
+fn quit_world_and_modules() -> (Manifest, Vec<econlab_model::Module>) {
+    let mut manifest = target_world();
+    manifest.initial.truncate(1);
+    manifest.initial = world_with_workers(
+        &[Firm {
+            inventory: 50,
+            price: 115,
+        }],
+        &[0, 0],
+    )
+    .initial;
+    manifest.initial[0]
+        .values
+        .push(("target".to_string(), Value::Integer(0).into()));
+    manifest.modules.push(uses("quit"));
+    let quit = module("quit", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("quit", "settlement", |tick| {
+            if tick.number() == 5 {
+                let mut tx = tick.begin("quit", None, &[], &[])?;
+                tx.set_property(id(1), "employer", Value::Null)?;
+                tx.commit()?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    });
+    let mut modules = catalogue();
+    modules.push(quit);
+    (manifest, modules)
+}
+
+#[test]
+fn a_quit_raises_vacancies_by_one_at_the_next_period_start_and_leaves_the_target() {
+    let (manifest, modules) = quit_world_and_modules();
+    let mut model = Model::start(manifest, &modules).unwrap();
+    assert_eq!(model.step_days(MONTH as u32).1, None);
+    assert_eq!(number(model.world(), id(0), "vacancies"), 0, "period 1");
+    assert_eq!(number(model.world(), id(0), "target"), 2, "L* = l_f at start");
+    assert_eq!(model.step_days(1).1, None);
+    assert_eq!(number(model.world(), id(0), "vacancies"), 1, "period 2");
+    assert_eq!(number(model.world(), id(0), "target"), 2, "L* unchanged");
+}
+
+#[test]
+fn a_quits_vacancy_is_counted_before_vacancy_wage_reads_it() {
+    let (mut manifest, modules) = quit_world_and_modules();
+    let kind = manifest
+        .entity_types
+        .iter_mut()
+        .find(|t| t.name == "firm")
+        .unwrap();
+    let mut property = kind.properties[0].clone();
+    property.name = "full_periods".to_string();
+    kind.properties.push(property);
+    manifest.initial[0]
+        .values
+        .push(("full_periods".to_string(), Value::Integer(0).into()));
+    let mut wage = uses("vacancy_wage");
+    wage.parameters = vec![
+        common::wages::text("firm", "firm"),
+        common::wages::text("every", "month"),
+        common::wages::text("at", "start"),
+        common::wages::whole("delta_ppm", 1_000_000),
+        common::wages::whole("gamma", 100),
+    ];
+    let pricing = manifest
+        .modules
+        .iter()
+        .position(|module| module.id == "inventory_pricing")
+        .unwrap();
+    manifest.modules.insert(pricing, wage);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    assert_eq!(model.step_days(MONTH as u32).1, None);
+    let before = number(model.world(), id(0), "wage");
+    assert_eq!(model.step_days(1).1, None);
+    assert!(
+        number(model.world(), id(0), "wage") > before,
+        "the quit's vacancy did not raise the wage"
+    );
+}
