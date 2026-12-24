@@ -369,3 +369,39 @@ fn with_one_vacancy_a_second_hire_decision_while_one_is_open_adds_none() {
     assert_eq!(number(model.world(), id(0), "target"), 3, "period 2");
     assert_eq!(number(model.world(), id(0), "vacancies"), 1, "period 2");
 }
+
+#[test]
+fn with_adopt_ppm_three_quarters_about_three_quarters_of_called_for_price_changes_are_adopted() {
+    // 1,000 firms below the band, each allowed to raise: a price of 10^8 against a wage so high
+    // that the upper bound is far off, and a step of 0 to 10^6 ppm, so a step rounds to 0 with
+    // chance about 10^-6 and a price that did not move was not adopted.
+    const N: i64 = 1_000;
+    const PRICE: i64 = 100_000_000;
+    let firms = vec![
+        Firm {
+            inventory: 24,
+            price: PRICE,
+        };
+        N as usize
+    ];
+    let mut manifest = world_with_workers(&firms, &[]);
+    for group in &mut manifest.initial {
+        group.values.retain(|(name, _)| name != "wage");
+        group
+            .values
+            .push(("wage".to_string(), Value::Integer(6_300_000_000_000).into()));
+    }
+    for (name, value) in [("raise_ppm", 1_000_000), ("adopt_ppm", 750_000)] {
+        common::set_parameter(&mut manifest, "inventory_pricing", name, Value::Integer(value));
+    }
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    assert_eq!(model.step_days(1).1, None);
+    let adopted = (0..N as u64)
+        .filter(|firm| number(model.world(), id(*firm), "price") != PRICE)
+        .count() as i64;
+    // Mean 750, standard deviation sqrt(1000 * 0.75 * 0.25) = 13.7; four of them is 55.
+    assert!(
+        (695..=805).contains(&adopted),
+        "{adopted} of {N} adopted, expected 750 +- 55"
+    );
+}
