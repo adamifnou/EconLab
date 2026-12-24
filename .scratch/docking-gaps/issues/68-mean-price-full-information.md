@@ -1,6 +1,6 @@
 # 68: The mean price an agent sees (full information)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** none
 **SRS:** 7.3
@@ -20,9 +20,9 @@ This ticket builds the **full-information mode**: the mean over all active selle
 
 ## Acceptance criteria
 
-- [ ] Seven sellers at 10, 10, 10, 10, 10, 10, 11 give 10. Six sellers at 10, 10, 10, 11, 11, 11 (a mean of 10.5) give 10. At 11, 11, 11, 12, 12, 12 they give 12.
-- [ ] With no active sellers, the agent keeps its value.
-- [ ] Runs are deterministic. Without the rule, existing fixtures are unchanged.
+- [x] Seven sellers at 10, 10, 10, 10, 10, 10, 11 give 10. Six sellers at 10, 10, 10, 11, 11, 11 (a mean of 10.5) give 10. At 11, 11, 11, 12, 12, 12 they give 12.
+- [x] With no active sellers, the agent keeps its value.
+- [x] Runs are deterministic. Without the rule, existing fixtures are unchanged.
 
 ## Decisions
 
@@ -30,3 +30,11 @@ This ticket builds the **full-information mode**: the mean over all active selle
 2. Split at the economist's triage of 70 (2026-12-20): full information here, with no blocker; known sellers in 71.
 
 ## Progress
+
+- Behaviour 1: `mean_price` writes the rounded mean of all active sellers' prices to every agent (seven sellers at 10×6, 11 give 10).
+- Behaviour 2: ties round half to even (10.5 → 10, 11.5 → 12). The test passed at once, since dev had written the rounding; a mutation check showed it fails without it.
+- Behaviour 3: with no active sellers each agent keeps its manifest value. Passed at once; a mutation that writes 0 makes it fail at the assertion.
+- Behaviour 4: runs on its period with `every` and `at` (start or end). Passed at once; mutations of every and offset each fail it.
+- Behaviour 5: two identical runs give identical state and events. Without the rule, existing fixtures are unchanged (full suite green).
+- Behaviour 6: install refuses a missing agent type, seller type, price or mean, an immutable mean and an unknown `every`. Both passed at once; mutations of the checks fail them.
+- Review fix: inactive sellers and agents are ignored (test, mutation-checked); `every` is required like in sibling modules; parity uses rem_euclid.

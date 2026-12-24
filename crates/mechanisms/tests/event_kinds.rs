@@ -227,6 +227,11 @@ fn each_catalogue_module_declares_exactly_the_kinds_of_its_row_and_trade_village
                 &real,
                 &["job_search"],
             ),
+            "mean_price" => (
+                common::mean_price::manifest_with_prices(&[10, 11]),
+                &real,
+                &["mean_price"],
+            ),
             other => panic!("no case for {other}"),
         };
         check(id, manifest, modules, expected);

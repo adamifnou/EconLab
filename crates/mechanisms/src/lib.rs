@@ -14,6 +14,7 @@ mod issued_money;
 mod job_search;
 mod market;
 mod materials_recipe;
+mod mean_price;
 mod payout;
 mod population;
 mod posted_prices;
@@ -62,6 +63,7 @@ pub fn catalogue() -> Vec<Module> {
         vacancy_wage::module(),
         job_search::module(),
         inventory_pricing::module(),
+        mean_price::module(),
     ]
 }
 
