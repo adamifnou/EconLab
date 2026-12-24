@@ -345,13 +345,20 @@ fn a_plan_of_7_thirds_over_a_week_of_4_days_is_split_with_one_phase_draw_per_hou
     const T: i64 = 4;
     const S: i64 = 3;
     const C: i64 = 7;
-    for seed in 0..4 {
+    // Every phase u in 0..12 that reproduces a week's four daily amounts, for each household
+    // and week, by seed.
+    let mut fitted: Vec<Vec<Vec<Vec<i64>>>> = vec![];
+    let mut threes = 0;
+    const SEEDS: u64 = 20;
+    const WEEKS: i64 = 5;
+    for seed in 0..SEEDS {
         let mut model = Model::start(weekly(seed), &market_modules()).unwrap();
         let buyers = common::of_type(model.world(), "household");
         assert_eq!(buyers.len(), 3);
         let mut held = [0; 3];
         let mut days = vec![vec![]; 3];
-        for _ in 0..3 * T {
+        fitted.push(vec![vec![]; 3]);
+        for _ in 0..WEEKS * T {
             model.step().unwrap();
             for (at, buyer) in buyers.iter().enumerate() {
                 let now = model.world().stock(*buyer, "bread").unwrap();
@@ -368,12 +375,29 @@ fn a_plan_of_7_thirds_over_a_week_of_4_days_is_split_with_one_phase_draw_per_hou
                     })
                 };
                 let row = format!("seed {seed}, household {at}, week {week}: {amounts:?}");
-                assert!((0..T * S).any(fits), "no single phase fits {row}");
+                let phases: Vec<i64> = (0..T * S).filter(|u| fits(*u)).collect();
+                assert!(!phases.is_empty(), "no single phase fits {row}");
                 let total: i64 = amounts.iter().sum();
                 assert!([C / S, (C + S - 1) / S].contains(&total), "total {row}");
+                threes += i64::from(total == 3);
+                fitted[seed as usize][at].push(phases);
             }
         }
     }
+    // The phase is drawn afresh for each household and week: the sets that fit are not all
+    // alike across households in a week, nor across weeks for a household.
+    let across_households = fitted.iter().any(|seed| {
+        (0..WEEKS as usize).any(|w| seed[0][w] != seed[1][w] || seed[0][w] != seed[2][w])
+    });
+    let across_weeks = fitted.iter().any(|seed| {
+        seed.iter()
+            .any(|weeks| weeks.iter().any(|w| *w != weeks[0]))
+    });
+    assert!(across_households, "every household drew alike in a week");
+    assert!(across_weeks, "every week drew alike for a household");
+    // A week totals 3 when u >= 8, so with probability 1/3: over 20 x 3 x 5 = 300 household-
+    // weeks the mean is 100, the standard deviation 8.2, the interval 3.3 of them.
+    assert!((73..=127).contains(&threes), "{threes} weeks of 3 in 300");
 }
 
 /// A test module that gives bakery 1 100 loaves at the start of day 2.
@@ -523,22 +547,41 @@ fn crowd(n: usize, stock: i64, seed: u64) -> Manifest {
 
 #[test]
 fn buyers_are_served_in_a_uniform_random_order_and_each_visits_its_sellers_in_a_fresh_one() {
-    // Four buyers, one loaf, one seller: whoever is served first gets it. Over 400 seeds each
-    // wins with p = 1/4: mean 100, standard deviation 8.7; the interval is 3.3 of them
-    // (99.9%), 71 to 129.
+    // Four buyers of plan 1 and one seller holding k loaves: a buyer gets one iff its position
+    // (from 0) in the service order is below k. Summing the not-served indicators over
+    // k = 1, 2, 3 gives P(position >= k) summed, which is its mean position, 1.5 if uniform.
+    // One seed's estimate has variance at most 1.25 (that of the position), so the mean of 400
+    // seeds has standard deviation 0.056; the interval is 3.3 of them, 1.5 plus or minus 0.19.
+    // For k = 1 whoever is served first wins: p = 1/4, 100 of 400, standard deviation 8.7, the
+    // interval 71 to 129.
     let mut wins = [0; 4];
+    let mut sums = [0; 4];
     for seed in 0..400 {
-        let mut model = Model::start(crowd(4, 1, seed), &market_modules()).unwrap();
-        model.step().unwrap();
-        let buyers = common::of_type(model.world(), "household");
-        let got: Vec<_> = (0..4)
-            .filter(|at| model.world().stock(buyers[*at], "bread") == Ok(1))
-            .collect();
-        assert_eq!(got.len(), 1, "seed {seed}");
-        wins[got[0]] += 1;
+        for k in 1..4 {
+            let mut model = Model::start(crowd(4, k, seed), &market_modules()).unwrap();
+            model.step().unwrap();
+            let buyers = common::of_type(model.world(), "household");
+            let got: Vec<_> = (0..4)
+                .filter(|at| model.world().stock(buyers[*at], "bread") == Ok(1))
+                .collect();
+            assert_eq!(got.len(), k as usize, "seed {seed}, k {k}");
+            for (at, sum) in sums.iter_mut().enumerate() {
+                *sum += i64::from(!got.contains(&at));
+            }
+            if k == 1 {
+                wins[got[0]] += 1;
+            }
+        }
     }
     for (buyer, won) in wins.iter().enumerate() {
         assert!((71..=129).contains(won), "buyer {buyer} won {won} of 400");
+    }
+    for (buyer, sum) in sums.iter().enumerate() {
+        let mean = *sum as f64 / 400.0;
+        assert!(
+            (1.31..=1.69).contains(&mean),
+            "buyer {buyer}: mean position {mean}"
+        );
     }
 
     // One buyer, three sellers each holding plenty, plan 1: it buys from the first it visits.
@@ -744,7 +787,7 @@ fn sequential_purchase_options_are_refused_when_they_are_inconsistent_or_malform
         (
             "unknown plan_period",
             set("plan_period", text("fortnight")),
-            vec!["plan_period", "fortnight"],
+            vec!["plan_period"],
         ),
         ("visits 0", set("visits", Value::Integer(0)), vec!["visits"]),
         (
@@ -838,6 +881,50 @@ fn sequential_purchase_options_are_refused_when_they_are_inconsistent_or_malform
             set("plan_scale", Value::Integer(0)),
             vec!["plan_scale"],
         ),
+        (
+            "plan without visits",
+            without(&["visits", "requested", "shortfall", "plan_period"]),
+            vec!["plan", "visits"],
+        ),
+        (
+            "plan_period without visits",
+            without(&["visits", "requested", "shortfall", "plan"]),
+            vec!["plan_period", "visits"],
+        ),
+        (
+            "plan_scale without visits",
+            Box::new(move |m| {
+                sequential(m);
+                without_parameters(
+                    m,
+                    &["visits", "requested", "shortfall", "plan", "plan_period"],
+                );
+                set_parameter(m, used, "plan_scale", Value::Integer(3));
+            }),
+            vec!["plan_scale", "visits"],
+        ),
+        (
+            "stop_percent without visits",
+            Box::new(move |m| {
+                sequential(m);
+                without_parameters(
+                    m,
+                    &["visits", "requested", "shortfall", "plan", "plan_period"],
+                );
+                set_parameter(m, used, "stop_percent", Value::Integer(90));
+            }),
+            vec!["stop_percent", "visits"],
+        ),
+        (
+            "requested names the producer's price",
+            set("requested", text("price")),
+            vec!["requested", "price"],
+        ),
+        (
+            "requested names the producer's money",
+            set("requested", text("money")),
+            vec!["requested", "money"],
+        ),
     ];
     let mut wrong = vec![];
     for (case, change, words) in cases {
@@ -852,4 +939,54 @@ fn sequential_purchase_options_are_refused_when_they_are_inconsistent_or_malform
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn two_buyers_knowing_the_same_sellers_do_not_always_visit_them_in_the_same_order() {
+    // Two households of plan 1 know the same three empty sellers and make one visit a day, so
+    // the seller each visits first is the link whose shortfall is 1. If the shuffle were keyed
+    // by the day alone the two would always agree; keyed by buyer they agree one time in 3: of
+    // 120 seeds about 40 (standard deviation 5.2; 3.3 of them, 23 to 57) agree.
+    let mut agree = 0;
+    for seed in 0..120 {
+        let mut manifest = falling_short([0, 0, 0], seed, true);
+        manifest.initial.retain(|group| group.entity_type != "link");
+        let mut household = manifest.initial.remove(0);
+        household
+            .values
+            .retain(|(name, _)| name != "money" && name != "plan");
+        household
+            .values
+            .push(("money".to_string(), Value::Integer(100_000).into()));
+        household
+            .values
+            .push(("plan".to_string(), Value::Integer(1).into()));
+        manifest.initial.splice(0..0, vec![household; 2]);
+        set_parameter(
+            &mut manifest,
+            "adjusting_prices",
+            "known",
+            Value::Integer(3),
+        );
+        let mut model = Model::start(manifest, &market_modules()).unwrap();
+        model.step().unwrap();
+        let world = model.world();
+        let first: Vec<_> = common::of_type(world, "household")
+            .into_iter()
+            .map(|buyer| {
+                let visited: Vec<_> = common::of_type(world, "link")
+                    .into_iter()
+                    .filter(|link| {
+                        world.property(*link, "buyer") == Ok(Value::Reference(buyer))
+                            && world.property(*link, "short") == Ok(Value::Integer(1))
+                    })
+                    .map(|link| world.property(link, "seller").unwrap())
+                    .collect();
+                assert_eq!(visited.len(), 1, "seed {seed}: one visit each");
+                visited[0].clone()
+            })
+            .collect();
+        agree += usize::from(first[0] == first[1]);
+    }
+    assert!((23..=57).contains(&agree), "{agree} of 120 seeds agree");
 }
