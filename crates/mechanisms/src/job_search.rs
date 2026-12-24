@@ -1,11 +1,12 @@
 //! An unemployed worker samples firms with vacancies and takes the best wage it accepts.
 
 use econlab_kernel::{Process, Tick, Value};
-use econlab_model::{Category, Concept, Description, Module};
+use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
-    Failure, Setting, active, check, commit, integer, optional_text, optional_text_parameter,
-    per_agent, period_offset, set_whole, setting, text, text_parameter, whole_parameter,
+    Failure, Setting, active, check, commit, daily, integer, optional_text,
+    optional_text_parameter, per_agent, period_offset, set_whole, setting, text, text_parameter,
+    whole_parameter,
 };
 
 pub(crate) fn module() -> Module {
@@ -22,15 +23,19 @@ pub(crate) fn module() -> Module {
             text_parameter("every"),
             optional_text_parameter("at"),
             per_agent(whole_parameter("sample", 1, None)),
+            Parameter {
+                default: Some(Value::Null),
+                ..whole_parameter("staff", 0, None)
+            },
         ],
         description: Description {
-            inputs: "The names of the worker and firm types, the period `every`, with `at`, which must be `start` (null and `end` are refused), and `sample`, m, a whole number of at least 1 (one number or a per-worker property): how many firms with vacancies a worker looks at. Each worker's employer and reservation_wage, and each firm's wage and vacancies.".to_string(),
+            inputs: "The names of the worker and firm types, the period `every`, with `at`, which must be `start` (null and `end` are refused), and `sample`, m, a whole number of at least 1 (one number or a per-worker property): how many firms with vacancies a worker looks at. Each worker's employer and reservation_wage, and each firm's wage and vacancies. Optional `staff`, a whole number of at least 0: how many jobless workers each firm starts with.".to_string(),
             outputs: "The employer of each worker that takes a job, and one fewer vacancy at the firm it joins, set at each period's start.".to_string(),
             constraints: "A vacancy count never falls below 0: a firm with no vacancies is never drawn. A worker never takes a wage below its reservation wage.".to_string(),
             information: "A worker sees only the wage and vacancies of the m firms it draws, and its own reservation wage and employer; it does not see firms it does not draw.".to_string(),
-            randomness: "Uses one stream, `job_search`, keyed by the worker, to draw which firms a worker looks at, and one, `job_order`, to put the workers in a new order each period.".to_string(),
+            randomness: "Uses one stream, `job_search`, keyed by the worker, to draw which firms a worker looks at, one, `job_order`, to put the workers in a new order each period, and, with `staff`, one, `job_staff`, to pick the workers each firm starts with.".to_string(),
             failure: "Refuses to install if `at` is omitted, null or `end`, `every` is not a unit or period of the calendar, `sample` is below 1, a type is missing, or a type lacks a needed property: a whole-number `reservation_wage` and an optional mutable Reference `employer` on workers, whole-number `wage` and writable `vacancies` on firms. Stops the run with an error if an amount overflows.".to_string(),
-            rule: "At each period's `start`, the active workers with no employer are put in a random order, new each period, and each in turn draws m distinct active firms with at least one vacancy (all of them if fewer). It takes the highest wage at or above its reservation wage, the first drawn among equals, sets its employer to that firm and lowers the firm's vacancies by 1, so the next worker sees the change. A worker with no acceptable offer stays unemployed.".to_string(),
+            rule: "At each period's `start`, the active workers with no employer are put in a random order, new each period, and each in turn draws m distinct active firms with at least one vacancy (all of them if fewer). It takes the highest wage at or above its reservation wage, the first drawn among equals, sets its employer to that firm and lowers the firm's vacancies by 1, so the next worker sees the change. A worker with no acceptable offer stays unemployed. With `staff`, on the run's first tick, in the demographics phase, the jobless active workers are put in a random order and each active firm, in identifier order, takes the next `staff` of them as its employees until the workers run out; vacancies are not changed.".to_string(),
             source: "Lengnick, M. (2013), \"Agent-based macroeconomics: A baseline model\", Journal of Economic Behavior & Organization 86, pp.106-107; the whole-number rounding and order of service are EconLab design.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "A worker takes the best wage it accepts among the firms it looks at.".to_string()),
@@ -58,6 +63,12 @@ pub(crate) fn module() -> Module {
                 .ticks(&every)
                 .filter(|ticks| *ticks > 0)
                 .ok_or_else(|| format!("{every} is not a unit or period of the calendar"))?;
+            if let Some(Value::Integer(staff)) = setup.parameter("staff") {
+                let (staff, worker, firm) = (*staff, worker.clone(), firm.clone());
+                setup.add_process(daily("job_staff", "demographics", move |tick| {
+                    start_staff(tick, &worker, &firm, staff)
+                }));
+            }
             setup.add_process(Process {
                 name: "job_search".to_string(),
                 phase: "planning".to_string(),
@@ -103,6 +114,28 @@ fn step(tick: &mut Tick<'_>, worker: &str, firm: &str, sample: &Setting) -> Resu
             tx.set_property(id, "employer", Value::Reference(f))?;
             let left = integer(&tx, f, "vacancies")? - 1;
             set_whole(&mut tx, f, "vacancies", left)?;
+        }
+    }
+    commit(tx)
+}
+
+/// On the run's first tick, each firm in turn takes `staff` random jobless workers.
+fn start_staff(tick: &mut Tick<'_>, worker: &str, firm: &str, staff: i64) -> Result<(), Failure> {
+    if tick.number() != 1 {
+        return Ok(());
+    }
+    let mut jobless = vec![];
+    for id in active(tick, worker) {
+        if tick.property(id, "employer")? == Value::Null {
+            jobless.push(id);
+        }
+    }
+    tick.random("job_staff").shuffle(&mut jobless);
+    let mut tx = tick.begin("job_search", None, &[], &[])?;
+    let mut jobless = jobless.into_iter();
+    for f in active(&tx, firm) {
+        for id in jobless.by_ref().take(usize::try_from(staff)?) {
+            tx.set_property(id, "employer", Value::Reference(f))?;
         }
     }
     commit(tx)
