@@ -164,3 +164,84 @@ fn a_buyer_visits_at_most_n_of_its_known_sellers_even_when_none_meets_the_plan()
         assert_eq!(common::money_of(world, buyer), 90, "seed {seed}");
     }
 }
+
+/// `shopping` with the buyer holding 15 (price 5: it can afford 3), one visit a day, and a
+/// whole-number bakery property `asked`; `record` names it as `requested`.
+fn asking(stocks: [i64; 3], seed: u64, record: bool) -> Manifest {
+    let mut manifest = shopping(10, stocks, 95, seed, true);
+    set_parameter(
+        &mut manifest,
+        "adjusting_prices",
+        "visits",
+        Value::Integer(1),
+    );
+    manifest.initial[0]
+        .values
+        .retain(|(name, _)| name != "money");
+    manifest.initial[0]
+        .values
+        .push(("money".to_string(), Value::Integer(15).into()));
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "bakery")
+        .unwrap()
+        .properties
+        .push(Property {
+            name: "asked".to_string(),
+            value_type: ValueType::Integer {
+                min: Some(0),
+                max: None,
+            },
+            optional: false,
+            default: Value::Integer(0).into(),
+            unit: None,
+            mutable: true,
+        });
+    if record {
+        set_parameter(
+            &mut manifest,
+            "adjusting_prices",
+            "requested",
+            text("asked"),
+        );
+    }
+    manifest
+}
+
+fn asked(model: &Model) -> Vec<i64> {
+    (1..=3)
+        .map(|at| common::number(model.world(), common::population::id(at), "asked"))
+        .collect()
+}
+
+#[test]
+fn requested_records_what_the_buyer_could_afford_to_ask_unmet_included_and_is_overwritten() {
+    for seed in 0..8 {
+        // The fixture runs without the record.
+        let mut plain = Model::start(asking([1, 1, 1], seed, false), &market_modules()).unwrap();
+        plain.step().unwrap();
+
+        // Money for 3 units, plan 10: it asks 3 of the one seller it visits. Where that seller
+        // holds 1 it gets 1; where it holds 5 it gets 3. The others are not visited: 0.
+        for (stocks, got) in [([1, 1, 1], 1), ([5, 5, 5], 3)] {
+            let mut model = Model::start(asking(stocks, seed, true), &market_modules()).unwrap();
+            model.step().unwrap();
+            let mut found = asked(&model);
+            found.sort();
+            assert_eq!(found, [0, 0, 3], "stocks {stocks:?}, seed {seed}");
+            let buyer = common::population::id(0);
+            assert_eq!(model.world().stock(buyer, "bread"), Ok(got), "seed {seed}");
+            assert_eq!(common::money_of(model.world(), buyer), 15 - 5 * got);
+
+            // Day 2: it now holds 15 - 5 * got, and asks min(10, that / 5) of one seller; the
+            // day-1 record is overwritten, so the three always add up to that.
+            model.step().unwrap();
+            assert_eq!(
+                asked(&model).iter().sum::<i64>(),
+                3 - got,
+                "stocks {stocks:?}, seed {seed}, day 2"
+            );
+        }
+    }
+}
