@@ -641,3 +641,96 @@ fn a_run_with_both_searches_repeats_by_seed_and_survives_a_save_and_load() {
         }
     }
 }
+
+/// One household with a single link (`known` 1) to bakery 1, whose `shortfall` starts at 5;
+/// bakeries 1 to 4 have `prices` and search weights `weights`; quantity search is certain, and
+/// so is price search with `switch_percent` 0 if `price`.
+fn lone(prices: [i64; 4], weights: [i64; 4], price: bool, seed: u64) -> Manifest {
+    let mut manifest = shopping([5, 0], Some(1_000_000), seed);
+    manifest.initial.pop();
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "bakery")
+        .unwrap()
+        .properties
+        .push(whole("weight"));
+    for (group, (price, weight)) in manifest.initial[1..=4]
+        .iter_mut()
+        .zip(prices.into_iter().zip(weights))
+    {
+        group.values.retain(|(name, _)| name != "price");
+        group
+            .values
+            .push(("price".to_string(), Value::Integer(price).into()));
+        group
+            .values
+            .push(("weight".to_string(), Value::Integer(weight).into()));
+    }
+    let used = "adjusting_prices";
+    set_parameter(&mut manifest, used, "known", Value::Integer(1));
+    set_parameter(&mut manifest, used, "search_weight", text("weight"));
+    if price {
+        without(&mut manifest, &["switch_ppm"]);
+        set_parameter(
+            &mut manifest,
+            used,
+            "price_search_ppm",
+            Value::Integer(1_000_000),
+        );
+        set_parameter(&mut manifest, used, "switch_percent", Value::Integer(0));
+    }
+    manifest
+}
+
+#[test]
+fn a_link_moved_by_price_search_the_same_tick_is_not_dropped_by_quantity_search() {
+    let id = common::population::id;
+    // Bakery 1 (known, price 10, shortfall 5), bakery 2 (price 5, weight 1) is the only unknown
+    // seller of positive weight, so price search surely moves the link to it. Quantity search
+    // would then see the link (shortfall 5) and, unguarded, move it on, to bakery 1 (weight
+    // 1,000) or a bakery of weight 0.
+    for seed in 0..20 {
+        let found = known_after_a_day(lone([10, 5, 20, 20], [1000, 1, 0, 0], true, seed));
+        assert_eq!(found, BTreeSet::from([id(2)]), "seed {seed}");
+    }
+}
+
+#[test]
+fn a_link_reused_for_a_new_seller_is_not_dropped_for_the_shortfall_it_had_with_the_closed_one() {
+    let id = common::population::id;
+    // Bakery 1 closes before the market; its link (shortfall 5) is reused for one of bakeries
+    // 2 to 4, drawn uniformly. The shortfall belonged to a closed seller, so quantity search
+    // must leave the new one. Unguarded, it would drop it for another: of the unknown weights
+    // 1, 0, 0, bakery 2 would end up with 2/3 of the seeds instead of 1/3. Of 400 seeds, 1/3
+    // is 133 (standard deviation 9.4, 4 of them: 95 to 171).
+    let mut second = 0;
+    for seed in 0..400 {
+        let manifest =
+            common::deactivating(lone([10, 5, 5, 5], [0, 1, 0, 0], false, seed), &[1], &[]);
+        let found = known_after_a_day(manifest);
+        assert_eq!(found.len(), 1, "seed {seed}");
+        assert!(!found.contains(&id(1)), "seed {seed}: the closed seller");
+        second += i64::from(found.contains(&id(2)));
+    }
+    assert!(
+        (95..=171).contains(&second),
+        "{second} of 400 ended with bakery 2"
+    );
+}
+
+#[test]
+fn fallbacks_naming_the_household_money_wage_or_plan_is_refused() {
+    for name in ["money", "wage", "plan"] {
+        let mut manifest = counting_fallbacks([1000, 1000, 3, 1], true, 0);
+        set_parameter(&mut manifest, "adjusting_prices", "fallbacks", text(name));
+        match Model::start(manifest, &market_modules()).err() {
+            Some(ManifestError::Install { module, reason })
+                if module == "adjusting_prices" && reason.contains("fallbacks") => {}
+            Some(ManifestError::InvalidParameter {
+                module, parameter, ..
+            }) if module == "adjusting_prices" && parameter == "fallbacks" => {}
+            other => panic!("fallbacks names {name}: {other:?}"),
+        }
+    }
+}
