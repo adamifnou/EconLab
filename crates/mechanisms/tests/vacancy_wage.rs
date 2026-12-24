@@ -297,7 +297,25 @@ fn vacancy_wage_refuses_to_run_at_the_end_of_the_period() {
         "at",
         Value::String("end".to_string()),
     );
-    assert!(refusal(manifest).contains("end"));
+    let reason = refusal(manifest);
+    assert!(
+        reason.contains("end") && reason.contains("start"),
+        "{reason}"
+    );
+}
+
+#[test]
+fn vacancy_wage_refuses_an_omitted_at_and_says_to_set_at_to_start() {
+    let mut manifest = world_with(3, 0);
+    manifest
+        .modules
+        .iter_mut()
+        .find(|m| m.id == "vacancy_wage")
+        .unwrap()
+        .parameters
+        .retain(|(name, _)| name != "at");
+    let reason = refusal(manifest);
+    assert!(reason.contains("at = start"), "{reason}");
 }
 
 #[test]
