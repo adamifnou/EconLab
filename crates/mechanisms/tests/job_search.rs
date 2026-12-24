@@ -421,3 +421,171 @@ fn a_worker_hired_on_a_months_first_tick_into_a_vacancy_the_same_tick_opens_is_p
         "raised to its income, not cut"
     );
 }
+
+/// Removes the property, and its starting value from the entities that hold one.
+fn without_value(manifest: &mut Manifest, entity_type: &str, property: &str) {
+    common::without_property(manifest, entity_type, property);
+    for group in manifest
+        .initial
+        .iter_mut()
+        .filter(|g| g.entity_type == entity_type)
+    {
+        group.values.retain(|(name, _)| name != property);
+    }
+}
+
+#[test]
+fn job_search_is_refused_for_a_missing_type_or_property_a_wrong_at_or_a_bad_sample_or_staff() {
+    let change = |apply: fn(&mut Manifest)| {
+        let mut manifest = world(100, &FIRMS, 3, true);
+        apply(&mut manifest);
+        manifest
+    };
+    let parameter = |name: &str, value: Value| {
+        let mut manifest = world(100, &FIRMS, 3, true);
+        let used = manifest
+            .modules
+            .iter_mut()
+            .find(|used| used.id == "job_search")
+            .unwrap();
+        used.parameters.retain(|(known, _)| known != name);
+        used.parameters.push((name.to_string(), value));
+        manifest
+    };
+    let nowhere = || Value::String("nowhere".to_string());
+    let cases: Vec<(&str, Manifest, &str)> = vec![
+        ("valid", world(100, &FIRMS, 3, true), ""),
+        (
+            "valid with staff",
+            parameter("staff", Value::Integer(0)),
+            "",
+        ),
+        (
+            "worker type unknown",
+            parameter("worker", nowhere()),
+            "nowhere",
+        ),
+        ("firm type unknown", parameter("firm", nowhere()), "nowhere"),
+        (
+            "employer missing",
+            change(|m| common::without_property(m, "worker", "employer")),
+            "employer",
+        ),
+        (
+            "employer not mutable",
+            change(|m| common::change_property(m, "worker", "employer", |p| p.mutable = false)),
+            "employer",
+        ),
+        (
+            "reservation_wage missing",
+            change(|m| without_value(m, "worker", "reservation_wage")),
+            "reservation_wage",
+        ),
+        (
+            "wage missing",
+            change(|m| without_value(m, "firm", "wage")),
+            "wage",
+        ),
+        (
+            "vacancies missing",
+            change(|m| without_value(m, "firm", "vacancies")),
+            "vacancies",
+        ),
+        (
+            "vacancies not mutable",
+            change(|m| common::change_property(m, "firm", "vacancies", |p| p.mutable = false)),
+            "vacancies",
+        ),
+        (
+            "at end",
+            parameter("at", Value::String("end".to_string())),
+            "start",
+        ),
+        (
+            "at missing",
+            change(|m| {
+                m.modules
+                    .iter_mut()
+                    .find(|used| used.id == "job_search")
+                    .unwrap()
+                    .parameters
+                    .retain(|(name, _)| name != "at")
+            }),
+            "start",
+        ),
+        ("sample 0", parameter("sample", Value::Integer(0)), "sample"),
+        ("staff -1", parameter("staff", Value::Integer(-1)), "staff"),
+    ];
+    let mut wrong = vec![];
+    for (case, manifest, word) in cases {
+        match (Model::start(manifest, &catalogue()).err(), word) {
+            (None, "") => {}
+            (Some(econlab_model::ManifestError::Install { module, reason }), word)
+                if !word.is_empty() && module == "job_search" && reason.contains(word) => {}
+            (
+                Some(econlab_model::ManifestError::InvalidParameter {
+                    module, parameter, ..
+                }),
+                word,
+            ) if module == "job_search" && parameter == word => {}
+            (other, _) => wrong.push(format!("{case}: {other:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Four workers, a firm whose vacancies a test module resets each month, and `staff` 1 at the start.
+fn checkpointed(seed: u64) -> (Manifest, Vec<econlab_model::Module>) {
+    let mut manifest = world(100, &[(150, 0)], 1, true);
+    manifest.initial[0].count = 4;
+    manifest.modules.push(uses("reset"));
+    manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "job_search")
+        .unwrap()
+        .parameters
+        .push(("staff".to_string(), Value::Integer(1)));
+    manifest.seed = seed;
+    let mut modules = catalogue();
+    modules.push(monthly_reset());
+    (manifest, modules)
+}
+
+#[test]
+fn a_job_search_run_saved_and_loaded_matches_an_uninterrupted_run() {
+    let both: Vec<(Manifest, Vec<econlab_model::Module>)> = (0..3)
+        .map(checkpointed)
+        .chain([(staffed(5), catalogue())])
+        .collect();
+    for (at, (manifest, modules)) in both.into_iter().enumerate() {
+        for cut in [0, 10, 25] {
+            let mut whole = Model::start(manifest.clone(), &modules).unwrap();
+            let mut states = vec![];
+            whole.take_events();
+            for _ in 1..=70 {
+                whole.step().unwrap();
+                states.push((
+                    common::observe(&whole),
+                    format!("{:?}", whole.take_events()),
+                ));
+            }
+            let mut model = Model::start(manifest.clone(), &modules).unwrap();
+            for _ in 0..cut {
+                model.step().unwrap();
+            }
+            let mut loaded = Model::load(&model.save().unwrap(), &modules).unwrap();
+            for tick in cut + 1..=70 {
+                loaded.step().unwrap();
+                let seen = (
+                    common::observe(&loaded),
+                    format!("{:?}", loaded.take_events()),
+                );
+                assert!(
+                    seen == states[tick - 1],
+                    "world {at}, cut {cut}, tick {tick}"
+                );
+            }
+        }
+    }
+}
