@@ -47,6 +47,7 @@ Buyers see a keyed random sample of k sellers (k per agent) and keep a set of kn
 - G7: a search run resumes from a checkpoint unchanged (passed at once).
 - G8–G9: experiment direction tests (smaller k → higher price CV, 50/50 seeds; higher `switch_ppm` → fewer switches, 50/50) passed at once.
 - L1: new module `job_search`: an unemployed worker takes the highest acceptable wage among m sampled firms with vacancies; that firm loses a vacancy.
+- L2: unemployed workers are served in a new keyed random order each period (stream `job_order`); edge cases (no acceptable wage, fewer firms than m, filled firm not drawn, employed do not search) passed at once.
 
 ## Comments
 
