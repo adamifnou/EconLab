@@ -317,3 +317,107 @@ fn staff_runs_before_inventory_pricing_sets_each_firms_target_so_the_first_targe
         .collect();
     assert_eq!(targets, [10, 10, 10]);
 }
+
+/// Firm 0 (wage 60, stock 24 against demand 100, so below the band, no vacancy) and jobless worker
+/// 1 (reservation wage 50), with the modules in Decision 2's order: `vacancy_wage`, then
+/// `inventory_pricing`, `job_search`, `employment`, `reservation_wage`.
+fn a_month() -> Manifest {
+    let mut manifest = common::employment::employment_manifest(
+        60,
+        10_000,
+        &[common::employment::Worker {
+            hours: 8,
+            employer: None,
+        }],
+    );
+    for (kind, names) in [
+        ("firm", vec!["price", "demand", "full_periods"]),
+        ("worker", vec!["reservation_wage"]),
+    ] {
+        let entity = manifest
+            .entity_types
+            .iter_mut()
+            .find(|t| t.name == kind)
+            .unwrap();
+        for name in names {
+            let mut property = entity.properties[0].clone();
+            property.name = name.to_string();
+            entity.properties.push(property);
+        }
+    }
+    manifest.initial[0].values.extend(
+        [("price", 115), ("demand", 100)]
+            .map(|(name, value)| (name.to_string(), Value::Integer(value).into())),
+    );
+    manifest.initial[0].stocks = vec![("bread".to_string(), 24)];
+    manifest.initial[1]
+        .values
+        .push(("reservation_wage".to_string(), Value::Integer(50).into()));
+    let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
+    let whole = |name: &str, value: i64| (name.to_string(), Value::Integer(value));
+    let mut vacancy_wage = uses("vacancy_wage");
+    vacancy_wage.parameters = vec![
+        text("firm", "firm"),
+        text("every", "month"),
+        text("at", "start"),
+        whole("delta_ppm", 0),
+        whole("gamma", 100),
+    ];
+    let mut pricing = common::pricing::world(&[common::pricing::Firm {
+        inventory: 24,
+        price: 115,
+    }])
+    .modules
+    .into_iter()
+    .find(|used| used.id == "inventory_pricing")
+    .unwrap();
+    pricing.parameters.retain(|(name, _)| name != "output");
+    pricing.parameters.push(whole("output", 63_000));
+    let mut search = uses("job_search");
+    search.parameters = vec![
+        text("worker", "worker"),
+        text("firm", "firm"),
+        text("every", "month"),
+        text("at", "start"),
+        whole("sample", 1),
+    ];
+    let mut reservation = uses("reservation_wage");
+    reservation.parameters = vec![
+        text("worker", "worker"),
+        text("every", "month"),
+        whole("cut_pct", 10),
+    ];
+    let employment = manifest.modules.remove(1);
+    manifest
+        .modules
+        .extend([vacancy_wage, pricing, search, employment, reservation]);
+    manifest
+}
+
+#[test]
+fn a_worker_hired_on_a_months_first_tick_into_a_vacancy_the_same_tick_opens_is_paid_in_full() {
+    let mut model = Model::start(a_month(), &catalogue()).unwrap();
+    model.step().unwrap();
+    let world = model.world();
+    assert_eq!(
+        world.property(id(1), "employer"),
+        Ok(Value::Reference(id(0)))
+    );
+    assert_eq!(
+        number(world, id(0), "vacancies"),
+        0,
+        "opened and filled on tick 1"
+    );
+    for _ in 1..common::employment::MONTH {
+        model.step().unwrap();
+    }
+    let world = model.world();
+    assert_eq!(number(world, id(1), "income"), 60, "not 57");
+    assert_eq!(number(world, id(1), "money"), 60);
+    assert_eq!(world.property(id(1), "jobless"), Ok(Value::Boolean(false)));
+    assert_eq!(
+        number(world, id(1), "reservation_wage"),
+        60,
+        "raised to its income, not cut"
+    );
+}
