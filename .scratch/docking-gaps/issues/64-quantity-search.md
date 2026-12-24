@@ -58,3 +58,5 @@ Ticket 40 samples k sellers and switches on a price gap. Lengnick rewires one li
 ## Comments
 
 **Economist, review of 63 (2026-12-24):** with `replacement` (S7), asks and shortfalls add up over repeat visits to a seller, so a seller's `shortfall` can exceed the plan (plan 10, stock 3, visited twice: requested 17, shortfall 14). Decide whether N13's weights should use this. Also, the service order is a Fisher–Yates shuffle of positions (from 40), not §8.9's sort by each entity's keyed draw: unbiased, but a place depends on the population.
+
+**Master, after review (2026-12-24):** monthly cadence and the month's summed shortfall moved to ticket 78. N14 added to the protocol's N table, with the S7 caveat on repeat visits.
