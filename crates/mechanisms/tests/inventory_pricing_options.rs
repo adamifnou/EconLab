@@ -350,3 +350,22 @@ fn a_firm_makes_at_most_one_decision_a_period_never_a_hire_and_a_fire_together()
     }
     assert!(rises > 0 && marks > 0, "both bands were never crossed");
 }
+
+#[test]
+fn with_one_vacancy_a_second_hire_decision_while_one_is_open_adds_none() {
+    // Firm 0 (i = 24, below the band every period) has two workers and hires nobody.
+    let mut manifest = target_world();
+    common::set_parameter(
+        &mut manifest,
+        "inventory_pricing",
+        "one_vacancy",
+        Value::Boolean(true),
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    assert_eq!(model.step_days(1).1, None);
+    assert_eq!(number(model.world(), id(0), "target"), 3, "period 1");
+    assert_eq!(number(model.world(), id(0), "vacancies"), 1, "period 1");
+    assert_eq!(model.step_days(MONTH as u32).1, None);
+    assert_eq!(number(model.world(), id(0), "target"), 3, "period 2");
+    assert_eq!(number(model.world(), id(0), "vacancies"), 1, "period 2");
+}
