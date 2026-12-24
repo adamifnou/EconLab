@@ -60,6 +60,8 @@ pub(crate) struct Sequence {
     pub(crate) stop_percent: i64,
     /// The seller property that records the units asked of the seller this tick.
     pub(crate) requested: Option<String>,
+    /// The link property that records the units asked at that seller and not got this tick.
+    pub(crate) shortfall: Option<String>,
 }
 
 impl Sequence {
@@ -86,14 +88,14 @@ impl Sequence {
 /// Gives each buyer with fewer than `known` links to active sellers new links to sellers it does
 /// not know, drawn by a shuffle keyed to the buyer, until it has that many or knows them all.
 /// Then each buyer draws one unknown active seller and one known seller, and moves that link to
-/// the new seller if its `price` is low enough. Returns the sellers each buyer is linked to.
+/// the new seller if its `price` is low enough. Returns the links of each buyer, as (link entity, seller).
 fn find_sellers(
     tick: &mut Tick<'_>,
     search: &Search,
     price: &str,
     buyers: &[EntityId],
     sellers: &[EntityId],
-) -> Result<BTreeMap<EntityId, Vec<EntityId>>, Failure> {
+) -> Result<BTreeMap<EntityId, Vec<(EntityId, EntityId)>>, Failure> {
     let Search {
         link,
         known,
@@ -186,10 +188,7 @@ fn find_sellers(
         }
         commit(tx)?;
     }
-    Ok(linked
-        .into_iter()
-        .map(|(buyer, links)| (buyer, links.into_iter().map(|l| l.1).collect()))
-        .collect())
+    Ok(linked)
 }
 
 /// One day's market: `sellers` offer all they hold of `resource`; `buyers` demand what they can
@@ -244,14 +243,17 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
     let mut trades: Vec<(EntityId, EntityId, i64)> = vec![];
     // Units asked of each seller this tick, after the buyer's cap, unmet included.
     let mut asked: BTreeMap<EntityId, i64> = BTreeMap::new();
-    if let Some(known) = known {
+    // Units asked and not got on each link this tick.
+    let mut short: BTreeMap<EntityId, i64> = BTreeMap::new();
+    if let Some(known) = &known {
         // One buyer at a time, in the order they are served, from its known sellers, cheapest first.
         let mut order: Vec<usize> = (0..buyers.len()).collect();
         tick.random("service").shuffle(&mut order);
         let sequence = search.as_ref().and_then(|s| s.sequence.as_ref());
         let visiting = tick.random("visits");
         for b in order {
-            let mine = known.get(&buyers[b]).map_or(&[][..], Vec::as_slice);
+            let links = known.get(&buyers[b]).map_or(&[][..], Vec::as_slice);
+            let mine: Vec<EntityId> = links.iter().map(|l| l.1).collect();
             // Each stop is (seller, its price, its place in `sellers` if it has stock).
             let mut route: Vec<(EntityId, i64, Option<usize>)> = (0..sellers.len())
                 .filter(|at| mine.contains(&sellers[*at].1))
@@ -286,12 +288,13 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
                     break;
                 }
                 let ask = (cash[b] / price).min(left[b]);
-                if sequence.is_some_and(|s| s.requested.is_some()) {
-                    *asked.entry(id).or_default() += ask;
+                let amount = at.map_or(0, |at| ask.min(sellers[at].2 - sold[at]));
+                *asked.entry(id).or_default() += ask;
+                if let Some(link) = links.iter().find(|l| l.1 == id) {
+                    *short.entry(link.0).or_default() += ask - amount;
                 }
                 // A seller with nothing in stock was asked but cannot supply.
                 let Some(at) = at else { continue };
-                let amount = ask.min(sellers[at].2 - sold[at]);
                 if amount > 0 {
                     let cost = amount.checked_mul(price).ok_or(OVERFLOW)?;
                     cash[b] = cash[b].checked_sub(cost).ok_or(OVERFLOW)?;
@@ -351,14 +354,20 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
             start = end;
         }
     }
-    if let Some(requested) = search
-        .as_ref()
-        .and_then(|s| s.sequence.as_ref())
-        .and_then(|s| s.requested.as_ref())
+    if let Some(sequence) = search.as_ref().and_then(|s| s.sequence.as_ref())
+        && (sequence.requested.is_some() || sequence.shortfall.is_some())
     {
         let mut tx = tick.begin("request", None, &[], &[])?;
-        for id in &open {
-            set_whole(&mut tx, *id, requested, asked.get(id).copied().unwrap_or(0))?;
+        if let Some(requested) = &sequence.requested {
+            for id in &open {
+                set_whole(&mut tx, *id, requested, asked.get(id).copied().unwrap_or(0))?;
+            }
+        }
+        if let (Some(shortfall), Some(known)) = (&sequence.shortfall, &known) {
+            for link in buyers.iter().filter_map(|b| known.get(b)).flatten() {
+                let units = short.get(&link.0).copied().unwrap_or(0);
+                set_whole(&mut tx, link.0, shortfall, units)?;
+            }
         }
         commit(tx)?;
     }
@@ -444,6 +453,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     }
     let plan = optional_text(setup, "plan");
     let requested = optional_text(setup, "requested");
+    let shortfall = optional_text(setup, "shortfall");
     let others = wage
         .into_iter()
         .chain(price)
@@ -476,14 +486,19 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
                 ticks,
                 stop_percent: optional_whole(setup, "stop_percent", 100),
                 requested: requested.clone(),
+                shortfall: shortfall.clone(),
             })
         }
         _ => None,
     };
-    if sequence.is_none() && requested.is_some() {
-        return Err("parameter requested needs the parameter visits".into());
+    if sequence.is_none() {
+        for (name, set) in [("requested", &requested), ("shortfall", &shortfall)] {
+            if set.is_some() {
+                return Err(format!("parameter {name} needs the parameter visits").into());
+            }
+        }
     }
-    if requested.is_some() {
+    if requested.is_some() || shortfall.is_some() {
         setup.declare_events(&["request"]);
     }
     let world = setup.world();
@@ -517,6 +532,8 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     if let Some(link) = &link {
         check::reference(world, link, "buyer")?;
         check::reference(world, link, "seller")?;
+        let set: Vec<&str> = shortfall.as_deref().into_iter().collect();
+        check::entity_type(world, link, &set, &set)?;
     }
     check::transferable(world, &labour)?;
     check::transferable(world, &good)?;
