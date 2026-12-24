@@ -1,6 +1,6 @@
 # 62: Options on ticket 39: employment target, firing lag, price-adoption probability
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (randomness, and it extends ticket 39's Critical module)
 **Blocked by:** 39, 55, 56
 **SRS:** 7.2, 8.4, 9.3
@@ -23,14 +23,14 @@ All options. Defaults reproduce ticket 39 exactly.
 
 ## Acceptance criteria
 
-- [ ] Inventory below the band: L* rises by 1 and one vacancy opens. Unfilled, it remains open next period.
-- [ ] A quit raises vacancies by 1.
-- [ ] Inventory above the band: one worker is marked, paid at this period's end, and unlinked at the next period's start.
-- [ ] Never more than one decision per firm per period.
-- [ ] With the one-vacancy option, a second hire decision while one vacancy is open adds none.
-- [ ] A marked worker who quits: L* falls by 1 at the next period's start, before anything reads L* or vacancies (Decision 5, refresh step 2), vacancies stay at 0, and nobody else is unlinked.
-- [ ] With θ = 3/4, the share of called-for price changes adopted is 0.75 within a binomial interval. With θ = 1, the result matches ticket 39.
-- [ ] Defaults leave ticket 39's fixtures unchanged. Runs are deterministic, and checkpoint-then-resume holds across a pending fire.
+- [x] Inventory below the band: L* rises by 1 and one vacancy opens. Unfilled, it remains open next period.
+- [x] A quit raises vacancies by 1.
+- [x] Inventory above the band: one worker is marked, paid at this period's end, and unlinked at the next period's start.
+- [x] Never more than one decision per firm per period.
+- [x] With the one-vacancy option, a second hire decision while one vacancy is open adds none.
+- [x] A marked worker who quits: L* falls by 1 at the next period's start, before anything reads L* or vacancies (Decision 5, refresh step 2), vacancies stay at 0, and nobody else is unlinked.
+- [x] With θ = 3/4, the share of called-for price changes adopted is 0.75 within a binomial interval. With θ = 1, the result matches ticket 39.
+- [x] Defaults leave ticket 39's fixtures unchanged. Runs are deterministic, and checkpoint-then-resume holds across a pending fire.
 
 ## Decisions
 
