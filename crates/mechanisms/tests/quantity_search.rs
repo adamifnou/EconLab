@@ -332,3 +332,24 @@ fn when_every_unknown_weight_is_0_the_draw_is_uniform_and_counted_in_fallbacks()
         assert_eq!(counted, 0, "seed {seed}: a positive weight is drawn on");
     }
 }
+
+#[test]
+fn a_fallback_is_not_counted_when_the_chance_says_the_household_keeps_its_seller() {
+    // Probability 0, a shortfall on the first link, every unknown weight 0: no replacement is
+    // ever drawn, so nothing falls back, on any day.
+    for seed in 0..20 {
+        let mut manifest = counting_fallbacks([1000, 1000, 0, 0], true, seed);
+        set_parameter(
+            &mut manifest,
+            "adjusting_prices",
+            "quantity_search_ppm",
+            Value::Integer(0),
+        );
+        let mut model = Model::start(manifest, &market_modules()).unwrap();
+        for day in 1..=5 {
+            model.step().unwrap();
+            let counted = common::number(model.world(), common::population::id(0), "fallbacks");
+            assert_eq!(counted, 0, "seed {seed}, day {day}");
+        }
+    }
+}
