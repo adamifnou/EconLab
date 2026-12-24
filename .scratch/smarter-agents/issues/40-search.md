@@ -46,6 +46,7 @@ Buyers see a keyed random sample of k sellers (k per agent) and keep a set of kn
 - G6: install refuses bad link types, missing or out-of-range `known`, `switch_ppm` above 1,000,000, and `known` or `switch_ppm` without `link`.
 - G7: a search run resumes from a checkpoint unchanged (passed at once).
 - G8–G9: experiment direction tests (smaller k → higher price CV, 50/50 seeds; higher `switch_ppm` → fewer switches, 50/50) passed at once.
+- L1: new module `job_search`: an unemployed worker takes the highest acceptable wage among m sampled firms with vacancies; that firm loses a vacancy.
 
 ## Comments
 

@@ -1,0 +1,107 @@
+//! An unemployed worker samples firms with vacancies and takes the best wage it accepts.
+
+use econlab_kernel::{Process, Tick, Value};
+use econlab_model::{Category, Concept, Description, Module};
+
+use crate::{
+    Failure, Setting, active, check, commit, integer, optional_text, optional_text_parameter,
+    per_agent, period_offset, set_whole, setting, text, text_parameter, whole_parameter,
+};
+
+pub(crate) fn module() -> Module {
+    Module {
+        id: "job_search".to_string(),
+        version: 1,
+        categories: vec![Category::Behavior],
+        provides: vec![],
+        requires: vec![],
+        conflicts: vec![],
+        parameters: vec![
+            text_parameter("worker"),
+            text_parameter("firm"),
+            text_parameter("every"),
+            optional_text_parameter("at"),
+            per_agent(whole_parameter("sample", 1, None)),
+        ],
+        description: Description {
+            inputs: "The names of the worker and firm types, the period `every`, with `at`, which must be `start` (null and `end` are refused), and `sample`, m, a whole number of at least 1 (one number or a per-worker property): how many firms with vacancies a worker looks at. Each worker's employer and reservation_wage, and each firm's wage and vacancies.".to_string(),
+            outputs: "The employer of each worker that takes a job, and one fewer vacancy at the firm it joins, set at each period's start.".to_string(),
+            constraints: "A vacancy count never falls below 0: a firm with no vacancies is never drawn. A worker never takes a wage below its reservation wage.".to_string(),
+            information: "A worker sees only the wage and vacancies of the m firms it draws, and its own reservation wage and employer; it does not see firms it does not draw.".to_string(),
+            randomness: "Uses one stream, `job_search`, keyed by the worker, to draw which firms a worker looks at.".to_string(),
+            failure: "Refuses to install if `at` is omitted, null or `end`, `every` is not a unit or period of the calendar, `sample` is below 1, a type is missing, or a type lacks a needed property: a whole-number `reservation_wage` and an optional mutable Reference `employer` on workers, whole-number `wage` and writable `vacancies` on firms. Stops the run with an error if an amount overflows.".to_string(),
+            rule: "At each period's `start`, each active worker with no employer, in turn, draws m distinct active firms with at least one vacancy (all of them if fewer). It takes the highest wage at or above its reservation wage, the first drawn among equals, sets its employer to that firm and lowers the firm's vacancies by 1, so the next worker sees the change. A worker with no acceptable offer stays unemployed.".to_string(),
+            source: "Lengnick, M. (2013), \"Agent-based macroeconomics: A baseline model\", Journal of Economic Behavior & Organization 86, pp.106-107; the whole-number rounding and order of service are EconLab design.".to_string(),
+            concepts: vec![
+                (Concept::DecisionMaking, "A worker takes the best wage it accepts among the firms it looks at.".to_string()),
+                (Concept::Interaction, "Workers and firms match through vacancies.".to_string()),
+                (Concept::Stochasticity, "Which firms a worker looks at is random.".to_string()),
+                (Concept::Heterogeneity, "Each worker can look at a different number of firms.".to_string()),
+            ],
+        },
+        install: |setup| {
+            setup.declare_events(&["job_search"]);
+            // Names any `at` other than start or end in its refusal; the offset itself is not used.
+            period_offset(setup)?;
+            if optional_text(setup, "at").as_deref() != Some("start") {
+                return Err("set at = start: jobs are sought on a period's first tick, so null and end are refused".into());
+            }
+            let (worker, firm) = (text(setup, "worker")?, text(setup, "firm")?);
+            let every = text(setup, "every")?;
+            let sample = setting(setup, "sample", &worker)?;
+            let world = setup.world();
+            check::entity_type(world, &worker, &["reservation_wage"], &[])?;
+            check::reference(world, &worker, "employer")?;
+            check::entity_type(world, &firm, &["wage", "vacancies"], &["vacancies"])?;
+            check::different("type", ("worker", &worker), ("firm", &firm))?;
+            let ticks = setup
+                .ticks(&every)
+                .filter(|ticks| *ticks > 0)
+                .ok_or_else(|| format!("{every} is not a unit or period of the calendar"))?;
+            setup.add_process(Process {
+                name: "job_search".to_string(),
+                phase: "planning".to_string(),
+                every,
+                offset: u64::from(ticks != 1),
+                run: Box::new(move |tick| step(tick, &worker, &firm, &sample)),
+            });
+            Ok(())
+        },
+    }
+}
+
+/// Each jobless worker looks at `sample` firms with vacancies and joins the best acceptable one.
+fn step(tick: &mut Tick<'_>, worker: &str, firm: &str, sample: &Setting) -> Result<(), Failure> {
+    let draws = tick.random("job_search");
+    let mut tx = tick.begin("job_search", None, &[], &[])?;
+    // Served in identifier order; the keyed random order replaces this line.
+    let order = active(&tx, worker);
+    let firms = active(&tx, firm);
+    for id in order {
+        if tx.property(id, "employer")? != Value::Null {
+            continue;
+        }
+        let mut open = vec![];
+        for f in &firms {
+            if integer(&tx, *f, "vacancies")? > 0 {
+                open.push(*f);
+            }
+        }
+        draws.for_entity(id).shuffle(&mut open);
+        open.truncate(usize::try_from(sample.of(&tx, id)?)?);
+        let reservation = integer(&tx, id, "reservation_wage")?;
+        let mut best: Option<(i64, _)> = None;
+        for f in open {
+            let wage = integer(&tx, f, "wage")?;
+            if wage >= reservation && best.is_none_or(|(top, _)| wage > top) {
+                best = Some((wage, f));
+            }
+        }
+        if let Some((_, f)) = best {
+            tx.set_property(id, "employer", Value::Reference(f))?;
+            let left = integer(&tx, f, "vacancies")? - 1;
+            set_whole(&mut tx, f, "vacancies", left)?;
+        }
+    }
+    commit(tx)
+}
