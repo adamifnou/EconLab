@@ -11,6 +11,9 @@ Decisions and reasons are in `docs/adr/`.
 - **Amounts that must balance**: `i64` whole numbers with checked arithmetic. Never floats.
 - **Fast tests**: `cargo test`
 - **Browser test**: `npm run test:browser`
+- **Counted test run**: `npm run test:count` (cargo-nextest; prints passed / total; skips doctests, so `npm run check` keeps `cargo test`).
+- **Coverage**: `npm run coverage` prints per-file and total line coverage of the kernel and mechanisms crates and writes HTML to `target/llvm-cov/html/` (git-ignored). Takes about two minutes; not in CI.
+- **One-time install** for those two: `rustup component add llvm-tools-preview --toolchain 1.100.1` and `cargo install --locked cargo-llvm-cov@0.9.4 cargo-nextest@0.9.154`.
 - **Full check**, before each merge: `npm run check`. GitHub Actions runs it on every push.
 
 ## Roles

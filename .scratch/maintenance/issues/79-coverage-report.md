@@ -29,4 +29,6 @@ The user wants numbers when asking about the state of work: tests passed out of 
 
 ## Progress
 
+- Tools installed and scripts trialled: 654/654 tests pass under nextest; coverage total 97.13% lines (kernel + mechanisms). `llvm-tools-preview` is installed with rustup rather than added to rust-toolchain.toml, so CI does not download it on every run.
+
 ## Comments

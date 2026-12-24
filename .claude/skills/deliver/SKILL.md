@@ -64,6 +64,8 @@ Checked by you:
 
 Then set the ticket's status to `resolved` and commit it, merge into `develop` with `--no-ff`, rerun the suite, push `develop`, and delete the feature branch. If the suite fails after the merge, do not push; fix it first.
 
+Before the final report, run `npm run test:count` and `npm run coverage` and note the passed / total count and the line coverage of each production file the ticket changed (from the coverage table).
+
 Never merge to `main`: releases need the user's approval.
 
-Finish with: what now works, the test result, any escalations, and these two commands for the next ticket: `/clear`, then `/deliver <next ticket>`.
+Finish with: what now works, the test result as passed / total, the line coverage of the changed files and the total, any escalations, and these two commands for the next ticket: `/clear`, then `/deliver <next ticket>`.
