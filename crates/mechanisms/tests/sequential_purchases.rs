@@ -314,3 +314,64 @@ fn shortfall_on_each_link_is_what_the_buyer_asked_minus_what_it_got_and_is_overw
         assert_eq!(shortfalls(&full), [0, 0, 0], "seed {seed}");
     }
 }
+
+/// Three households with plan 7 (sub-units, scale 3) and 100,000 money, one bakery holding
+/// 100,000 loaves, a period "week" of 4 ticks; each buys its whole day's amount (stop 100).
+fn weekly(seed: u64) -> Manifest {
+    let mut manifest = shopping(7, [100_000, 0, 0], 100, seed, true);
+    let household = manifest.initial.remove(0);
+    manifest.initial.truncate(1);
+    manifest.initial.splice(0..0, vec![household.clone(); 3]);
+    for group in &mut manifest.initial[..3] {
+        group.values.retain(|(name, _)| name != "money");
+        group
+            .values
+            .push(("money".to_string(), Value::Integer(100_000).into()));
+    }
+    manifest.calendar.periods.push(econlab_kernel::Period {
+        name: "week".to_string(),
+        ticks: 4,
+    });
+    let used = "adjusting_prices";
+    set_parameter(&mut manifest, used, "known", Value::Integer(1));
+    set_parameter(&mut manifest, used, "visits", Value::Integer(1));
+    set_parameter(&mut manifest, used, "plan_period", text("week"));
+    set_parameter(&mut manifest, used, "plan_scale", Value::Integer(3));
+    manifest
+}
+
+#[test]
+fn a_plan_of_7_thirds_over_a_week_of_4_days_is_split_with_one_phase_draw_per_household() {
+    const T: i64 = 4;
+    const S: i64 = 3;
+    const C: i64 = 7;
+    for seed in 0..4 {
+        let mut model = Model::start(weekly(seed), &market_modules()).unwrap();
+        let buyers = common::of_type(model.world(), "household");
+        assert_eq!(buyers.len(), 3);
+        let mut held = vec![0; 3];
+        let mut days = vec![vec![]; 3];
+        for _ in 0..3 * T {
+            model.step().unwrap();
+            for (at, buyer) in buyers.iter().enumerate() {
+                let now = model.world().stock(*buyer, "bread").unwrap();
+                days[at].push(now - held[at]);
+                held[at] = now;
+            }
+        }
+        for (at, bought) in days.iter().enumerate() {
+            for (week, amounts) in bought.chunks(T as usize).enumerate() {
+                let fits = |u: i64| {
+                    amounts.iter().enumerate().all(|(d, got)| {
+                        let d = d as i64;
+                        *got == (C * (d + 1) + u) / (T * S) - (C * d + u) / (T * S)
+                    })
+                };
+                let row = format!("seed {seed}, household {at}, week {week}: {amounts:?}");
+                assert!((0..T * S).any(fits), "no single phase fits {row}");
+                let total: i64 = amounts.iter().sum();
+                assert!([C / S, (C + S - 1) / S].contains(&total), "total {row}");
+            }
+        }
+    }
+}
