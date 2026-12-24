@@ -526,3 +526,118 @@ fn search_options_are_refused_when_inconsistent_or_malformed_and_the_message_nam
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// Four households (plan 4 a day, 1,000 money) each knowing two of five bakeries (3 loaves,
+/// prices 5 to 9 that move 10 percent a day, search weights 0 to 3 and 0), with both searches
+/// on, `search_weight` and `fallbacks`: stocks run short, shortfalls arise and links move.
+fn busy(seed: u64) -> Manifest {
+    let producers: Vec<_> = (0..5).map(|k| (0, 3, 5 + k)).collect();
+    let mut manifest = adjusting_manifest((0, 10), seed, &[(0, 1000, 0, 1); 4], &producers);
+    let mut link = shopping([0, 0], None, seed).entity_types.pop().unwrap();
+    link.name = "link".to_string();
+    manifest.entity_types.push(link);
+    for (entity, property) in [
+        ("household", "plan"),
+        ("household", "fallbacks"),
+        ("bakery", "weight"),
+    ] {
+        manifest
+            .entity_types
+            .iter_mut()
+            .find(|e| e.name == entity)
+            .unwrap()
+            .properties
+            .push(whole(property));
+    }
+    for group in &mut manifest.initial[..4] {
+        group
+            .values
+            .push(("plan".to_string(), Value::Integer(4).into()));
+    }
+    for (group, weight) in manifest.initial[4..9].iter_mut().zip([0, 1, 2, 3, 0]) {
+        group
+            .values
+            .push(("weight".to_string(), Value::Integer(weight).into()));
+    }
+    for buyer in 0..4 {
+        for seller in [4 + buyer, 4 + (buyer + 1) % 5] {
+            let end = |id| Value::Reference(common::population::id(id)).into();
+            manifest.initial.push(EntityGroup {
+                entity_type: "link".to_string(),
+                count: 1,
+                values: vec![
+                    ("buyer".to_string(), end(buyer)),
+                    ("seller".to_string(), end(seller)),
+                ],
+                stocks: vec![],
+            });
+        }
+    }
+    let used = "adjusting_prices";
+    for (name, value) in [
+        ("link", text("link")),
+        ("known", Value::Integer(2)),
+        ("visits", Value::Integer(2)),
+        ("plan", text("plan")),
+        ("plan_period", text("day")),
+        ("shortfall", text("short")),
+        ("price_search_ppm", Value::Integer(300_000)),
+        ("switch_percent", Value::Integer(1)),
+        ("quantity_search_ppm", Value::Integer(500_000)),
+        ("search_weight", text("weight")),
+        ("fallbacks", text("fallbacks")),
+    ] {
+        set_parameter(&mut manifest, used, name, value);
+    }
+    manifest
+}
+
+#[test]
+fn a_run_with_both_searches_repeats_by_seed_and_survives_a_save_and_load() {
+    let sellers = |model: &Model| -> Vec<Value> {
+        common::of_type(model.world(), "link")
+            .into_iter()
+            .map(|link| model.world().property(link, "seller").unwrap())
+            .collect()
+    };
+    for seed in 0..4 {
+        let run = || {
+            let mut model = Model::start(busy(seed), &market_modules()).unwrap();
+            let mut states = vec![];
+            let mut moved = 0;
+            let mut before = sellers(&model);
+            for _ in 1..=30 {
+                model.step().unwrap();
+                let now = sellers(&model);
+                moved += usize::from(now != before);
+                before = now;
+                states.push((
+                    common::observe(&model),
+                    format!("{:?}", model.take_events()),
+                ));
+            }
+            (states, moved)
+        };
+        let (states, moved) = run();
+        assert!(moved > 0, "seed {seed}: no link ever moved");
+        let (again, _) = run();
+        assert!(states == again, "seed {seed}: same seed, different run");
+
+        let mut model = Model::start(busy(seed), &market_modules()).unwrap();
+        for _ in 1..=10 {
+            model.step().unwrap();
+        }
+        let mut loaded = Model::load(&model.save().unwrap(), &market_modules()).unwrap();
+        for day in 11..=30 {
+            loaded.step().unwrap();
+            let seen = (
+                common::observe(&loaded),
+                format!("{:?}", loaded.take_events()),
+            );
+            assert!(
+                seen == states[day - 1],
+                "seed {seed}, day {day}: saved and loaded differs"
+            );
+        }
+    }
+}
