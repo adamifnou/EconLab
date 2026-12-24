@@ -57,3 +57,4 @@ All options. Defaults reproduce ticket 39 exactly.
 - B5–B6: a marked worker who quits opens no vacancy, and a firm makes at most one decision a period (both tests passed at once).
 - B7: `one_vacancy` caps open vacancies at 1.
 - B8: `adopt_ppm` (θ): a called-for price change is adopted with chance θ, with no draw at θ = 1.
+- B9–B11: the order against `vacancy_wage`, determinism, resuming across a pending fire, and install refusals (all tests passed at once).
