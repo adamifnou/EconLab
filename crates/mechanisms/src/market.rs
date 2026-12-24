@@ -49,6 +49,8 @@ pub(crate) struct Search {
     pub(crate) quantity: Option<(i64, String)>,
     /// The seller property weighting the replacement draw, if any.
     pub(crate) weight: Option<String>,
+    /// The household property counting draws that fell back to uniform because every weight was 0.
+    pub(crate) fallbacks: Option<String>,
     /// Buyers visit one seller at a time, if set.
     pub(crate) sequence: Option<Sequence>,
 }
@@ -129,6 +131,7 @@ fn find_sellers(
         switch_ppm,
         quantity,
         weight,
+        fallbacks,
         ..
     } = search;
     let end = |id, name| match tick.property(id, name) {
@@ -230,6 +233,7 @@ fn find_sellers(
     }
     if let Some((ppm, _)) = quantity {
         let mut moves = vec![];
+        let mut fell: Vec<&EntityId> = vec![];
         for buyer in buyers {
             let mine = &linked[buyer];
             let weights: Vec<_> = mine
@@ -268,14 +272,29 @@ fn find_sellers(
             // Without weights, or with every one 0, the draw is uniform.
             let new = match new {
                 Some(i) => *unknown[i],
-                None => *unknown[draw.between(0, unknown.len() as i64 - 1)? as usize],
+                None => {
+                    fell.extend(weight.iter().map(|_| buyer));
+                    *unknown[draw.between(0, unknown.len() as i64 - 1)? as usize]
+                }
             };
             if chance(&mut draw, *ppm, 1_000_000)? {
                 moves.push((buyer, mine[picked].0, new));
             }
         }
-        if !moves.is_empty() {
+        if !moves.is_empty() || !fell.is_empty() {
+            let mut counts = vec![];
+            for buyer in fell {
+                if let Some(name) = fallbacks {
+                    let n = integer(tick, *buyer, name)?
+                        .checked_add(1)
+                        .ok_or(OVERFLOW)?;
+                    counts.push((*buyer, name, n));
+                }
+            }
             let mut tx = tick.begin("search", None, &[], &[])?;
+            for (buyer, name, n) in counts {
+                set_whole(&mut tx, buyer, name, n)?;
+            }
             for (buyer, id, seller) in moves {
                 tx.set_property(id, "seller", Value::Reference(seller))?;
                 for l in linked.get_mut(buyer).into_iter().flatten() {
@@ -718,6 +737,13 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         }
         check::entity_type(setup.world(), &producer, &[name], &[])?;
     }
+    let fallbacks = optional_text(setup, "fallbacks");
+    if let Some(name) = &fallbacks {
+        if weight.is_none() {
+            return Err("parameter fallbacks needs the parameter search_weight".into());
+        }
+        check::entity_type(setup.world(), &household, &[name], &[name])?;
+    }
     let search = match link {
         Some(link) => Some(Search {
             link,
@@ -728,6 +754,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
             },
             quantity,
             weight,
+            fallbacks,
             sequence,
         }),
         None => None,
