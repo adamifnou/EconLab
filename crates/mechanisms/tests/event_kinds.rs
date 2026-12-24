@@ -222,6 +222,11 @@ fn each_catalogue_module_declares_exactly_the_kinds_of_its_row_and_trade_village
                 &["inventory_pricing"],
             ),
             "vacancy_wage" => (world_with(100, 1), &real, &["vacancy_wage"]),
+            "job_search" => (
+                common::search::world(100, &[(150, 1)], 1, true),
+                &real,
+                &["job_search"],
+            ),
             other => panic!("no case for {other}"),
         };
         check(id, manifest, modules, expected);

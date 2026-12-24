@@ -7,6 +7,7 @@ pub mod employment;
 pub mod expectations;
 pub mod population;
 pub mod pricing;
+pub mod search;
 pub mod wages;
 
 use econlab_kernel::StepError;
