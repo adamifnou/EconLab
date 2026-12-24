@@ -38,6 +38,8 @@ Buyers see a keyed random sample of k sellers (k per agent) and keep a set of kn
 
 ## Progress
 
+- G1: with `link` and `known`, each household gets links to k distinct active sellers before trade (stream `search`).
+
 ## Comments
 
 **Economist, re-triage of ticket 37 against the paper (2026-12-19):** Lengnick (p.107): the new seller is sampled in proportion to its staff; a demand-constrained household rewires (ψQuant = 0.25); employed households search on the job (π = 0.1, or 1 if below the reservation wage).

@@ -1,10 +1,11 @@
 //! One daily market, shared by `posted_prices` and `adjusting_prices`.
 
-use econlab_kernel::{EntityId, Tick};
+use econlab_kernel::{EntityId, Tick, Value};
 use econlab_model::Setup;
 
 use crate::{
     Failure, OVERFLOW, Setting, active, check, commit, daily, integer, optional_text, set_whole,
+    setting,
     share::{split, sum},
     text,
 };
@@ -28,6 +29,52 @@ pub(crate) struct Market {
     pub(crate) wanted: Option<String>,
     /// The kind of event the market records.
     pub(crate) kind: &'static str,
+    /// Households that each keep `known` links to sellers, if the buyers search.
+    pub(crate) search: Option<(String, Setting)>,
+}
+
+/// Gives each buyer with fewer than `known` links to active sellers new links to sellers it does
+/// not know, drawn by a shuffle keyed to the buyer, until it has that many or knows them all.
+fn find_sellers(
+    tick: &mut Tick<'_>,
+    (link, known): &(String, Setting),
+    buyers: &[EntityId],
+    sellers: &[EntityId],
+) -> Result<(), Failure> {
+    let end = |id, name| match tick.property(id, name) {
+        Ok(Value::Reference(to)) => Some(to),
+        _ => None,
+    };
+    let links: Vec<_> = tick
+        .living(link)
+        .filter_map(|id| Some((end(id, "buyer")?, end(id, "seller")?)))
+        .collect();
+    let stream = tick.random("search");
+    let mut new = vec![];
+    for buyer in buyers {
+        let mine: Vec<_> = links
+            .iter()
+            .filter(|l| l.0 == *buyer)
+            .map(|l| l.1)
+            .collect();
+        let have = sellers.iter().filter(|s| mine.contains(s)).count();
+        let want = usize::try_from(known.of(tick, *buyer)?)?.saturating_sub(have);
+        let mut unknown: Vec<_> = sellers.iter().filter(|s| !mine.contains(s)).collect();
+        stream.for_entity(*buyer).shuffle(&mut unknown);
+        new.extend(unknown.into_iter().take(want).map(|s| (*buyer, *s)));
+    }
+    if !new.is_empty() {
+        let mut tx = tick.begin("search", None, &[], &[])?;
+        for (buyer, seller) in new {
+            let values = [
+                ("buyer", Value::Reference(buyer)),
+                ("seller", Value::Reference(seller)),
+            ];
+            tx.create_entity(link, &values)?;
+        }
+        commit(tx)?;
+    }
+    Ok(())
 }
 
 /// One day's market: `sellers` offer all they hold of `resource`; `buyers` demand what they can
@@ -43,6 +90,7 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
         price,
         wanted,
         kind,
+        search,
     } = market;
     let (mut buyers, mut cash, mut left) = (vec![], vec![], vec![]);
     for id in active(tick, buyer_type) {
@@ -55,7 +103,8 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
     }
     // Sellers with something to offer: (price, seller, offer), cheapest first, ties by identifier.
     let mut sellers: Vec<(i64, EntityId, i64)> = vec![];
-    for id in active(tick, seller_type) {
+    let open = active(tick, seller_type);
+    for id in open.iter().copied() {
         let offer = tick.stock(id, resource)?;
         if offer > 0 {
             let price = match price {
@@ -64,6 +113,9 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
             };
             sellers.push((price, id, offer));
         }
+    }
+    if let Some(search) = search {
+        find_sellers(tick, search, &buyers, &open)?;
     }
     sellers.sort_by_key(|seller| seller.0);
 
@@ -180,6 +232,10 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     let money = text(setup, "money")?;
     let (wage, price) = (hire.own(), sell.own());
     let hiring = optional_text(setup, "hiring");
+    let link = optional_text(setup, "link");
+    if link.is_some() {
+        setup.declare_events(&["search"]);
+    }
     let others = wage.into_iter().chain(price).chain(["wanted"]);
     for set_by_module in others.chain(hiring.as_deref()) {
         if money == set_by_module {
@@ -208,6 +264,10 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
             check::minimum(world, name, property, 1)?;
         }
     }
+    if let Some(link) = &link {
+        check::reference(world, link, "buyer")?;
+        check::reference(world, link, "seller")?;
+    }
     check::transferable(world, &labour)?;
     check::transferable(world, &good)?;
     check::different("type", ("household", &household), ("producer", &producer))?;
@@ -220,6 +280,11 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         price: hire,
         wanted: hiring,
         kind: "hire",
+        search: None,
+    };
+    let search = match link {
+        Some(link) => Some((link, setting(setup, "known", &household)?)),
+        None => None,
     };
     let sell = Market {
         buyers: household,
@@ -229,6 +294,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         price: sell,
         wanted: Some("wanted".to_string()),
         kind: "sell",
+        search,
     };
     setup.add_process(daily("labour", "planning", move |tick| market(tick, &hire)));
     setup.add_process(daily("goods", "allocation", move |tick| {
