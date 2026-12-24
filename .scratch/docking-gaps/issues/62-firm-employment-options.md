@@ -48,7 +48,7 @@ All options. Defaults reproduce ticket 39 exactly.
      1. On the run's first period start with `target`, set L* to l_f.
      2. With `marked` set to a worker: unlink that worker if it is still linked to the firm, lower L* by 1 (with `target`) and clear `marked`. A marked worker who has already left is not unlinked again, so its quit opens no vacancy. This is "L* falls by 1 at once": the first point after the quit at which anything reads L* or vacancies.
      3. With `target`, set vacancies to max(0, L* − l_f), at most 1 with `one_vacancy`. With `one_vacancy` and L* − l_f > 1, lower L* to l_f + 1, so there is no carry-over beyond one vacancy. Quits and unfilled vacancies are counted here.
-   - **Decision** (the existing `planning` process). Below the band with `target`: unless `one_vacancy` is set and a vacancy is already open, raise L* by 1 and set vacancies to max(0, L* − l_f). Above the band with `marked`: set `marked` to the drawn worker instead of unlinking it. With neither option, it behaves as in ticket 39.
+   - **Decision** (the existing `planning` process). Below the band with `target`: unless `one_vacancy` is set and a vacancy is already open, raise L* by 1 and set vacancies to max(0, L* − l_f). Above the band with `marked`: set `marked` to the drawn worker instead of unlinking it. Above the band with `target` and no `marked`: unlink the drawn worker at once, as in ticket 39, and lower L* by 1 (economist review). With neither option, it behaves as in ticket 39.
 
 ## Progress
 - B1: `target` starts at l_f on the first period start; a hire decision raises it by 1 and opens one vacancy.
