@@ -196,6 +196,7 @@ Table 2 restates five rules and cites the sources of each.
 | N11 | Initial seed and generator. | The paper's RNG is not reproducible. Docking is on distributions, never on paths. | |
 | N12 | Fig 5's vacancy axis shows 20–85 open positions with 100 firms. This is consistent with one new vacancy per firm and does not need carry-over. | No action. N1 stays as written; S5 tests it. | |
 | N13 | Quantity search (p.107) does not say how the replacement firm is chosen. | Draw ∝ employees, as in price search, from firms the household is not linked to. | S10: uniform draw |
+| N14 | "Demand-constrained" in quantity search (p.107) is not defined. | At least one seller supplied less than the household requested of it, after the affordability cap; shortfall = requested − supplied. Unmet only for lack of money does not count. With S7 (`replacement`), repeat visits add up, so a seller's shortfall can exceed the gap. | |
 
 ## 5. Mapping to EconLab
 
@@ -216,7 +217,7 @@ Existing modules are in `crates/mechanisms/src/`. Ticket goals were read for 38�
 | Vacancy-driven wage rule (raise on unfilled, lower after γ months full) | Ticket 39 covers prices and hiring only | **No ticket**, unless 39 is widened |
 | Firing with a one-month lag | none | **No ticket** |
 | Seven type A links, price search, switching threshold ξ | Ticket 40 delivers: option on `adjusting_prices` (`link`, `known`, `switch_ppm`) | k = 7, ξ. 40 samples k sellers; Lengnick rewires one link per month, with the new one drawn ∝ employees and gated by ψ_Price. Ticket 40 draws uniformly, not ∝ employees; variant left to 63/64. Check fit. Search runs daily with certainty (≈84× Lengnick's monthly ψ_Price = 0.25): P8c needs a frequency/ψ gate before docking. Switching is strict (p_new < p_old·(1 − ξ)); the paper's "at least ξ lower" would switch at the boundary (100 → 99 at ξ = 1%). |
-| Quantity search (drop the firm that fell short) | Not in ticket 40 | **No ticket** (could join 40) |
+| Quantity search (drop the firm that fell short) | Ticket 64 delivers: `quantity_search_ppm`, `search_weight`, `uniform_replacement`, `fallbacks`; price search as `price_search_ppm`, `switch_percent` (≤ rule) | Both run every tick on the previous tick's record. Monthly cadence and the month's summed shortfall: ticket 78. |
 | Daily purchase: visit connected firms in turn, n = 7, stop at 95% | `market.rs` groups by price and rations. Ticket 40 gives service order. | **No ticket**: sequential visits with the 95% stop |
 | Unemployed job search: β visits, accept w ≥ ω | Ticket 40 delivers: module `job_search` takes the best wage among m sampled vacancies. | **Variant**: Lengnick's first-acceptable rule is ticket 65 |
 | Employed search (π, and 1 if w < ω) | none | **No ticket** |

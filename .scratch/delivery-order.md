@@ -16,7 +16,7 @@ Revised 2026-12-24 after the audit by the reviewer (resolved tickets against the
 | 8 | 66 Expectations per period | B | Small. Supplies d_old to 39 (ruled 2026-12-24). |
 | 9 | 63 Sequential purchases | B | After 40. |
 | 10 | 62 Options on 39 | B | After 39. |
-| 11 | 64 Seller search variants | B | After 40 and 63. |
+| 11 | 79 Coverage report and test progress | | Requested by the user (2026-12-24): numbers in status reports. Light. |
 | 12 | 65 Job search variants | B | After 40. |
 | 13 | 71 Mean over known sellers | B | After 40 and 68. |
 | 14 | 77 Series read inside a period | B | After 39 and 40; 67 needs it. |
@@ -40,4 +40,5 @@ New tickets 73–77 were triaged and approved by the economist on 2026-12-24.
 | Ticket | Why |
 |---|---|
 | 31 Relative need variation | Deferred to Phase 5 by the economist. |
+| 78 Monthly seller search | Needs triage by the economist. Raised in the review of 64. |
 | 44 Balance sheets | Needs the user's approval of the Phase 3 accounting ADR, which the user decided (2026-12-23) to draft after the docking. |

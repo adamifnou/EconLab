@@ -1,13 +1,14 @@
 //! One daily market, shared by `posted_prices` and `adjusting_prices`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use econlab_kernel::{EntityId, Status, Tick, Value};
+use econlab_kernel::{EntityId, Random, Status, Tick, Value};
 use econlab_model::Setup;
 
 use crate::{
-    Failure, OVERFLOW, Setting, active, check, commit, daily, integer, optional_text, set_whole,
-    setting,
+    Failure, OVERFLOW, Setting, active, check, commit, daily, integer,
+    maths::chance,
+    optional_text, set_whole, setting,
     share::{split, sum},
     text,
 };
@@ -43,6 +44,18 @@ pub(crate) struct Search {
     pub(crate) known: Setting,
     /// How far, in parts per million, a new seller's price must be below the old one's to switch.
     pub(crate) switch_ppm: i64,
+    /// With price search, the chance in parts per million that a buyer looks at one seller, and
+    /// the percentage the new price must be below the old; it replaces the switch step.
+    pub(crate) price: Option<(i64, i64)>,
+    /// The chance, in parts per million, that a buyer replaces a seller picked in proportion to its
+    /// shortfall, and the link property holding that shortfall, if buyers search by quantity.
+    pub(crate) quantity: Option<(i64, String)>,
+    /// The seller property weighting the replacement draw, if any.
+    pub(crate) weight: Option<String>,
+    /// The household property counting draws that fell back to uniform because every weight was 0.
+    pub(crate) fallbacks: Option<String>,
+    /// The replacement is uniform even with `weight`.
+    pub(crate) uniform: bool,
     /// Buyers visit one seller at a time, if set.
     pub(crate) sequence: Option<Sequence>,
 }
@@ -89,6 +102,84 @@ impl Sequence {
     }
 }
 
+/// Draws an index in proportion to `weights`, walking their cumulative sum in the order given
+/// (protocol 8.6): one draw from 0 to the total less 1. None if every weight is 0.
+fn walk(draw: &mut Random, weights: &[i64]) -> Result<Option<usize>, Failure> {
+    let total = weights
+        .iter()
+        .try_fold(0i64, |a, w| a.checked_add(*w))
+        .ok_or(OVERFLOW)?;
+    if total == 0 {
+        return Ok(None);
+    }
+    let mut u = draw.between(0, total - 1)?;
+    Ok(weights.iter().position(|w| {
+        u -= w;
+        u < 0
+    }))
+}
+
+/// The seller a buyer replaces one with: drawn from `unknown` in proportion to the `weight`
+/// property by the walk, or equally likely without one. True if every weight was 0, so the draw
+/// fell back to uniform.
+fn replacement(
+    tick: &Tick<'_>,
+    draw: &mut Random,
+    unknown: &[&EntityId],
+    weight: Option<&String>,
+) -> Result<(EntityId, bool), Failure> {
+    let weighted = match weight {
+        Some(name) => {
+            let by_weight = unknown
+                .iter()
+                .map(|s| integer(tick, **s, name))
+                .collect::<Result<Vec<_>, _>>()?;
+            walk(draw, &by_weight)?
+        }
+        None => None,
+    };
+    Ok(match weighted {
+        Some(i) => (*unknown[i], false),
+        None => (
+            *unknown[draw.between(0, unknown.len() as i64 - 1)? as usize],
+            weight.is_some(),
+        ),
+    })
+}
+
+/// Commits one `search` transaction: each buyer in `fell` has its `fallbacks` property, if
+/// named, raised by one, and each move rewrites a link's seller, in `linked` too.
+fn commit_search(
+    tick: &mut Tick<'_>,
+    linked: &mut BTreeMap<EntityId, Vec<(EntityId, EntityId)>>,
+    fallbacks: Option<&String>,
+    fell: &[&EntityId],
+    moves: Vec<(&EntityId, EntityId, EntityId)>,
+) -> Result<(), Failure> {
+    let mut counts = vec![];
+    if let Some(name) = fallbacks {
+        for buyer in fell {
+            let n = integer(tick, **buyer, name)?
+                .checked_add(1)
+                .ok_or(OVERFLOW)?;
+            counts.push((**buyer, name, n));
+        }
+    }
+    let mut tx = tick.begin("search", None, &[], &[])?;
+    for (buyer, name, n) in counts {
+        set_whole(&mut tx, buyer, name, n)?;
+    }
+    for (buyer, id, seller) in moves {
+        tx.set_property(id, "seller", Value::Reference(seller))?;
+        for l in linked.get_mut(buyer).into_iter().flatten() {
+            if l.0 == id {
+                l.1 = seller;
+            }
+        }
+    }
+    commit(tx)
+}
+
 /// Gives each buyer with fewer than `known` links to active sellers new links to sellers it does
 /// not know, drawn by a shuffle keyed to the buyer, until it has that many or knows them all.
 /// Then each buyer draws one unknown active seller and one known seller, and moves that link to
@@ -104,6 +195,11 @@ fn find_sellers(
         link,
         known,
         switch_ppm,
+        price: searching,
+        quantity,
+        weight,
+        fallbacks,
+        uniform,
         ..
     } = search;
     let end = |id, name| match tick.property(id, name) {
@@ -115,6 +211,15 @@ fn find_sellers(
     for id in tick.living(link) {
         if let (Some(buyer), Some(seller)) = (end(id, "buyer"), end(id, "seller")) {
             linked.entry(buyer).or_default().push((id, seller));
+        }
+    }
+    // What each link fell short by, read before any link is rewritten.
+    let mut short = BTreeMap::new();
+    if let Some((_, name)) = quantity {
+        for (id, seller) in linked.values().flatten() {
+            if sellers.contains(seller) {
+                short.insert(*id, integer(tick, *id, name)?);
+            }
         }
     }
     let stream = tick.random("search");
@@ -162,6 +267,8 @@ fn find_sellers(
         commit(tx)?;
     }
     let mut switches = vec![];
+    let mut fell: Vec<&EntityId> = vec![];
+    let mut rewritten = BTreeSet::new();
     for buyer in buyers {
         let mine = &linked[buyer];
         let unknown: Vec<_> = sellers
@@ -172,25 +279,81 @@ fn find_sellers(
             continue;
         }
         // Another stream than the top-up's, so the two draws do not repeat each other.
-        let mut draw = stream.for_entity(*buyer).split(1);
-        let new = *unknown[draw.between(0, unknown.len() as i64 - 1)? as usize];
+        let mut draw = stream
+            .for_entity(*buyer)
+            .split(if searching.is_some() { 3 } else { 1 });
+        if let Some((ppm, _)) = searching
+            && !chance(&mut draw, *ppm, 1_000_000)?
+        {
+            continue;
+        }
+        let (new, fall) = replacement(
+            tick,
+            &mut draw,
+            &unknown,
+            weight.as_ref().filter(|_| searching.is_some()),
+        )?;
+        let fall = fall.then_some(buyer);
         let (old_link, old) = mine[draw.between(0, mine.len() as i64 - 1)? as usize];
         let (p_new, p_old) = (integer(tick, new, price)?, integer(tick, old, price)?);
-        if i128::from(p_new) * 1_000_000 < i128::from(p_old) * i128::from(1_000_000 - switch_ppm) {
+        let better = match searching {
+            Some((_, percent)) => {
+                i128::from(p_new) * 100 <= i128::from(p_old) * i128::from(100 - percent)
+            }
+            None => {
+                i128::from(p_new) * 1_000_000
+                    < i128::from(p_old) * i128::from(1_000_000 - switch_ppm)
+            }
+        };
+        fell.extend(fall);
+        if better {
             switches.push((buyer, old_link, new));
+            rewritten.insert(old_link);
         }
     }
-    if !switches.is_empty() {
-        let mut tx = tick.begin("search", None, &[], &[])?;
-        for (buyer, id, seller) in switches {
-            tx.set_property(id, "seller", Value::Reference(seller))?;
-            for l in linked.get_mut(buyer).into_iter().flatten() {
-                if l.0 == id {
-                    l.1 = seller;
-                }
+    if !switches.is_empty() || !fell.is_empty() {
+        commit_search(tick, &mut linked, fallbacks.as_ref(), &fell, switches)?;
+    }
+    if let Some((ppm, _)) = quantity {
+        // Uniform replacement ignores the weights, so no draw falls back.
+        let weight = weight.as_ref().filter(|_| !uniform);
+        let mut moves = vec![];
+        let mut fell: Vec<&EntityId> = vec![];
+        for buyer in buyers {
+            let mine = &linked[buyer];
+            let weights: Vec<_> = mine
+                .iter()
+                .map(|l| match rewritten.contains(&l.0) {
+                    true => 0,
+                    false => short.get(&l.0).copied().unwrap_or(0),
+                })
+                .collect();
+            let unknown: Vec<_> = sellers
+                .iter()
+                .filter(|s| !mine.iter().any(|l| l.1 == **s))
+                .collect();
+            if unknown.is_empty() {
+                continue;
             }
+            // A third stream, apart from the top-up's (0) and the switch's (1).
+            let mut draw = stream.for_entity(*buyer).split(2);
+            let mut order: Vec<_> = (0..mine.len()).collect();
+            order.sort_by_key(|i| mine[*i].1);
+            let by_id: Vec<_> = order.iter().map(|i| weights[*i]).collect();
+            let Some(picked) = walk(&mut draw, &by_id)? else {
+                continue;
+            };
+            let picked = order[picked];
+            if !chance(&mut draw, *ppm, 1_000_000)? {
+                continue;
+            }
+            let (new, fall) = replacement(tick, &mut draw, &unknown, weight)?;
+            fell.extend(fall.then_some(buyer));
+            moves.push((buyer, mine[picked].0, new));
         }
-        commit(tx)?;
+        if !moves.is_empty() || !fell.is_empty() {
+            commit_search(tick, &mut linked, fallbacks.as_ref(), &fell, moves)?;
+        }
     }
     Ok(linked)
 }
@@ -477,7 +640,13 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     if link.is_some() {
         setup.declare_events(&["search"]);
     } else {
-        for name in ["known", "switch_ppm", "visits"] {
+        for name in [
+            "known",
+            "switch_ppm",
+            "price_search_ppm",
+            "switch_percent",
+            "visits",
+        ] {
             if matches!(setup.parameter(name), Some(value) if *value != Value::Null) {
                 return Err(format!("parameter {name} needs the parameter link").into());
             }
@@ -607,14 +776,71 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         kind: "hire",
         search: None,
     };
+    let quantity = match setup.parameter("quantity_search_ppm") {
+        Some(Value::Integer(ppm)) => Some((
+            *ppm,
+            shortfall
+                .clone()
+                .ok_or("parameter quantity_search_ppm needs the parameter shortfall")?,
+        )),
+        _ => None,
+    };
+    if setup
+        .parameter("price_search_ppm")
+        .is_none_or(|v| *v == Value::Null)
+        && matches!(setup.parameter("switch_percent"), Some(value) if *value != Value::Null)
+    {
+        return Err("parameter switch_percent needs the parameter price_search_ppm".into());
+    }
+    if matches!(setup.parameter("price_search_ppm"), Some(Value::Integer(_)))
+        && matches!(setup.parameter("switch_ppm"), Some(Value::Integer(_)))
+    {
+        return Err(
+            "parameter switch_ppm is refused together with the parameter price_search_ppm".into(),
+        );
+    }
+    let price = match setup.parameter("price_search_ppm") {
+        Some(Value::Integer(ppm)) => Some((*ppm, optional_whole(setup, "switch_percent", 0))),
+        _ => None,
+    };
+    let weight = optional_text(setup, "search_weight");
+    if let Some(name) = &weight {
+        if quantity.is_none() && price.is_none() {
+            return Err("parameter search_weight needs the parameter quantity_search_ppm or price_search_ppm".into());
+        }
+        check::entity_type(setup.world(), &producer, &[name], &[])?;
+    }
+    let fallbacks = optional_text(setup, "fallbacks");
+    if let Some(name) = &fallbacks {
+        if weight.is_none() {
+            return Err("parameter fallbacks needs the parameter search_weight".into());
+        }
+        let taken = [Some(&money[..]), wage, Some("wanted"), plan.as_deref()];
+        if taken.contains(&Some(name)) {
+            return Err(format!("parameter fallbacks names the property {name}, which the module uses for something else").into());
+        }
+        check::entity_type(setup.world(), &household, &[name], &[name])?;
+    }
+    let uniform = matches!(
+        setup.parameter("uniform_replacement"),
+        Some(Value::Boolean(true))
+    );
+    if uniform && quantity.is_none() {
+        return Err("parameter uniform_replacement needs the parameter quantity_search_ppm".into());
+    }
     let search = match link {
         Some(link) => Some(Search {
             link,
             known: setting(setup, "known", &household)?,
+            price,
             switch_ppm: match setup.parameter("switch_ppm") {
                 Some(Value::Integer(ppm)) => *ppm,
                 _ => 0,
             },
+            quantity,
+            weight,
+            fallbacks,
+            uniform,
             sequence,
         }),
         None => None,
