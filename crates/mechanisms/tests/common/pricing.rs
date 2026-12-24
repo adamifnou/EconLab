@@ -15,6 +15,7 @@ pub const OUTPUT: i64 = 63_000;
 pub const DEMAND: i64 = 100;
 
 /// One firm: its inventory of bread and its price.
+#[derive(Clone)]
 pub struct Firm {
     pub inventory: i64,
     pub price: i64,

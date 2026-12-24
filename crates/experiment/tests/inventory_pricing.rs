@@ -153,8 +153,8 @@ fn manifest() -> Manifest {
                 number("lower_bound_ppm", 1_025_000),
                 number("upper_bound_ppm", 1_150_000),
                 number("output", OUTPUT),
-                number("raise_ppm", 50_000),
-                number("cut_ppm", 50_000),
+                number("raise_ppm", 20_000),
+                number("cut_ppm", 20_000),
             ],
         ),
         used(
@@ -203,7 +203,7 @@ fn manifest() -> Manifest {
         count: FIRMS,
         values: vec![
             ("wage".to_string(), Value::Integer(WAGE).into()),
-            ("price".to_string(), Value::Integer(104).into()),
+            ("price".to_string(), Value::Integer(110).into()),
             ("demand".to_string(), Value::Integer(MEAN_SALES * 21).into()),
             ("mean".to_string(), Value::Integer(MEAN_SALES).into()),
         ],
@@ -244,6 +244,7 @@ fn set(manifest: &mut Manifest, module: &str, name: &str, value: i64) {
 struct Outcome {
     /// Firm-days on which the price differed from the day before, as a share of all firm-days.
     changed: f64,
+    /// The mean price over firms, averaged over every day after the shock (months 7 to 24).
     mean_price: f64,
     employed: f64,
 }
@@ -271,12 +272,17 @@ fn run(seed: u64, upper_band_ppm: i64, boost_pct: i64) -> Outcome {
         };
     let mut before: Vec<i64> = (0..FIRMS).map(|firm| price(&model, firm)).collect();
     let mut changes = 0;
-    for _ in 0..MONTHS * MONTH {
+    let (mut after_shock, mut days) = (0.0, 0);
+    for day in 1..=MONTHS * MONTH {
         model.step().unwrap();
         for firm in 0..FIRMS {
             let now = price(&model, firm);
             changes += i64::from(now != before[firm as usize]);
             before[firm as usize] = now;
+        }
+        if day > 6 * MONTH {
+            after_shock += before.iter().sum::<i64>() as f64 / f64::from(FIRMS);
+            days += 1;
         }
     }
     let employed = model
@@ -291,7 +297,7 @@ fn run(seed: u64, upper_band_ppm: i64, boost_pct: i64) -> Outcome {
         .count();
     Outcome {
         changed: changes as f64 / (f64::from(FIRMS) * (MONTHS * MONTH) as f64),
-        mean_price: before.iter().sum::<i64>() as f64 / f64::from(FIRMS),
+        mean_price: after_shock / f64::from(days),
         employed: employed as f64,
     }
 }

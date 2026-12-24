@@ -378,3 +378,132 @@ fn a_vacancy_opened_at_a_period_start_raises_the_wage_a_period_later_when_vacanc
         "no wage rose in period 3"
     );
 }
+
+#[test]
+fn a_firm_exactly_at_the_upper_band_keeps_its_worker_and_its_price_while_one_just_above_loses_both()
+{
+    // Firms 0 to 2 hold 25, 100 and 101 against demand 100, price 115 (a cut is allowed), and each
+    // has one worker (entities 3 to 5). The cut step may be as large as the price.
+    let firms = [25, 100, 101].map(|inventory| Firm {
+        inventory,
+        price: 115,
+    });
+    let mut manifest = world_with_workers(&firms, &[0, 1, 2]);
+    common::set_parameter(
+        &mut manifest,
+        "inventory_pricing",
+        "cut_ppm",
+        Value::Integer(1_000_000),
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    for _ in 0..3 * MONTH {
+        model.step().unwrap();
+        for firm in 0..2 {
+            assert_eq!(number(model.world(), id(firm), "price"), 115, "firm {firm}");
+            assert_eq!(
+                model.world().property(id(firm + 3), "employer").unwrap(),
+                Value::Reference(id(firm)),
+                "firm {firm}'s worker"
+            );
+        }
+    }
+    // The control: the firm just above the band did lose its worker.
+    assert_eq!(
+        model.world().property(id(5), "employer").unwrap(),
+        Value::Null
+    );
+}
+
+#[test]
+fn the_worker_a_firm_above_the_band_unlinks_is_one_of_its_own_picked_at_random() {
+    // Thirty firms above the band, each with four workers: firm f's are entities 30 + 4f to 33 + 4f.
+    let firms = vec![
+        Firm {
+            inventory: 101,
+            price: 102
+        };
+        30
+    ];
+    let employers: Vec<u64> = (0..30).flat_map(|firm| [firm; 4]).collect();
+    let mut model = Model::start(world_with_workers(&firms, &employers), &catalogue()).unwrap();
+    model.step().unwrap();
+    let mut picked = vec![];
+    for firm in 0..30u64 {
+        let unlinked: Vec<u64> = (0..4)
+            .filter(|n| {
+                model
+                    .world()
+                    .property(id(30 + 4 * firm + n), "employer")
+                    .unwrap()
+                    == Value::Null
+            })
+            .collect();
+        assert_eq!(unlinked.len(), 1, "firm {firm}");
+        for n in 0..4 {
+            if unlinked[0] != n {
+                assert_eq!(
+                    model
+                        .world()
+                        .property(id(30 + 4 * firm + n), "employer")
+                        .unwrap(),
+                    Value::Reference(id(firm)),
+                    "firm {firm}'s worker {n}"
+                );
+            }
+        }
+        picked.push(unlinked[0]);
+    }
+    for n in 0..4 {
+        assert!(picked.contains(&n), "worker {n} never picked: {picked:?}");
+    }
+}
+
+#[test]
+fn it_refuses_a_missing_null_or_end_at_and_bands_or_bounds_the_wrong_way_round() {
+    let cases: [(&str, &dyn Fn(&mut econlab_model::Manifest)); 5] = [
+        ("at omitted", &|m| {
+            m.modules[1].parameters.retain(|(name, _)| name != "at");
+        }),
+        ("at null", &|m| {
+            common::set_parameter(m, "inventory_pricing", "at", Value::Null);
+        }),
+        ("at end", &|m| {
+            common::set_parameter(
+                m,
+                "inventory_pricing",
+                "at",
+                Value::String("end".to_string()),
+            );
+        }),
+        ("lower band above upper", &|m| {
+            common::set_parameter(
+                m,
+                "inventory_pricing",
+                "lower_band_ppm",
+                Value::Integer(1_000_001),
+            );
+        }),
+        ("lower bound above upper", &|m| {
+            common::set_parameter(
+                m,
+                "inventory_pricing",
+                "lower_bound_ppm",
+                Value::Integer(1_150_001),
+            );
+        }),
+    ];
+    for (case, change) in cases {
+        let mut manifest = world(&[Firm {
+            inventory: 24,
+            price: 115,
+        }]);
+        assert_eq!(manifest.modules[1].id, "inventory_pricing");
+        change(&mut manifest);
+        match Model::start(manifest, &catalogue()).err() {
+            Some(econlab_model::ManifestError::Install { module, .. }) => {
+                assert_eq!(module, "inventory_pricing", "{case}");
+            }
+            other => panic!("{case}: {other:?}"),
+        }
+    }
+}
