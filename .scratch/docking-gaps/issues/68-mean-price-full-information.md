@@ -1,6 +1,6 @@
 # 68: The mean price an agent sees (full information)
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** none
 **SRS:** 7.3
@@ -20,9 +20,9 @@ This ticket builds the **full-information mode**: the mean over all active selle
 
 ## Acceptance criteria
 
-- [ ] Seven sellers at 10, 10, 10, 10, 10, 10, 11 give 10. Six sellers at 10, 10, 10, 11, 11, 11 (a mean of 10.5) give 10. At 11, 11, 11, 12, 12, 12 they give 12.
-- [ ] With no active sellers, the agent keeps its value.
-- [ ] Runs are deterministic. Without the rule, existing fixtures are unchanged.
+- [x] Seven sellers at 10, 10, 10, 10, 10, 10, 11 give 10. Six sellers at 10, 10, 10, 11, 11, 11 (a mean of 10.5) give 10. At 11, 11, 11, 12, 12, 12 they give 12.
+- [x] With no active sellers, the agent keeps its value.
+- [x] Runs are deterministic. Without the rule, existing fixtures are unchanged.
 
 ## Decisions
 
