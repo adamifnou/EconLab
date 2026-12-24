@@ -290,3 +290,91 @@ fn a_run_saved_and_loaded_mid_period_matches_an_unbroken_run_across_the_next_bou
         );
     }
 }
+
+/// Lifts every firm's expected demand to 1000 on tick 10, so each goes below the band (i = 50)
+/// from the start of period 2.
+fn install_demand_jump(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(common::daily("jump", "policy", |tick| {
+        if tick.number() != 10 {
+            return Ok(());
+        }
+        let mut tx = tick.begin("jump", None, &[], &[])?;
+        for firm in 0..20 {
+            tx.set_property(id(firm), "demand", Value::Integer(1_000))?;
+        }
+        common::finish(tx)?;
+        Ok(())
+    }));
+    Ok(())
+}
+
+#[test]
+fn a_vacancy_opened_at_a_period_start_raises_the_wage_a_period_later_when_vacancy_wage_is_listed_first()
+ {
+    let firms: Vec<Firm> = (0..20)
+        .map(|_| Firm {
+            inventory: 50,
+            price: 115,
+        })
+        .collect();
+    let mut manifest = world(&firms);
+    let kind = manifest
+        .entity_types
+        .iter_mut()
+        .find(|t| t.name == "firm")
+        .unwrap();
+    let mut property = kind.properties[0].clone();
+    property.name = "full_periods".to_string();
+    kind.properties.push(property);
+    let mut wage = common::uses("vacancy_wage");
+    wage.parameters = vec![
+        ("firm".to_string(), Value::String("firm".to_string())),
+        ("every".to_string(), Value::String("month".to_string())),
+        ("at".to_string(), Value::String("start".to_string())),
+        ("delta_ppm".to_string(), Value::Integer(500_000)),
+        ("gamma".to_string(), Value::Integer(100)),
+    ];
+    manifest.modules.insert(manifest.modules.len() - 1, wage);
+    manifest.modules.push(common::uses("jump"));
+    let mut modules = catalogue();
+    modules.push(common::module(
+        "jump",
+        vec![],
+        vec![],
+        vec![],
+        install_demand_jump,
+    ));
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let mut wages = vec![];
+    for _ in 0..3 {
+        for _ in 0..MONTH {
+            model.step().unwrap();
+        }
+        wages.push(
+            (0..20)
+                .map(|firm| number(model.world(), id(firm), "wage"))
+                .collect::<Vec<_>>(),
+        );
+    }
+    let start = common::pricing::WAGE;
+    assert!(
+        wages[0].iter().all(|w| *w == start),
+        "period 1: {:?}",
+        wages[0]
+    );
+    // The vacancy opened on period 2's first tick is not yet read by vacancy_wage.
+    assert!(
+        wages[1].iter().all(|w| *w == start),
+        "period 2: {:?}",
+        wages[1]
+    );
+    assert!(
+        wages[2].iter().all(|w| (start..=start * 3 / 2).contains(w)),
+        "period 3: {:?}",
+        wages[2]
+    );
+    assert!(
+        wages[2].iter().any(|w| *w > start),
+        "no wage rose in period 3"
+    );
+}
