@@ -37,6 +37,7 @@ Beside `adjusting_prices`, opt-in. A firm compares its inventory with its expect
 ## Progress
 
 - Bands and hiring: below the lower band a firm adds 1 to `vacancies` on each period's first tick, the first included; inside the band nothing changes.
+- Firing: above the upper band a firm unlinks one of its workers, picked by a draw keyed by firm and tick, on each period's first tick.
 
 ## Comments
 
