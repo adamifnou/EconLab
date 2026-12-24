@@ -18,6 +18,11 @@ const SEED_FOR_K_19_000: u64 = 9_418;
 /// Firm 0: wage 1000, money 8000, a vacancy open throughout; ten workers linked to it.
 /// `employment` cuts for this period only; `vacancy_wage` runs at the start with delta 19,000 ppm.
 fn world(vacancy_first: bool) -> Manifest {
+    world_with(vacancy_first, 1, 100)
+}
+
+/// The same world with this many vacancies and this γ.
+fn world_with(vacancy_first: bool, vacancies: i64, gamma: i64) -> Manifest {
     let worker = || Worker {
         hours: 8,
         employer: Some(0),
@@ -41,14 +46,14 @@ fn world(vacancy_first: bool) -> Manifest {
     firm.properties.push(count);
     manifest.initial[0]
         .values
-        .push(("vacancies".to_string(), Value::Integer(1).into()));
+        .push(("vacancies".to_string(), Value::Integer(vacancies).into()));
     let mut raise = uses("vacancy_wage");
     raise.parameters = vec![
         text("firm", "firm"),
         text("every", "month"),
         text("at", "start"),
         whole("delta_ppm", 19_000),
-        whole("gamma", 100),
+        whole("gamma", gamma),
     ];
     if vacancy_first {
         manifest.modules.insert(1, raise);
@@ -104,6 +109,23 @@ fn a_raise_in_the_period_after_a_cut_gives_1019_whichever_module_is_listed_first
         assert_eq!(
             number(model.world(), common::population::id(0), "wage"),
             1_019,
+            "vacancy_first {vacancy_first}"
+        );
+    }
+}
+
+#[test]
+fn a_cut_after_gamma_full_periods_in_the_period_after_a_cut_starts_from_1000_not_800() {
+    // No vacancy and γ = 1: the first period's start has no count, the second period's start cuts
+    // by the same k = 19,000 ppm: 1000 - 19 = 981 (from 800 it would be 785).
+    for vacancy_first in [true, false] {
+        let mut model = Model::start(world_with(vacancy_first, 0, 1), &catalogue()).unwrap();
+        for _ in 0..=MONTH {
+            model.step().unwrap();
+        }
+        assert_eq!(
+            number(model.world(), common::population::id(0), "wage"),
+            981,
             "vacancy_first {vacancy_first}"
         );
     }

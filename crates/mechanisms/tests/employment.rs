@@ -542,3 +542,24 @@ fn employment_refuses_a_worker_type_without_jobless() {
         other => panic!("expected an install refusal, got {other:?}"),
     }
 }
+
+#[test]
+fn with_cut_period_a_firm_type_without_uncut_wage_installs_and_runs() {
+    let worker = || Worker {
+        hours: 8,
+        employer: Some(0),
+    };
+    let mut manifest = employment_manifest(60, 50, &[worker(), worker()]);
+    common::set_parameter(
+        &mut manifest,
+        "employment",
+        "cut",
+        Value::String("period".to_string()),
+    );
+    common::without_property(&mut manifest, "firm", "uncut_wage");
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    for _ in 0..22 {
+        model.step().unwrap();
+    }
+    assert_eq!(number(&model, 0, "wage"), 60);
+}
