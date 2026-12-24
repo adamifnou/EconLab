@@ -46,3 +46,4 @@ Build an opt-in market mode:
 - [x] 6. Daily plan split over `plan_period` with `plan_scale` and one keyed phase draw per household per period (generic kernel `Tick::random_at`).
 - [x] 7. AC4: unmet demand lapses (test passed at once; kept).
 - [x] 8. `replacement`: visits drawn with replacement (sensitivity S7).
+- [x] 9. AC5: `eat` removes the goods bought that day in a `consume` event right after the trades (allocation phase, not a separate process: processes keep no state).

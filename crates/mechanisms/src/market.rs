@@ -64,6 +64,8 @@ pub(crate) struct Sequence {
     pub(crate) shortfall: Option<String>,
     /// Whether each visit is an independent draw, so a seller may be visited twice.
     pub(crate) replacement: bool,
+    /// Whether buyers eat what they bought, right after buying.
+    pub(crate) eat: bool,
 }
 
 impl Sequence {
@@ -395,10 +397,25 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
                 held.checked_add(*income).ok_or(OVERFLOW)?,
             )?;
         }
+        let mut bought: BTreeMap<EntityId, i64> = BTreeMap::new();
         for (seller, buyer, amount) in trades {
             tx.transfer(seller, buyer, resource, amount)?;
+            *bought.entry(buyer).or_default() += amount;
         }
         commit(tx)?;
+        if search
+            .as_ref()
+            .and_then(|s| s.sequence.as_ref())
+            .is_some_and(|s| s.eat)
+        {
+            // Only what was bought today: processes keep no state, so this cannot wait for the
+            // consumption phase.
+            let mut tx = tick.begin("consume", None, &[], &[])?;
+            for (buyer, amount) in bought {
+                tx.remove(buyer, resource, amount)?;
+            }
+            commit(tx)?;
+        }
     }
 
     if let Price::Own(property, percent) = price {
@@ -497,6 +514,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
                 stop_percent: optional_whole(setup, "stop_percent", 100),
                 requested: requested.clone(),
                 shortfall: shortfall.clone(),
+                eat: matches!(setup.parameter("eat"), Some(Value::Boolean(true))),
                 replacement: matches!(setup.parameter("replacement"), Some(Value::Boolean(true))),
             })
         }
@@ -508,11 +526,18 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
             ("requested", requested.is_some()),
             ("shortfall", shortfall.is_some()),
             ("replacement", replaced),
+            (
+                "eat",
+                matches!(setup.parameter("eat"), Some(Value::Boolean(true))),
+            ),
         ] {
             if set {
                 return Err(format!("parameter {name} needs the parameter visits").into());
             }
         }
+    }
+    if setup.parameter("eat") == Some(&Value::Boolean(true)) {
+        setup.declare_events(&["consume"]);
     }
     if requested.is_some() || shortfall.is_some() {
         setup.declare_events(&["request"]);
