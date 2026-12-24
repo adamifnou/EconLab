@@ -5,8 +5,8 @@ use econlab_kernel::Value;
 use econlab_model::{EntityGroup, Manifest};
 
 use super::employment::employment_manifest;
-use super::wages::{text, whole};
 use super::uses;
+use super::wages::{text, whole};
 
 /// A wage of 6,300,000 with output 63,000 a worker-period puts marginal cost at 100.
 pub const WAGE: i64 = 6_300_000;

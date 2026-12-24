@@ -31,7 +31,10 @@ fn a_firm_below_the_lower_band_adds_a_vacancy_on_each_periods_first_tick_and_oth
     let vacancies = vacancies_by_tick(2 * MONTH);
     for (tick, row) in vacancies.iter().enumerate() {
         let periods_started = tick as i64 / MONTH as i64 + 1;
-        assert_eq!(row[0], periods_started, "firm 0 vacancies after tick {tick}");
+        assert_eq!(
+            row[0], periods_started,
+            "firm 0 vacancies after tick {tick}"
+        );
         assert_eq!(row[1], 0, "firm 1 (i = 25) after tick {tick}");
         assert_eq!(row[2], 0, "firm 2 (i = 100) after tick {tick}");
     }

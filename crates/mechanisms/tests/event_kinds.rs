@@ -213,6 +213,14 @@ fn each_catalogue_module_declares_exactly_the_kinds_of_its_row_and_trade_village
                 &real,
                 &["reservation_wage"],
             ),
+            "inventory_pricing" => (
+                common::pricing::world(&[common::pricing::Firm {
+                    inventory: 24,
+                    price: 115,
+                }]),
+                &real,
+                &["inventory_pricing"],
+            ),
             "vacancy_wage" => (world_with(100, 1), &real, &["vacancy_wage"]),
             other => panic!("no case for {other}"),
         };
