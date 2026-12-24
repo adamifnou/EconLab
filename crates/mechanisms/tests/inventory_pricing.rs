@@ -118,3 +118,81 @@ fn a_firm_below_the_band_raises_its_price_only_below_the_upper_bound() {
     assert_eq!(read(23, "price"), 114, "a firm inside the band");
     assert_eq!(read(23, "vacancies"), 0);
 }
+
+#[test]
+fn a_firm_above_the_band_cuts_its_price_only_above_the_lower_bound() {
+    // i = 101 above the band: 20 firms at p = 103 and 10 at p = 110 may cut, 3 at p = 102 may not.
+    let prices = [(20, 103), (10, 110), (3, 102)];
+    let firms: Vec<Firm> = prices
+        .iter()
+        .flat_map(|(count, price)| {
+            (0..*count).map(|_| Firm {
+                inventory: 101,
+                price: *price,
+            })
+        })
+        .collect();
+    let mut manifest = world(&firms);
+    common::set_parameter(
+        &mut manifest,
+        "inventory_pricing",
+        "cut_ppm",
+        Value::Integer(1_000_000),
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    model.step().unwrap();
+    let now = |firm: u64| number(model.world(), id(firm), "price");
+    for (range, start) in [(0..20, 103), (20..30, 110)] {
+        let after: Vec<i64> = range.map(now).collect();
+        assert!(after.iter().all(|p| (1..=start).contains(p)), "{after:?}");
+        assert!(
+            after.iter().any(|p| *p < start),
+            "none cut from {start}: {after:?}"
+        );
+    }
+    for firm in 30..33 {
+        assert_eq!(now(firm), 102, "firm {firm} is not above the lower bound");
+    }
+}
+
+#[test]
+fn a_cut_never_takes_the_price_below_one() {
+    // With a wage of 1 any price may cut: 20 firms at p = 1 must stay there, 20 at p = 3 fall.
+    let firms: Vec<Firm> = [1, 3]
+        .iter()
+        .flat_map(|price| {
+            (0..20).map(|_| Firm {
+                inventory: 101,
+                price: *price,
+            })
+        })
+        .collect();
+    let mut manifest = world(&firms);
+    for group in &mut manifest.initial {
+        group.values.retain(|(name, _)| name != "wage");
+        group
+            .values
+            .push(("wage".to_string(), Value::Integer(1).into()));
+    }
+    common::set_parameter(
+        &mut manifest,
+        "inventory_pricing",
+        "cut_ppm",
+        Value::Integer(1_000_000),
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    for month in 0..4 {
+        for _ in 0..MONTH {
+            model.step().unwrap();
+        }
+        let prices: Vec<i64> = (0..40)
+            .map(|firm| number(model.world(), id(firm), "price"))
+            .collect();
+        assert!(prices.iter().all(|p| *p >= 1), "month {month}: {prices:?}");
+    }
+    let lowest = (20..40)
+        .map(|firm| number(model.world(), id(firm), "price"))
+        .min()
+        .unwrap();
+    assert!(lowest < 3, "no firm cut from 3");
+}
