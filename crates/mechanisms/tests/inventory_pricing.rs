@@ -137,7 +137,7 @@ fn a_firm_above_the_band_cuts_its_price_only_above_the_lower_bound() {
         &mut manifest,
         "inventory_pricing",
         "cut_ppm",
-        Value::Integer(1_000_000),
+        Value::Integer(999_999),
     );
     let mut model = Model::start(manifest, &catalogue()).unwrap();
     model.step().unwrap();
@@ -178,7 +178,7 @@ fn a_cut_never_takes_the_price_below_one() {
         &mut manifest,
         "inventory_pricing",
         "cut_ppm",
-        Value::Integer(1_000_000),
+        Value::Integer(999_999),
     );
     let mut model = Model::start(manifest, &catalogue()).unwrap();
     for month in 0..4 {
@@ -208,12 +208,12 @@ fn mixed(seed: u64) -> econlab_model::Manifest {
     let employers: Vec<u64> = (5..10).flat_map(|firm| [firm; 3]).collect();
     let mut manifest = world_with_workers(&firms, &employers);
     manifest.seed = seed;
-    for name in ["raise_ppm", "cut_ppm"] {
+    for (name, limit) in [("raise_ppm", 1_000_000), ("cut_ppm", 999_999)] {
         common::set_parameter(
             &mut manifest,
             "inventory_pricing",
             name,
-            Value::Integer(1_000_000),
+            Value::Integer(limit),
         );
     }
     manifest
@@ -393,7 +393,7 @@ fn a_firm_exactly_at_the_upper_band_keeps_its_worker_and_its_price_while_one_jus
         &mut manifest,
         "inventory_pricing",
         "cut_ppm",
-        Value::Integer(1_000_000),
+        Value::Integer(999_999),
     );
     let mut model = Model::start(manifest, &catalogue()).unwrap();
     for _ in 0..3 * MONTH {
@@ -506,4 +506,45 @@ fn it_refuses_a_missing_null_or_end_at_and_bands_or_bounds_the_wrong_way_round()
             other => panic!("{case}: {other:?}"),
         }
     }
+}
+
+#[test]
+fn it_refuses_a_cut_step_of_a_whole_price_and_accepts_one_part_per_million_less() {
+    let start = |cut: i64| {
+        let mut manifest = world(&[Firm {
+            inventory: 24,
+            price: 115,
+        }]);
+        common::set_parameter(
+            &mut manifest,
+            "inventory_pricing",
+            "cut_ppm",
+            Value::Integer(cut),
+        );
+        Model::start(manifest, &catalogue()).err()
+    };
+    assert!(start(999_999).is_none());
+    match start(1_000_000) {
+        Some(econlab_model::ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "inventory_pricing");
+            assert!(reason.contains("cut_ppm"), "{reason}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_price_and_output_too_large_to_compare_stop_the_run_with_an_error_not_a_panic() {
+    let mut manifest = world(&[Firm {
+        inventory: 24,
+        price: i64::MAX / 2,
+    }]);
+    common::set_parameter(
+        &mut manifest,
+        "inventory_pricing",
+        "output",
+        Value::Integer(i64::MAX / 2),
+    );
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    assert!(model.step().is_err());
 }
