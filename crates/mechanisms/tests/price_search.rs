@@ -1,0 +1,100 @@
+//! Price search on `adjusting_prices` (ticket 64, Lengnick p.107, protocol 8.7).
+
+use econlab_kernel::{EntityType, Property, Value, ValueType};
+use econlab_model::{EntityGroup, Manifest, Model};
+
+mod common;
+use common::{adjusting_manifest, market_modules, set_parameter};
+
+fn reference(name: &str) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type: ValueType::Reference,
+        optional: true,
+        default: Value::Null.into(),
+        unit: None,
+        mutable: true,
+    }
+}
+
+/// One household (id 0, buys nothing) knowing bakery 1 (price `old`), with bakery 2 (price
+/// `new`) unknown; `known` is 1, so the draws are forced. `search` is the module's rule for
+/// moving a link: `("price_search_ppm", ppm)` with `switch_percent` 1, or ticket 40's
+/// `("switch_ppm", ppm)`.
+fn comparing(old: i64, new: i64, search: (&str, i64), seed: u64) -> Manifest {
+    let mut manifest =
+        adjusting_manifest((0, 0), seed, &[(0, 100, 0, 1)], &[(0, 0, old), (0, 0, new)]);
+    manifest.entity_types.push(EntityType {
+        name: "link".to_string(),
+        version: 1,
+        properties: vec![reference("buyer"), reference("seller")],
+    });
+    let used = "adjusting_prices";
+    set_parameter(
+        &mut manifest,
+        used,
+        "link",
+        Value::String("link".to_string()),
+    );
+    set_parameter(&mut manifest, used, "known", Value::Integer(1));
+    set_parameter(&mut manifest, used, search.0, Value::Integer(search.1));
+    if search.0 == "price_search_ppm" {
+        set_parameter(&mut manifest, used, "switch_percent", Value::Integer(1));
+    }
+    manifest.initial.push(EntityGroup {
+        entity_type: "link".to_string(),
+        count: 1,
+        values: vec![
+            (
+                "buyer".to_string(),
+                Value::Reference(common::population::id(0)).into(),
+            ),
+            (
+                "seller".to_string(),
+                Value::Reference(common::population::id(1)).into(),
+            ),
+        ],
+        stocks: vec![],
+    });
+    manifest
+}
+
+/// The seller (as a bakery id) the household's one link points to after a day.
+fn seller_after_a_day(manifest: Manifest) -> Value {
+    let mut model = Model::start(manifest, &market_modules()).unwrap();
+    model.step().unwrap();
+    let world = model.world();
+    let links = common::of_type(world, "link");
+    assert_eq!(links.len(), 1);
+    world.property(links[0], "seller").unwrap()
+}
+
+#[test]
+fn price_search_moves_a_link_when_100_times_the_new_price_is_at_most_99_percent_of_the_old() {
+    let seller = |at| Value::Reference(common::population::id(at));
+    // The fixture is sound under ticket 40's rule: 99 against 100 at 0 ppm switches there.
+    assert_eq!(
+        seller_after_a_day(comparing(100, 99, ("switch_ppm", 0), 0)),
+        seller(2)
+    );
+
+    // (old, new, price_search_ppm, switches): the rule is 100 x new <= (100 - 1) x old. At 1
+    // percent, 99 against 100 and 990 against 1,000 are equal on both sides and switch; 995
+    // against 1,000 and 100 against 100 do not. With probability 0 nothing moves.
+    let cases = [
+        (100, 99, 1_000_000, true),
+        (1000, 990, 1_000_000, true),
+        (1000, 995, 1_000_000, false),
+        (100, 100, 1_000_000, false),
+        (100, 50, 1_000_000, true),
+        (100, 50, 0, false),
+        (100, 99, 0, false),
+    ];
+    for (old, new, ppm, switches) in cases {
+        for seed in 0..8 {
+            let found = seller_after_a_day(comparing(old, new, ("price_search_ppm", ppm), seed));
+            let want = seller(if switches { 2 } else { 1 });
+            assert_eq!(found, want, "{old} -> {new} at {ppm} ppm, seed {seed}");
+        }
+    }
+}
