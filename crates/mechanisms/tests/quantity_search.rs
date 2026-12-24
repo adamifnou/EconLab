@@ -353,3 +353,35 @@ fn a_fallback_is_not_counted_when_the_chance_says_the_household_keeps_its_seller
         }
     }
 }
+
+#[test]
+fn uniform_replacement_draws_uniformly_despite_the_search_weight_and_counts_no_fallback() {
+    let id = common::population::id;
+    // The fixture is sound without the parameter: weights 3 and 1 run and draw by weight.
+    let (found, _) = day_with_fallbacks(counting_fallbacks([1000, 1000, 3, 1], true, 0));
+    assert_eq!(found.len(), 2);
+
+    // Weights 3 and 1 but a uniform replacement: seller 3 is chosen half the time, 200 of 400
+    // seeds (standard deviation 10, 4 of them: 160 to 240). Weighted it would be 300.
+    let mut third = 0;
+    for seed in 0..400 {
+        let mut manifest = counting_fallbacks([1000, 1000, 3, 1], true, seed);
+        set_parameter(
+            &mut manifest,
+            "adjusting_prices",
+            "uniform_replacement",
+            Value::Boolean(true),
+        );
+        let (found, counted) = day_with_fallbacks(manifest);
+        assert_eq!(found.len(), 2, "seed {seed}");
+        assert_eq!(
+            counted, 0,
+            "seed {seed}: a uniform choice is not a fallback"
+        );
+        third += i64::from(found.contains(&id(3)));
+    }
+    assert!(
+        (160..=240).contains(&third),
+        "{third} of 400 chose seller 3"
+    );
+}
