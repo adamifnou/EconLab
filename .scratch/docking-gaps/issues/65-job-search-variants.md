@@ -34,3 +34,4 @@ Ticket 40 lets the unemployed sample m vacancies and take the best wage at or ab
    - **The old firm's vacancy** is not written by `job_search`. The move lowers the old firm's workers, so ticket 62's refresh (`target`) opens the vacancy at the next period start; a marked worker's move opens none, because the refresh lowers L* for it (62, decision 5).
 
 ## Progress
+- F1: `accept = first`: a jobless worker visits β firms in one keyed order (no-vacancy firms use a visit) and takes the first acceptable one; default best-of-m unchanged.
