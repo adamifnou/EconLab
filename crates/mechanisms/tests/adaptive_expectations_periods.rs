@@ -1,51 +1,30 @@
 //! `adaptive_expectations` with `every` and `sum`: it updates once a period, from the period's total.
 
-use econlab_kernel::{Period, Value};
+use econlab_kernel::Value;
 use econlab_mechanisms::catalogue;
-use econlab_model::{Manifest, Model, Setup};
+use econlab_model::{Model, Setup};
 
 mod common;
-use common::expectations::{manifest_of, whole, whole_of};
-use common::{Installed, daily, finish, module, set_parameter, uses};
-
-/// One household observing `observed`, expecting `expected` (hundredths), at this speed, with a
-/// 21-tick `month`, `every: month` and `sum` kept in `total`; `at` is set only if given.
-fn monthly(observed: i64, expected: i64, speed: i64, at: Option<&str>) -> Manifest {
-    let mut manifest = manifest_of(&[(observed, expected, speed)]);
-    manifest.calendar.periods = vec![Period {
-        name: "month".to_string(),
-        ticks: 21,
-    }];
-    manifest
-        .entity_types
-        .iter_mut()
-        .find(|entity| entity.name == "household")
-        .unwrap()
-        .properties
-        .push(whole("total", None));
-    let mut parameters = vec![("every", "month"), ("sum", "total")];
-    parameters.extend(at.map(|at| ("at", at)));
-    for (name, value) in parameters {
-        set_parameter(
-            &mut manifest,
-            "adaptive_expectations",
-            name,
-            Value::String(value.to_string()),
-        );
-    }
-    manifest
-}
+use common::expectations::{monthly, whole_of};
+use common::{Installed, daily, finish, module, uses};
 
 #[test]
 fn every_month_with_a_sum_the_expectation_updates_on_the_last_tick_from_the_months_total() {
     // Observed 2 each day, speed 100, starting expectation 0, month of 21 ticks, at defaulting to end.
     let mut model = Model::start(monthly(2, 0, 100, None), &catalogue()).unwrap();
     let id = model.world().entity_ids().next().unwrap();
-    for tick in 1..=41 {
+    for tick in 1..=42 {
         assert_eq!(model.step(), Ok(tick));
         // Ticks 1-20 hold 0; tick 21 sees 21 x 2 = 42, i.e. 4200 hundredths; 22-41 hold it.
         let expected = if tick < 21 { 0 } else { 4_200 };
         assert_eq!(whole_of(&model, id, "expected"), expected, "tick {tick}");
+        // The sum counts 2 a tick and is back to 0 after each update (ticks 21 and 42).
+        let total = match tick {
+            1..=20 => 2 * tick as i64,
+            21 | 42 => 0,
+            _ => 2 * (tick as i64 - 21),
+        };
+        assert_eq!(whole_of(&model, id, "total"), total, "total at tick {tick}");
     }
 }
 
@@ -108,7 +87,8 @@ fn a_sum_that_would_overflow_stops_the_run_with_an_error_on_that_tick() {
         .push(("total".to_string(), Value::Integer(i64::MAX - 1).into()));
     let mut model = Model::start(manifest, &catalogue()).unwrap();
     let (days, failure) = model.step_days(1);
-    assert!(failure.is_some(), "days run: {days:?}");
+    let failure = failure.unwrap_or_else(|| panic!("no failure; days run: {days:?}"));
+    assert!(failure.contains("too large"), "{failure}");
 }
 
 // Every day before the information phase: the household observes 1 + 3 x (tick mod 7).
@@ -161,4 +141,42 @@ fn a_run_saved_and_loaded_in_the_middle_of_a_month_matches_an_uninterrupted_one_
         }
         assert!(carries, "at {at:?}: the carry was never above 0");
     }
+}
+
+#[test]
+fn every_month_without_a_sum_updates_only_on_the_last_tick_from_what_is_observed_then() {
+    let mut manifest = monthly(2, 0, 100, None);
+    manifest
+        .modules
+        .iter_mut()
+        .find(|m| m.id == "adaptive_expectations")
+        .unwrap()
+        .parameters
+        .retain(|(name, _)| name != "sum");
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let id = model.world().entity_ids().next().unwrap();
+    for tick in 1..=21 {
+        assert_eq!(model.step(), Ok(tick));
+        let expected = if tick < 21 { 0 } else { 200 };
+        assert_eq!(whole_of(&model, id, "expected"), expected, "tick {tick}");
+    }
+}
+
+#[test]
+fn every_month_with_a_sum_only_the_update_logs_as_update_expectations_once_a_month() {
+    let mut model = Model::start(monthly(2, 0, 100, None), &catalogue()).unwrap();
+    model.take_events();
+    let (mut updates, mut additions) = (vec![], vec![]);
+    for tick in 1..=42 {
+        assert_eq!(model.step(), Ok(tick));
+        for event in model.take_events() {
+            match event.info.kind.as_str() {
+                "update expectations" => updates.push(event.info.tick),
+                "add observation" => additions.push(event.info.tick),
+                _ => {}
+            }
+        }
+    }
+    assert_eq!(updates, [21, 42], "update expectations");
+    assert_eq!(additions, (1..=42).collect::<Vec<u64>>(), "add observation");
 }

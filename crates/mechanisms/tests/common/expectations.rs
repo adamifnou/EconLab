@@ -1,6 +1,6 @@
 //! The village of households that run `adaptive_expectations`, shared by its test files.
 
-use econlab_kernel::{EntityId, Property, Value, ValueType};
+use econlab_kernel::{EntityId, Period, Property, Value, ValueType};
 use econlab_model::{Category, Manifest, Model, ModuleUse};
 
 use super::{bakery, household, set_parameter, village_of};
@@ -73,5 +73,33 @@ pub fn manifest_of(settings: &[(i64, i64, i64)]) -> Manifest {
         );
     }
 
+    manifest
+}
+
+/// One household observing `observed`, expecting `expected` (hundredths), at this speed, with a
+/// 21-tick `month`, `every: month` and `sum` kept in `total`; `at` is set only if given.
+pub fn monthly(observed: i64, expected: i64, speed: i64, at: Option<&str>) -> Manifest {
+    let mut manifest = manifest_of(&[(observed, expected, speed)]);
+    manifest.calendar.periods = vec![Period {
+        name: "month".to_string(),
+        ticks: 21,
+    }];
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "household")
+        .unwrap()
+        .properties
+        .push(whole("total", None));
+    let mut parameters = vec![("every", "month"), ("sum", "total")];
+    parameters.extend(at.map(|at| ("at", at)));
+    for (name, value) in parameters {
+        set_parameter(
+            &mut manifest,
+            "adaptive_expectations",
+            name,
+            Value::String(value.to_string()),
+        );
+    }
     manifest
 }
