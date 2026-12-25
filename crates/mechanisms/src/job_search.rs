@@ -1,6 +1,6 @@
 //! An unemployed worker samples firms with vacancies and takes the best wage it accepts.
 
-use econlab_kernel::{Process, Tick, Value};
+use econlab_kernel::{Process, Tick, Value, ValueType};
 use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
@@ -23,6 +23,13 @@ pub(crate) fn module() -> Module {
             text_parameter("every"),
             optional_text_parameter("at"),
             optional_text_parameter("accept"),
+            Parameter {
+                name: "replacement".to_string(),
+                value_type: ValueType::Boolean,
+                default: Some(Value::Boolean(false)),
+                unit: None,
+                per_agent: false,
+            },
             per_agent(whole_parameter("sample", 1, None)),
             Parameter {
                 default: Some(Value::Null),
@@ -30,13 +37,13 @@ pub(crate) fn module() -> Module {
             },
         ],
         description: Description {
-            inputs: "The names of the worker and firm types, the period `every`, with `at`, which must be `start` (null and `end` are refused), and `sample`, m, a whole number of at least 1 (one number or a per-worker property): how many firms with vacancies a worker looks at. Each worker's employer and reservation_wage, and each firm's wage and vacancies. Optional `accept`, `best` (default) or `first`: with `first`, `sample` is the number of firms a worker visits, in random order among all active firms. Optional `staff`, a whole number of at least 0: how many jobless workers each firm starts with.".to_string(),
+            inputs: "The names of the worker and firm types, the period `every`, with `at`, which must be `start` (null and `end` are refused), and `sample`, m, a whole number of at least 1 (one number or a per-worker property): how many firms with vacancies a worker looks at. Each worker's employer and reservation_wage, and each firm's wage and vacancies. Optional `accept`, `best` (default) or `first`: with `first`, `sample` is the number of firms a worker visits, in random order among all active firms. Optional `replacement`, a true or false flag, false unless set, which needs `accept = first`: the visits are then draws with replacement, so a firm can be visited twice. Optional `staff`, a whole number of at least 0: how many jobless workers each firm starts with.".to_string(),
             outputs: "The employer of each worker that takes a job, and one fewer vacancy at the firm it joins, set at each period's start.".to_string(),
             constraints: "A vacancy count never falls below 0: a firm with no vacancies is never drawn. A worker never takes a wage below its reservation wage.".to_string(),
             information: "A worker sees only the wage and vacancies of the m firms it draws, and its own reservation wage and employer; it does not see firms it does not draw.".to_string(),
             randomness: "Uses up to three streams. `job_search`, keyed by the worker, draws which firms a worker looks at. `job_order` puts the workers in a new order each period. With `staff`, `job_staff` shuffles the jobless workers handed to the firms on the first tick.".to_string(),
-            failure: "Refuses to install if `at` is omitted, null or `end`, `accept` is neither `best` nor `first`, `every` is not a unit or period of the calendar, `sample` is below 1, a type is missing, or a type lacks a needed property: a whole-number `reservation_wage` and an optional mutable Reference `employer` on workers, whole-number `wage` and writable `vacancies` on firms. Stops the run with an error if an amount overflows.".to_string(),
-            rule: "At each period's `start`, the active workers with no employer are put in a random order, new each period, and each in turn draws m distinct active firms with at least one vacancy (all of them if fewer). It takes the highest wage at or above its reservation wage, the first drawn among equals, sets its employer to that firm and lowers the firm's vacancies by 1, so the next worker sees the change. With `accept = first`, it instead visits m distinct active firms (vacancies or not) in random order and takes the first with a vacancy and a wage at or above its reservation wage. A worker with no acceptable offer stays unemployed. With `staff`, on the run's first tick, in the demographics phase, the jobless active workers are put in a random order and each active firm, in identifier order, takes the next `staff` of them as its employees until the workers run out; vacancies are not changed.".to_string(),
+            failure: "Refuses to install if `at` is omitted, null or `end`, `replacement` is true without `accept = first`, `accept` is neither `best` nor `first`, `every` is not a unit or period of the calendar, `sample` is below 1, a type is missing, or a type lacks a needed property: a whole-number `reservation_wage` and an optional mutable Reference `employer` on workers, whole-number `wage` and writable `vacancies` on firms. Stops the run with an error if an amount overflows.".to_string(),
+            rule: "At each period's `start`, the active workers with no employer are put in a random order, new each period, and each in turn draws m distinct active firms with at least one vacancy (all of them if fewer). It takes the highest wage at or above its reservation wage, the first drawn among equals, sets its employer to that firm and lowers the firm's vacancies by 1, so the next worker sees the change. With `accept = first`, it instead visits m distinct active firms (vacancies or not) in random order and takes the first with a vacancy and a wage at or above its reservation wage. With `replacement`, the m visits are instead m uniform draws, with replacement, from all active firms. A worker with no acceptable offer stays unemployed. With `staff`, on the run's first tick, in the demographics phase, the jobless active workers are put in a random order and each active firm, in identifier order, takes the next `staff` of them as its employees until the workers run out; vacancies are not changed.".to_string(),
             source: "Lengnick, M. (2013), \"Agent-based macroeconomics: A baseline model\", Journal of Economic Behavior & Organization 86, pp.106-107; the whole-number rounding and order of service are EconLab design.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "A worker takes the best wage it accepts among the firms it looks at.".to_string()),
@@ -59,6 +66,10 @@ pub(crate) fn module() -> Module {
                 Some("first") => true,
                 Some(other) => return Err(format!("accept must be best or first, not {other}").into()),
             };
+            let replacement = setup.parameter("replacement") == Some(&Value::Boolean(true));
+            if replacement && !first {
+                return Err("replacement needs accept = first".into());
+            }
             let sample = setting(setup, "sample", &worker)?;
             let world = setup.world();
             check::entity_type(world, &worker, &["reservation_wage"], &[])?;
@@ -80,7 +91,7 @@ pub(crate) fn module() -> Module {
                 phase: "planning".to_string(),
                 every,
                 offset,
-                run: Box::new(move |tick| step(tick, &worker, &firm, &sample, first)),
+                run: Box::new(move |tick| step(tick, &worker, &firm, &sample, first, replacement)),
             });
             Ok(())
         },
@@ -94,6 +105,7 @@ fn step(
     firm: &str,
     sample: &Setting,
     first: bool,
+    replacement: bool,
 ) -> Result<(), Failure> {
     let draws = tick.random("job_search");
     let mut draws_order = tick.random("job_order");
@@ -112,8 +124,17 @@ fn step(
                 open.push(*f);
             }
         }
-        draws.for_entity(id).shuffle(&mut open);
-        open.truncate(usize::try_from(sample.of(&tx, id)?)?);
+        let mut visits = draws.for_entity(id);
+        let m = usize::try_from(sample.of(&tx, id)?)?;
+        if replacement {
+            open.clear();
+            for _ in 0..if firms.is_empty() { 0 } else { m } {
+                open.push(firms[visits.between(0, firms.len() as i64 - 1)? as usize]);
+            }
+        } else {
+            visits.shuffle(&mut open);
+            open.truncate(m);
+        }
         let reservation = integer(&tx, id, "reservation_wage")?;
         let mut best: Option<(i64, _)> = None;
         for f in open {

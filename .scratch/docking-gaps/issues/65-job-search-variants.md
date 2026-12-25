@@ -35,3 +35,4 @@ Ticket 40 lets the unemployed sample m vacancies and take the best wage at or ab
 
 ## Progress
 - F1: `accept = first`: a jobless worker visits β firms in one keyed order (no-vacancy firms use a visit) and takes the first acceptable one; default best-of-m unchanged.
+- F2: `replacement`: β visits drawn uniformly with replacement; refused without `accept = first`. A visit to a firm with no vacancy is wasted (test passed at once).
