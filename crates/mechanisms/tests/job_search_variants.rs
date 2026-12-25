@@ -504,3 +504,19 @@ fn a_run_with_every_job_search_option_is_deterministic_and_resumes_from_a_checkp
         }
     }
 }
+
+#[test]
+fn an_employer_wage_exactly_omega_is_satisfied_and_with_no_chance_never_searches() {
+    // Omega 60, earning 60, a higher-paying open firm: satisfied, so pi = 0 never moves it.
+    assert_eq!(moves(60, 60, 70, 0), 0);
+}
+
+#[test]
+fn first_acceptable_takes_an_offer_exactly_equal_to_omega() {
+    for seed in 0..10 {
+        assert!(
+            hired(&[(60, 1)], 1, &[("accept", text("first"))], seed).unwrap(),
+            "seed {seed}"
+        );
+    }
+}
