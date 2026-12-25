@@ -5,6 +5,7 @@ use econlab_mechanisms::catalogue;
 use econlab_model::Model;
 
 mod common;
+use common::number;
 use common::population::id;
 use common::search::world;
 
@@ -271,4 +272,137 @@ fn a_satisfied_worker_searches_in_a_share_pi_of_periods_and_an_unsatisfied_one_i
         (448..=552).contains(&unsatisfied),
         "unsatisfied moved in {unsatisfied} of 1000 months"
     );
+}
+
+/// Firms 0 (old) and 1 (new, paying one more), both with stock inside the band so nothing is
+/// decided; worker 2, employed at firm 0 with omega 1 (satisfied), searching on the job with
+/// chance 1. `inventory_pricing` has `target` and `marked`. A test module, after the refresh and
+/// before `job_search`, gives firm 1 its one vacancy on tick 1 and, if `marked`, marks worker 2
+/// at firm 0. Returns firm 0's vacancies at the second period's start if worker 2 moved to firm 1
+/// on tick 1, or None if its draw visited firm 0 instead.
+fn old_firms_vacancies_after_a_move(seed: u64, marked: bool) -> Option<i64> {
+    use common::pricing::{Firm, WAGE, world_with_workers};
+    let firm = Firm {
+        inventory: 50,
+        price: 102,
+    };
+    let mut manifest = world_with_workers(&[firm.clone(), firm], &[0]);
+    let employer = manifest
+        .entity_types
+        .iter()
+        .find(|t| t.name == "worker")
+        .unwrap()
+        .properties
+        .iter()
+        .find(|p| p.name == "employer")
+        .unwrap()
+        .clone();
+    let kind = manifest
+        .entity_types
+        .iter_mut()
+        .find(|t| t.name == "firm")
+        .unwrap();
+    for name in ["target", "marked"] {
+        let mut property = if name == "marked" {
+            employer.clone()
+        } else {
+            kind.properties[0].clone()
+        };
+        property.name = name.to_string();
+        kind.properties.push(property);
+    }
+    let worker = manifest
+        .entity_types
+        .iter_mut()
+        .find(|t| t.name == "worker")
+        .unwrap();
+    let mut property = worker.properties[0].clone();
+    property.name = "reservation_wage".to_string();
+    worker.properties.push(property);
+    manifest.initial[1]
+        .values
+        .retain(|(name, _)| name != "wage");
+    manifest.initial[1]
+        .values
+        .push(("wage".to_string(), Value::Integer(WAGE + 1).into()));
+    for group in &mut manifest.initial[..2] {
+        group
+            .values
+            .push(("target".to_string(), Value::Integer(0).into()));
+    }
+    manifest.initial[2]
+        .values
+        .push(("reservation_wage".to_string(), Value::Integer(1).into()));
+    for name in ["target", "marked"] {
+        common::set_parameter(
+            &mut manifest,
+            "inventory_pricing",
+            name,
+            Value::String(name.to_string()),
+        );
+    }
+    manifest.modules.push(common::uses("open_new"));
+    if marked {
+        manifest.modules.push(common::uses("mark"));
+    }
+    let mut search = common::uses("job_search");
+    let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
+    search.parameters = vec![
+        text("worker", "worker"),
+        text("firm", "firm"),
+        text("every", "month"),
+        text("at", "start"),
+        ("sample".to_string(), Value::Integer(1)),
+        ("on_the_job_ppm".to_string(), Value::Integer(1_000_000)),
+    ];
+    manifest.modules.push(search);
+    manifest.seed = seed;
+    let open_new = common::module("open_new", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("open_new", "planning", |tick| {
+            if tick.number() == 1 {
+                let mut tx = tick.begin("open_new", None, &[], &[])?;
+                tx.set_property(id(1), "vacancies", Value::Integer(1))?;
+                common::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    });
+    let mark = common::module("mark", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("mark", "planning", |tick| {
+            if tick.number() == 1 {
+                let mut tx = tick.begin("mark", None, &[], &[])?;
+                tx.set_property(id(0), "marked", Value::Reference(id(2)))?;
+                common::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    });
+    let mut modules = catalogue();
+    modules.extend([open_new, mark]);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    model.step().unwrap();
+    if model.world().property(id(2), "employer").unwrap() != Value::Reference(id(1)) {
+        return None;
+    }
+    for _ in 0..21 {
+        model.step().unwrap();
+    }
+    Some(number(model.world(), id(0), "vacancies"))
+}
+
+#[test]
+fn an_on_the_job_move_opens_one_vacancy_at_the_old_firm_at_the_next_start_unless_the_worker_was_marked()
+ {
+    for (marked, expected) in [(false, 1), (true, 0)] {
+        let moves: Vec<i64> = (0..20)
+            .filter_map(|seed| old_firms_vacancies_after_a_move(seed, marked))
+            .collect();
+        assert!(!moves.is_empty(), "marked {marked}: nobody ever moved");
+        assert!(
+            moves.iter().all(|vacancies| *vacancies == expected),
+            "marked {marked}: old firm's vacancies after a move {moves:?}, expected {expected}"
+        );
+    }
 }
