@@ -77,19 +77,19 @@ pub(crate) fn module() -> Module {
             }
             check::entity_type(setup.world(), &agent, &used, &mutable)?;
             let speed = setting(setup, "speed", &agent)?;
-            let adding = (agent.clone(), observed.clone(), sum.clone());
-            let add = daily("add", "information", move |tick| {
-                let (agent, observed, Some(sum)) = &adding else {
-                    return Ok(());
-                };
-                let mut tx = tick.begin("update expectations", None, &[], &[])?;
-                for id in active(&tx, agent) {
-                    let total = integer(&tx, id, sum)?
-                        .checked_add(integer(&tx, id, observed)?)
-                        .ok_or(OVERFLOW)?;
-                    set_whole(&mut tx, id, sum, total)?;
-                }
-                commit(tx)
+            let add = sum.clone().map(|sum| {
+                setup.declare_events(&["add observation"]);
+                let (agent, observed) = (agent.clone(), observed.clone());
+                daily("add", "information", move |tick| {
+                    let mut tx = tick.begin("add observation", None, &[], &[])?;
+                    for id in active(&tx, &agent) {
+                        let total = integer(&tx, id, &sum)?
+                            .checked_add(integer(&tx, id, &observed)?)
+                            .ok_or(OVERFLOW)?;
+                        set_whole(&mut tx, id, &sum, total)?;
+                    }
+                    commit(tx)
+                })
             });
             let update = Process {
                 name: "update".to_string(),
@@ -127,12 +127,13 @@ pub(crate) fn module() -> Module {
                 }),
             };
             // Processes in a phase run in the order added: at the period's end the day is added first.
-            if offset == 0 {
-                setup.add_process(add);
-                setup.add_process(update);
+            let (before, after) = if offset == 0 {
+                (add, Some(update))
             } else {
-                setup.add_process(update);
-                setup.add_process(add);
+                (Some(update), add)
+            };
+            for process in before.into_iter().chain(after) {
+                setup.add_process(process);
             }
             Ok(())
         },
