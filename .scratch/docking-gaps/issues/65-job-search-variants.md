@@ -1,6 +1,6 @@
 # 65: On-the-job search, and first-acceptable job acceptance
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (randomness, labour matching)
 **Blocked by:** 40, 55, 56 (58 is needed for the docking only)
 **SRS:** 9.3, 7.3
@@ -16,11 +16,11 @@ Ticket 40 lets the unemployed sample m vacancies and take the best wage at or ab
 
 ## Acceptance criteria
 
-- [ ] First acceptable: vacancies paying 50, 70 and 90 met in that order, with ω = 60, give the job paying 70. Best-of-m gives 90.
-- [ ] A satisfied worker with π = 1/10 searches in 10% of periods, within a binomial interval. An unsatisfied one searches every period.
-- [ ] A satisfied worker earning 60 refuses 60 and accepts 61. An unsatisfied worker earning 70 with ω = 80 refuses 75 and accepts 80 (A3).
-- [ ] Every move leaves one vacancy at the old firm, except a move by a worker marked to be fired (ticket 62).
-- [ ] Runs are deterministic. Without the options, ticket 40's fixtures are unchanged.
+- [x] First acceptable: vacancies paying 50, 70 and 90 met in that order, with ω = 60, give the job paying 70. Best-of-m gives 90.
+- [x] A satisfied worker with π = 1/10 searches in 10% of periods, within a binomial interval. An unsatisfied one searches every period.
+- [x] A satisfied worker earning 60 refuses 60 and accepts 61. An unsatisfied worker earning 70 with ω = 80 refuses 75 and accepts 80 (A3).
+- [x] Every move leaves one vacancy at the old firm, except a move by a worker marked to be fired (ticket 62).
+- [x] Runs are deterministic. Without the options, ticket 40's fixtures are unchanged.
 
 ## Decisions
 
@@ -38,3 +38,5 @@ Ticket 40 lets the unemployed sample m vacancies and take the best wage at or ab
 - F2: `replacement`: β visits drawn uniformly with replacement; refused without `accept = first`. A visit to a firm with no vacancy is wasted (test passed at once).
 - O1: `on_the_job_ppm`: an employed worker visits one random firm (chance π if satisfied, always if not) and moves for a higher wage (satisfied) or one at least ω (unsatisfied), taking a vacancy.
 - O2: π frequency (binomial, 99.9%), old-firm vacancy via 62 refresh (none when marked), determinism and checkpoint resume all passed at once; `on_the_job_ppm` above 1,000,000 is now refused.
+- Review: economist nothing blocking; reviewer blocked on clippy in tests and an inaccurate rule sentence, both fixed. Fresh QA verified: 13 of 18 mutants killed, two exact-ω boundary survivors closed by new tests; the rest are equivalent or stream-only (`job_order` for `job_search`).
+- Note for docking: a quit's vacancy opens only at the next period start (one-period lag), and an on-the-job visit can land on the own firm, so the effective rate is π·(F−1)/F.
