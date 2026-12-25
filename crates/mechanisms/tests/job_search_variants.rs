@@ -106,7 +106,7 @@ fn a_first_acceptable_visit_to_a_firm_with_no_vacancy_is_wasted_but_best_of_m_al
     let firms = [(100, 0), (100, 1)];
     let (mut jobless, mut employed) = (0, 0);
     for seed in 0..40 {
-        assert_eq!(hired(&firms, 1, &[], seed).unwrap(), true, "seed {seed}");
+        assert!(hired(&firms, 1, &[], seed).unwrap(), "seed {seed}");
         match hired(&firms, 1, &[("accept", text("first"))], seed).unwrap() {
             true => employed += 1,
             false => jobless += 1,
@@ -126,9 +126,8 @@ fn replacement_draws_the_visits_with_replacement_and_needs_accept_first() {
     let first = ("accept", text("first"));
     let (mut jobless, mut employed) = (0, 0);
     for seed in 0..40 {
-        assert_eq!(
-            hired(&firms, 2, &[first.clone()], seed).unwrap(),
-            true,
+        assert!(
+            hired(&firms, 2, std::slice::from_ref(&first), seed).unwrap(),
             "seed {seed}: without replacement"
         );
         let with = [first.clone(), ("replacement", Value::Boolean(true))];
