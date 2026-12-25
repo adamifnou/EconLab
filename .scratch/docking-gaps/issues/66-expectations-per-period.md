@@ -1,6 +1,6 @@
 # 66: Expectations observe a period total
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** 54
 **SRS:** 7.3, 12.1
@@ -15,12 +15,12 @@ Give `adaptive_expectations` an optional `every` and `at`, as in ticket 54. Add 
 
 ## Acceptance criteria
 
-- [ ] With `every: month` (21 ticks), speed 100% and the sum option, observed values of 2 per day give an expectation of 42 on tick 21, unchanged on ticks 22–41.
-- [ ] Speed 50% from 0 gives 21 after the first month.
-- [ ] With `at: start`, the update on tick 22 uses exactly ticks 1–21.
-- [ ] If the sum overflows, the run stops with an error, not a panic.
-- [ ] Omitting the new parameters leaves every existing fixture unchanged.
-- [ ] Checkpoint mid-period, then resume, matches an uninterrupted run, including the partial sum.
+- [x] With `every: month` (21 ticks), speed 100% and the sum option, observed values of 2 per day give an expectation of 42 on tick 21, unchanged on ticks 22–41.
+- [x] Speed 50% from 0 gives 21 after the first month.
+- [x] With `at: start`, the update on tick 22 uses exactly ticks 1–21.
+- [x] If the sum overflows, the run stops with an error, not a panic.
+- [x] Omitting the new parameters leaves every existing fixture unchanged.
+- [x] Checkpoint mid-period, then resume, matches an uninterrupted run, including the partial sum.
 
 ## Decisions
 
@@ -28,5 +28,11 @@ Give `adaptive_expectations` an optional `every` and `at`, as in ticket 54. Add 
 2. Triaged and approved by the economist on the user's delegation (2026-12-20). It does not block 39, whose general rule works without it. 43 lists it.
 3. Audit (economist and reviewer, 2026-12-24; approved by the user). Which of 63 and 66 supplies d_old to 39 is for the economist to rule before 63 starts.
 4. Ruled by the economist (2026-12-24): 66 supplies d_old to 39, from 63's per-tick property (A2) or from sales (S1). It runs in `information`, before 39's `planning`, so tick 22 uses ticks 1–21.
+5. Master's design (2026-12-25): `every`, `at` and `sum` are optional; without `sum` the update reads `observed` once a period. With `at: start`, tick 1 of a run has no finished period, so it never updates, with or without `sum` (other modules do run on tick 1 at `start`). The daily sum logs as its own event kind, `add observation`.
 
 ## Progress
+- [x] Monthly update from the period's sum (every, at, sum parameters); tick 21 = 42, unchanged 22–41.
+- [x] Speed 50% gives 21 after the first month.
+- [x] `at: start`: tick 1 unchanged; tick 22 uses exactly ticks 1–21.
+- [x] Overflow stops with an error; mid-month checkpoint resumes exactly (both `at`).
+- [x] Review: sum reset, `every` without `sum`, install refusals tested; the add logs as "add observation" and exists only with `sum`.

@@ -5,7 +5,7 @@ use econlab_mechanisms::catalogue;
 use econlab_model::{Manifest, ManifestError, Model};
 
 mod common;
-use common::expectations::manifest_of;
+use common::expectations::{manifest_of, monthly};
 use common::{change_property, set_parameter, without_property};
 
 const MODULE: &str = "adaptive_expectations";
@@ -63,4 +63,56 @@ fn it_refuses_a_missing_type_or_property_an_immutable_expected_or_carry_and_a_sp
             "speed",
         );
     }
+}
+
+#[test]
+fn it_refuses_a_sum_that_is_missing_immutable_capped_or_optional_a_wrong_at_and_an_every_not_in_the_calendar()
+ {
+    let monthly_refused = |case: &str, change: &dyn Fn(&mut Manifest), word: &str| {
+        let mut manifest = monthly(10, 1000, 50, None);
+        change(&mut manifest);
+        match Model::start(manifest, &catalogue()) {
+            Err(ManifestError::Install { module, reason }) => {
+                assert_eq!(module, MODULE, "{case}: {reason}");
+                assert!(reason.contains(word), "{case}: {reason:?} lacks {word:?}");
+            }
+            other => panic!("{case}: expected an install refusal, got {:?}", other.err()),
+        }
+    };
+    let text = |name: &str, value: &str| {
+        let (name, value) = (name.to_string(), value.to_string());
+        move |m: &mut Manifest| set_parameter(m, MODULE, &name, Value::String(value.clone()))
+    };
+    monthly_refused("sum missing", &text("sum", "nowhere"), "nowhere");
+    monthly_refused("at middle", &text("at", "middle"), "middle");
+    let mut fortnightly = monthly(10, 1000, 50, None);
+    text("every", "fortnight")(&mut fortnightly);
+    assert!(
+        matches!(
+            Model::start(fortnightly, &catalogue()),
+            Err(ManifestError::Schedule(_))
+        ),
+        "every fortnight"
+    );
+    monthly_refused(
+        "sum immutable",
+        &|m| change_property(m, "household", "total", |p| p.mutable = false),
+        "total",
+    );
+    monthly_refused(
+        "sum with a maximum",
+        &|m| {
+            change_property(m, "household", "total", |p| {
+                if let econlab_kernel::ValueType::Integer { max, .. } = &mut p.value_type {
+                    *max = Some(1000);
+                }
+            })
+        },
+        "total",
+    );
+    monthly_refused(
+        "sum optional",
+        &|m| change_property(m, "household", "total", |p| p.optional = true),
+        "total",
+    );
 }

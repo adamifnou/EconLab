@@ -5,17 +5,23 @@
 //! agent's own properties, so checkpoints carry them.
 //!
 //! The update runs in the information phase, and x is whatever `observed` holds then. A value
-//! written by the previous day's later phases gives e_t = e_{t-1} + λ(x_{t-1} − e_{t-1}). The
+//! written by the previous tick's later phases gives e_t = e_{t-1} + λ(x_{t-1} − e_{t-1}). The
 //! `expected` and `carry` must be mutable whole numbers from 0 with no maximum, even though carry
 //! always stays within 0..99: a maximum makes install fail. A starting carry outside 0..99 affects
-//! only the first day.
+//! only the first update.
+//!
+//! The update runs once per `every` period (a unit or period of the calendar, default `day`), on the
+//! period's last tick, or its first if `at` is `start`. With `at: start` there is no update on tick 1,
+//! because no period has finished. With `sum`, a mutable whole-number property, a daily "add
+//! observation" process adds `observed` to it, the update uses the sum in place of `observed`, and
+//! then resets it to 0. At `end` the tick's observation is added before the update, at `start` after.
 
-use econlab_kernel::ValueType;
+use econlab_kernel::{Process, Value, ValueType};
 use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
-    OVERFLOW, active, check, commit, daily, integer, per_agent, set_whole, setting, text,
-    text_parameter, whole_parameter,
+    OVERFLOW, active, check, commit, daily, integer, optional_text, optional_text_parameter,
+    per_agent, period_offset, set_whole, setting, text, text_parameter, whole_parameter,
 };
 
 pub(crate) fn module() -> Module {
@@ -39,15 +45,21 @@ pub(crate) fn module() -> Module {
             text_parameter("expected"),
             text_parameter("carry"),
             per_agent(speed),
+            Parameter {
+                default: Some(Value::String("day".to_string())),
+                ..text_parameter("every")
+            },
+            optional_text_parameter("at"),
+            optional_text_parameter("sum"),
         ],
         description: Description {
-            inputs: "Each agent's observed value, current expectation, carry and speed.".to_string(),
-            outputs: "A new expectation and carry for each agent each day.".to_string(),
-            constraints: "Speed is a percentage from 0 to 100. The expected and carry properties must be mutable whole numbers from 0 with no maximum, even though carry always stays within 0 to 99. The expectation is in hundredths of the observed unit and nothing is lost to rounding.".to_string(),
+            inputs: "Each agent's observed value, current expectation, carry and speed, and optionally a sum property.".to_string(),
+            outputs: "A new expectation and carry for each agent each period (each tick by default).".to_string(),
+            constraints: "Speed is a percentage from 0 to 100. `every` is a unit or period of the calendar (default day); `at` is `start`, `end` or null (the default, end). The expected and carry properties, and the sum property if given, must be mutable whole numbers from 0 with no maximum, even though carry always stays within 0 to 99. With `at` = `start` there is no update on tick 1, because no period has finished. The expectation is in hundredths of the observed unit and nothing is lost to rounding.".to_string(),
             information: "Each agent sees only the value it observed and its own earlier expectation.".to_string(),
             randomness: "It uses no random streams.".to_string(),
-            failure: "Refuses to install if the agent type, a property or the speed is missing or invalid. Stops the run with an error if an amount overflows.".to_string(),
-            rule: "Each day an agent moves its expectation a share, its speed, of the way from its old expectation to what it observed: new = old + speed x (observed - old), with the rounding remainder kept in carry.".to_string(),
+            failure: "Refuses to install if the agent type, a property or the speed is missing or invalid, or `every` or `at` is not usable. Stops the run with an error if an amount or the sum overflows.".to_string(),
+            rule: "Each period an agent moves its expectation a share, its speed, of the way from its old expectation to what it observed: new = old + speed x (observed - old), with the rounding remainder kept in carry. It updates once per `every` period, on its last tick, or its first if `at` is `start`. With `sum`, each tick logs an \"add observation\" event that adds the observed value to the sum property, and the update uses the sum in place of observed, then resets it to 0; at `end` the tick's observation is added before the update, at `start` after it.".to_string(),
             source: "Adaptive expectations, Cagan 1956 (The Monetary Dynamics of Hyperinflation) and Nerlove 1958 (Adaptive Expectations and Cobweb Phenomena).".to_string(),
             concepts: vec![
                 (Concept::Prediction, "Each agent forms an expectation of the value it observes, moved toward each new observation.".to_string()),
@@ -60,28 +72,75 @@ pub(crate) fn module() -> Module {
             let observed = text(setup, "observed")?;
             let expected = text(setup, "expected")?;
             let carry = text(setup, "carry")?;
-            let used = [&*observed, &*expected, &*carry];
-            check::entity_type(setup.world(), &agent, &used, &[&expected, &carry])?;
+            let every = text(setup, "every")?;
+            let offset = period_offset(setup)?;
+            let sum = optional_text(setup, "sum");
+            let mut used = vec![&*observed, &*expected, &*carry];
+            let mut mutable = vec![&*expected, &*carry];
+            if let Some(sum) = &sum {
+                used.push(sum);
+                mutable.push(sum);
+            }
+            check::entity_type(setup.world(), &agent, &used, &mutable)?;
             let speed = setting(setup, "speed", &agent)?;
-            setup.add_process(daily("update", "information", move |tick| {
-                let mut tx = tick.begin("update expectations", None, &[], &[])?;
-                for id in active(&tx, &agent) {
-                    let seen = integer(&tx, id, &observed)?;
-                    let held = integer(&tx, id, &expected)?;
-                    let share = speed.of(&tx, id)?;
-                    let left = integer(&tx, id, &carry)?;
-                    let n = seen
-                        .checked_mul(100)
-                        .and_then(|s| s.checked_sub(held))
-                        .and_then(|d| d.checked_mul(share))
-                        .and_then(|n| n.checked_add(left))
-                        .ok_or(OVERFLOW)?;
-                    let next = held.checked_add(n.div_euclid(100)).ok_or(OVERFLOW)?;
-                    set_whole(&mut tx, id, &expected, next)?;
-                    set_whole(&mut tx, id, &carry, n.rem_euclid(100))?;
-                }
-                commit(tx)
-            }));
+            let add = sum.clone().map(|sum| {
+                setup.declare_events(&["add observation"]);
+                let (agent, observed) = (agent.clone(), observed.clone());
+                daily("add", "information", move |tick| {
+                    let mut tx = tick.begin("add observation", None, &[], &[])?;
+                    for id in active(&tx, &agent) {
+                        let total = integer(&tx, id, &sum)?
+                            .checked_add(integer(&tx, id, &observed)?)
+                            .ok_or(OVERFLOW)?;
+                        set_whole(&mut tx, id, &sum, total)?;
+                    }
+                    commit(tx)
+                })
+            });
+            let update = Process {
+                name: "update".to_string(),
+                phase: "information".to_string(),
+                every,
+                offset,
+                run: Box::new(move |tick| {
+                    // At `start` of a longer period, tick 1 has no finished period to update from.
+                    if offset == 1 && tick.number() == 1 {
+                        return Ok(());
+                    }
+                    let mut tx = tick.begin("update expectations", None, &[], &[])?;
+                    for id in active(&tx, &agent) {
+                        let seen = match &sum {
+                            Some(sum) => integer(&tx, id, sum)?,
+                            None => integer(&tx, id, &observed)?,
+                        };
+                        let held = integer(&tx, id, &expected)?;
+                        let share = speed.of(&tx, id)?;
+                        let left = integer(&tx, id, &carry)?;
+                        let n = seen
+                            .checked_mul(100)
+                            .and_then(|s| s.checked_sub(held))
+                            .and_then(|d| d.checked_mul(share))
+                            .and_then(|n| n.checked_add(left))
+                            .ok_or(OVERFLOW)?;
+                        let next = held.checked_add(n.div_euclid(100)).ok_or(OVERFLOW)?;
+                        set_whole(&mut tx, id, &expected, next)?;
+                        set_whole(&mut tx, id, &carry, n.rem_euclid(100))?;
+                        if let Some(sum) = &sum {
+                            set_whole(&mut tx, id, sum, 0)?;
+                        }
+                    }
+                    commit(tx)
+                }),
+            };
+            // Processes in a phase run in the order added: at the period's end the tick is added first.
+            let (before, after) = if offset == 0 {
+                (add, Some(update))
+            } else {
+                (Some(update), add)
+            };
+            for process in before.into_iter().chain(after) {
+                setup.add_process(process);
+            }
             Ok(())
         },
     }
