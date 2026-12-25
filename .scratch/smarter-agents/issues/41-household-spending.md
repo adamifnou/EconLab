@@ -1,6 +1,6 @@
 # 41: Households plan spending from their money and the prices they know
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 54, 55 (37 and 38 are resolved; 68 and 71 supply P)
 **SRS:** 7.2, 7.4, 6.2
@@ -19,14 +19,14 @@ Households plan spending from their money and the prices they know. Saving emerg
 
 ## Acceptance criteria
 
-- [ ] In §8.1 units, m = 10¹¹ nanos and P = 10⁶ nanos per milli-good (z = 100 goods), α = 9/10: c = 63,095.7 milli-goods (100^0.9 = 63.0957), within 10⁻⁹ relative plus 1 Q16 unit (§8.2).
-- [ ] z = 0.5 goods gives c = 0.5 goods. z = 1 good gives c = 1 good.
-- [ ] The plan is never capped by `need`: a household with need 1 and z = 100 still plans 63.096 goods. A manifest without `subsistence` runs.
-- [ ] Spending never exceeds money held: the planned cost c·P is at most m.
-- [ ] For z > 1, a higher α gives a higher plan: α = 9/10 plans more than α = 8/10 at z = 100.
-- [ ] z above 2²⁰ goods stops the run with an error, not a wrong value or a panic.
-- [ ] P ≤ 0 gives a plan of 0, and each such case is counted.
-- [ ] Money is conserved and runs are deterministic. Without the rule, existing fixtures are unchanged. The description is complete.
+- [x] In §8.1 units, m = 10¹¹ nanos and P = 10⁶ nanos per milli-good (z = 100 goods), α = 9/10: c = 63,095.7 milli-goods (100^0.9 = 63.0957), within 10⁻⁹ relative plus 1 Q16 unit (§8.2).
+- [x] z = 0.5 goods gives c = 0.5 goods. z = 1 good gives c = 1 good.
+- [x] The plan is never capped by `need`: a household with need 1 and z = 100 still plans 63.096 goods. A manifest without `subsistence` runs.
+- [x] Spending never exceeds money held: the planned cost c·P is at most m.
+- [x] For z > 1, a higher α gives a higher plan: α = 9/10 plans more than α = 8/10 at z = 100.
+- [x] z above 2²⁰ goods stops the run with an error, not a wrong value or a panic.
+- [x] P ≤ 0 gives a plan of 0, and each such case is counted.
+- [x] Money is conserved and runs are deterministic. Without the rule, existing fixtures are unchanged. The description is complete.
 
 ## Decisions
 
@@ -37,6 +37,10 @@ Households plan spending from their money and the prices they know. Saving emerg
 
 ## Progress
 
+- [x] 1. AC1: new module `planned_spending` (Behavior; parameters agent, money, price, plan, unpriced, every, at, alpha_num/den, price_unit, plan_unit) plans 100^0.9 goods from z = 100.
+- [x] 2–10. z ≤ 1 gives z; need ignored; cost ≤ money (exact grid); higher α plans more; z > 2^20 stops the run; P ≤ 0 plans 0 and counts; once per period at `at`; install refusals; deterministic, money unchanged. All passed at once against the rule from step 1; the Master mutation-checked each branch (the z cap of spec 8.2 step 6 is not reachable at test resolutions; AC4 guards it).
+- [x] Review: description's market plan scale corrected to 65536·plan_unit/k (65536 in the docking); cost grid at α = 1; price-type and exact parameter refusals; units other than 1000. Seams confirmed by the Master: all through `step_days` in `crates/mechanisms/tests/`; the direction check is Decision 3's fixed check there, not in `crates/experiment`. Reviewer, economist and VERIFY QA passed.
+
 ## Comments
 
 **Master, 2026-12-19:** The flagship simulation (`docs/research/2026-12-19-flagship-simulation.md`, §5 and §8.1) names satiated demand as the root leak. Demand is capped at need plus reserve (`subsistence.rs:84`), so income above need is saved forever. In the long run the top 10% of households hold 98.7% of household money, and the economy sits in a demand trap. This makes the ticket the first modelling priority. It also bears on the open question of how spending combines with `need`: spending capped by need reproduces the leak.
@@ -46,3 +50,8 @@ Households plan spending from their money and the prices they know. Saving emerg
 **Master, 2026-12-20 (economist's ordering review):** Recommended answer to the open question: Lengnick's c = min((m/P)^α, m/P) as the first rule, with buffer-stock as a later option. The rule writes a planned-spending property that the market reads instead of `need`, never capped by it, because a cap reproduces the satiated-demand leak. P comes from ticket 68, not from this ticket. Blocked also by 54 and 55 (x^α).
 
 **Economist, review of 63 (2026-12-24):** 63 splits the plan over the period assuming it is set on the period's first tick and held constant. Run this rule with `at: start`; with `at: end` the plan changes on the last day of a split period and that month is off by up to about one unit.
+
+**Economist, review of 41 (2026-12-26), non-blocking notes for the docking manifest:**
+- `at` defaults to `end`, like every period module; with ticket 63 set `at: start`.
+- 63's daily split can round the month's purchases up to ⌈c⌉, so purchases can exceed money by one milli-good's price; 63's market must cap purchases at money held.
+- `inventory_pricing` changes prices in `planning`, after `mean_price` reads them in `information`, so P is the previous price. Check the order against Lengnick §2.2 when the docking manifest is assembled.

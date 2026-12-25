@@ -232,6 +232,11 @@ fn each_catalogue_module_declares_exactly_the_kinds_of_its_row_and_trade_village
                 &real,
                 &["mean_price"],
             ),
+            "planned_spending" => (
+                common::planned_spending::manifest_with(100_000_000_000, 1_000_000, (9, 10)),
+                &real,
+                &["planned_spending"],
+            ),
             other => panic!("no case for {other}"),
         };
         check(id, manifest, modules, expected);
