@@ -57,20 +57,57 @@ fn it_refuses_a_missing_type_or_property_an_immutable_output_and_a_bad_every_or_
             property,
         );
     }
+    assert_refused(
+        "price not whole",
+        |m| {
+            change_property(m, "household", "price", |p| {
+                p.value_type = econlab_kernel::ValueType::Float {
+                    min: None,
+                    max: None,
+                };
+                p.default = Value::Float(0.0).into();
+            });
+            for group in &mut m.initial {
+                for (name, value) in &mut group.values {
+                    if name == "price" {
+                        *value = Value::Float(1.5).into();
+                    }
+                }
+            }
+        },
+        "price",
+    );
+    assert_refused(
+        "price optional",
+        |m| change_property(m, "household", "price", |p| p.optional = true),
+        "price",
+    );
     assert_refused("every", |m| text(m, "every", "fortnight"), "fortnight");
     assert_refused("at", |m| text(m, "at", "middle"), "middle");
 }
 
 #[test]
 fn it_refuses_an_alpha_outside_zero_to_one_and_units_below_one() {
-    for (case, name, value) in [
-        ("alpha above 1", "alpha_num", 11),
-        ("alpha 0", "alpha_num", 0),
-        ("alpha_den 0", "alpha_den", 0),
-        ("price_unit 0", "price_unit", 0),
-        ("plan_unit 0", "plan_unit", 0),
+    for (case, name, value, word) in [
+        ("alpha above 1", "alpha_num", 11, "alpha"),
+        ("alpha 0", "alpha_num", 0, "alpha_num"),
+        ("alpha_den 0", "alpha_den", 0, "alpha_den"),
+        ("price_unit 0", "price_unit", 0, "price_unit"),
+        ("plan_unit 0", "plan_unit", 0, "plan_unit"),
     ] {
-        let refused = refusal(|m| number(m, name, value));
-        assert!(refused.is_some(), "{case}: started");
+        match refusal(|m| number(m, name, value)) {
+            Some(ManifestError::Install { module, reason }) => {
+                assert_eq!(module, MODULE, "{case}: {reason}");
+                assert!(reason.contains(word), "{case}: {reason:?} lacks {word:?}");
+            }
+            Some(ManifestError::InvalidParameter {
+                module, parameter, ..
+            }) => assert_eq!(
+                (module.as_str(), parameter.as_str()),
+                (MODULE, name),
+                "{case}"
+            ),
+            other => panic!("{case}: expected a refusal by {MODULE}, got {other:?}"),
+        }
     }
 }

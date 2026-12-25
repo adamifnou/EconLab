@@ -63,7 +63,7 @@ fn the_planned_cost_never_exceeds_the_money() {
     let prices = [1, 999, 1_000_000, 123_456_789];
     // Money as multiples of the price of a good, from under one good to near 2^20 goods.
     let goods_per_money = [(1, 2), (1, 1), (3, 2), (7, 1), (100, 1), (1 << 20, 1)];
-    for price in prices {
+    for (price, alpha) in prices.into_iter().flat_map(|p| [(p, (9, 10)), (p, (1, 1))]) {
         for (num, den) in goods_per_money {
             for extra in [-1, 0, 1] {
                 if extra == 1 && num == 1 << 20 {
@@ -73,7 +73,7 @@ fn the_planned_cost_never_exceeds_the_money() {
                 let Ok(money) = i64::try_from(money) else {
                     continue;
                 };
-                let (plan, _) = planned_after(manifest_with(money, price, (9, 10)), 1);
+                let (plan, _) = planned_after(manifest_with(money, price, alpha), 1);
                 assert!(
                     i128::from(plan) * i128::from(price) * 1000 <= i128::from(money) * 1000 * 65536,
                     "money {money} price {price} plan {plan}"
