@@ -31,7 +31,7 @@ pub(crate) fn module() -> Module {
             constraints: "The price must be a whole number from 0 and the mean a mutable whole number from 0 with no maximum. The mean is a whole number of the price's unit.".to_string(),
             information: "Without `link`, full information: every agent sees the price of every active seller. With `link`, an agent sees only the active sellers that a living link with it as `buyer` names as `seller`.".to_string(),
             randomness: "Uses no random streams.".to_string(),
-            failure: "Refuses to install if a type or property is missing or invalid, `every` is omitted or not a unit or period of the calendar, or `at` is not valid. Stops the run with an error if an amount overflows.".to_string(),
+            failure: "Refuses to install if a type or property (including the `link` type's `buyer` and `seller`) is missing or invalid, `every` is omitted or not a unit or period of the calendar, or `at` is not valid. Stops the run with an error if an amount overflows.".to_string(),
             rule: "Each period, over all active sellers (with `link`, over each agent's known active sellers), the mean is the sum of their prices divided by their number, rounded to the nearest whole unit with ties going to the even number. Every active agent takes its mean. With no such sellers an agent keeps its value.".to_string(),
             source: "Without `link`, a full-information price benchmark, a design choice of EconLab; with `link`, Lengnick 2013 eq 11, p.108: the mean over the household's known sellers. The rounding is round-half-to-even.".to_string(),
             concepts: vec![
@@ -47,6 +47,10 @@ pub(crate) fn module() -> Module {
             let (price, mean) = (text(setup, "price")?, text(setup, "mean")?);
             let link = optional_text(setup, "link");
             let world = setup.world();
+            if let Some(link) = &link {
+                check::reference(world, link, "buyer")?;
+                check::reference(world, link, "seller")?;
+            }
             check::entity_type(world, &agent, &[&mean], &[&mean])?;
             check::entity_type(world, &seller, &[&price], &[])?;
             setup

@@ -25,3 +25,5 @@ Lengnick's P_h is the mean price of a household's 7 known sellers (eq 11, p.108)
 ## Progress
 
 - [x] With `link`, each agent averages only its known active sellers, 68's rounding (7 at 10…11 → 10; 10,10,10,11,11,11 → 10; 11,11,11,12,12,12 → 12).
+- [x] No known sellers keeps the value; an unknown seller's price changes nothing; runs are deterministic.
+- [x] Install refuses a `link` type that is missing or lacks a Reference `buyer` or `seller`.

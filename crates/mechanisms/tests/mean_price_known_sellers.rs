@@ -94,7 +94,9 @@ fn changing_an_unknown_sellers_price_changes_nothing() {
         let mut model = Model::start(knowing(&[10, 12], unknown), &catalogue()).unwrap();
         assert_eq!(model.step_days(3).1, None);
         let ids: Vec<_> = model.world().entity_ids().take(2).collect();
-        ids.into_iter().map(|id| whole_of(&model, id, "mean")).collect::<Vec<_>>()
+        ids.into_iter()
+            .map(|id| whole_of(&model, id, "mean"))
+            .collect::<Vec<_>>()
     };
     assert_eq!(means(100), means(1));
 }
