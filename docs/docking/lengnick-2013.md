@@ -219,7 +219,7 @@ Existing modules are in `crates/mechanisms/src/`. Ticket goals were read for 38�
 | Seven type A links, price search, switching threshold ξ | Ticket 40 delivers: option on `adjusting_prices` (`link`, `known`, `switch_ppm`) | k = 7, ξ. 40 samples k sellers; Lengnick rewires one link per month, with the new one drawn ∝ employees and gated by ψ_Price. Ticket 40 draws uniformly, not ∝ employees; variant left to 63/64. Check fit. Search runs daily with certainty (≈84× Lengnick's monthly ψ_Price = 0.25): P8c needs a frequency/ψ gate before docking. Switching is strict (p_new < p_old·(1 − ξ)); the paper's "at least ξ lower" would switch at the boundary (100 → 99 at ξ = 1%). |
 | Quantity search (drop the firm that fell short) | Ticket 64 delivers: `quantity_search_ppm`, `search_weight`, `uniform_replacement`, `fallbacks`; price search as `price_search_ppm`, `switch_percent` (≤ rule) | Both run every tick on the previous tick's record. Monthly cadence and the month's summed shortfall: ticket 78. |
 | Daily purchase: visit connected firms in turn, n = 7, stop at 95% | `market.rs` groups by price and rations. Ticket 40 gives service order. | **No ticket**: sequential visits with the 95% stop |
-| Unemployed job search: β visits, accept w ≥ ω | Ticket 40 delivers: module `job_search` takes the best wage among m sampled vacancies. | **Variant**: Lengnick's first-acceptable rule is ticket 65 |
+| Unemployed job search: β visits, accept w ≥ ω | Ticket 40 delivers: module `job_search` takes the best wage among m sampled vacancies. | Ticket 65 delivers `accept = first` (β visits, wasted when no vacancy; `replacement` for S7) |
 | Employed search (π, and 1 if w < ω) | none | **No ticket** |
 | Reservation-wage updates (−10% after an unemployed month; up to income) | Ticket 40 says ω "adapts" without a rule | **No ticket** |
 | Consumption plan c = min((m/P)^α, m/P) | Ticket 41 (Lengnick's rule is one parameterisation) | α = 0.9. Needs the fixed-point power function (section 8). Ticket 41 is waiting for a user decision. |
@@ -239,7 +239,7 @@ Existing modules are in `crates/mechanisms/src/`. Ticket goals were read for 38�
 6. Probability θ of adopting a price change (ticket 39 removes it).
 7. Quantity search (drop the firm that fell short).
 8. Daily sequential purchase with n firms and the 95% stop.
-9. Employed on-the-job search (π, and 1 when unsatisfied).
+9. Employed on-the-job search (π, and 1 when unsatisfied). Ticket 65 delivers `on_the_job_ppm`.
 10. Proportional money creation for the helicopter drop.
 11. Fixed-point power function and the shared integer helpers of section 8.
 12. Reseeding a continuation from a snapshot (P7), if the kernel cannot do it.
