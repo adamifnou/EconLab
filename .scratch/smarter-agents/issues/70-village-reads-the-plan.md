@@ -36,5 +36,7 @@ Without `plan`, `subsistence` is unchanged.
 
 1. Drafted by the Master (2026-12-20), on the user's request, so the existing models can use ticket 41 before 63 lands.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), with 68's full-information mode, 41's scale parameters, the once-per-period read and the unit note added.
+3. Master, at delivery (2026-12-26): the parameters follow ticket 63's `adjusting_prices` names: `plan`, `plan_scale` (default 1) and `plan_period` (required with `plan`). The day's share uses 63's formula and its stream `plan`, keyed by household and the period's first tick. With `plan`, `wanted` and `urgent` are set by a separate daily process in the `production` phase, after every `planning` process, so the plan `planned_spending` (same period, `at: start`) writes on the period's first tick is read whatever the module order, and stays fixed for the period. Labour stays in `planning`.
+4. The user (2026-12-26): `random_need`, which shares the install with `subsistence` and drives the flagship model, gets the same `plan` option.
 
 ## Progress
