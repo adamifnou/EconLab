@@ -146,3 +146,53 @@ fn replacement_draws_the_visits_with_replacement_and_needs_accept_first() {
         "replacement without accept = first: {alone:?}"
     );
 }
+
+/// Worker 3, created after the firms and employed at firm 1 (the old firm: paying `earns`, no vacancy) with reservation wage
+/// `omega`, and firm 2 (the new firm: paying `offer`, one vacancy), searching on the job with
+/// chance `ppm`. Returns whether it moved to firm 2 and firm 2's vacancies afterwards. A visit to
+/// the old firm never moves it (no vacancy), so a move is the only thing the draw can change.
+fn on_the_job(omega: i64, earns: i64, offer: i64, ppm: i64, seed: u64) -> (bool, i64) {
+    // Worker 0 is jobless and wants more than any firm pays, so it never takes the vacancy.
+    let mut manifest = world(1_000_000, &[(earns, 0), (offer, 1)], 1, true);
+    let mut employed = manifest.initial[0].clone();
+    employed.values = vec![
+        ("reservation_wage".to_string(), Value::Integer(omega).into()),
+        ("employer".to_string(), Value::Reference(id(1)).into()),
+    ];
+    manifest.initial.push(employed);
+    manifest.seed = seed;
+    manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "job_search")
+        .unwrap()
+        .parameters
+        .push(("on_the_job_ppm".to_string(), Value::Integer(ppm)));
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    model.step().unwrap();
+    let world = model.world();
+    let moved = world.property(id(3), "employer").unwrap() == Value::Reference(id(2));
+    (moved, common::number(world, id(2), "vacancies"))
+}
+
+/// Seeds out of 40 on which the move happened; every move must take the vacancy.
+fn moves(omega: i64, earns: i64, offer: i64, ppm: i64) -> usize {
+    (0..40)
+        .filter(|seed| {
+            let (moved, vacancies) = on_the_job(omega, earns, offer, ppm, *seed);
+            assert_eq!(vacancies, i64::from(!moved), "seed {seed}");
+            moved
+        })
+        .count()
+}
+
+#[test]
+fn a_satisfied_worker_moves_only_for_a_higher_wage_and_an_unsatisfied_one_for_at_least_omega() {
+    assert_eq!(moves(50, 60, 60, 1_000_000), 0, "satisfied refuses 60");
+    assert!(moves(50, 60, 61, 1_000_000) > 0, "satisfied accepts 61");
+    assert_eq!(moves(80, 70, 75, 0), 0, "unsatisfied refuses 75");
+    assert!(
+        moves(80, 70, 80, 0) > 0,
+        "unsatisfied accepts 80, with no draw"
+    );
+}
