@@ -1,5 +1,7 @@
 //! Every agent knows the mean of all the sellers' prices.
 
+use std::collections::BTreeSet;
+
 use econlab_kernel::{EntityId, Process, Value, World};
 use econlab_model::{Category, Concept, Description, Module};
 
@@ -33,7 +35,7 @@ pub(crate) fn module() -> Module {
             randomness: "Uses no random streams.".to_string(),
             failure: "Refuses to install if a type or property (including the `link` type's `buyer` and `seller`) is missing or invalid, `every` is omitted or not a unit or period of the calendar, or `at` is not valid. Stops the run with an error if an amount overflows.".to_string(),
             rule: "Each period, over all active sellers (with `link`, over each agent's known active sellers), the mean is the sum of their prices divided by their number, rounded to the nearest whole unit with ties going to the even number. Every active agent takes its mean. With no such sellers an agent keeps its value.".to_string(),
-            source: "Without `link`, a full-information price benchmark, a design choice of EconLab; with `link`, Lengnick 2013 eq 11, p.108: the mean over the household's known sellers. The rounding is round-half-to-even.".to_string(),
+            source: "Lengnick, M. (2013), \"Agent-based macroeconomics: A baseline model\", Journal of Economic Behavior & Organization 86, p.108, eq 11 (the mean over the household's known sellers, with `link`); the full-information mode and the whole-number round-half-to-even rounding, in both modes, are EconLab design.".to_string(),
             concepts: vec![
                 (Concept::Interaction, "Every agent's information comes from the sellers: all of them, or with `link` the ones it knows.".to_string()),
                 (Concept::Prediction, "The mean price is what an agent can expect to pay.".to_string()),
@@ -66,12 +68,12 @@ pub(crate) fn module() -> Module {
                     let mut tx = tick.begin("mean_price", None, &[], &[])?;
                     let sellers = active(&tx, &seller);
                     // Each living link as (buyer, seller); empty without `link`.
-                    let mut links = vec![];
+                    let mut links = BTreeSet::new();
                     for id in link.iter().flat_map(|link| tx.living(link)) {
                         if let (Ok(Value::Reference(buyer)), Ok(Value::Reference(to))) =
                             (tx.property(id, "buyer"), tx.property(id, "seller"))
                         {
-                            links.push((buyer, to));
+                            links.insert((buyer, to));
                         }
                     }
                     for id in active(&tx, &agent) {
