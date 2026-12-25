@@ -36,8 +36,12 @@ pub(crate) fn module() -> Module {
                 ..whole_parameter("staff", 0, None)
             },
             Parameter {
+                value_type: ValueType::Integer {
+                    min: Some(0),
+                    max: Some(1_000_000),
+                },
                 default: Some(Value::Null),
-                ..whole_parameter("on_the_job_ppm", 0, Some(1_000_000))
+                ..whole_parameter("on_the_job_ppm", 0, None)
             },
         ],
         description: Description {

@@ -37,3 +37,4 @@ Ticket 40 lets the unemployed sample m vacancies and take the best wage at or ab
 - F1: `accept = first`: a jobless worker visits β firms in one keyed order (no-vacancy firms use a visit) and takes the first acceptable one; default best-of-m unchanged.
 - F2: `replacement`: β visits drawn uniformly with replacement; refused without `accept = first`. A visit to a firm with no vacancy is wasted (test passed at once).
 - O1: `on_the_job_ppm`: an employed worker visits one random firm (chance π if satisfied, always if not) and moves for a higher wage (satisfied) or one at least ω (unsatisfied), taking a vacancy.
+- O2: π frequency (binomial, 99.9%), old-firm vacancy via 62 refresh (none when marked), determinism and checkpoint resume all passed at once; `on_the_job_ppm` above 1,000,000 is now refused.
