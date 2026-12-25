@@ -30,3 +30,4 @@ Give `adaptive_expectations` an optional `every` and `at`, as in ticket 54. Add 
 4. Ruled by the economist (2026-12-24): 66 supplies d_old to 39, from 63's per-tick property (A2) or from sales (S1). It runs in `information`, before 39's `planning`, so tick 22 uses ticks 1–21.
 
 ## Progress
+- [x] Monthly update from the period's sum (every, at, sum parameters); tick 21 = 42, unchanged 22–41.
