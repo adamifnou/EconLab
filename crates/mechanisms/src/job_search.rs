@@ -1,4 +1,4 @@
-//! An unemployed worker samples firms with vacancies and takes the best wage it accepts.
+//! An unemployed worker samples firms and takes the best wage it accepts, or the first acceptable one; an employed worker can look for a better job.
 
 use econlab_kernel::{Process, Tick, Value, ValueType};
 use econlab_model::{Category, Concept, Description, Module, Parameter};
@@ -47,14 +47,14 @@ pub(crate) fn module() -> Module {
         description: Description {
             inputs: "The names of the worker and firm types, the period `every`, with `at`, which must be `start` (null and `end` are refused), and `sample`, m, a whole number of at least 1 (one number or a per-worker property): how many firms with vacancies a worker looks at. Each worker's employer and reservation_wage, and each firm's wage and vacancies. Optional `accept`, `best` (default) or `first`: with `first`, `sample` is the number of firms a worker visits, in random order among all active firms. Optional `replacement`, a true or false flag, false unless set, which needs `accept = first`: the visits are then draws with replacement, so a firm can be visited twice. Optional `on_the_job_ppm`, a whole number from 0 to 1,000,000: the chance in parts per million that an employed worker whose wage is at least its reservation wage looks for another job each period (one that earns less always looks); absent, employed workers never search. Optional `staff`, a whole number of at least 0: how many jobless workers each firm starts with.".to_string(),
             outputs: "The employer of each worker that takes or changes a job, and one fewer vacancy at the firm it joins (a worker who moves leaves its old firm's vacancies alone), set at each period's start.".to_string(),
-            constraints: "A vacancy count never falls below 0: a firm with no vacancies is never drawn. A worker never takes a wage below its reservation wage.".to_string(),
-            information: "A worker sees only the wage and vacancies of the m firms it draws, and its own reservation wage and employer; it does not see firms it does not draw.".to_string(),
+            constraints: "A vacancy count never falls below 0: a vacancy is taken only from a firm with at least one. A worker never takes a wage below its reservation wage.".to_string(),
+            information: "A worker sees only the wage and vacancies of the m firms it draws (the m it visits with `accept = first`); with `on_the_job_ppm`, an employed worker sees only the one firm it visits and its employer's wage, and its own reservation wage and employer; it does not see firms it does not draw.".to_string(),
             randomness: "Uses up to four streams. `job_search`, keyed by the worker, draws which firms a worker looks at. `job_order` puts the workers in a new order each period. With `on_the_job_ppm`, `job_switch`, keyed by the worker, decides whether a satisfied employed worker searches; its one visit is drawn from `job_search`. With `staff`, `job_staff` shuffles the jobless workers handed to the firms on the first tick.".to_string(),
             failure: "Refuses to install if `at` is omitted, null or `end`, `on_the_job_ppm` is outside 0 to 1,000,000, `replacement` is true without `accept = first`, `accept` is neither `best` nor `first`, `every` is not a unit or period of the calendar, `sample` is below 1, a type is missing, or a type lacks a needed property: a whole-number `reservation_wage` and an optional mutable Reference `employer` on workers, whole-number `wage` and writable `vacancies` on firms. Stops the run with an error if an amount overflows.".to_string(),
-            rule: "At each period's `start`, the active workers with no employer are put in a random order, new each period, and each in turn draws m distinct active firms with at least one vacancy (all of them if fewer). It takes the highest wage at or above its reservation wage, the first drawn among equals, sets its employer to that firm and lowers the firm's vacancies by 1, so the next worker sees the change. With `accept = first`, it instead visits m distinct active firms (vacancies or not) in random order and takes the first with a vacancy and a wage at or above its reservation wage. With `replacement`, the m visits are instead m uniform draws, with replacement, from all active firms. A worker with no acceptable offer stays unemployed. With `on_the_job_ppm`, in the same order each active worker with an employer, whose wage is w, searches if w is at least its reservation wage and a draw with chance `on_the_job_ppm` in 1,000,000 succeeds, or if w is below it (no draw). A search visits one active firm drawn uniformly. The worker moves if that firm has a vacancy and pays more than w (satisfied) or at least its reservation wage (unsatisfied): its employer becomes that firm and the firm's vacancies fall by 1. With `staff`, on the run's first tick, in the demographics phase, the jobless active workers are put in a random order and each active firm, in identifier order, takes the next `staff` of them as its employees until the workers run out; vacancies are not changed.".to_string(),
+            rule: "At each period's `start`, the active workers with no employer are put in a random order, new each period, and each in turn draws m distinct active firms with at least one vacancy (all of them if fewer). It takes the highest wage at or above its reservation wage, the first drawn among equals, sets its employer to that firm and lowers the firm's vacancies by 1, so the next worker sees the change. With `accept = first`, it instead visits m distinct active firms (vacancies or not) in random order and takes the first with a vacancy and a wage at or above its reservation wage. With `replacement`, the m visits are instead m uniform draws, with replacement, from all active firms. The visit can land on the worker's own firm, which never moves it, so the effective rate is `on_the_job_ppm` times (F - 1) over F for F active firms. A worker with no acceptable offer stays unemployed. With `on_the_job_ppm`, in the same order each active worker with an employer, whose wage is w, searches if w is at least its reservation wage and a draw with chance `on_the_job_ppm` in 1,000,000 succeeds, or if w is below it (no draw). A search visits one active firm drawn uniformly. The worker moves if that firm has a vacancy and pays more than w (satisfied) or at least its reservation wage (unsatisfied): its employer becomes that firm and the firm's vacancies fall by 1. With `staff`, on the run's first tick, in the demographics phase, the jobless active workers are put in a random order and each active firm, in identifier order, takes the next `staff` of them as its employees until the workers run out; vacancies are not changed.".to_string(),
             source: "Lengnick, M. (2013), \"Agent-based macroeconomics: A baseline model\", Journal of Economic Behavior & Organization 86, pp.106-107; the whole-number rounding and order of service are EconLab design.".to_string(),
             concepts: vec![
-                (Concept::DecisionMaking, "A worker takes the best wage it accepts among the firms it looks at.".to_string()),
+                (Concept::DecisionMaking, "A worker takes the best wage it accepts among the firms it looks at, or the first acceptable one; an employed worker moves to a firm that pays more than its wage, or at least its reservation wage if it earns less.".to_string()),
                 (Concept::Interaction, "Workers and firms match through vacancies.".to_string()),
                 (Concept::Stochasticity, "Which firms a worker looks at is random.".to_string()),
                 (Concept::Heterogeneity, "Each worker can look at a different number of firms.".to_string()),
@@ -110,7 +110,7 @@ pub(crate) fn module() -> Module {
     }
 }
 
-/// Each jobless worker looks at `sample` firms with vacancies and joins the best acceptable one.
+/// Each jobless worker joins the best (or first) acceptable of `sample` firms; an employed worker may move to one better firm.
 fn step(
     tick: &mut Tick<'_>,
     worker: &str,
@@ -132,9 +132,12 @@ fn step(
         let reservation = integer(&tx, id, "reservation_wage")?;
         let mut visits = draws.for_entity(id);
         if let Value::Reference(old) = tx.property(id, "employer")? {
-            let (Some(ppm), false) = (on_the_job, firms.is_empty()) else {
+            let Some(ppm) = on_the_job else {
                 continue;
             };
+            if firms.is_empty() {
+                continue;
+            }
             let wage = integer(&tx, old, "wage")?;
             let satisfied = wage >= reservation;
             if satisfied && !maths::chance(&mut switch.for_entity(id), ppm, 1_000_000)? {
@@ -157,8 +160,10 @@ fn step(
         let m = usize::try_from(sample.of(&tx, id)?)?;
         let mut open = vec![];
         if replacement {
-            for _ in 0..if firms.is_empty() { 0 } else { m } {
-                open.push(firms[visits.between(0, firms.len() as i64 - 1)? as usize]);
+            if !firms.is_empty() {
+                for _ in 0..m {
+                    open.push(firms[visits.between(0, firms.len() as i64 - 1)? as usize]);
+                }
             }
         } else {
             for f in &firms {
