@@ -1207,22 +1207,25 @@ Each agent keeps an expectation of a value it observes, and moves it a share of 
 | `observed` | the property holding what each one observed, in whole units |
 | `expected` | the property holding each one's expectation, in hundredths |
 | `carry` | the property holding the remainder, 0 to 99 |
-| `speed` | from 0 to 100: the percentage of the gap closed each day. 0 means expectations never move. May be `{"String": "<property>"}` to read each agent's own value. |
+| `speed` | from 0 to 100: the percentage of the gap closed at each update. 0 means expectations never move. May be `{"String": "<property>"}` to read each agent's own value. |
+| `every` | optional: the period between updates, the calendar's unit or one of its periods. Left out it is `day`. |
+| `at` | optional: `start` for the first tick of each period, `end` for the last. Left out, or null, it is `end`. A period of one tick ignores it. With `start` there is no update on tick 1, because no period has finished. |
+| `sum` | optional: a property that adds up `observed` over the period. The update then uses the total in place of `observed` and resets it to 0. Null means no sum. |
 
-The agent type needs these properties, all required whole numbers from 0:
+The agent type needs these properties, all required whole numbers from 0 (`sum`, if used, is one more, mutable with no maximum):
 
 | Property | Meaning |
 |---|---|
 | `observed` | what the agent saw; you or another module set it |
-| `expected`, `carry` | set by the module each day, so they must be mutable and have **no maximum**, even though `carry` always stays within 0 to 99 |
+| `expected`, `carry` | set by the module at each update, so they must be mutable and have **no maximum**, even though `carry` always stays within 0 to 99 |
 
-The module runs each day in the `information` phase, so it reads `observed` as the previous day's later phases left it. With `λ` the speed as a share, the expectation follows e_t = e_{t-1} + λ(x_{t-1} − e_{t-1}), where x is the observed value. The phases must include `information`, as the standard phases do.
+The module runs in the `information` phase, once per `every` period (each tick by default), so it reads `observed` as the previous tick's later phases left it. With `sum` it also logs an `add observation` event each tick, adding `observed` to the sum before the update at `end` and after it at `start`. With `λ` the speed as a share, the expectation follows e_t = e_{t-1} + λ(x_{t-1} − e_{t-1}), where x is the observed value. The phases must include `information`, as the standard phases do.
 
 Only one instance is allowed. Listing it twice is refused with `module adaptive_expectations is listed more than once`.
 
 If the `expected` or `carry` property has a maximum, the world is refused with `module adaptive_expectations failed to install: property carry of type household has a maximum`. Remove the maximum from the property. The module writes these values, and a maximum could be broken in the middle of a run.
 
-Here is `village()` with households that observe 150 and start with no expectation. At a speed of 50%, each household's expectation moves half way to 150 each day:
+Here is `village()` with households that observe 150 and start with no expectation. At a speed of 50%, each household's expectation moves half way to 150 each tick:
 
 ```rust
 use econlab_kernel::{Property, Value, ValueType};
