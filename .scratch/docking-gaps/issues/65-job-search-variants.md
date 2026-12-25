@@ -27,5 +27,10 @@ Ticket 40 lets the unemployed sample m vacancies and take the best wage at or ab
 1. Drafted by the Master from `docs/docking/lengnick-2013.md` §5 item 9 and the mismatch on job acceptance (2026-12-20), on the user's request.
 2. Triaged and approved by the economist on the user's delegation (2026-12-20), after two rounds of changes.
 3. Audit (economist and reviewer, 2026-12-24; approved by the user). On-the-job search takes a job only at a visited firm with an open vacancy. The first-tick order is in ticket 40's decision.
+4. **Design** (Master, 2026-12-25). New optional parameters on `job_search`; each one left out keeps ticket 40's behaviour exactly, with no new draws.
+   - `accept`: text, `best` (default, ticket 40) or `first`. With `first`, `sample` is β: a jobless worker visits β distinct active firms in a keyed random order (stream `job_search`, keyed by the worker), counting firms with no vacancy, and takes the first with vacancies > 0 and wage ≥ ω.
+   - `replacement`: true or false, false unless set; needs `accept = first`. The β visits are drawn uniformly with replacement.
+   - `on_the_job_ppm`: π, a whole number from 0 to 1,000,000; absent = no on-the-job search. Each period, in the same keyed order as the jobless, each active employed worker with w its employer's wage: if w ≥ ω (satisfied) it searches with chance π (new stream `job_switch`, keyed by the worker); if w < ω it always searches, with no draw. A search visits one active firm drawn uniformly (stream `job_search`, keyed by the worker). The worker moves if that firm has vacancies > 0 and its wage is > w (satisfied) or ≥ ω (unsatisfied): its employer becomes that firm, whose vacancies fall by 1.
+   - **The old firm's vacancy** is not written by `job_search`. The move lowers the old firm's workers, so ticket 62's refresh (`target`) opens the vacancy at the next period start; a marked worker's move opens none, because the refresh lowers L* for it (62, decision 5).
 
 ## Progress
