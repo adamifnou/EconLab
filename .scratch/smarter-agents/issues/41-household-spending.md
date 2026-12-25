@@ -37,6 +37,8 @@ Households plan spending from their money and the prices they know. Saving emerg
 
 ## Progress
 
+- [x] 1. AC1: new module `planned_spending` (Behavior; parameters agent, money, price, plan, unpriced, every, at, alpha_num/den, price_unit, plan_unit) plans 100^0.9 goods from z = 100.
+
 ## Comments
 
 **Master, 2026-12-19:** The flagship simulation (`docs/research/2026-12-19-flagship-simulation.md`, §5 and §8.1) names satiated demand as the root leak. Demand is capped at need plus reserve (`subsistence.rs:84`), so income above need is saved forever. In the long run the top 10% of households hold 98.7% of household money, and the economy sits in a demand trap. This makes the ticket the first modelling priority. It also bears on the open question of how spending combines with `need`: spending capped by need reproduces the leak.

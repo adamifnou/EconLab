@@ -133,6 +133,15 @@ pub(crate) fn fixed_whole(world: &World, name: &str, property: &str) -> Result<(
     })
 }
 
+/// A required whole number of any bounds, negative included.
+pub(crate) fn any_whole(world: &World, name: &str, property: &str) -> Result<(), Failure> {
+    property_ok(world, name, property, |found| match found.value_type {
+        _ if found.optional => Some("is optional"),
+        ValueType::Integer { .. } => None,
+        _ => Some("is not a whole number"),
+    })
+}
+
 /// An optional reference that can be changed.
 pub(crate) fn reference(world: &World, name: &str, property: &str) -> Result<(), Failure> {
     property_ok(world, name, property, |found| match found.value_type {
