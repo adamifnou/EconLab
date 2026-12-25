@@ -1,6 +1,6 @@
 # 66: Expectations observe a period total
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** 54
 **SRS:** 7.3, 12.1
@@ -15,12 +15,12 @@ Give `adaptive_expectations` an optional `every` and `at`, as in ticket 54. Add 
 
 ## Acceptance criteria
 
-- [ ] With `every: month` (21 ticks), speed 100% and the sum option, observed values of 2 per day give an expectation of 42 on tick 21, unchanged on ticks 22–41.
-- [ ] Speed 50% from 0 gives 21 after the first month.
-- [ ] With `at: start`, the update on tick 22 uses exactly ticks 1–21.
-- [ ] If the sum overflows, the run stops with an error, not a panic.
-- [ ] Omitting the new parameters leaves every existing fixture unchanged.
-- [ ] Checkpoint mid-period, then resume, matches an uninterrupted run, including the partial sum.
+- [x] With `every: month` (21 ticks), speed 100% and the sum option, observed values of 2 per day give an expectation of 42 on tick 21, unchanged on ticks 22–41.
+- [x] Speed 50% from 0 gives 21 after the first month.
+- [x] With `at: start`, the update on tick 22 uses exactly ticks 1–21.
+- [x] If the sum overflows, the run stops with an error, not a panic.
+- [x] Omitting the new parameters leaves every existing fixture unchanged.
+- [x] Checkpoint mid-period, then resume, matches an uninterrupted run, including the partial sum.
 
 ## Decisions
 
