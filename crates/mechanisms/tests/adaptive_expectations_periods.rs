@@ -98,3 +98,67 @@ fn every_month_at_start_the_update_runs_before_the_tick_is_counted_from_the_mont
         assert_eq!(whole_of(&model, id, "expected"), expected, "tick {tick}");
     }
 }
+
+#[test]
+fn a_sum_that_would_overflow_stops_the_run_with_an_error_on_that_tick() {
+    // The sum starts one below the largest whole number; the first day's observation of 2 passes it.
+    let mut manifest = monthly(2, 0, 100, None);
+    manifest.initial[0]
+        .values
+        .push(("total".to_string(), Value::Integer(i64::MAX - 1).into()));
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let (days, failure) = model.step_days(1);
+    assert!(failure.is_some(), "days run: {days:?}");
+}
+
+// Every day before the information phase: the household observes 1 + 3 x (tick mod 7).
+fn install_varying_observations(setup: &mut Setup<'_>) -> Installed {
+    setup.add_process(daily("vary", "demographics", |tick| {
+        let id = tick.entity_ids().next().unwrap();
+        let seen = 1 + 3 * (tick.number() % 7) as i64;
+        let mut tx = tick.begin("vary", None, &[], &[])?;
+        tx.set_property(id, "observed", Value::Integer(seen))?;
+        finish(tx)
+    }));
+    Ok(())
+}
+
+#[test]
+fn a_run_saved_and_loaded_in_the_middle_of_a_month_matches_an_uninterrupted_one_every_tick() {
+    // Speed 7 from 10001 leaves a carry; observations vary by tick; the save is on tick 10 of 21.
+    let mut modules = catalogue();
+    modules.push(module(
+        "vary",
+        vec![],
+        vec![],
+        vec![],
+        install_varying_observations,
+    ));
+    for at in [None, Some("start")] {
+        let start = || {
+            let mut manifest = monthly(2, 10_001, 7, at);
+            manifest.modules.push(uses("vary"));
+            Model::start(manifest, &modules).unwrap()
+        };
+        let state = |model: &Model| {
+            let id = model.world().entity_ids().next().unwrap();
+            ["expected", "carry", "total"].map(|name| whole_of(model, id, name))
+        };
+        let mut whole_run = start();
+        let mut model = start();
+        for tick in 1..=10 {
+            assert_eq!(whole_run.step(), Ok(tick));
+            assert_eq!(model.step(), Ok(tick));
+        }
+        let mut loaded = Model::load(&model.save().unwrap(), &modules).unwrap();
+        assert_eq!(state(&loaded), state(&whole_run), "at {at:?}, loaded");
+        let mut carries = false;
+        for tick in 11..=45 {
+            assert_eq!(whole_run.step(), Ok(tick));
+            assert_eq!(loaded.step(), Ok(tick));
+            assert_eq!(state(&loaded), state(&whole_run), "at {at:?}, tick {tick}");
+            carries |= state(&loaded)[1] > 0;
+        }
+        assert!(carries, "at {at:?}: the carry was never above 0");
+    }
+}
