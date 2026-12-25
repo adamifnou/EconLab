@@ -162,3 +162,25 @@ fn two_identical_runs_end_the_same_and_the_money_is_unchanged() {
     };
     assert_eq!(run(), run());
 }
+
+#[test]
+fn the_plan_is_in_the_chosen_units_of_price_and_plan() {
+    // z = 100 goods both times: (price_unit, plan_unit, money).
+    for (price_unit, plan_unit, money) in [(1, 1, 100_000_000), (1000, 10, 100_000_000_000)] {
+        let mut manifest = manifest_with(money, 1_000_000, (9, 10));
+        for (name, value) in [("price_unit", price_unit), ("plan_unit", plan_unit)] {
+            common::set_parameter(
+                &mut manifest,
+                "planned_spending",
+                name,
+                Value::Integer(value),
+            );
+        }
+        let plan = planned_after(manifest, 1).0 as f64;
+        let expected = 100f64.powf(0.9) * plan_unit as f64 * 65536.0;
+        assert!(
+            (plan - expected).abs() <= expected * 1e-9 + 1.0,
+            "units {price_unit}/{plan_unit}: plan {plan} expected {expected}"
+        );
+    }
+}
