@@ -406,3 +406,102 @@ fn an_on_the_job_move_opens_one_vacancy_at_the_old_firm_at_the_next_start_unless
         );
     }
 }
+
+#[test]
+fn job_search_refuses_an_unknown_accept_and_an_on_the_job_chance_outside_0_to_1_000_000() {
+    let firms = [(70, 1)];
+    let cases = [
+        ("accept", text("sometimes"), "accept"),
+        ("accept", Value::Integer(1), "accept"),
+        ("on_the_job_ppm", Value::Integer(-1), "on_the_job_ppm"),
+        (
+            "on_the_job_ppm",
+            Value::Integer(1_000_001),
+            "on_the_job_ppm",
+        ),
+    ];
+    let valid = [
+        ("accept", text("best")),
+        ("accept", text("first")),
+        ("on_the_job_ppm", Value::Integer(0)),
+        ("on_the_job_ppm", Value::Integer(1_000_000)),
+    ];
+    for (name, value) in valid {
+        let result = hired(&firms, 1, &[(name, value.clone())], 0);
+        assert!(result.is_ok(), "{name} = {value:?} refused: {result:?}");
+    }
+    for (name, value, word) in cases {
+        match hired(&firms, 1, &[(name, value.clone())], 0) {
+            Err(econlab_model::ManifestError::InvalidParameter {
+                module, parameter, ..
+            }) if module == "job_search" && parameter == word => {}
+            Err(econlab_model::ManifestError::Install { module, reason })
+                if module == "job_search" && reason.contains(word) => {}
+            other => panic!("{name} = {value:?}: {other:?}"),
+        }
+    }
+}
+
+/// Six jobless workers (omega 60), firms 6 to 9 and four employed workers at firm 6 (wage 70):
+/// two satisfied (omega 60) and two unsatisfied (omega 85), with all three options on.
+fn everything_on(seed: u64) -> econlab_model::Manifest {
+    let mut manifest = world(60, &[(70, 3), (80, 3), (90, 3), (100, 3)], 2, true);
+    manifest.initial[0].count = 6;
+    manifest.seed = seed;
+    for omega in [60, 60, 85, 85] {
+        let mut employed = manifest.initial[0].clone();
+        employed.count = 1;
+        employed.values = vec![
+            ("reservation_wage".to_string(), Value::Integer(omega).into()),
+            ("employer".to_string(), Value::Reference(id(6)).into()),
+        ];
+        manifest.initial.push(employed);
+    }
+    manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "job_search")
+        .unwrap()
+        .parameters
+        .extend([
+            ("accept".to_string(), text("first")),
+            ("replacement".to_string(), Value::Boolean(true)),
+            ("on_the_job_ppm".to_string(), Value::Integer(500_000)),
+        ]);
+    manifest
+}
+
+#[test]
+fn a_run_with_every_job_search_option_is_deterministic_and_resumes_from_a_checkpoint() {
+    let run = |seed: u64| {
+        let mut model = Model::start(everything_on(seed), &catalogue()).unwrap();
+        let mut states = vec![];
+        for _ in 0..10 * 21 {
+            model.step().unwrap();
+            states.push(common::observe(&model));
+        }
+        states
+    };
+    let first = run(3);
+    assert_eq!(first, run(3), "same seed, same run");
+    assert_ne!(first, run(4), "the seed matters");
+    let employers = first.last().unwrap();
+    assert!(
+        employers.iter().any(|line| line.contains("Reference")),
+        "nobody ever took a job"
+    );
+    for cut in [0, 10, 25, 100] {
+        let mut model = Model::start(everything_on(3), &catalogue()).unwrap();
+        for _ in 0..cut {
+            model.step().unwrap();
+        }
+        let mut loaded = Model::load(&model.save().unwrap(), &catalogue()).unwrap();
+        for tick in cut + 1..=10 * 21 {
+            loaded.step().unwrap();
+            assert!(
+                common::observe(&loaded) == first[tick - 1],
+                "cut {cut}, tick {tick}"
+            );
+        }
+    }
+}
