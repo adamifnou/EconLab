@@ -38,6 +38,7 @@ Households plan spending from their money and the prices they know. Saving emerg
 ## Progress
 
 - [x] 1. AC1: new module `planned_spending` (Behavior; parameters agent, money, price, plan, unpriced, every, at, alpha_num/den, price_unit, plan_unit) plans 100^0.9 goods from z = 100.
+- [x] 2–10. z ≤ 1 gives z; need ignored; cost ≤ money (exact grid); higher α plans more; z > 2^20 stops the run; P ≤ 0 plans 0 and counts; once per period at `at`; install refusals; deterministic, money unchanged. All passed at once against the rule from step 1; the Master mutation-checked each branch (the z cap of spec 8.2 step 6 is not reachable at test resolutions; AC4 guards it).
 
 ## Comments
 
