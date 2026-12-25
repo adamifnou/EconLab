@@ -196,3 +196,79 @@ fn a_satisfied_worker_moves_only_for_a_higher_wage_and_an_unsatisfied_one_for_at
         "unsatisfied accepts 80, with no draw"
     );
 }
+
+/// A test module that, on the first tick of each month, puts worker 3 back at firm 1 and gives
+/// firm 2 its one vacancy, so that each month's move (if any) can be counted.
+fn monthly_restore() -> econlab_model::Module {
+    common::module("restore", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("restore", "demographics", |tick| {
+            if (tick.number() - 1) % 21 != 0 {
+                return Ok(());
+            }
+            let mut tx = tick.begin("restore", None, &[], &[])?;
+            tx.set_property(id(3), "employer", Value::Reference(id(1)))?;
+            tx.set_property(id(2), "vacancies", Value::Integer(1))?;
+            common::finish(tx)?;
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+/// In how many of `months` months the employed worker 3 (reservation wage `omega`, earning
+/// `earns` at firm 1, which has no vacancy) moved to firm 2 (paying `offer`, one vacancy restored
+/// each month), with on-the-job chance `ppm`. Firm 2 always pays enough, so every search that
+/// visits it moves; a search visits firm 1 or firm 2 with equal chance, so a move happens in
+/// half of the searches.
+fn months_moved(omega: i64, earns: i64, offer: i64, ppm: i64, months: usize) -> usize {
+    let mut manifest = world(1_000_000, &[(earns, 0), (offer, 1)], 1, true);
+    let mut employed = manifest.initial[0].clone();
+    employed.values = vec![
+        ("reservation_wage".to_string(), Value::Integer(omega).into()),
+        ("employer".to_string(), Value::Reference(id(1)).into()),
+    ];
+    manifest.initial.push(employed);
+    manifest.modules.push(common::uses("restore"));
+    manifest.seed = 11;
+    let job_search = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "job_search")
+        .unwrap();
+    job_search
+        .parameters
+        .push(("on_the_job_ppm".to_string(), Value::Integer(ppm)));
+    let mut modules = catalogue();
+    modules.push(monthly_restore());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let mut moved = 0;
+    for _ in 0..months {
+        model.step().unwrap();
+        let employer = model.world().property(id(3), "employer").unwrap();
+        moved += usize::from(employer == Value::Reference(id(2)));
+        for _ in 1..21 {
+            model.step().unwrap();
+        }
+    }
+    moved
+}
+
+#[test]
+fn a_satisfied_worker_searches_in_a_share_pi_of_periods_and_an_unsatisfied_one_in_every_period() {
+    // Satisfied (earns 60, omega 50, offer 61), pi = 100,000: a move needs a search (0.1) that
+    // draws firm 2 (0.5), so 2,000 months give Binomial(2000, 0.05): mean 100, standard deviation
+    // 9.75. The 99.9% interval is 3.29 of them: 68 to 132.
+    let satisfied = months_moved(50, 60, 61, 100_000, 2_000);
+    assert!(
+        (68..=132).contains(&satisfied),
+        "satisfied moved in {satisfied} of 2000 months"
+    );
+    // Unsatisfied (earns 70, omega 80, offer 80), pi = 0: it searches every month, so a move is
+    // just the draw of firm 2: Binomial(1000, 0.5), mean 500, standard deviation 15.8, and the
+    // 99.9% interval is 448 to 552.
+    let unsatisfied = months_moved(80, 70, 80, 0, 1_000);
+    assert!(
+        (448..=552).contains(&unsatisfied),
+        "unsatisfied moved in {unsatisfied} of 1000 months"
+    );
+}
