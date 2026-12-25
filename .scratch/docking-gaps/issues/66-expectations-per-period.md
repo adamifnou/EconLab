@@ -28,6 +28,7 @@ Give `adaptive_expectations` an optional `every` and `at`, as in ticket 54. Add 
 2. Triaged and approved by the economist on the user's delegation (2026-12-20). It does not block 39, whose general rule works without it. 43 lists it.
 3. Audit (economist and reviewer, 2026-12-24; approved by the user). Which of 63 and 66 supplies d_old to 39 is for the economist to rule before 63 starts.
 4. Ruled by the economist (2026-12-24): 66 supplies d_old to 39, from 63's per-tick property (A2) or from sales (S1). It runs in `information`, before 39's `planning`, so tick 22 uses ticks 1–21.
+5. Master's design (2026-12-25): `every`, `at` and `sum` are optional; without `sum` the update reads `observed` once a period. With `at: start`, tick 1 of a run has no finished period, so it never updates, with or without `sum` (other modules do run on tick 1 at `start`). The daily sum logs as its own event kind, `add observation`.
 
 ## Progress
 - [x] Monthly update from the period's sum (every, at, sum parameters); tick 21 = 42, unchanged 22–41.
