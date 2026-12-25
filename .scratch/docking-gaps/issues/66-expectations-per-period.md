@@ -31,3 +31,5 @@ Give `adaptive_expectations` an optional `every` and `at`, as in ticket 54. Add 
 
 ## Progress
 - [x] Monthly update from the period's sum (every, at, sum parameters); tick 21 = 42, unchanged 22–41.
+- [x] Speed 50% gives 21 after the first month.
+- [x] `at: start`: tick 1 unchanged; tick 22 uses exactly ticks 1–21.

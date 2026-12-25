@@ -52,7 +52,7 @@ pub(crate) fn module() -> Module {
             constraints: "Speed is a percentage from 0 to 100. `every` is a unit or period of the calendar (default day); `at` is `start`, `end` or null (the default, end). The sum property, if given, must be a mutable whole number. The expected and carry properties must be mutable whole numbers from 0 with no maximum, even though carry always stays within 0 to 99. The expectation is in hundredths of the observed unit and nothing is lost to rounding.".to_string(),
             information: "Each agent sees only the value it observed and its own earlier expectation.".to_string(),
             randomness: "It uses no random streams.".to_string(),
-            failure: "Refuses to install if the agent type, a property the speed is missing or invalid, or `every` or `at` is not usable. Stops the run with an error if an amount or the sum overflows.".to_string(),
+            failure: "Refuses to install if the agent type, a property or the speed is missing or invalid, or `every` or `at` is not usable. Stops the run with an error if an amount or the sum overflows.".to_string(),
             rule: "Each day an agent moves its expectation a share, its speed, of the way from its old expectation to what it observed: new = old + speed x (observed - old), with the rounding remainder kept in carry. It updates once per `every` period, on its last tick, or its first if `at` is `start`. With `sum`, each day adds the observed value to the sum property and the update uses the sum in place of observed, then resets it to 0; at `end` the day's observation is added before the update, at `start` after it.".to_string(),
             source: "Adaptive expectations, Cagan 1956 (The Monetary Dynamics of Hyperinflation) and Nerlove 1958 (Adaptive Expectations and Cobweb Phenomena).".to_string(),
             concepts: vec![
@@ -97,6 +97,10 @@ pub(crate) fn module() -> Module {
                 every,
                 offset,
                 run: Box::new(move |tick| {
+                    // At `start` of a longer period, tick 1 has no finished period to update from.
+                    if offset == 1 && tick.number() == 1 {
+                        return Ok(());
+                    }
                 let mut tx = tick.begin("update expectations", None, &[], &[])?;
                 for id in active(&tx, &agent) {
                     let seen = match &sum {
