@@ -67,3 +67,82 @@ fn first_acceptable_takes_the_first_firm_paying_at_least_omega_where_best_of_m_t
         "70 taken {seventy} times, 90 taken {ninety} times"
     );
 }
+
+/// Whether worker 0 (omega 60) has a job after one month, in a world of `firms` with sample
+/// `sample` and these extra `job_search` parameters; or the install error.
+fn hired(
+    firms: &[(i64, i64)],
+    sample: i64,
+    extra: &[(&str, Value)],
+    seed: u64,
+) -> Result<bool, econlab_model::ManifestError> {
+    let mut manifest = world(60, firms, sample, true);
+    manifest.seed = seed;
+    manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "job_search")
+        .unwrap()
+        .parameters
+        .extend(
+            extra
+                .iter()
+                .map(|(name, value)| (name.to_string(), value.clone())),
+        );
+    let mut model = Model::start(manifest, &catalogue())?;
+    model.step().unwrap();
+    Ok(model.world().property(id(0), "employer").unwrap() != Value::Null)
+}
+
+fn text(value: &str) -> Value {
+    Value::String(value.to_string())
+}
+
+#[test]
+fn a_first_acceptable_visit_to_a_firm_with_no_vacancy_is_wasted_but_best_of_m_always_finds_it() {
+    // Sample 1, firms (100, no vacancy) and (100, one vacancy): first acceptable is hired only
+    // when it happens to visit the open firm; best of 1 draws among firms with vacancies.
+    let firms = [(100, 0), (100, 1)];
+    let (mut jobless, mut employed) = (0, 0);
+    for seed in 0..40 {
+        assert_eq!(hired(&firms, 1, &[], seed).unwrap(), true, "seed {seed}");
+        match hired(&firms, 1, &[("accept", text("first"))], seed).unwrap() {
+            true => employed += 1,
+            false => jobless += 1,
+        }
+    }
+    assert!(
+        jobless > 0 && employed > 0,
+        "jobless {jobless}, hired {employed}"
+    );
+}
+
+#[test]
+fn replacement_draws_the_visits_with_replacement_and_needs_accept_first() {
+    // Sample 2, firms paying 50 and 90: two distinct visits always meet the 90; two draws with
+    // replacement miss it when both are the 50, one seed in four.
+    let firms = [(50, 1), (90, 1)];
+    let first = ("accept", text("first"));
+    let (mut jobless, mut employed) = (0, 0);
+    for seed in 0..40 {
+        assert_eq!(
+            hired(&firms, 2, &[first.clone()], seed).unwrap(),
+            true,
+            "seed {seed}: without replacement"
+        );
+        let with = [first.clone(), ("replacement", Value::Boolean(true))];
+        match hired(&firms, 2, &with, seed).unwrap() {
+            true => employed += 1,
+            false => jobless += 1,
+        }
+    }
+    assert!(
+        jobless > 0 && employed > 0,
+        "with replacement: jobless {jobless}, hired {employed}"
+    );
+    let alone = hired(&firms, 2, &[("replacement", Value::Boolean(true))], 0);
+    assert!(
+        alone.is_err(),
+        "replacement without accept = first: {alone:?}"
+    );
+}
