@@ -138,3 +138,65 @@ fn it_refuses_a_link_type_that_is_missing_or_lacks_a_buyer_or_seller() {
         });
     }
 }
+
+/// A module "close" that puts `entity` in `status` on day 1.
+fn retire(
+    setup: &mut econlab_model::Setup<'_>,
+    entity: u64,
+    status: econlab_kernel::Status,
+) -> common::Installed {
+    setup.add_process(common::daily("close", "demographics", move |tick| {
+        if tick.number() == 1 {
+            let mut tx = tick.begin("close", None, &[], &[])?;
+            tx.set_status(common::population::id(entity), status)?;
+            common::finish(tx)?;
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+/// Household 0 after 3 days of `manifest`, when `retire` ran `install`.
+fn mean_after_closing(
+    mut manifest: Manifest,
+    install: fn(&mut econlab_model::Setup<'_>) -> common::Installed,
+) -> i64 {
+    manifest.modules.push(common::uses("close"));
+    let mut modules = catalogue();
+    modules.push(common::module("close", vec![], vec![], vec![], install));
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let agent = model.world().entity_ids().next().unwrap();
+    assert_eq!(model.step_days(3).1, None);
+    whole_of(&model, agent, "mean")
+}
+
+// Bakeries 2, 3, 4 at 10, 12, 40 are known through links 6, 7, 8; bakery 5 (100) is unknown.
+// Counting the 40 would give 62 / 3 = 21 instead of 11.
+
+#[test]
+fn a_link_to_an_inactive_seller_is_not_counted() {
+    let mean = mean_after_closing(knowing(&[10, 12, 40], 100), |setup| {
+        retire(setup, 4, econlab_kernel::Status::Inactive)
+    });
+    assert_eq!(mean, 11);
+}
+
+#[test]
+fn a_link_that_is_not_living_is_not_counted() {
+    let mean = mean_after_closing(knowing(&[10, 12, 40], 100), |setup| {
+        retire(setup, 8, econlab_kernel::Status::Ended)
+    });
+    assert_eq!(mean, 11);
+}
+
+#[test]
+fn a_seller_known_through_two_links_is_counted_once() {
+    // Bakeries at 10 and 16 give 13; counting the 10 twice would give 36 / 3 = 12.
+    let mut manifest = knowing(&[10, 16], 100);
+    let duplicate = manifest.initial[manifest.initial.len() - 2].clone();
+    manifest.initial.push(duplicate);
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let agent = model.world().entity_ids().next().unwrap();
+    assert_eq!(model.step_days(1).1, None);
+    assert_eq!(whole_of(&model, agent, "mean"), 13);
+}
