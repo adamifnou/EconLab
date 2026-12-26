@@ -6,6 +6,7 @@ pub mod double_auction;
 pub mod employment;
 pub mod expectations;
 pub mod mean_price;
+pub mod monthly;
 pub mod planned_spending;
 pub mod population;
 pub mod pricing;

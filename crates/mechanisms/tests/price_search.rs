@@ -1,6 +1,6 @@
 //! Price search on `adjusting_prices` (ticket 64, Lengnick p.107, protocol 8.7).
 
-use econlab_kernel::{EntityType, Property, Value, ValueType};
+use econlab_kernel::{EntityType, Period, Property, Value, ValueType};
 use econlab_model::{EntityGroup, Manifest, Model};
 
 mod common;
@@ -151,4 +151,65 @@ fn price_search_draws_the_unknown_seller_in_proportion_to_the_search_weight() {
         (265..=335).contains(&first),
         "{first} of 400 chose the seller of weight 3"
     );
+}
+
+/// The seller the one link points to after each of 43 ticks, in a calendar with a 21-tick `month`
+/// and `search_period` set to it.
+fn sellers_by_tick(mut manifest: Manifest) -> Vec<Value> {
+    manifest.calendar.periods = vec![Period {
+        name: "month".to_string(),
+        ticks: 21,
+    }];
+    set_parameter(
+        &mut manifest,
+        "adjusting_prices",
+        "search_period",
+        Value::String("month".to_string()),
+    );
+    let mut model = Model::start(manifest, &market_modules()).unwrap();
+    (0..43)
+        .map(|_| {
+            model.step().unwrap();
+            let links = common::of_type(model.world(), "link");
+            model.world().property(links[0], "seller").unwrap()
+        })
+        .collect()
+}
+
+/// The ticks (1-based) on which the link's seller differs from the tick before.
+fn ticks_that_moved(sellers: &[Value], start: Value) -> Vec<usize> {
+    let before = std::iter::once(&start).chain(sellers);
+    before
+        .zip(sellers)
+        .enumerate()
+        .filter(|(_, (was, now))| was != now)
+        .map(|(at, _)| at + 1)
+        .collect()
+}
+
+/// Prices 1,000, 500 and 250, known 1: a search moves the link to a cheaper seller. The draw is
+/// random, so only some seeds move on tick 22 (the others are already on the cheapest seller).
+fn moves_only_on_search_ticks(search: (&str, i64)) {
+    let start = Value::Reference(common::population::id(1));
+    let mut moved_on_22 = 0;
+    for seed in 0..16 {
+        let manifest = comparing(1000, &[500, 250], search, seed);
+        let moved = ticks_that_moved(&sellers_by_tick(manifest), start.clone());
+        assert!(
+            moved.iter().all(|tick| [1, 22, 43].contains(tick)),
+            "seed {seed}: moved on ticks {moved:?}"
+        );
+        moved_on_22 += usize::from(moved.contains(&22));
+    }
+    assert!(moved_on_22 > 0, "no seed moved a link on tick 22");
+}
+
+#[test]
+fn ticket_40s_switch_moves_a_link_only_on_the_first_tick_of_each_month() {
+    moves_only_on_search_ticks(("switch_ppm", 0));
+}
+
+#[test]
+fn price_search_moves_a_link_only_on_the_first_tick_of_each_month() {
+    moves_only_on_search_ticks(("price_search_ppm", 1_000_000));
 }
