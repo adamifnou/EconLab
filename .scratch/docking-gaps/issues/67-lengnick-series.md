@@ -54,3 +54,4 @@ Add these as general runner metrics, named by entity type and property, never wi
 - G8: refusals for malformed `where` (mixed or no test, undeclared properties) and `values` (unknown type or property, optional property, with another kind); passed at once.
 - G9: every metric field of the runner's file format (`Metric` in `crates/experiment/src/experiment.rs`) is documented.
 - G10 (review): C5 fixture reads each bakery's monthly asks (`values` of 66's `sum`, [20, 14] then [21, 0]); a `values` row's cross-seed summary has n 0; `values` on an optional whole number is refused as `OptionalProperty`. Passed at once.
+- G11 (review): a `where` mixing tests is `BadWhere` before its properties are checked; `differs_from` between properties of different value types is `BadWhere`; `kept` decides by the kind of test first (refactor).

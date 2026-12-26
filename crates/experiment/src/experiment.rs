@@ -222,7 +222,8 @@ pub struct Where {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub null: Option<bool>,
     /// Keeps entities whose property differs from this other property on the same entity.
-    /// Any value type; two nulls are equal.
+    /// Any value type, but both properties must have the same one. Two nulls are equal; a null
+    /// against a set value counts as different (e.g. an entity created after the copy was taken).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub differs_from: Option<String>,
 }
@@ -320,10 +321,10 @@ pub struct Metric {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub distribution: Option<DistributionSpec>,
     /// Reports a JSON array of each kept entity's whole-number value of the property, in entity
-    /// order; values that are not whole numbers are left out. Takes a `where`.
+    /// order. Takes a `where`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub values: Option<DistributionSpec>,
-    /// Reports the summed stock of the resource across all entities of the type at the row's tick. Takes no `where`.
+    /// Reports the summed stock of the resource across all living entities of the type at the row's tick. Takes no `where`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockSpec>,
     /// Reports the summed whole-number property of kept entities. With `over: end` it is read at the row's tick;
@@ -559,25 +560,40 @@ impl Experiment {
             return Ok(());
         };
         let bounded = filter.at_least.is_some() || filter.at_most.is_some();
-        if bounded {
-            self.check_property(declared, &filter.property)?;
-        } else {
-            // Null and differs-from tests apply to any declared property, optional or not, of any type.
-            for name in std::iter::once(&filter.property).chain(&filter.differs_from) {
-                if !declared.properties.iter().any(|p| p.name == *name) {
-                    return Err(ExperimentError::UnknownProperty {
-                        entity_type: declared.name.clone(),
-                        property: name.clone(),
-                    });
-                }
-            }
-        }
         let tests = usize::from(bounded)
             + usize::from(filter.null.is_some())
             + usize::from(filter.differs_from.is_some());
-        let bad = tests != 1
-            || matches!((filter.at_least, filter.at_most), (Some(low), Some(high)) if low > high);
-        if bad {
+        let inverted =
+            matches!((filter.at_least, filter.at_most), (Some(low), Some(high)) if low > high);
+        // A where with no test is refused after its property is checked, so an unknown property
+        // is reported as such.
+        if tests > 1 || inverted {
+            return Err(ExperimentError::BadWhere(metric.name.clone()));
+        }
+        if bounded {
+            return self.check_property(declared, &filter.property);
+        }
+        // Null and differs-from tests apply to any declared property, optional or not.
+        let declared_type = |name: &String| {
+            declared
+                .properties
+                .iter()
+                .find(|p| p.name == *name)
+                .map(|p| &p.value_type)
+                .ok_or_else(|| ExperimentError::UnknownProperty {
+                    entity_type: declared.name.clone(),
+                    property: name.clone(),
+                })
+        };
+        let kind = declared_type(&filter.property)?;
+        let other = filter
+            .differs_from
+            .as_ref()
+            .map(declared_type)
+            .transpose()?;
+        let mismatched =
+            other.is_some_and(|o| std::mem::discriminant(kind) != std::mem::discriminant(o));
+        if tests == 0 || mismatched {
             return Err(ExperimentError::BadWhere(metric.name.clone()));
         }
         Ok(())
