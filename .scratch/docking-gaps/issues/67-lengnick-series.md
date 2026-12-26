@@ -39,6 +39,7 @@ Add these as general runner metrics, named by entity type and property, never wi
 5. Review (reviewer and economist, 2026-12-26). Nothing blocking. Notes for 43 from the economist:
    - Firm size (C5/P4) must read the property holding the current month's requested total at month end (66's `sum`), not the lagged expectation, which holds last month's demand (and the initial value in month 1).
    - N7 as planned minus bought includes the remainder 63's stop threshold leaves unbought (up to 5% of a day's plan); the economist rules in 43 whether P1(c) and P8 count it.
+   - Found by `qa` (G10): `adaptive_expectations` runs in `information`, before the market, so its `sum` read at month end covers the month's ticks shifted one day (the last day's asks fall into the next month). 43 states this lag or reads demand another way.
    - N7's inputs differ in units: the plan is in `plan_scale` sub-units, bought in inventory units, so unsatisfied = 1 - bought * plan_scale / sum of plans.
 
 ## Progress
@@ -52,3 +53,4 @@ Add these as general runner metrics, named by entity type and property, never wi
 - G7: a run with every series metric records the same anchor rows and events as a run with one metric (seeds 1–3, both fixtures; passed at once).
 - G8: refusals for malformed `where` (mixed or no test, undeclared properties) and `values` (unknown type or property, optional property, with another kind); passed at once.
 - G9: every metric field of the runner's file format (`Metric` in `crates/experiment/src/experiment.rs`) is documented.
+- G10 (review): C5 fixture reads each bakery's monthly asks (`values` of 66's `sum`, [20, 14] then [21, 0]); a `values` row's cross-seed summary has n 0; `values` on an optional whole number is refused as `OptionalProperty`. Passed at once.

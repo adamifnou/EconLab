@@ -525,7 +525,7 @@ fn the_price_indices_and_the_unsatisfied_demand_inputs_read_a_month_of_sales() {
     // (16) and is cut by the affordability cap of 3. Each buyer has one seller, so no total depends
     // on the order. Goods: 6 + 3 + 2 = 11; money to bakeries: 24 + 24 + 16 = 64 (sales-weighted
     // index 64 / 11). Month 2. B1 is empty, so H1 buys 0 (stock-out of 10). H2 buys its 3 (24)
-    // from B2's 4 left. H3 has 4 left, under the price 8: 0 bought (cap of 5). Goods 3; money 24
+    // from B2's 5 left. H3 has 4 left, under the price 8: 0 bought (cap of 5). Goods 3; money 24
     // (index 8). Plans total 18 in both: unsatisfied 18 - 11 = 7 (4 stock-out, 3 cap), then
     // 18 - 3 = 15 (10 stock-out, 5 cap).
     let sold = |resource: &str| {
@@ -684,11 +684,126 @@ fn a_where_or_values_metric_that_is_malformed_is_refused_with_its_own_error() {
         ExperimentError::UnknownEntityType("nobody".to_string())
     );
     assert_eq!(refused(values("firm", "nope")), unknown("nope"));
-    assert!(matches!(
-        refused(values("worker", "employer")),
-        ExperimentError::OptionalProperty { .. } | ExperimentError::NotWholeNumber { .. }
-    ));
+    assert_eq!(
+        refused(values("firm", "bonus")),
+        ExperimentError::OptionalProperty {
+            entity_type: "firm".to_string(),
+            property: "bonus".to_string(),
+        }
+    );
     let mut both = values("firm", "price");
     both["count"] = json!("firm");
     assert_eq!(refused(both), ExperimentError::BadMetric("m".to_string()));
+}
+
+/// The shopping fixture with plans of 21, 42 and 21 (1, 2 and 1 goods a day, exactly, whatever
+/// the per-household draw), B2 stocked with 100, and each bakery's `requested` (the units asked
+/// of it each tick) added into `asked` by `adaptive_expectations` with `sum`, every month, `at`
+/// the start.
+fn demand_manifest() -> Manifest {
+    let mut manifest = shopping_manifest();
+    for (group, plan) in manifest.initial[..3].iter_mut().zip([21, 42, 21]) {
+        group.values.retain(|(name, _)| name != "plan");
+        group
+            .values
+            .push(("plan".to_string(), Value::Integer(plan).into()));
+    }
+    manifest.initial[4].stocks = vec![("bread".to_string(), 100)];
+    manifest.absent.retain(|c| *c != Category::Information);
+    let bakery = manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "bakery")
+        .unwrap();
+    bakery
+        .properties
+        .extend(["requested", "asked", "expected", "carry"].map(whole));
+    let text = |value: &str| Value::String(value.to_string());
+    manifest.modules[2]
+        .parameters
+        .push(("requested".to_string(), text("requested")));
+    manifest.modules.push(used(
+        "adaptive_expectations",
+        &[
+            ("agent", text("bakery")),
+            ("observed", text("requested")),
+            ("expected", text("expected")),
+            ("carry", text("carry")),
+            ("speed", Value::Integer(50)),
+            ("every", text("month")),
+            ("at", text("start")),
+            ("sum", text("asked")),
+        ],
+    ));
+    manifest
+}
+
+fn with_stubs() -> Vec<Module> {
+    let mut modules = catalogue();
+    modules.push(stub(
+        "demand_stub",
+        Category::Behavior,
+        "household_demand",
+        2,
+    ));
+    modules.push(stub("money_stub", Category::Finance, "money", 1));
+    modules
+}
+
+#[test]
+fn a_values_metric_reads_each_bakerys_units_asked_over_the_month() {
+    // Each tick `requested` holds what was asked of the bakery that tick, after the affordability
+    // cap and counting stock-outs: the least of what the buyer still wants and what its money buys.
+    // `asked` (not `expected`, which is the lagged smoothed value, 50% toward the sum) is the
+    // month's sum. `adaptive_expectations` runs in the information phase, before the market, so it
+    // adds the previous tick's `requested`: at a month's end `asked` holds ticks 1 to 20 (tick 0
+    // adds 0) in month 1 and ticks 21 to 41 in month 2.
+    //
+    // B1 (price 4, stock 6): H1 wants 1 a day with 100, then 76 in hand, and asks every day.
+    // Month 1: ticks 1-20 give 20. Month 2: ticks 21-41 give 21.
+    // B2 (price 8): H2 wants 2 a day from 100 money (16 a day) and asks 2 on days 1-6 (money 100
+    // down to 4), then 0; H3 wants 1 a day from 20 and asks 1 on days 1 and 2 (20, 12, then 4),
+    // then 0. Month 1: 12 + 2 = 14. In month 2 both have 4 left, under the price: 0.
+    let modules = with_stubs();
+    let asked = json!({"name": "asked", "values": {"entity_type": "bakery", "property": "asked"}});
+    let rows = {
+        let study = json!({
+            "manifest": "unused", "days": 42, "every": 21, "seeds": [1, 2], "baseline": "base",
+            "scenarios": [{"name": "base", "overrides": []}], "sweeps": [], "metrics": [asked],
+        });
+        let experiment =
+            Experiment::from_text(&study.to_string(), &demand_manifest().to_text(), &modules)
+                .expect("valid");
+        let result: Json =
+            serde_json::from_str(&run(&experiment, &modules).expect("runs")).unwrap();
+        result
+    };
+    let by_tick = |tick: u64| -> Vec<Json> {
+        rows["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["metric"] == "asked" && r["tick"] == tick)
+            .map(|r| r["value"].clone())
+            .collect()
+    };
+    // The same on both seeds: plans are exact multiples of the month.
+    assert_eq!(by_tick(21), [json!([20, 14]), json!([20, 14])]);
+    assert_eq!(by_tick(42), [json!([21, 0]), json!([21, 0])]);
+
+    // A list has no cross-seed summary: n is 0 and the statistics are null.
+    let summaries: Vec<_> = rows["summaries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["metric"] == "asked")
+        .collect();
+    assert_eq!(summaries.len(), 2);
+    for summary in summaries {
+        assert_eq!(summary["n"], 0, "{summary}");
+        assert!(
+            summary["mean"].is_null() && summary["sd"].is_null(),
+            "{summary}"
+        );
+    }
 }
