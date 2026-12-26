@@ -734,3 +734,65 @@ fn fallbacks_naming_the_household_money_wage_or_plan_is_refused() {
         }
     }
 }
+
+/// `shopping`'s household with one link, to a bakery holding 20 loaves (the household wants 1 a
+/// day and has money for all: it falls short by 1 on every tick from the 21st), a 21-tick
+/// `month` as `search_period`, and `shortfall_sum` kept in the link's `total`. Quantity search
+/// is off, so no link moves.
+fn running_short_from_tick_21() -> Manifest {
+    let mut manifest = shopping([0, 0], None, 0);
+    manifest.calendar.periods = vec![econlab_kernel::Period {
+        name: "month".to_string(),
+        ticks: 21,
+    }];
+    manifest.initial.pop();
+    for (name, value) in &mut manifest.initial[0].values {
+        if name == "money" {
+            *value = Value::Integer(1000).into();
+        }
+    }
+    manifest.initial[1].stocks = vec![("bread".to_string(), 20)];
+    manifest.initial[5]
+        .values
+        .push(("total".to_string(), Value::Integer(0).into()));
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "link")
+        .unwrap()
+        .properties
+        .push(whole("total"));
+    let used = "adjusting_prices";
+    set_parameter(&mut manifest, used, "known", Value::Integer(1));
+    set_parameter(&mut manifest, used, "search_period", text("month"));
+    set_parameter(&mut manifest, used, "shortfall_sum", text("total"));
+    manifest
+}
+
+#[test]
+fn the_shortfall_sum_adds_each_ticks_shortfall_and_restarts_after_the_search_on_the_first_tick_of_a_month()
+ {
+    let mut model = Model::start(running_short_from_tick_21(), &market_modules()).unwrap();
+    let sums: Vec<_> = (0..43)
+        .map(|_| {
+            model.step().unwrap();
+            let links = common::of_type(model.world(), "link");
+            assert_eq!(links.len(), 1);
+            model.world().property(links[0], "total").unwrap()
+        })
+        .collect();
+    let sum_after = |tick: usize| sums[tick - 1].clone();
+    let whole = Value::Integer;
+    // Nothing fell short before tick 21; tick 21's shortfall (1) is in the sum after it, ready
+    // for tick 22's search.
+    assert_eq!(sum_after(20), whole(0));
+    assert_eq!(sum_after(21), whole(1));
+    // Tick 22's search resets the sum, then its market adds tick 22's own shortfall: tick 21's
+    // is gone and tick 22's is the only one.
+    assert_eq!(sum_after(22), whole(1));
+    // Tick 22's shortfall stays in the sum, with one more each tick, through tick 42.
+    assert_eq!(sum_after(23), whole(2));
+    assert_eq!(sum_after(42), whole(21));
+    // Tick 43's search starts the next month's sum afresh.
+    assert_eq!(sum_after(43), whole(1));
+}
