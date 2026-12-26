@@ -1,8 +1,6 @@
 //! Sharing an amount by chance, for the allocation modules (a shortage) and `issued_money`.
 
-use econlab_kernel::{EntityId, Random, Tick, World};
-
-use econlab_kernel::Value;
+use econlab_kernel::{EntityId, Random, Tick, Value, World};
 use econlab_model::Setup;
 
 use crate::{Failure, OVERFLOW, integer};
