@@ -223,6 +223,11 @@ pub(crate) fn observe(
                     let kept = kept(world, &spec.entity_type, metric.filter.as_ref());
                     distribution(&metric.name, &whole_numbers(world, &kept, &spec.property))
                 }
+                Some(Kind::Values(spec)) => {
+                    let kept = kept(world, &spec.entity_type, metric.filter.as_ref());
+                    let values = whole_numbers(world, &kept, &spec.property);
+                    vec![(metric.name.clone(), json!(values))]
+                }
                 Some(Kind::Stock(spec)) => {
                     let kept = kept(world, &spec.entity_type, None);
                     let total = kept.iter().try_fold(0_i64, |sum, &id| {
@@ -322,11 +327,19 @@ fn kept(world: &World, entity_type: &str, filter: Option<&Where>) -> Vec<EntityI
     world
         .living(entity_type)
         .filter(|&id| {
-            filter.is_none_or(|f| match world.property(id, &f.property) {
-                Ok(Value::Integer(n)) => {
-                    f.at_least.is_none_or(|low| n >= low) && f.at_most.is_none_or(|high| n <= high)
+            filter.is_none_or(|f| {
+                let Ok(value) = world.property(id, &f.property) else {
+                    return false;
+                };
+                if let Some(other) = &f.differs_from {
+                    world.property(id, other).is_ok_and(|o| o != value)
+                } else if let Some(want) = f.null {
+                    (value == Value::Null) == want
+                } else {
+                    matches!(value, Value::Integer(n)
+                        if f.at_least.is_none_or(|low| n >= low)
+                            && f.at_most.is_none_or(|high| n <= high))
                 }
-                _ => false,
             })
         })
         .collect()

@@ -44,7 +44,7 @@ pub enum ExperimentError {
         scenario: String,
         reason: ManifestError,
     },
-    /// A metric must set exactly one of `count`, `distribution`, `stock`, `total` and `flow`.
+    /// A metric must set exactly one of `count`, `distribution`, `values`, `stock`, `total` and `flow`.
     BadMetric(String),
     RepeatedMetric(String),
     /// Two metrics would write rows under the same name.
@@ -56,9 +56,9 @@ pub enum ExperimentError {
     },
     UnknownEntityType(String),
     UnknownResource(String),
-    /// Only count, distribution and total metrics take a `where`.
+    /// Only count, distribution, values and total metrics take a `where`.
     WhereNotAllowed(String),
-    /// A `where` needs at least one bound, and `at_least` may not exceed `at_most`.
+    /// A `where` sets exactly one of the bounds, `null` or `differs_from`, and `at_least` may not exceed `at_most`.
     BadWhere(String),
     /// A flow sets the wrong mix of resource, property and entity type.
     BadFlow {
@@ -123,18 +123,18 @@ impl fmt::Display for ExperimentError {
             Self::BadMetric(name) => {
                 write!(
                     f,
-                    "metric `{name}` must set exactly one of count, distribution, stock, total and flow"
+                    "metric `{name}` must set exactly one of count, distribution, values, stock, total and flow"
                 )
             }
             Self::BadFlow { metric, reason } => write!(f, "flow metric `{metric}`: {reason}"),
             Self::BadWhere(name) => write!(
                 f,
-                "metric `{name}` has a where with no bounds, or at_least above at_most"
+                "metric `{name}` has a where that does not set exactly one of bounds, null and differs_from, or at_least above at_most"
             ),
             Self::WhereNotAllowed(name) => {
                 write!(
                     f,
-                    "metric `{name}` cannot have a where: only count, distribution and total take one"
+                    "metric `{name}` cannot have a where: only count, distribution, values and total take one"
                 )
             }
             Self::UnknownResource(name) => {
@@ -207,7 +207,9 @@ pub struct DistributionSpec {
     pub property: String,
 }
 
-/// Keeps entities whose whole-number property is within the inclusive bounds.
+/// Keeps entities by one test on a property: within the inclusive bounds
+/// (`at_least`, `at_most`, whole numbers), null (`null: true`) or not null (`null: false`),
+/// or different from another property (`differs_from`). Exactly one kind of test is set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Where {
@@ -216,6 +218,14 @@ pub struct Where {
     pub at_least: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at_most: Option<i64>,
+    /// `true` keeps entities whose property is null, `false` those whose property is not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub null: Option<bool>,
+    /// Keeps entities whose property differs from this other property on the same entity.
+    /// Any value type, but both properties must have the same one. Two nulls are equal; a null
+    /// against a set value counts as different (e.g. an entity created after the copy was taken).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub differs_from: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -292,26 +302,39 @@ impl FlowSpec {
 pub(crate) enum Kind<'a> {
     Count(&'a str),
     Distribution(&'a DistributionSpec),
+    Values(&'a DistributionSpec),
     Stock(&'a StockSpec),
     Total(&'a TotalSpec),
     Flow(&'a FlowSpec),
 }
 
-/// Exactly one of `count`, `distribution`, `stock`, `total` and `flow` is set.
+/// Exactly one of `count`, `distribution`, `values`, `stock`, `total` and `flow` is set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metric {
+    /// The name the metric's row is reported under; the key for `distribution` is `<name>.<stat>`.
     pub name: String,
+    /// Reports the number of kept living entities of this type at the row's tick. Takes a `where`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<String>,
+    /// Reports ten statistics, `<name>.<stat>`, of kept entities' whole-number values at the row's tick. Takes a `where`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub distribution: Option<DistributionSpec>,
+    /// Reports a JSON array of each kept entity's whole-number value of the property, in entity
+    /// order. Takes a `where`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub values: Option<DistributionSpec>,
+    /// Reports the summed stock of the resource across all living entities of the type at the row's tick. Takes no `where`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockSpec>,
+    /// Reports the summed whole-number property of kept entities. With `over: end` it is read at the row's tick;
+    /// with `over: sum` it adds each day's sum over the window since the previous row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<TotalSpec>,
+    /// Reports the summed amounts of one change kind over the window since the previous row. Takes no `where`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<FlowSpec>,
+    /// Keeps only the entities that pass one test; applies to the kinds that take a `where`.
     #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
     pub filter: Option<Where>,
 }
@@ -322,6 +345,7 @@ impl Metric {
         let mut kinds = [
             self.count.as_deref().map(Kind::Count),
             self.distribution.as_ref().map(Kind::Distribution),
+            self.values.as_ref().map(Kind::Values),
             self.stock.as_ref().map(Kind::Stock),
             self.total.as_ref().map(Kind::Total),
             self.flow.as_ref().map(Kind::Flow),
@@ -505,7 +529,9 @@ impl Experiment {
         }
         let (entity_type, property) = match metric.kind() {
             Some(Kind::Count(entity_type)) => (entity_type, None),
-            Some(Kind::Distribution(spec)) => (&spec.entity_type[..], Some(&spec.property)),
+            Some(Kind::Distribution(spec) | Kind::Values(spec)) => {
+                (&spec.entity_type[..], Some(&spec.property))
+            }
             Some(Kind::Stock(spec)) => {
                 if !self
                     .manifest
@@ -533,13 +559,41 @@ impl Experiment {
         let Some(filter) = &metric.filter else {
             return Ok(());
         };
-        self.check_property(declared, &filter.property)?;
-        let bad = match (filter.at_least, filter.at_most) {
-            (None, None) => true,
-            (Some(low), Some(high)) => low > high,
-            _ => false,
+        let bounded = filter.at_least.is_some() || filter.at_most.is_some();
+        let tests = usize::from(bounded)
+            + usize::from(filter.null.is_some())
+            + usize::from(filter.differs_from.is_some());
+        let inverted =
+            matches!((filter.at_least, filter.at_most), (Some(low), Some(high)) if low > high);
+        // A where with no test is refused after its property is checked, so an unknown property
+        // is reported as such.
+        if tests > 1 || inverted {
+            return Err(ExperimentError::BadWhere(metric.name.clone()));
+        }
+        if bounded {
+            return self.check_property(declared, &filter.property);
+        }
+        // Null and differs-from tests apply to any declared property, optional or not.
+        let declared_type = |name: &String| {
+            declared
+                .properties
+                .iter()
+                .find(|p| p.name == *name)
+                .map(|p| &p.value_type)
+                .ok_or_else(|| ExperimentError::UnknownProperty {
+                    entity_type: declared.name.clone(),
+                    property: name.clone(),
+                })
         };
-        if bad {
+        let kind = declared_type(&filter.property)?;
+        let other = filter
+            .differs_from
+            .as_ref()
+            .map(declared_type)
+            .transpose()?;
+        let mismatched =
+            other.is_some_and(|o| std::mem::discriminant(kind) != std::mem::discriminant(o));
+        if tests == 0 || mismatched {
             return Err(ExperimentError::BadWhere(metric.name.clone()));
         }
         Ok(())
