@@ -286,3 +286,105 @@ fn its_changes_are_percentages_it_needs_money_and_demand_first_and_it_conflicts_
     assert_eq!(declared.version, 1);
     assert_eq!(declared.categories, vec![Category::Allocation]);
 }
+
+fn without(manifest: &mut Manifest, names: &[&str]) {
+    for used in &mut manifest.modules {
+        used.parameters
+            .retain(|(name, _)| !names.contains(&name.as_str()));
+    }
+}
+
+#[test]
+fn search_period_and_shortfall_sum_are_refused_when_inconsistent_or_malformed_and_the_message_names_the_parameter()
+ {
+    type Case = (&'static str, &'static str, Box<dyn Fn(&mut Manifest)>);
+    let edit = |change: fn(&mut Manifest)| Box::new(change) as Box<dyn Fn(&mut Manifest)>;
+    let total = |change: fn(&mut Property)| {
+        Box::new(move |m: &mut Manifest| common::change_property(m, "link", "total", change))
+            as Box<dyn Fn(&mut Manifest)>
+    };
+    let cases: Vec<Case> = vec![
+        ("valid month", "", edit(|_| {})),
+        (
+            "valid day, the calendar's unit",
+            "",
+            edit(|m| set_parameter(m, MODULE, "search_period", text("day"))),
+        ),
+        (
+            "search_period without quantity search or shortfall_sum",
+            "",
+            edit(|m| without(m, &["quantity_search_ppm", "shortfall_sum"])),
+        ),
+        (
+            "search_period without link",
+            "search_period",
+            edit(|m| {
+                let links = [
+                    "link",
+                    "known",
+                    "switch_ppm",
+                    "visits",
+                    "plan",
+                    "plan_period",
+                    "shortfall",
+                    "quantity_search_ppm",
+                    "shortfall_sum",
+                ];
+                without(m, &links);
+            }),
+        ),
+        (
+            "search_period not in the calendar",
+            "search_period",
+            edit(|m| set_parameter(m, MODULE, "search_period", text("fortnight"))),
+        ),
+        (
+            "shortfall_sum without search_period",
+            "shortfall_sum",
+            edit(|m| without(m, &["search_period"])),
+        ),
+        (
+            "shortfall_sum names nothing",
+            "shortfall_sum",
+            edit(|m| set_parameter(m, MODULE, "shortfall_sum", text("nowhere"))),
+        ),
+        (
+            "shortfall_sum optional",
+            "shortfall_sum",
+            total(|p| p.optional = true),
+        ),
+        (
+            "shortfall_sum not mutable",
+            "shortfall_sum",
+            total(|p| p.mutable = false),
+        ),
+        (
+            "shortfall_sum not whole",
+            "shortfall_sum",
+            total(|p| {
+                p.value_type = ValueType::Boolean;
+                p.default = Value::Boolean(false).into();
+            }),
+        ),
+        (
+            "quantity_search_ppm with search_period but no shortfall_sum",
+            "shortfall_sum",
+            edit(|m| without(m, &["shortfall_sum"])),
+        ),
+    ];
+    let mut wrong = vec![];
+    for (case, word, change) in cases {
+        let mut manifest = common::monthly::monthly_search(1, [100; 4], 250_000, 0);
+        change(&mut manifest);
+        match Model::start(manifest, &common::market_modules()).err() {
+            None if word.is_empty() => {}
+            Some(ManifestError::Install { module, reason })
+                if module == MODULE && reason.contains(word) => {}
+            Some(ManifestError::InvalidParameter {
+                module, parameter, ..
+            }) if module == MODULE && parameter == word => {}
+            other => wrong.push(format!("{case}: {other:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
