@@ -84,6 +84,16 @@ fn manifest() -> Manifest {
             ],
         ),
         used(
+            "snapshot",
+            &[
+                ("type", text("worker")),
+                ("from", text("employer")),
+                ("to", text("employer_seen")),
+                ("every", text("month")),
+                ("at", text("start")),
+            ],
+        ),
+        used(
             "job_search",
             &[
                 ("worker", text("worker")),
@@ -125,6 +135,7 @@ fn manifest() -> Manifest {
             properties: vec![
                 whole("reservation_wage"),
                 property("employer", ValueType::Reference, true),
+                property("employer_seen", ValueType::Reference, true),
             ],
         },
     ];
@@ -203,4 +214,17 @@ fn a_null_test_on_a_whole_number_property_keeps_only_the_null_ones() {
     assert_eq!(firms("demand", false), [2, 2]);
     assert_eq!(firms("bonus", true), [2, 2]);
     assert_eq!(firms("bonus", false), [0, 0]);
+}
+
+#[test]
+fn a_month_row_reads_the_jobless_at_the_start_and_the_vacancies_after_the_hire_decision() {
+    // Month 1 start, after the decision and before search: all 3 workers jobless, 1 vacancy added
+    // per firm (2). Month 2 start: 2 workers hired in month 1, so 1 jobless; the 2 filled
+    // vacancies are re-opened by 1 per firm (2). Against month end: jobless [1, 0], vacancies [0, 1].
+    let start = json!({"name": "u_start", "count": "worker",
+        "where": {"property": "employer_seen", "null": true}});
+    assert_eq!(monthly(start), [3, 1]);
+    let seen = json!({"name": "v", "total":
+        {"entity_type": "firm", "property": "vacancies_seen", "over": "end"}});
+    assert_eq!(monthly(seen), [2, 2]);
 }

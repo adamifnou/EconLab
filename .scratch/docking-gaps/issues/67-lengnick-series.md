@@ -40,3 +40,4 @@ Add these as general runner metrics, named by entity type and property, never wi
 
 - G1: a `where` with `null: true` (or `false`) keeps entities whose property is (or is not) null, of any declared type; U_t^end fixture (3 workers, 2 firms, 2 months) gives 1 then 0.
 - G2: a `null` test decides alone, also on a whole-number property (non-null integers no longer pass).
+- G3: U_t^start [3, 1] and V_t [2, 2] read from 77's copies, against month-end [1, 0] and [0, 1] (passed at once, kept as protection).
