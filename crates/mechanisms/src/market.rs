@@ -56,6 +56,8 @@ pub(crate) struct Search {
     pub(crate) fallbacks: Option<String>,
     /// The replacement is uniform even with `weight`.
     pub(crate) uniform: bool,
+    /// Ticks in the search period, if the switch and quantity search run only on its first tick.
+    pub(crate) period: Option<u64>,
     /// Buyers visit one seller at a time, if set.
     pub(crate) sequence: Option<Sequence>,
 }
@@ -195,6 +197,7 @@ fn find_sellers(
         weight,
         fallbacks,
         uniform,
+        period,
         ..
     } = search;
     let end = |id, name| match tick.property(id, name) {
@@ -260,6 +263,9 @@ fn find_sellers(
             }
         }
         commit(tx)?;
+    }
+    if period.is_some_and(|ticks| (tick.number() - 1) % ticks != 0) {
+        return Ok(linked);
     }
     let mut switches = vec![];
     let mut fell: Vec<&EntityId> = vec![];
@@ -809,6 +815,20 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     if uniform && quantity.is_none() {
         return Err("parameter uniform_replacement needs the parameter quantity_search_ppm".into());
     }
+    let period = match optional_text(setup, "search_period") {
+        None => None,
+        Some(_) if link.is_none() => {
+            return Err("parameter search_period needs the parameter link".into());
+        }
+        Some(every) => Some(
+            setup
+                .ticks(&every)
+                .filter(|ticks| *ticks > 0)
+                .ok_or_else(|| {
+                    format!("parameter search_period {every} is not a unit or period of the calendar")
+                })?,
+        ),
+    };
     let search = match link {
         Some(link) => Some(Search {
             link,
@@ -822,6 +842,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
             weight,
             fallbacks,
             uniform,
+            period,
             sequence,
         }),
         None => None,

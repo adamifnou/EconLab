@@ -32,6 +32,10 @@ Add a search period (for example `search_period`, a calendar period; search runs
 - [ ] Install refuses `search_period` without `link`, or when it is not a unit or period of the calendar. It refuses `shortfall_sum` without `search_period`, or if it is not a mutable required whole number of the link type. It refuses `quantity_search_ppm` together with `search_period` unless `shortfall_sum` is given.
 - [ ] With the new parameters left out, every existing fixture is unchanged.
 
+## Progress
+
+- [x] 1. `search_period`: the switch step, price search and quantity search run only on the first tick of each period; the top-up stays daily. (The two install refusals for `search_period` came in with this step; their tests, in step 9, are checked by mutation.)
+
 ## Decisions
 
 1. Triaged and approved by the economist on the user's delegation (2026-12-25). Level Critical: it changes when random draws are made and how often. Blocker 64 is resolved.
