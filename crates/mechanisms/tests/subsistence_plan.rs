@@ -2,11 +2,13 @@
 
 use econlab_kernel::{Period, Value};
 use econlab_mechanisms::catalogue;
+use econlab_mechanisms::money_village;
+use econlab_model::ModuleUse;
 use econlab_model::{Manifest, ManifestError, Model};
 
 mod common;
 use common::expectations::{whole, whole_of};
-use common::{bakery, household, set_parameter, village_of};
+use common::{bakery, everyones_money, household, observe, set_parameter, village_of};
 
 /// One household with this need and bread held and a `plan` of `plan` goods, on a 21-tick month.
 fn planned_village(need: i64, bread: i64, plan: i64) -> Manifest {
@@ -260,4 +262,98 @@ fn random_need_with_a_plan_wants_from_the_plan_eats_all_it_holds_and_refuses_a_r
         }
         other => panic!("expected an install refusal, got {:?}", other.err()),
     }
+}
+
+/// The money village (10 households needing 3, a bakery paying wages and selling at 2) where
+/// each household holds 200 money and `planned_spending` (at the start of a 21-tick month, price
+/// 2 a good, alpha 1) writes the plan `subsistence` reads: 100 goods a month.
+fn spending_village(seed: u64) -> Manifest {
+    let mut manifest = money_village();
+    manifest.seed = seed;
+    manifest.calendar.periods.push(Period {
+        name: "month".to_string(),
+        ticks: 21,
+    });
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "household")
+        .unwrap()
+        .properties
+        .extend(["price", "plan", "unpriced"].map(|name| whole(name, None)));
+    manifest.initial[0]
+        .values
+        .retain(|(name, _)| name != "money");
+    for (name, value) in [("money", 200), ("price", 2)] {
+        manifest.initial[0]
+            .values
+            .push((name.to_string(), Value::Integer(value).into()));
+    }
+    manifest.modules.push(ModuleUse {
+        id: "planned_spending".to_string(),
+        version: 1,
+        parameters: vec![],
+    });
+    let text = |name: &str| Value::String(name.to_string());
+    for (module, name, value) in [
+        ("planned_spending", "agent", text("household")),
+        ("planned_spending", "money", text("money")),
+        ("planned_spending", "price", text("price")),
+        ("planned_spending", "plan", text("plan")),
+        ("planned_spending", "unpriced", text("unpriced")),
+        ("planned_spending", "every", text("month")),
+        ("planned_spending", "at", text("start")),
+        ("planned_spending", "alpha_num", Value::Integer(1)),
+        ("planned_spending", "alpha_den", Value::Integer(1)),
+        ("planned_spending", "price_unit", Value::Integer(1)),
+        ("planned_spending", "plan_unit", Value::Integer(1)),
+        ("subsistence", "plan", text("plan")),
+        ("subsistence", "plan_period", text("month")),
+        // One good is plan_unit * 65536 sub-units.
+        ("subsistence", "plan_scale", Value::Integer(65536)),
+    ] {
+        set_parameter(&mut manifest, module, name, value);
+    }
+    manifest
+}
+
+#[test]
+fn a_village_spending_from_planned_spending_wants_the_plan_conserves_and_repeats_by_seed() {
+    let run = |seed| {
+        let mut model = Model::start(spending_village(seed), &catalogue()).unwrap();
+        let households: Vec<_> = model.world().entity_ids().take(10).collect();
+        let money: i64 = everyones_money(model.world()).iter().sum();
+        let mut first_month = vec![vec![]; 10];
+        let mut plans = vec![];
+        for tick in 0..63 {
+            assert_eq!(model.step_days(1).1, None, "tick {tick}");
+            assert_eq!(model.world().check_stocks(), Ok(()), "tick {tick}");
+            assert_eq!(everyones_money(model.world()).iter().sum::<i64>(), money);
+            if tick == 0 {
+                plans = households
+                    .iter()
+                    .map(|id| whole_of(&model, *id, "plan"))
+                    .collect();
+            }
+            if tick < 21 {
+                for (at, id) in households.iter().enumerate() {
+                    first_month[at].push(whole_of(&model, *id, "wanted"));
+                }
+            }
+        }
+        (observe(&model), model.take_events(), first_month, plans)
+    };
+    let first = run(1);
+    // Each plan is about 100 goods (200 money at 2 a good, plus the day's wage); the month's wants
+    // are the plan in whole goods, more than the need of 3 a day (63).
+    for (month, plan) in first.2.iter().zip(&first.3) {
+        let goods = plan / 65536;
+        assert!(goods >= 100, "{plan}");
+        assert!(
+            [goods, goods + 1].contains(&month.iter().sum::<i64>()),
+            "{month:?} {plan}"
+        );
+        assert!(month.iter().all(|w| *w == 4 || *w == 5), "{month:?}");
+    }
+    assert_eq!(first, run(1));
 }
