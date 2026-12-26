@@ -1,6 +1,6 @@
 # 70: Existing village models spend from the plan, not from need
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (it changes demand, and so transactions)
 **Blocked by:** 41, 68 (full-information mode: villages have no known sellers)
 **SRS:** 7.2, 7.4, 9.2
@@ -24,13 +24,13 @@ Without `plan`, `subsistence` is unchanged.
 
 ## Acceptance criteria
 
-- [ ] A plan of 42 goods over a 21-tick month gives `wanted` 2 on each tick. A plan of 43 gives 2 or 3 per tick, summing to 43, with the extra unit's tick set by the keyed draw, never always the first.
-- [ ] A household with need 1 and a plan of 63 goods a month wants 3 on each tick, not 1.
-- [ ] It eats everything it bought. `unmet` is 0 when it ate at least its need, and need minus eaten otherwise.
-- [ ] Loading with `plan` set and `reserve` above 0 is refused, naming both.
-- [ ] Without `plan`, every existing fixture is unchanged.
-- [ ] Goods and money are conserved and runs are deterministic. The description states the new rule.
-- [ ] Reported, not pass/fail: the flagship model with and without the plan over 20 seeds. Report the top-10% share of household money, hunger, and output at year 30. Patterns are observations here, never targets.
+- [x] A plan of 42 goods over a 21-tick month gives `wanted` 2 on each tick. A plan of 43 gives 2 or 3 per tick, summing to 43, with the extra unit's tick set by the keyed draw, never always the first.
+- [x] A household with need 1 and a plan of 63 goods a month wants 3 on each tick, not 1.
+- [x] It eats everything it bought. `unmet` is 0 when it ate at least its need, and need minus eaten otherwise.
+- [x] Loading with `plan` set and `reserve` above 0 is refused, naming both.
+- [x] Without `plan`, every existing fixture is unchanged.
+- [x] Goods and money are conserved and runs are deterministic. The description states the new rule.
+- [x] Reported, not pass/fail: the flagship model with and without the plan over 20 seeds. Report the top-10% share of household money, hunger, and output at year 30. Patterns are observations here, never targets.
 
 ## Decisions
 
