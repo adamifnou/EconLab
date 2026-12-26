@@ -27,4 +27,13 @@ Add these as general runner metrics, named by entity type and property, never wi
 2. Triaged and approved by the economist on the user's delegation (2026-12-20).
 3. Audit (economist and reviewer, 2026-12-24; approved by the user). Values read inside the month (V_t, U_t^start, the start-of-month price) are ticket 77. Firm size is protocol item C5, not C4.
 
+4. Delivery design (Master, 2026-12-26). Each series is built from runner metrics, ratios left to 43:
+   - U_t^end, U_t^start: `count` of workers with a new `where` test `null: true` on `employer` and on 77's copy.
+   - V_t: `total` of 77's `vacancies` copy, `over: end` (exists).
+   - Unweighted index: `distribution` of firm `price`, its `mean` (exists). Sales-weighted index: `flow` of money transferred to firms in sale events over `flow` of goods transferred to households in them (exists).
+   - Firm size by demand (C5): a new `values` kind, `{entity_type, property}`, whose value is the list of each kept entity's whole number in entity order, so 43 pools skewness over firms and months.
+   - N6: `count` of firms with a new `where` test `differs_from: "<property>"` (price against 77's start-of-month copy) over the `count` of firms.
+   - N7: `total` of the household plan property against the `flow` of goods transferred to households over the month (exists).
+   A `where` sets exactly one of the bounds, `null` or `differs_from`. The metric kinds and `where` tests are documented on the runner's file format (`crates/experiment/src/experiment.rs`).
+
 ## Progress
