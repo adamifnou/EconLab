@@ -58,7 +58,7 @@ pub enum ExperimentError {
     UnknownResource(String),
     /// Only count, distribution and total metrics take a `where`.
     WhereNotAllowed(String),
-    /// A `where` needs at least one bound, and `at_least` may not exceed `at_most`.
+    /// A `where` sets exactly one of the bounds or `null`, and `at_least` may not exceed `at_most`.
     BadWhere(String),
     /// A flow sets the wrong mix of resource, property and entity type.
     BadFlow {
@@ -129,7 +129,7 @@ impl fmt::Display for ExperimentError {
             Self::BadFlow { metric, reason } => write!(f, "flow metric `{metric}`: {reason}"),
             Self::BadWhere(name) => write!(
                 f,
-                "metric `{name}` has a where with no bounds, or at_least above at_most"
+                "metric `{name}` has a where with no test, bounds together with null, or at_least above at_most"
             ),
             Self::WhereNotAllowed(name) => {
                 write!(
@@ -207,7 +207,9 @@ pub struct DistributionSpec {
     pub property: String,
 }
 
-/// Keeps entities whose whole-number property is within the inclusive bounds.
+/// Keeps entities by one test on a property: within the inclusive bounds
+/// (`at_least`, `at_most`, whole numbers), or null (`null: true`) or not null (`null: false`).
+/// Exactly one kind of test is set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Where {
@@ -216,6 +218,9 @@ pub struct Where {
     pub at_least: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at_most: Option<i64>,
+    /// `true` keeps entities whose property is null, `false` those whose property is not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub null: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -533,10 +538,21 @@ impl Experiment {
         let Some(filter) = &metric.filter else {
             return Ok(());
         };
-        self.check_property(declared, &filter.property)?;
-        let bad = match (filter.at_least, filter.at_most) {
-            (None, None) => true,
-            (Some(low), Some(high)) => low > high,
+        if filter.null.is_some() {
+            // A null test applies to any declared property, optional or not, of any type.
+            if !declared.properties.iter().any(|p| p.name == filter.property) {
+                return Err(ExperimentError::UnknownProperty {
+                    entity_type: declared.name.clone(),
+                    property: filter.property.clone(),
+                });
+            }
+        } else {
+            self.check_property(declared, &filter.property)?;
+        }
+        let bad = match (filter.at_least, filter.at_most, filter.null) {
+            (None, None, None) => true,
+            (Some(low), Some(high), None) => low > high,
+            (_, _, Some(_)) => filter.at_least.is_some() || filter.at_most.is_some(),
             _ => false,
         };
         if bad {

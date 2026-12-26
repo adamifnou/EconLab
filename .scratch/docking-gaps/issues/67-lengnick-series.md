@@ -37,3 +37,5 @@ Add these as general runner metrics, named by entity type and property, never wi
    A `where` sets exactly one of the bounds, `null` or `differs_from`. The metric kinds and `where` tests are documented on the runner's file format (`crates/experiment/src/experiment.rs`).
 
 ## Progress
+
+- G1: a `where` with `null: true` (or `false`) keeps entities whose property is (or is not) null, of any declared type; U_t^end fixture (3 workers, 2 firms, 2 months) gives 1 then 0.
