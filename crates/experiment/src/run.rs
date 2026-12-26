@@ -323,6 +323,10 @@ fn kept(world: &World, entity_type: &str, filter: Option<&Where>) -> Vec<EntityI
         .living(entity_type)
         .filter(|&id| {
             filter.is_none_or(|f| match world.property(id, &f.property) {
+                Ok(value) if f.differs_from.is_some() => f
+                    .differs_from
+                    .as_ref()
+                    .is_some_and(|other| world.property(id, other).is_ok_and(|o| o != value)),
                 Ok(value) if f.null.is_some() => (value == Value::Null) == f.null.unwrap_or(false),
                 Ok(Value::Integer(n)) => {
                     f.at_least.is_none_or(|low| n >= low) && f.at_most.is_none_or(|high| n <= high)

@@ -58,7 +58,7 @@ pub enum ExperimentError {
     UnknownResource(String),
     /// Only count, distribution and total metrics take a `where`.
     WhereNotAllowed(String),
-    /// A `where` sets exactly one of the bounds or `null`, and `at_least` may not exceed `at_most`.
+    /// A `where` sets exactly one of the bounds, `null` or `differs_from`, and `at_least` may not exceed `at_most`.
     BadWhere(String),
     /// A flow sets the wrong mix of resource, property and entity type.
     BadFlow {
@@ -129,7 +129,7 @@ impl fmt::Display for ExperimentError {
             Self::BadFlow { metric, reason } => write!(f, "flow metric `{metric}`: {reason}"),
             Self::BadWhere(name) => write!(
                 f,
-                "metric `{name}` has a where with no test, bounds together with null, or at_least above at_most"
+                "metric `{name}` has a where that does not set exactly one of bounds, null and differs_from, or at_least above at_most"
             ),
             Self::WhereNotAllowed(name) => {
                 write!(
@@ -208,8 +208,8 @@ pub struct DistributionSpec {
 }
 
 /// Keeps entities by one test on a property: within the inclusive bounds
-/// (`at_least`, `at_most`, whole numbers), or null (`null: true`) or not null (`null: false`).
-/// Exactly one kind of test is set.
+/// (`at_least`, `at_most`, whole numbers), null (`null: true`) or not null (`null: false`),
+/// or different from another property (`differs_from`). Exactly one kind of test is set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Where {
@@ -221,6 +221,10 @@ pub struct Where {
     /// `true` keeps entities whose property is null, `false` those whose property is not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub null: Option<bool>,
+    /// Keeps entities whose property differs from this other property on the same entity.
+    /// Any value type; two nulls are equal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub differs_from: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -538,23 +542,25 @@ impl Experiment {
         let Some(filter) = &metric.filter else {
             return Ok(());
         };
-        if filter.null.is_some() {
-            // A null test applies to any declared property, optional or not, of any type.
-            if !declared.properties.iter().any(|p| p.name == filter.property) {
-                return Err(ExperimentError::UnknownProperty {
-                    entity_type: declared.name.clone(),
-                    property: filter.property.clone(),
-                });
-            }
-        } else {
+        let bounded = filter.at_least.is_some() || filter.at_most.is_some();
+        if bounded {
             self.check_property(declared, &filter.property)?;
+        } else {
+            // Null and differs-from tests apply to any declared property, optional or not, of any type.
+            for name in std::iter::once(&filter.property).chain(&filter.differs_from) {
+                if !declared.properties.iter().any(|p| p.name == *name) {
+                    return Err(ExperimentError::UnknownProperty {
+                        entity_type: declared.name.clone(),
+                        property: name.clone(),
+                    });
+                }
+            }
         }
-        let bad = match (filter.at_least, filter.at_most, filter.null) {
-            (None, None, None) => true,
-            (Some(low), Some(high), None) => low > high,
-            (_, _, Some(_)) => filter.at_least.is_some() || filter.at_most.is_some(),
-            _ => false,
-        };
+        let tests = usize::from(bounded)
+            + usize::from(filter.null.is_some())
+            + usize::from(filter.differs_from.is_some());
+        let bad = tests != 1
+            || matches!((filter.at_least, filter.at_most), (Some(low), Some(high)) if low > high);
         if bad {
             return Err(ExperimentError::BadWhere(metric.name.clone()));
         }
