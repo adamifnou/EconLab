@@ -851,6 +851,21 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
                 },
             )?),
         };
+    let sum = optional_text(setup, "shortfall_sum");
+    if let Some(name) = &sum {
+        if period.is_none() {
+            return Err("parameter shortfall_sum needs the parameter search_period".into());
+        }
+        if let Some(link) = &link {
+            check::entity_type(setup.world(), link, &[name], &[name])
+                .map_err(|e| format!("parameter shortfall_sum: {e}"))?;
+        }
+    } else if period.is_some() && quantity.is_some() {
+        return Err(
+            "parameter search_period with quantity_search_ppm needs the parameter shortfall_sum"
+                .into(),
+        );
+    }
     let search = match link {
         Some(link) => Some(Search {
             link,
@@ -865,7 +880,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
             fallbacks,
             uniform,
             period,
-            sum: optional_text(setup, "shortfall_sum"),
+            sum,
             sequence,
         }),
         None => None,

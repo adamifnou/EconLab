@@ -42,6 +42,7 @@ Add a search period (for example `search_period`, a calendar period; search runs
 - [x] 6. `search_period: day` moves links exactly as no `search_period` (passed at once; kept as protection).
 - [x] 7. A checkpoint on tick 10 resumes to the same sums and links through ticks 22 and 43 (passed at once; kept).
 - [x] 8. An overflowing sum stops the run with an error (passed at once, as step 2 used checked addition; a wrapping-add mutation makes it fail).
+- [x] 9. Install refuses `search_period` without `link` or outside the calendar, `shortfall_sum` without `search_period` or not a mutable required whole of the link type, and quantity search with `search_period` but no `shortfall_sum` (the first two by mutation).
 
 ## Decisions
 
