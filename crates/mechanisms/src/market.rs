@@ -252,6 +252,9 @@ fn find_sellers(
             let mine = linked.entry(buyer).or_default();
             if let Some(id) = dead {
                 tx.set_property(id, "seller", Value::Reference(seller))?;
+                if let Some(name) = sum {
+                    set_whole(&mut tx, id, name, 0)?;
+                }
                 mine.iter_mut()
                     .filter(|l| l.0 == id)
                     .for_each(|l| l.1 = seller);
