@@ -8,7 +8,10 @@ use econlab_model::{Manifest, ManifestError, Model};
 
 mod common;
 use common::expectations::{whole, whole_of};
-use common::{bakery, everyones_money, household, observe, set_parameter, village_of};
+use common::{
+    bakery, daily, everyones_money, finish, household, module, observe, set_parameter, uses,
+    village_of,
+};
 
 /// One household with this need and bread held and a `plan` of `plan` goods, on a 21-tick month.
 fn planned_village(need: i64, bread: i64, plan: i64) -> Manifest {
@@ -27,9 +30,10 @@ fn planned_village(need: i64, bread: i64, plan: i64) -> Manifest {
         .find(|entity| entity.name == "household")
         .unwrap()
         .properties
-        .push(whole("plan", None));
+        .extend(["plan", "fixed_plan"].map(|name| whole(name, None)));
     for (name, value) in [
         ("plan", Value::String("plan".to_string())),
+        ("fixed_plan", Value::String("fixed_plan".to_string())),
         ("plan_period", Value::String("month".to_string())),
     ] {
         set_parameter(&mut manifest, "subsistence", name, value);
@@ -199,14 +203,43 @@ fn subsistence_refuses_a_plan_with_a_reserve_or_without_its_period_and_the_optio
             Box::new(|m| {
                 without_parameter(m, "plan");
                 without_parameter(m, "plan_period");
+                without_parameter(m, "fixed_plan");
                 set_parameter(m, "subsistence", "plan_scale", Value::Integer(1000));
             }),
             &["plan_scale", "plan"],
         ),
         (
             "plan_period without plan",
-            Box::new(|m| without_parameter(m, "plan")),
+            Box::new(|m| {
+                without_parameter(m, "plan");
+                without_parameter(m, "fixed_plan");
+            }),
             &["plan_period", "plan"],
+        ),
+        (
+            "no fixed_plan",
+            Box::new(|m| without_parameter(m, "fixed_plan")),
+            &["fixed_plan"],
+        ),
+        (
+            "fixed_plan without plan",
+            Box::new(|m| {
+                without_parameter(m, "plan");
+                without_parameter(m, "plan_period");
+            }),
+            &["fixed_plan", "plan"],
+        ),
+        (
+            "a fixed_plan the household lacks",
+            Box::new(|m| {
+                set_parameter(
+                    m,
+                    "subsistence",
+                    "fixed_plan",
+                    Value::String("nosuch".into()),
+                )
+            }),
+            &["nosuch"],
         ),
     ];
     for (case, change, words) in cases {
@@ -280,7 +313,7 @@ fn spending_village(seed: u64) -> Manifest {
         .find(|entity| entity.name == "household")
         .unwrap()
         .properties
-        .extend(["price", "plan", "unpriced"].map(|name| whole(name, None)));
+        .extend(["price", "plan", "fixed_plan", "unpriced"].map(|name| whole(name, None)));
     manifest.initial[0]
         .values
         .retain(|(name, _)| name != "money");
@@ -308,6 +341,7 @@ fn spending_village(seed: u64) -> Manifest {
         ("planned_spending", "price_unit", Value::Integer(1)),
         ("planned_spending", "plan_unit", Value::Integer(1)),
         ("subsistence", "plan", text("plan")),
+        ("subsistence", "fixed_plan", text("fixed_plan")),
         ("subsistence", "plan_period", text("month")),
         // One good is plan_unit * 65536 sub-units.
         ("subsistence", "plan_scale", Value::Integer(65536)),
@@ -428,4 +462,42 @@ fn the_descriptions_of_subsistence_and_random_need_state_the_plan_rule_and_the_u
         );
     }
     assert!(r.randomness.contains("`plan`"), "{}", r.randomness);
+}
+
+fn install_bump(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(daily("bump", "policy", |tick| {
+        if tick.number() == 2 {
+            let household = tick.entity_ids().next().unwrap();
+            let mut tx = tick.begin("bump", None, &[], &[])?;
+            tx.set_property(household, "plan", Value::Integer(63))?;
+            finish(tx)?;
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+#[test]
+fn the_plan_is_copied_into_fixed_plan_on_the_periods_first_tick_and_a_change_waits_for_the_next_period()
+ {
+    let mut manifest = planned_village(1, 0, 42);
+    manifest.modules.push(uses("bump"));
+    let mut modules = catalogue();
+    modules.push(module("bump", vec![], vec![], vec![], install_bump));
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let household = model.world().entity_ids().next().unwrap();
+    let mut month = vec![];
+    for tick in 1..=21 {
+        assert_eq!(model.step_days(1).1, None, "tick {tick}");
+        month.push(whole_of(&model, household, "wanted"));
+        assert_eq!(whole_of(&model, household, "fixed_plan"), 42, "tick {tick}");
+        let plan = if tick == 1 { 42 } else { 63 };
+        assert_eq!(whole_of(&model, household, "plan"), plan, "tick {tick}");
+    }
+    // Raised to 63 on tick 2, the plan changes nothing for the rest of the month.
+    assert_eq!(month, [2; 21]);
+    // The next month's first tick copies 63: 3 goods a day.
+    assert_eq!(model.step_days(1).1, None);
+    assert_eq!(whole_of(&model, household, "fixed_plan"), 63);
+    assert_eq!(whole_of(&model, household, "wanted"), 3);
 }
