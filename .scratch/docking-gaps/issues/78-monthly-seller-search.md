@@ -35,6 +35,7 @@ Add a search period (for example `search_period`, a calendar period; search runs
 ## Progress
 
 - [x] 1. `search_period`: the switch step, price search and quantity search run only on the first tick of each period; the top-up stays daily. (The two install refusals for `search_period` came in with this step; their tests, in step 9, are checked by mutation.)
+- [x] 2. `shortfall_sum`: each tick's shortfall is added after the market (checked addition), and every sum is reset to 0 after the search on a search tick.
 
 ## Decisions
 

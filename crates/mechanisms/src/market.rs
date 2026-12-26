@@ -58,6 +58,8 @@ pub(crate) struct Search {
     pub(crate) uniform: bool,
     /// Ticks in the search period, if the switch and quantity search run only on its first tick.
     pub(crate) period: Option<u64>,
+    /// The link property that adds up each tick's `shortfall`, restarted by each search.
+    pub(crate) sum: Option<String>,
     /// Buyers visit one seller at a time, if set.
     pub(crate) sequence: Option<Sequence>,
 }
@@ -198,6 +200,7 @@ fn find_sellers(
         fallbacks,
         uniform,
         period,
+        sum,
         ..
     } = search;
     let end = |id, name| match tick.property(id, name) {
@@ -355,6 +358,13 @@ fn find_sellers(
         if !moves.is_empty() || !fell.is_empty() {
             commit_search(tick, &mut linked, fallbacks.as_ref(), &fell, moves)?;
         }
+    }
+    if let Some(name) = sum {
+        let mut tx = tick.begin("search", None, &[], &[])?;
+        for (id, _) in linked.values().flatten() {
+            set_whole(&mut tx, *id, name, 0)?;
+        }
+        commit(tx)?;
     }
     Ok(linked)
 }
@@ -548,6 +558,15 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
             for link in buyers.iter().filter_map(|b| known.get(b)).flatten() {
                 let units = short.get(&link.0).copied().unwrap_or(0);
                 set_whole(&mut tx, link.0, shortfall, units)?;
+                if let Some(sum) = search.as_ref().and_then(|s| s.sum.as_ref()) {
+                    let total = integer(&tx, link.0, sum)?;
+                    set_whole(
+                        &mut tx,
+                        link.0,
+                        sum,
+                        total.checked_add(units).ok_or(OVERFLOW)?,
+                    )?;
+                }
             }
         }
         commit(tx)?;
@@ -815,20 +834,20 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     if uniform && quantity.is_none() {
         return Err("parameter uniform_replacement needs the parameter quantity_search_ppm".into());
     }
-    let period = match optional_text(setup, "search_period") {
-        None => None,
-        Some(_) if link.is_none() => {
-            return Err("parameter search_period needs the parameter link".into());
-        }
-        Some(every) => Some(
-            setup
-                .ticks(&every)
-                .filter(|ticks| *ticks > 0)
-                .ok_or_else(|| {
-                    format!("parameter search_period {every} is not a unit or period of the calendar")
-                })?,
-        ),
-    };
+    let period =
+        match optional_text(setup, "search_period") {
+            None => None,
+            Some(_) if link.is_none() => {
+                return Err("parameter search_period needs the parameter link".into());
+            }
+            Some(every) => Some(setup.ticks(&every).filter(|ticks| *ticks > 0).ok_or_else(
+                || {
+                    format!(
+                        "parameter search_period {every} is not a unit or period of the calendar"
+                    )
+                },
+            )?),
+        };
     let search = match link {
         Some(link) => Some(Search {
             link,
@@ -843,6 +862,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
             fallbacks,
             uniform,
             period,
+            sum: optional_text(setup, "shortfall_sum"),
             sequence,
         }),
         None => None,
