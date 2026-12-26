@@ -169,3 +169,38 @@ fn a_month_row_totals_vacancies_as_copied_before_search_and_as_they_stand_at_mon
     assert_eq!(value("seen"), 3);
     assert_eq!(value("left"), 1);
 }
+
+#[test]
+fn a_scenario_overriding_a_module_listed_twice_is_refused_naming_the_scenario_and_module() {
+    let mut manifest = manifest();
+    manifest.entity_types[0]
+        .properties
+        .push(whole("vacancies_again"));
+    let mut again = manifest.modules[1].clone();
+    again.parameters[2].1 = Value::String("vacancies_again".to_string());
+    manifest.modules.insert(2, again);
+    let study = json!({
+        "manifest": "unused",
+        "days": 21,
+        "every": 21,
+        "seeds": [1],
+        "baseline": "base",
+        "scenarios": [
+            {"name": "base", "overrides": []},
+            {"name": "tweak", "overrides": [
+                {"module": "snapshot", "parameter": "every", "value": {"String": "month"}},
+            ]},
+        ],
+        "sweeps": [],
+        "metrics": [],
+    });
+    let modules = catalogue();
+
+    let refused = Experiment::from_text(&study.to_string(), &manifest.to_text(), &modules)
+        .and_then(|experiment| experiment.manifest_for("tweak", 1).map(|_| ()))
+        .unwrap_err()
+        .to_string();
+
+    assert!(refused.contains("tweak"), "{refused}");
+    assert!(refused.contains("snapshot"), "{refused}");
+}
