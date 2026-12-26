@@ -2,6 +2,9 @@
 
 use econlab_kernel::{EntityId, Random, Tick, World};
 
+use econlab_kernel::Value;
+use econlab_model::Setup;
+
 use crate::{Failure, OVERFLOW, integer};
 
 pub(crate) fn sum(amounts: &[i64]) -> Result<i64, Failure> {
@@ -57,4 +60,25 @@ pub(crate) fn planned_today(
     Ok(i64::try_from(
         ((c * (d + 1) + u) / width) - ((c * d + u) / width),
     )?)
+}
+
+/// A whole-number parameter, or `default` if it is null or not declared.
+pub(crate) fn optional_whole(setup: &Setup<'_>, name: &str, default: i64) -> i64 {
+    match setup.parameter(name) {
+        Some(Value::Integer(value)) => *value,
+        _ => default,
+    }
+}
+
+/// The ticks in the plan period `every`, refused if it is not a unit or period of the calendar or
+/// if the ticks times `scale` overflow.
+pub(crate) fn plan_ticks(setup: &Setup<'_>, every: &str, scale: i64) -> Result<u64, Failure> {
+    let ticks = setup
+        .ticks(every)
+        .filter(|ticks| *ticks > 0)
+        .ok_or_else(|| {
+            format!("parameter plan_period {every} is not a unit or period of the calendar")
+        })?;
+    ticks.checked_mul(u64::try_from(scale)?).ok_or(OVERFLOW)?;
+    Ok(ticks)
 }

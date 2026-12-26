@@ -320,7 +320,7 @@ People work, decide how much they want, and eat.
 | `household` | the type that works and eats |
 | `labour`, `good` | the resources they supply and eat |
 | `reserve` | how much they try to keep in store beyond a day's need; 0 by default. May be `{"String": "<property>"}` to read each household's own value from that property. |
-| `plan`, `plan_period`, `plan_scale` | optional. `plan` names a required whole-number household property holding the period's planned goods (for example the one `planned_spending` writes); `plan_period` is the unit or period of the calendar it covers and is required with `plan`; `plan_scale` (1 or more, 1 if absent) is the plan's sub-units per good. |
+| `plan`, `plan_period`, `plan_scale` | optional. `plan` names a required whole-number household property holding the period's planned goods (for example the one `planned_spending` writes); `plan_period` is the unit or period of the calendar it covers and is required with `plan`; `plan_scale` (1 or more, 1 if absent) is the plan's sub-units per good (65536 times `plan_unit` when the plan comes from `planned_spending`). |
 
 The household type needs these properties, all whole numbers from 0:
 

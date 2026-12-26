@@ -110,7 +110,7 @@ Each tick runs the phases in this order, and the processes of a phase in the ord
 ## 4. Design concepts
 
 - Background: random_need: EconLab design; no published source. issued_money: EconLab design; no published source. recipe: EconLab design; no published source. adjusting_prices: EconLab design; no published source. business: EconLab design; no published source. population: Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.
-- Decision-making: random_need: As in subsistence, a household decides how much of the good to want: today's need plus a reserve, less what it holds. adjusting_prices: Each seller sets its own wage or price and raises it after selling out, lowers it otherwise. business: A business plans its hiring from its capital and invests when it sells out.
+- Decision-making: random_need: As in subsistence, a household decides how much of the good to want: today's need plus a reserve, less what it holds, or, with a plan, its share of the period's plan. adjusting_prices: Each seller sets its own wage or price and raises it after selling out, lowers it otherwise. business: A business plans its hiring from its capital and invests when it sells out.
 - Learning: not modelled
 - Sensing: random_need: Each household sees only its own need and its own random draw; the shocks are independent between households. issued_money: The policy sees every holder's money and the issuer's totals. recipe: Only the producer's own labour stock. adjusting_prices: With `link`, each household also knows the sellers it has a link entity to. Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price. business: A business sees its own capital, money and sales; a household sees only its own money. population: Each person's age and age row, and who lives in each household.
 - Prediction: not modelled
@@ -200,17 +200,17 @@ None beyond the manifest.
 - plan_period = null
 - plan_scale = null
 
-**Inputs.** As subsistence, plus each household's variation, and the optional `plan`, `plan_scale` and `plan_period`, which work as in subsistence.
+**Inputs.** As subsistence, plus each household's variation, and the optional `plan`, `plan_scale` and `plan_period`, which work as in subsistence. When the plan comes from `planned_spending`, `plan_scale` is 65536 times its `plan_unit`.
 
 **Outputs.** The household's need for today, then labour, wanted, urgent and unmet as in subsistence.
 
-**Constraints.** Today's need is never below 0. Clipping at 0 raises the mean when the variation exceeds the need.
+**Constraints.** Today's need is never below 0. Clipping at 0 raises the mean when the variation exceeds the need. With a plan `reserve` must be 0.
 
 **Information.** Each household sees only its own need and its own random draw; the shocks are independent between households.
 
 **Randomness.** Uses one stream, `need`, with one draw for each household, so results do not depend on visiting order. With a plan it also uses the stream `plan`, as in subsistence.
 
-**Failure.** As subsistence: refuses to install on a missing type, resource or property, or if labour and good are the same resource. Stops the run with an error on an overflow or an invalid draw range.
+**Failure.** As subsistence: refuses to install on a missing type, resource or property, or if labour and good are the same resource, including the plan refusals: `plan` with a `reserve` other than 0 or without `plan_period`, `plan_period` or `plan_scale` without `plan`, or a `plan_period` that is not a unit or period of the calendar. Stops the run with an error on an overflow or an invalid draw range.
 
 **Rule.** Each day a household's need is its normal need plus a random whole number from minus to plus its variation, clipped at 0; it then works and eats as in subsistence, so demand moves with the shock. With a plan it wants its share of the plan as in subsistence, whatever the shock, and eats everything it holds.
 

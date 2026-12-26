@@ -31,16 +31,16 @@ pub(crate) fn module() -> Module {
         .chain(subsistence::plan_parameters())
         .collect(),
         description: Description {
-            inputs: "As subsistence, plus each household's variation, and the optional `plan`, `plan_scale` and `plan_period`, which work as in subsistence.".to_string(),
+            inputs: "As subsistence, plus each household's variation, and the optional `plan`, `plan_scale` and `plan_period`, which work as in subsistence. When the plan comes from `planned_spending`, `plan_scale` is 65536 times its `plan_unit`.".to_string(),
             outputs: "The household's need for today, then labour, wanted, urgent and unmet as in subsistence.".to_string(),
-            constraints: "Today's need is never below 0. Clipping at 0 raises the mean when the variation exceeds the need.".to_string(),
+            constraints: "Today's need is never below 0. Clipping at 0 raises the mean when the variation exceeds the need. With a plan `reserve` must be 0.".to_string(),
             information: "Each household sees only its own need and its own random draw; the shocks are independent between households.".to_string(),
             randomness: "Uses one stream, `need`, with one draw for each household, so results do not depend on visiting order. With a plan it also uses the stream `plan`, as in subsistence.".to_string(),
-            failure: "As subsistence: refuses to install on a missing type, resource or property, or if labour and good are the same resource. Stops the run with an error on an overflow or an invalid draw range.".to_string(),
+            failure: "As subsistence: refuses to install on a missing type, resource or property, or if labour and good are the same resource, including the plan refusals: `plan` with a `reserve` other than 0 or without `plan_period`, `plan_period` or `plan_scale` without `plan`, or a `plan_period` that is not a unit or period of the calendar. Stops the run with an error on an overflow or an invalid draw range.".to_string(),
             rule: "Each day a household's need is its normal need plus a random whole number from minus to plus its variation, clipped at 0; it then works and eats as in subsistence, so demand moves with the shock. With a plan it wants its share of the plan as in subsistence, whatever the shock, and eats everything it holds.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
-                (Concept::DecisionMaking, "As in subsistence, a household decides how much of the good to want: today's need plus a reserve, less what it holds.".to_string()),
+                (Concept::DecisionMaking, "As in subsistence, a household decides how much of the good to want: today's need plus a reserve, less what it holds, or, with a plan, its share of the period's plan.".to_string()),
                 (Concept::Stochasticity, "Each household's need is shocked by an independent random draw every day.".to_string()),
                 (Concept::Heterogeneity, "Reserve and variation can be set per household.".to_string()),
             ],

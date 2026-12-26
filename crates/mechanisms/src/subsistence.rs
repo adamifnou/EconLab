@@ -6,7 +6,7 @@ use econlab_model::{Category, Concept, Description, Module, Parameter, Setup};
 use crate::{
     Failure, OVERFLOW, Setting, active, check, commit, daily, integer, interface, optional_text,
     optional_text_parameter, per_agent, set_whole, setting,
-    share::{plan_draws, planned_today},
+    share::{optional_whole, plan_draws, plan_ticks, planned_today},
     text, text_parameter, whole_parameter,
 };
 
@@ -28,16 +28,16 @@ pub(crate) fn module() -> Module {
         .chain(plan_parameters())
         .collect(),
         description: Description {
-            inputs: "Each household's need, hours and reserve properties, its stock of the good, and the names of the household type, labour resource and good. Optional `plan` names a required whole-number household property with the period's planned goods (in sub-units of `plan_scale`, whole, at least 1, 1 if absent), and `plan_period` (required with `plan`) the unit or period of the calendar it covers.".to_string(),
+            inputs: "Each household's need, hours and reserve properties, its stock of the good, and the names of the household type, labour resource and good. Optional `plan` names a required whole-number household property with the period's planned goods (in sub-units of `plan_scale`, whole, at least 1, 1 if absent), and `plan_period` (required with `plan`) the unit or period of the calendar it covers. When the plan comes from `planned_spending`, `plan_scale` is 65536 times its `plan_unit`.".to_string(),
             outputs: "Labour added to each household each day, and the household's wanted, urgent and unmet properties; the good it eats is removed.".to_string(),
-            constraints: "Without a plan a household eats no more than it holds, and nothing is created or destroyed except labour made and the good eaten. Labour and the good must be different resources. With a plan `reserve` must be 0. The plan is not neutral to the size of the good unit: the share of money spent is z^(alpha-1) with z in goods (docking protocol A11), so the unit of the good matters. The plan comes from `planned_spending`, which must run with the same period as `plan_period` and `at`: start, so the plan written on the period's first tick is the one read.".to_string(),
+            constraints: "A household eats no more than it holds (with a plan, everything it holds), and nothing is created or destroyed except labour made and the good eaten. Labour and the good must be different resources. With a plan `reserve` must be 0. The plan is not neutral to the size of the good unit: the share of money spent is z^(alpha-1) with z in goods (docking protocol A11), so the unit of the good matters. The plan comes from `planned_spending`, which must run with the same period as `plan_period` and `at`: start, so the plan written on the period's first tick is the one read.".to_string(),
             information: "Only the household's own properties and stock; it sees no prices and no other agent.".to_string(),
             randomness: "Without a plan it draws nothing. With a plan it uses one stream, `plan`, with one draw for each household on the period's first tick, which fixes which days get the extra unit.".to_string(),
             failure: "Refuses to install if a type or resource is missing, lacks a needed property, or labour and good are the same resource. Also refuses `plan` with a `reserve` other than 0 or without `plan_period`, `plan_period` or `plan_scale` without `plan`, and a `plan_period` that is not a unit or period of the calendar. Stops the run with an error if an amount overflows.".to_string(),
             rule: "Each day a household supplies its hours of labour, wants the need it lacks in stock plus a reserve (urgent is the need alone), and later eats as much of the good as it holds up to its need, recording what stays unmet. With a plan, `wanted` is instead the day's share of the period's plan c over T ticks with scale S: floor((c(d+1)+u)/(T S)) - floor((cd+u)/(T S)) on day d from 0, u a draw from 0 to T S - 1 made on the period's first tick; what it holds is not subtracted and need does not cap it. Urgent is then the need it lacks, at most the want, never below 0. It eats everything it holds, and unmet is the need not eaten, never below 0.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
-                (Concept::DecisionMaking, "A household decides how much of the good to want: its need plus a reserve, less what it holds.".to_string()),
+                (Concept::DecisionMaking, "A household decides how much of the good to want: its need plus a reserve, less what it holds, or, with a plan, its share of the period's plan.".to_string()),
                 (Concept::Heterogeneity, "The reserve can be set per household.".to_string()),
             ],
         },
@@ -68,14 +68,9 @@ pub(crate) fn install(setup: &mut Setup<'_>, today: &'static str) -> Result<(), 
     let reserve = setting(setup, "reserve", &household)?;
     let plan = optional_text(setup, "plan");
     let every = optional_text(setup, "plan_period");
-    let scale = match setup.parameter("plan_scale") {
-        Some(Value::Integer(scale)) => *scale,
-        _ => 1,
-    };
+    let scale = optional_whole(setup, "plan_scale", 1);
     let planned = match (&plan, &every) {
-        (Some(_), Some(every)) => Some(setup.ticks(every).filter(|ticks| *ticks > 0).ok_or_else(
-            || format!("parameter plan_period {every} is not a unit or period of the calendar"),
-        )?),
+        (Some(_), Some(every)) => Some(plan_ticks(setup, every, scale)?),
         (Some(_), None) => return Err("parameter plan needs the parameter plan_period".into()),
         (None, _) => None,
     };
@@ -95,8 +90,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, today: &'static str) -> Result<(), 
             }
         }
     }
-    if let Some(ticks) = planned {
-        ticks.checked_mul(u64::try_from(scale)?).ok_or(OVERFLOW)?;
+    if planned.is_some() {
         setup.declare_events(&["plan"]);
     }
     let world = setup.world();
@@ -122,7 +116,9 @@ pub(crate) fn install(setup: &mut Setup<'_>, today: &'static str) -> Result<(), 
         }));
     }
     setup.add_process(daily("work", "planning", move |tick| {
-        work(tick, &household, &labour, &good, &reserve, today)
+        work(
+            tick, &household, &labour, &good, &reserve, today, everything,
+        )
     }));
     setup.add_process(daily("eat", "consumption", move |tick| {
         eat(tick, &h, &g, today, everything)
@@ -137,9 +133,17 @@ fn work(
     good: &str,
     reserve: &Setting,
     today: &str,
+    planned: bool,
 ) -> Result<(), Failure> {
     let mut tx = tick.begin("work", None, &[], &[])?;
     for id in active(&tx, household) {
+        let hours = integer(&tx, id, "hours")?;
+        if hours > 0 {
+            tx.add(id, labour, hours)?;
+        }
+        if planned {
+            continue; // `want_plan` sets wanted and urgent
+        }
         let need = integer(&tx, id, today)?;
         let held = tx.stock(id, good)?;
         let wanted = need
@@ -148,10 +152,6 @@ fn work(
             .ok_or(OVERFLOW)?
             .max(0);
         let urgent = need.checked_sub(held).ok_or(OVERFLOW)?.max(0);
-        let hours = integer(&tx, id, "hours")?;
-        if hours > 0 {
-            tx.add(id, labour, hours)?;
-        }
         set_whole(&mut tx, id, "wanted", wanted)?;
         set_whole(&mut tx, id, "urgent", urgent)?;
     }

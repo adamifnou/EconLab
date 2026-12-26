@@ -104,7 +104,7 @@ Each tick runs the phases in this order, and the processes of a phase in the ord
 ## 4. Design concepts
 
 - Background: subsistence: EconLab design; no published source. issued_money: EconLab design; no published source. recipe: EconLab design; no published source. adjusting_prices: EconLab design; no published source. business: EconLab design; no published source. population: Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.
-- Decision-making: subsistence: A household decides how much of the good to want: its need plus a reserve, less what it holds. adjusting_prices: Each seller sets its own wage or price and raises it after selling out, lowers it otherwise. business: A business plans its hiring from its capital and invests when it sells out.
+- Decision-making: subsistence: A household decides how much of the good to want: its need plus a reserve, less what it holds, or, with a plan, its share of the period's plan. adjusting_prices: Each seller sets its own wage or price and raises it after selling out, lowers it otherwise. business: A business plans its hiring from its capital and invests when it sells out.
 - Learning: not modelled
 - Sensing: subsistence: Only the household's own properties and stock; it sees no prices and no other agent. issued_money: The policy sees every holder's money and the issuer's totals. recipe: Only the producer's own labour stock. adjusting_prices: With `link`, each household also knows the sellers it has a link entity to. Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price. business: A business sees its own capital, money and sales; a household sees only its own money. population: Each person's age and age row, and who lives in each household.
 - Prediction: not modelled
@@ -189,11 +189,11 @@ None beyond the manifest.
 - plan_period = null
 - plan_scale = null
 
-**Inputs.** Each household's need, hours and reserve properties, its stock of the good, and the names of the household type, labour resource and good. Optional `plan` names a required whole-number household property with the period's planned goods (in sub-units of `plan_scale`, whole, at least 1, 1 if absent), and `plan_period` (required with `plan`) the unit or period of the calendar it covers.
+**Inputs.** Each household's need, hours and reserve properties, its stock of the good, and the names of the household type, labour resource and good. Optional `plan` names a required whole-number household property with the period's planned goods (in sub-units of `plan_scale`, whole, at least 1, 1 if absent), and `plan_period` (required with `plan`) the unit or period of the calendar it covers. When the plan comes from `planned_spending`, `plan_scale` is 65536 times its `plan_unit`.
 
 **Outputs.** Labour added to each household each day, and the household's wanted, urgent and unmet properties; the good it eats is removed.
 
-**Constraints.** Without a plan a household eats no more than it holds, and nothing is created or destroyed except labour made and the good eaten. Labour and the good must be different resources. With a plan `reserve` must be 0. The plan is not neutral to the size of the good unit: the share of money spent is z^(alpha-1) with z in goods (docking protocol A11), so the unit of the good matters. The plan comes from `planned_spending`, which must run with the same period as `plan_period` and `at`: start, so the plan written on the period's first tick is the one read.
+**Constraints.** A household eats no more than it holds (with a plan, everything it holds), and nothing is created or destroyed except labour made and the good eaten. Labour and the good must be different resources. With a plan `reserve` must be 0. The plan is not neutral to the size of the good unit: the share of money spent is z^(alpha-1) with z in goods (docking protocol A11), so the unit of the good matters. The plan comes from `planned_spending`, which must run with the same period as `plan_period` and `at`: start, so the plan written on the period's first tick is the one read.
 
 **Information.** Only the household's own properties and stock; it sees no prices and no other agent.
 
