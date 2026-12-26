@@ -48,6 +48,7 @@ fn market() -> Module {
         conflicts: vec![],
         parameters: vec![whole("boost_pct"), whole("from_tick")],
         description: Description::default(),
+        repeatable: false,
         install: |setup| {
             let (Some(Value::Integer(boost)), Some(Value::Integer(from))) = (
                 setup.parameter("boost_pct").cloned(),

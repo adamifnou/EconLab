@@ -1,4 +1,4 @@
-use econlab_kernel::{EntityType, ValueType};
+use econlab_kernel::{EntityType, Value, ValueType};
 use econlab_model::{
     Category, Interface, Manifest, ManifestError, Model, Module, ModuleUse, Parameter, Setup,
 };
@@ -27,6 +27,7 @@ fn water() -> Interface {
 fn made(id: &str, version: u32, provides: &[Interface], requires: &[Interface]) -> Module {
     Module {
         description: Default::default(),
+        repeatable: false,
         version,
         provides: provides.to_vec(),
         requires: requires.to_vec(),
@@ -182,6 +183,7 @@ fn a_module_is_checked_version_then_interface_then_parameters_and_in_manifest_or
     };
     let faulty = Module {
         description: Default::default(),
+        repeatable: false,
         parameters: vec![needs_cap],
         ..made("faulty", 2, &[], &[grid(7)])
     };
@@ -219,6 +221,7 @@ fn a_module_is_checked_version_then_interface_then_parameters_and_in_manifest_or
 fn conflicting(id: &str, with: &[&str]) -> Module {
     Module {
         description: Default::default(),
+        repeatable: false,
         conflicts: with.iter().map(|id| id.to_string()).collect(),
         ..made(id, 1, &[], &[])
     }
@@ -289,6 +292,7 @@ fn two_listed_modules_may_not_conflict_whichever_declares_it() {
 fn using(id: &str, categories: &[Category]) -> Module {
     Module {
         description: Default::default(),
+        repeatable: false,
         categories: categories.to_vec(),
         ..made(id, 1, &[], &[])
     }
@@ -359,6 +363,7 @@ fn every_category_is_used_or_absent_but_not_both() {
 fn conflicts_come_after_module_checks_and_before_category_and_registration_checks() {
     let needs_cap = Module {
         description: Default::default(),
+        repeatable: false,
         parameters: vec![Parameter {
             name: "cap".to_string(),
             value_type: ValueType::Boolean,
@@ -420,4 +425,49 @@ fn conflicts_come_after_module_checks_and_before_category_and_registration_check
         run(&[], all(), duplicate_types()),
         Some(ManifestError::Registration(_))
     ));
+}
+
+#[test]
+fn a_repeatable_module_may_be_listed_again_and_each_entry_installs_with_its_own_parameters() {
+    fn install_named_by_n(setup: &mut Setup<'_>) -> Installed {
+        let Some(Value::Integer(n)) = setup.parameter("n").cloned() else {
+            return Err("n is not a whole number".into());
+        };
+        setup.add_process(common::process(
+            &format!("run{n}"),
+            "first",
+            "day",
+            0,
+            |_| Ok(()),
+        ));
+        Ok(())
+    }
+    let copier = Module {
+        repeatable: true,
+        parameters: vec![Parameter {
+            name: "n".to_string(),
+            value_type: ValueType::Integer {
+                min: None,
+                max: None,
+            },
+            default: None,
+            unit: None,
+            per_agent: false,
+        }],
+        ..module("copier", install_named_by_n)
+    };
+    let entry = |n: i64| ModuleUse {
+        id: "copier".to_string(),
+        version: 1,
+        parameters: vec![("n".to_string(), Value::Integer(n))],
+    };
+    let manifest = Manifest {
+        modules: vec![entry(1), entry(2)],
+        ..bare_manifest()
+    };
+
+    let model = Model::start(manifest, &[copier]).unwrap();
+
+    let names: Vec<String> = model.processes().into_iter().map(|(_, name)| name).collect();
+    assert_eq!(names, ["copier/run1", "copier/run2"]);
 }

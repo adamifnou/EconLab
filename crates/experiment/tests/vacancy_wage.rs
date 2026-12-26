@@ -34,6 +34,7 @@ fn demand() -> Module {
             per_agent: false,
         }],
         description: Description::default(),
+        repeatable: false,
         install: |setup| {
             let Some(Value::Integer(open_pct)) = setup.parameter("open_pct").cloned() else {
                 return Err("open_pct must be a whole number".into());

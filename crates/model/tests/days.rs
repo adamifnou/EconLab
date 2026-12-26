@@ -30,6 +30,7 @@ fn install_grower(setup: &mut Setup<'_>) -> Installed {
 fn model(fail_at: i64) -> Model {
     let grower = econlab_model::Module {
         description: Default::default(),
+        repeatable: false,
         parameters: vec![Parameter {
             name: "fail_at".to_string(),
             value_type: econlab_kernel::ValueType::Integer {

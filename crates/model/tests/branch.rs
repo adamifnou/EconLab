@@ -30,6 +30,7 @@ fn install_rain(setup: &mut Setup<'_>) -> Installed {
 fn catalogue() -> Vec<Module> {
     vec![Module {
         description: Default::default(),
+        repeatable: false,
         categories: vec![Category::ExternalSector],
         parameters: vec![Parameter {
             name: "max".to_string(),

@@ -36,6 +36,7 @@ fn property(name: &str, value_type: ValueType, default: Value, unit: Option<&str
 fn catalogue() -> Vec<Module> {
     vec![Module {
         description: Default::default(),
+        repeatable: false,
         parameters: vec![
             Parameter {
                 name: "flag".to_string(),
@@ -880,6 +881,7 @@ fn values_catalogue() -> Vec<Module> {
     });
     vec![Module {
         description: Default::default(),
+        repeatable: false,
         parameters,
         ..module("values", |setup| {
             let ids: Vec<econlab_kernel::EntityId> = setup.world().entity_ids().collect();
@@ -1189,6 +1191,7 @@ fn load_errors_keep_their_cause_and_say_it() {
 fn a_weekly_process_with_an_offset_runs_on_the_same_days_after_loading() {
     let weekly = || Module {
         description: Default::default(),
+        repeatable: false,
         parameters: vec![],
         ..module("weekly", |setup| {
             for (name, offset) in [("w0", 0), ("w3", 3), ("w6", 6)] {

@@ -29,6 +29,7 @@ fn stub(id: &str, category: Category, provides: Interface) -> Module {
         conflicts: vec![],
         parameters: vec![],
         description: Description::default(),
+        repeatable: false,
         install: |_| Ok(()),
     }
 }
@@ -45,6 +46,7 @@ fn day() -> Module {
         conflicts: vec![],
         parameters: vec![],
         description: Description::default(),
+        repeatable: false,
         install: |setup| {
             setup.add_process(Process {
                 name: "day".to_string(),

@@ -47,6 +47,7 @@ pub fn bare_manifest() -> Manifest {
 pub fn module(id: &str, install: fn(&mut Setup<'_>) -> Installed) -> Module {
     Module {
         description: Default::default(),
+        repeatable: false,
         id: id.to_string(),
         version: 1,
         categories: vec![],

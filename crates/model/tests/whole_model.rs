@@ -91,6 +91,7 @@ fn install_weather(setup: &mut Setup<'_>) -> Installed {
 fn catalogue() -> Vec<Module> {
     let grower = Module {
         description: Default::default(),
+        repeatable: false,
         categories: vec![Category::Production],
         provides: vec![grain_supply()],
         parameters: vec![Parameter {
@@ -107,18 +108,21 @@ fn catalogue() -> Vec<Module> {
     };
     let fertile = Module {
         description: Default::default(),
+        repeatable: false,
         categories: vec![Category::Production],
         provides: vec![grain_supply()],
         ..module("fertile", install_fertile)
     };
     let eater = Module {
         description: Default::default(),
+        repeatable: false,
         categories: vec![Category::Behavior],
         requires: vec![grain_supply()],
         ..module("eater", install_eater)
     };
     let weather = Module {
         description: Default::default(),
+        repeatable: false,
         categories: vec![Category::ExternalSector],
         ..module("weather", install_weather)
     };
