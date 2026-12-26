@@ -853,13 +853,17 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         };
     let sum = optional_text(setup, "shortfall_sum");
     if let Some(name) = &sum {
-        if period.is_none() {
+        let (Some(link), Some(_)) = (&link, period) else {
             return Err("parameter shortfall_sum needs the parameter search_period".into());
+        };
+        if shortfall.as_ref().is_none_or(|short| short == name) {
+            return Err(
+                "parameter shortfall_sum needs the parameter shortfall, and a different property"
+                    .into(),
+            );
         }
-        if let Some(link) = &link {
-            check::entity_type(setup.world(), link, &[name], &[name])
-                .map_err(|e| format!("parameter shortfall_sum: {e}"))?;
-        }
+        check::entity_type(setup.world(), link, &[name], &[name])
+            .map_err(|e| format!("parameter shortfall_sum: {e}"))?;
     } else if period.is_some() && quantity.is_some() {
         return Err(
             "parameter search_period with quantity_search_ppm needs the parameter shortfall_sum"
