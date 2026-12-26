@@ -16,7 +16,10 @@ test("catalogue() describes every module the examples use", async ({ page }) => 
   expect(ids.length).toBeGreaterThan(0);
   expect(new Set(ids).size).toBe(ids.length);
   for (const module of catalogue) {
-    expect(Object.keys(module).sort()).toEqual(
+    const { repeatable, ...kept } = module;
+    // Written only when true.
+    expect([undefined, true]).toContain(repeatable);
+    expect(Object.keys(kept).sort()).toEqual(
       ["categories", "conflicts", "description", "id", "parameters", "provides", "requires", "version"].sort(),
     );
     for (const field of ["inputs", "outputs", "constraints", "information", "randomness", "failure", "rule", "source"]) {
@@ -29,6 +32,7 @@ test("catalogue() describes every module the examples use", async ({ page }) => 
       expect([undefined, true]).toContain(per_agent);
     }
   }
+  expect(catalogue.find((module) => module.id === "snapshot").repeatable).toBe(true);
   for (const file of examples) {
     for (const used of JSON.parse(await example(file)).modules) {
       expect(ids).toContain(used.id);
