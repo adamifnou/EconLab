@@ -1,6 +1,6 @@
 # 77: Series read inside a period
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (the pre-registered statistics depend on these series)
 **Blocked by:** 39, 40
 **SRS:** 9.3
@@ -13,9 +13,9 @@ Ticket 67 reads the world once per period. Protocol A7 needs vacancies V_t after
 
 ## Acceptance criteria
 
-- [ ] V_t = Σ vacancies copied after the hire decision and before search; U_t^start = active workers with `employer` null at that moment. Example: 3 firms each open 1 vacancy and search fills 2. V_t = 3, but the month-end reading is 1.
-- [ ] `price` is copied before 39 runs on the first tick, so P5 (N6) compares the month-end price with it.
-- [ ] A test shows the values differ from the month-end reading when hiring happens.
+- [x] V_t = Σ vacancies copied after the hire decision and before search; U_t^start = active workers with `employer` null at that moment. Example: 3 firms each open 1 vacancy and search fills 2. V_t = 3, but the month-end reading is 1.
+- [x] `price` is copied before 39 runs on the first tick, so P5 (N6) compares the month-end price with it.
+- [x] A test shows the values differ from the month-end reading when hiring happens.
 
 ## Decisions
 
