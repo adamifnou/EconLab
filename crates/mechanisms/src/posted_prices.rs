@@ -43,7 +43,7 @@ pub(crate) fn module() -> Module {
         repeatable: false,
         install: |setup| {
             let (wage, price) = (whole(setup, "wage")?, whole(setup, "price")?);
-            install(setup, Price::Posted(wage), Price::Posted(price))
+            install(setup, Some(Price::Posted(wage)), Price::Posted(price))
         },
     }
 }

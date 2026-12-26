@@ -37,6 +37,8 @@ Add a new module, `planned_shopping`, that reuses `market.rs`'s sequential shopp
 
 ## Progress
 
+- [x] B1 Worked example: `planned_shopping` installs beside `employment` and `recipe`, reads but never writes `price`, no labour market (`Price::Read`, `install` with no `hire`).
+
 ## Comments
 
 The spike's generator is in `.scratch/validation/43-b2-attempt.patch` (apply to `tools/docking/lengnick/generate.ts` on branch `feature/43-lengnick-engine-inputs`). With `employment` dropped it installed and ran 63 ticks with money conserved, after adding a `consumption` phase, `random_need` as demand provider, household `wage` and firm `price` and `wage` with min 1. The economist found its `plan_scale` 1,000 times too large (65,536 × 1,000 where 65,536 is right for milli-goods).
