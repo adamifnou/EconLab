@@ -51,3 +51,5 @@ Without `plan`, `subsistence` is unchanged.
 - [x] 7. A village fed by planned_spending wants the plan, conserves goods and money and repeats by seed (protection; passed at once).
 - [x] 8. Descriptions and the guide state the plan rule, the stream, the refusals and the unit note.
 - [x] 9. The plan is kept in `fixed_plan` on the period's first tick; a change waits for the next period (user decision after review).
+- [x] 10. A `fixed_plan` naming the plan or a property the module sets is refused (review).
+- [x] Report: flagship with and without the plan, 20 seeds, 30 years: docs/research/2026-12-26-plan-village/README.md.

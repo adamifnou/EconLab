@@ -211,7 +211,7 @@ None beyond the manifest.
 
 **Randomness.** Uses one stream, `need`, with one draw for each household, so results do not depend on visiting order. With a plan it also uses the stream `plan`, as in subsistence.
 
-**Failure.** As subsistence: refuses to install on a missing type, resource or property, or if labour and good are the same resource, including the plan refusals: `plan` with a `reserve` other than 0 or without `plan_period` or `fixed_plan`, `plan_period`, `fixed_plan` or `plan_scale` without `plan`, or a `plan_period` that is not a unit or period of the calendar. Stops the run with an error on an overflow or an invalid draw range.
+**Failure.** As subsistence: refuses to install on a missing type, resource or property, or if labour and good are the same resource, including the plan refusals: `plan` with a `reserve` other than 0 or without `plan_period` or `fixed_plan`, a `fixed_plan` that is `plan` or a property the module sets (`wanted`, `urgent`, `unmet` or `need_today`), `plan_period`, `fixed_plan` or `plan_scale` without `plan`, or a `plan_period` that is not a unit or period of the calendar. Stops the run with an error on an overflow or an invalid draw range.
 
 **Rule.** Each day a household's need is its normal need plus a random whole number from minus to plus its variation, clipped at 0; it then works and eats as in subsistence, so demand moves with the shock. With a plan it wants its share of the plan as in subsistence, whatever the shock, and eats everything it holds.
 

@@ -33,7 +33,7 @@ pub(crate) fn module() -> Module {
             constraints: "A household eats no more than it holds (with a plan, everything it holds), and nothing is created or destroyed except labour made and the good eaten. Labour and the good must be different resources. With a plan `reserve` must be 0. The plan is not neutral to the size of the good unit: the share of money spent is z^(alpha-1) with z in goods (docking protocol A11), so the unit of the good matters. The plan comes from `planned_spending`, which should run with the same period as `plan_period` and `at`: start, so the plan written on the period's first tick is the one copied; with `at`: end the plan uses money one tick earlier, and the first period splits the starting value of `fixed_plan` (nothing if 0). A household created mid-period wants from the value its `fixed_plan` was created with, so nothing if 0.".to_string(),
             information: "Only the household's own properties and stock; it sees no prices and no other agent.".to_string(),
             randomness: "Without a plan it draws nothing. With a plan it uses one stream, `plan`, with one draw for each household on the period's first tick, which fixes which days get the extra unit.".to_string(),
-            failure: "Refuses to install if a type or resource is missing, lacks a needed property, or labour and good are the same resource. Also refuses `plan` with a `reserve` other than 0 or without `plan_period` or `fixed_plan`, `plan_period`, `fixed_plan` or `plan_scale` without `plan`, and a `plan_period` that is not a unit or period of the calendar. Stops the run with an error if an amount overflows.".to_string(),
+            failure: "Refuses to install if a type or resource is missing, lacks a needed property, or labour and good are the same resource. Also refuses `plan` with a `reserve` other than 0 or without `plan_period` or `fixed_plan`, a `fixed_plan` that is `plan` or a property the module sets (`wanted`, `urgent`, `unmet`, or the need property), `plan_period`, `fixed_plan` or `plan_scale` without `plan`, and a `plan_period` that is not a unit or period of the calendar. Stops the run with an error if an amount overflows.".to_string(),
             rule: "Each day a household supplies its hours of labour, wants the need it lacks in stock plus a reserve (urgent is the need alone), and later eats as much of the good as it holds up to its need, recording what stays unmet. With a plan, `wanted` is instead the day's share of the period's plan c, copied into `fixed_plan` on the period's first tick so a change waits for the next period, over T ticks with scale S: floor((c(d+1)+u)/(T S)) - floor((cd+u)/(T S)) on day d from 0, u a draw from 0 to T S - 1 made on the period's first tick; what it holds is not subtracted and need does not cap it. Urgent is then the need it lacks, at most the want, never below 0. It eats everything it holds, and unmet is the need not eaten, never below 0.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
@@ -109,6 +109,14 @@ pub(crate) fn install(setup: &mut Setup<'_>, today: &'static str) -> Result<(), 
     }
     used.extend(plan.as_deref());
     used.extend(fixed.as_deref());
+    if let Some(fixed) = &fixed
+        && (plan.as_ref() == Some(fixed) || set.contains(&fixed.as_str()))
+    {
+        return Err(format!(
+            "parameter fixed_plan names the property {fixed}, which the module uses for something else"
+        )
+        .into());
+    }
     set.extend(fixed.as_deref());
     check::entity_type(world, &household, &used, &set)?;
     check::resource(world, &labour)?;
