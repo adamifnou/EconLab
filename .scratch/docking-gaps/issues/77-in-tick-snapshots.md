@@ -30,3 +30,4 @@ Ticket 67 reads the world once per period. Protocol A7 needs vacancies V_t after
 - G2: `snapshot` (repeatable, no category) copies `from` into `to` for every active entity of `type` on each period's first tick, in phase `planning`; `at` must be `start`.
 - G3: acceptance example (3 vacancies opened, 2 filled): snapshots between the hire decision and search give V_t = 3 and U_t^start = 2 against month-end 1 and 0; passed at once (G2 is general), kept as protection.
 - G4: a snapshot listed before `inventory_pricing` keeps the pre-decision price (passed at once); install refuses a `to` that cannot hold every value of `from`.
+- G5: refusals (holding, `at`, duplicate target) and checkpoint survival; all passed at once, kept as protection.

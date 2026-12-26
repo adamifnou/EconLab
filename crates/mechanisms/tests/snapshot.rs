@@ -5,10 +5,10 @@ use econlab_mechanisms::catalogue;
 use econlab_model::{EntityGroup, Manifest, Model, Module, ModuleUse};
 
 mod common;
-use common::number;
 use common::population::id;
 use common::pricing::{Firm, world_with_workers};
 use common::search::snapshot_world;
+use common::{number, observe};
 
 /// Each day, after `planning`, sets firm 1's price to 7 times the tick number.
 fn reprice() -> Module {
@@ -213,4 +213,89 @@ fn it_refuses_a_target_of_another_value_type_than_its_source() {
         manifest.modules[0].parameters[2].1 = Value::String("flag".to_string());
     });
     assert!(message.contains("flag"), "{message}");
+}
+
+/// `snapshot_world` copying firm `from` into `to` instead, after `change`; whether it starts.
+fn start_copying(from: &str, to: &str, change: impl FnOnce(&mut Manifest)) -> Result<(), String> {
+    let mut manifest = snapshot_world();
+    change(&mut manifest);
+    manifest.modules[0].parameters[1].1 = Value::String(from.to_string());
+    manifest.modules[0].parameters[2].1 = Value::String(to.to_string());
+    Model::start(manifest, &catalogue())
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+/// `wage` holds whole numbers from 0, `price` and `price_start` any whole number, and `opt` is a
+/// whole number that may be null.
+fn with_optional(manifest: &mut Manifest) {
+    property(manifest, "firm", "price", "opt");
+    manifest.entity_types[0]
+        .properties
+        .last_mut()
+        .unwrap()
+        .optional = true;
+}
+
+#[test]
+fn it_refuses_a_target_that_cannot_hold_every_value_of_its_source_and_accepts_a_wider_one() {
+    let narrower = start_copying("price", "wage", |_| {}).unwrap_err();
+    assert!(narrower.contains("wage"), "{narrower}");
+    let required = start_copying("opt", "price_start", with_optional).unwrap_err();
+    assert!(required.contains("price_start"), "{required}");
+
+    assert_eq!(start_copying("wage", "price_start", |_| {}), Ok(()));
+    assert_eq!(start_copying("price", "opt", with_optional), Ok(()));
+}
+
+#[test]
+fn it_refuses_at_null_at_end_and_no_at() {
+    for at in [Value::Null, Value::String("end".to_string())] {
+        let message = refusal(|manifest| manifest.modules[0].parameters[4].1 = at.clone());
+        assert!(!message.is_empty(), "{at:?}");
+    }
+    let message = refusal(|manifest| {
+        manifest.modules[0].parameters.pop();
+    });
+    assert!(!message.is_empty());
+}
+
+#[test]
+fn two_entries_copying_into_the_same_property_of_a_type_are_refused() {
+    let message = refusal(|manifest| {
+        let again = manifest.modules[0].clone();
+        manifest.modules.push(again);
+    });
+    assert!(message.contains("price_start"), "{message}");
+}
+
+/// A run saved in the middle of a month keeps its copies and copies again on the next month's
+/// first tick, as an uninterrupted run does.
+#[test]
+fn a_saved_run_keeps_its_copies_and_copies_again_when_the_next_month_starts() {
+    let mut manifest = snapshot_world();
+    manifest.modules.push(common::uses("reprice"));
+    let mut modules = catalogue();
+    modules.push(reprice());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    assert_eq!(model.step_days(10).1, None);
+    assert_eq!(price_start(&model), Value::Integer(5));
+
+    let mut loaded = Model::load(&model.save().unwrap(), &modules).unwrap();
+    assert_eq!(price_start(&loaded), Value::Integer(5), "kept by the save");
+
+    assert_eq!(loaded.step_days(11).1, None);
+    assert_eq!(
+        price_start(&loaded),
+        Value::Integer(5),
+        "kept to month's end"
+    );
+    assert_eq!(loaded.step_days(1).1, None);
+    assert_eq!(
+        price_start(&loaded),
+        Value::Integer(7 * 21),
+        "copied again on month 2's first tick"
+    );
+    assert_eq!(model.step_days(12).1, None);
+    assert_eq!(observe(&loaded), observe(&model));
 }
