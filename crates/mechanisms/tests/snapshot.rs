@@ -2,10 +2,12 @@
 
 use econlab_kernel::Value;
 use econlab_mechanisms::catalogue;
-use econlab_model::{Model, Module};
+use econlab_model::{EntityGroup, Manifest, Model, Module, ModuleUse};
 
 mod common;
+use common::number;
 use common::population::id;
+use common::pricing::{Firm, world_with_workers};
 use common::search::snapshot_world;
 
 /// Each day, after `planning`, sets firm 1's price to 7 times the tick number.
@@ -47,4 +49,99 @@ fn snapshot_copies_a_property_on_each_periods_first_tick_and_keeps_it_for_the_pe
     assert_eq!(price_start(&model), Value::Integer(7 * 21));
     assert_eq!(model.step_days(20).1, None);
     assert_eq!(price_start(&model), Value::Integer(7 * 21));
+}
+
+/// A copy of the first property of `entity_type` under another name and the given type.
+fn property(manifest: &mut Manifest, entity_type: &str, like: &str, name: &str) {
+    let kind = manifest
+        .entity_types
+        .iter_mut()
+        .find(|t| t.name == entity_type)
+        .unwrap();
+    let mut copy = kind
+        .properties
+        .iter()
+        .find(|p| p.name == like)
+        .unwrap()
+        .clone();
+    copy.name = name.to_string();
+    kind.properties.push(copy);
+}
+
+fn copying(entity_type: &str, from: &str, to: &str) -> ModuleUse {
+    let mut used = common::uses("snapshot");
+    used.parameters = [
+        ("type", entity_type),
+        ("from", from),
+        ("to", to),
+        ("every", "month"),
+        ("at", "start"),
+    ]
+    .map(|(name, value)| (name.to_string(), Value::String(value.to_string())))
+    .to_vec();
+    used
+}
+
+/// Firms 0, 1 and 2 each hold too little bread, so each opens 1 vacancy; worker 3 already works
+/// for firm 0 and workers 4 and 5 have no job. Search fills two of the three vacancies. The
+/// snapshots sit between the hire decision and search, so they show three vacancies and two
+/// jobless workers where the month's end shows one and none.
+#[test]
+fn snapshots_between_the_hire_decision_and_search_show_what_search_then_changes() {
+    let firm = Firm {
+        inventory: 24,
+        price: 115,
+    };
+    let mut manifest = world_with_workers(&[firm.clone(), firm.clone(), firm], &[0]);
+    for _ in 0..2 {
+        manifest.initial.push(EntityGroup {
+            entity_type: "worker".to_string(),
+            count: 1,
+            values: vec![("hours".to_string(), Value::Integer(8).into())],
+            stocks: vec![],
+        });
+    }
+    property(&mut manifest, "firm", "vacancies", "vacancies_seen");
+    property(&mut manifest, "worker", "employer", "employer_seen");
+    property(&mut manifest, "worker", "hours", "reservation_wage");
+    let mut search = common::uses("job_search");
+    search.parameters = [
+        ("worker", "worker"),
+        ("firm", "firm"),
+        ("every", "month"),
+        ("at", "start"),
+    ]
+    .map(|(name, value)| (name.to_string(), Value::String(value.to_string())))
+    .to_vec();
+    search
+        .parameters
+        .push(("sample".to_string(), Value::Integer(3)));
+    manifest.modules.extend([
+        copying("firm", "vacancies", "vacancies_seen"),
+        copying("worker", "employer", "employer_seen"),
+        search,
+    ]);
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+
+    assert_eq!(model.step_days(21).1, None);
+
+    let world = model.world();
+    let sum = |name: &str| {
+        (0..3)
+            .map(|firm| number(world, id(firm), name))
+            .sum::<i64>()
+    };
+    assert_eq!(sum("vacancies_seen"), 3);
+    assert_eq!(sum("vacancies"), 1);
+    let null_count = |name: &str| {
+        (3..6)
+            .filter(|worker| world.property(id(*worker), name).unwrap() == Value::Null)
+            .count()
+    };
+    assert_eq!(null_count("employer_seen"), 2);
+    assert_eq!(null_count("employer"), 0);
+    assert_eq!(
+        world.property(id(3), "employer_seen").unwrap(),
+        Value::Reference(id(0))
+    );
 }
