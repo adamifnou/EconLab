@@ -199,6 +199,49 @@ fn subsistence_refuses_a_plan_with_a_reserve_or_without_its_period_and_the_optio
             &["nosuch"],
         ),
         (
+            "a fixed_plan that is the plan property",
+            Box::new(|m| {
+                set_parameter(m, "subsistence", "fixed_plan", Value::String("plan".into()))
+            }),
+            &["fixed_plan", "plan"],
+        ),
+        (
+            "a fixed_plan that is the wanted property",
+            Box::new(|m| {
+                set_parameter(
+                    m,
+                    "subsistence",
+                    "fixed_plan",
+                    Value::String("wanted".into()),
+                )
+            }),
+            &["fixed_plan", "wanted"],
+        ),
+        (
+            "a fixed_plan that is the urgent property",
+            Box::new(|m| {
+                set_parameter(
+                    m,
+                    "subsistence",
+                    "fixed_plan",
+                    Value::String("urgent".into()),
+                )
+            }),
+            &["fixed_plan", "urgent"],
+        ),
+        (
+            "a fixed_plan that is the unmet property",
+            Box::new(|m| {
+                set_parameter(
+                    m,
+                    "subsistence",
+                    "fixed_plan",
+                    Value::String("unmet".into()),
+                )
+            }),
+            &["fixed_plan", "unmet"],
+        ),
+        (
             "plan_scale without plan",
             Box::new(|m| {
                 without_parameter(m, "plan");
@@ -500,4 +543,25 @@ fn the_plan_is_copied_into_fixed_plan_on_the_periods_first_tick_and_a_change_wai
     assert_eq!(model.step_days(1).1, None);
     assert_eq!(whole_of(&model, household, "fixed_plan"), 63);
     assert_eq!(whole_of(&model, household, "wanted"), 3);
+}
+
+#[test]
+fn random_need_refuses_a_fixed_plan_that_is_its_need_today_property() {
+    let mut manifest = random_planned_village(1, 0, 42);
+    set_parameter(
+        &mut manifest,
+        "random_need",
+        "fixed_plan",
+        Value::String("need_today".into()),
+    );
+    match Model::start(manifest, &catalogue()) {
+        Err(ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "random_need");
+            assert!(
+                reason.contains("fixed_plan") && reason.contains("need_today"),
+                "{reason}"
+            );
+        }
+        other => panic!("expected an install refusal, got {:?}", other.err()),
+    }
 }
