@@ -2,7 +2,7 @@
 
 use econlab_kernel::{Period, Value};
 use econlab_mechanisms::catalogue;
-use econlab_model::{Manifest, Model};
+use econlab_model::{Manifest, ManifestError, Model};
 
 mod common;
 use common::expectations::{whole, whole_of};
@@ -127,5 +127,90 @@ fn with_a_plan_the_household_eats_everything_it_holds_and_unmet_is_the_need_not_
         assert_eq!(model.step_days(1).1, None, "{case}");
         assert_eq!(model.world().stock(household, "bread"), Ok(0), "{case}");
         assert_eq!(whole_of(&model, household, "unmet"), unmet, "{case}");
+    }
+}
+
+/// Why `subsistence` refuses the planned village after `change`, or `None` if it starts.
+fn refused_reason(change: impl FnOnce(&mut Manifest)) -> Option<String> {
+    let mut manifest = planned_village(1, 0, 63);
+    change(&mut manifest);
+    match Model::start(manifest, &catalogue()) {
+        Ok(_) => None,
+        Err(ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "subsistence", "{reason}");
+            Some(reason)
+        }
+        Err(other) => panic!("expected an install refusal, got {other:?}"),
+    }
+}
+
+/// Drops one parameter of `subsistence`.
+fn without_parameter(manifest: &mut Manifest, name: &str) {
+    let module = manifest
+        .modules
+        .iter_mut()
+        .find(|module| module.id == "subsistence")
+        .unwrap();
+    module.parameters.retain(|(declared, _)| declared != name);
+}
+
+#[test]
+fn subsistence_refuses_a_plan_with_a_reserve_or_without_its_period_and_the_options_without_a_plan()
+{
+    // (case, change, words the refusal must name)
+    type Change = Box<dyn Fn(&mut Manifest)>;
+    let cases: Vec<(&str, Change, &[&str])> = vec![
+        (
+            "a reserve above 0",
+            Box::new(|m| set_parameter(m, "subsistence", "reserve", Value::Integer(2))),
+            &["plan", "reserve"],
+        ),
+        (
+            "a per-household reserve",
+            Box::new(|m| set_parameter(m, "subsistence", "reserve", Value::String("hours".into()))),
+            &["plan", "reserve"],
+        ),
+        (
+            "no plan_period",
+            Box::new(|m| without_parameter(m, "plan_period")),
+            &["plan_period"],
+        ),
+        (
+            "a plan_period not in the calendar",
+            Box::new(|m| {
+                set_parameter(
+                    m,
+                    "subsistence",
+                    "plan_period",
+                    Value::String("decade".into()),
+                )
+            }),
+            &["plan_period", "decade"],
+        ),
+        (
+            "a plan the household lacks",
+            Box::new(|m| set_parameter(m, "subsistence", "plan", Value::String("nosuch".into()))),
+            &["nosuch"],
+        ),
+        (
+            "plan_scale without plan",
+            Box::new(|m| {
+                without_parameter(m, "plan");
+                without_parameter(m, "plan_period");
+                set_parameter(m, "subsistence", "plan_scale", Value::Integer(1000));
+            }),
+            &["plan_scale", "plan"],
+        ),
+        (
+            "plan_period without plan",
+            Box::new(|m| without_parameter(m, "plan")),
+            &["plan_period", "plan"],
+        ),
+    ];
+    for (case, change, words) in cases {
+        let reason = refused_reason(change).unwrap_or_else(|| panic!("{case}: not refused"));
+        for word in words {
+            assert!(reason.contains(word), "{case}: {reason:?} lacks {word:?}");
+        }
     }
 }
