@@ -214,3 +214,50 @@ fn subsistence_refuses_a_plan_with_a_reserve_or_without_its_period_and_the_optio
         }
     }
 }
+
+/// `planned_village` with `random_need` (variation 3) in place of `subsistence`.
+fn random_planned_village(need: i64, bread: i64, plan: i64) -> Manifest {
+    let mut manifest = planned_village(need, bread, plan);
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|used| used.id == "subsistence")
+        .unwrap();
+    used.id = "random_need".to_string();
+    used.version = 1;
+    set_parameter(&mut manifest, "random_need", "variation", Value::Integer(3));
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "household")
+        .unwrap()
+        .properties
+        .push(whole("need_today", None));
+    manifest
+}
+
+#[test]
+fn random_need_with_a_plan_wants_from_the_plan_eats_all_it_holds_and_refuses_a_reserve() {
+    let mut model = Model::start(random_planned_village(1, 10, 42), &catalogue()).unwrap();
+    let household = model.world().entity_ids().next().unwrap();
+    assert_eq!(model.step_days(1).1, None);
+    // Holding 10 with a need of 1 to 4: it still wants 2, and it ate all 10 it held.
+    assert_eq!(model.world().stock(household, "bread"), Ok(0));
+    for tick in 1..=21 {
+        assert_eq!(whole_of(&model, household, "wanted"), 2, "tick {tick}");
+        assert_eq!(model.step_days(1).1, None);
+    }
+
+    let mut manifest = random_planned_village(5, 0, 42);
+    set_parameter(&mut manifest, "random_need", "reserve", Value::Integer(2));
+    match Model::start(manifest, &catalogue()) {
+        Err(ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "random_need");
+            assert!(
+                reason.contains("plan") && reason.contains("reserve"),
+                "{reason}"
+            );
+        }
+        other => panic!("expected an install refusal, got {:?}", other.err()),
+    }
+}
