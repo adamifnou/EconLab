@@ -185,6 +185,9 @@ None beyond the manifest.
 - labour = labour
 - good = bread
 - reserve = 0
+- plan = null
+- plan_period = null
+- plan_scale = null
 
 **Inputs.** Each household's need, hours and reserve properties, its stock of the good, and the names of the household type, labour resource and good.
 

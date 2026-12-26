@@ -9,7 +9,7 @@ use crate::{
     Failure, OVERFLOW, Setting, active, check, commit, daily, integer,
     maths::chance,
     optional_text, set_whole, setting,
-    share::{split, sum},
+    share::{plan_draws, planned_today, split, sum},
     text,
 };
 
@@ -82,23 +82,18 @@ pub(crate) struct Sequence {
 }
 
 impl Sequence {
-    /// The whole goods buyer `id` plans for this tick: day d of the period gets
-    /// floor((c(d+1)+u)/(T S)) - floor((cd+u)/(T S)) of the plan c, u drawn once a period.
+    /// The whole goods buyer `id` plans for this tick.
     fn today(&self, tick: &Tick<'_>, id: EntityId) -> Result<i64, Failure> {
-        let day = (tick.number() - 1) % self.ticks;
-        let width = i128::from(self.ticks) * i128::from(self.scale);
-        let u = tick
-            .random_at("plan", tick.number() - day)
-            .for_entity(id)
-            .between(0, i64::try_from(width - 1)?)?;
-        let (c, d, u) = (
-            i128::from(integer(tick, id, &self.plan)?),
-            i128::from(day),
-            i128::from(u),
-        );
-        Ok(i64::try_from(
-            ((c * (d + 1) + u) / width) - ((c * d + u) / width),
-        )?)
+        let draws = plan_draws(tick, self.ticks);
+        planned_today(
+            tick,
+            &draws,
+            tick.number(),
+            id,
+            &self.plan,
+            self.ticks,
+            self.scale,
+        )
     }
 }
 

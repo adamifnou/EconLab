@@ -1,11 +1,13 @@
 //! Households work, decide how much they want, and eat.
 
-use econlab_kernel::Tick;
-use econlab_model::{Category, Concept, Description, Module, Setup};
+use econlab_kernel::{Tick, Value};
+use econlab_model::{Category, Concept, Description, Module, Parameter, Setup};
 
 use crate::{
-    Failure, OVERFLOW, Setting, active, check, commit, daily, integer, interface, per_agent,
-    set_whole, setting, text, text_parameter, whole_parameter,
+    Failure, OVERFLOW, Setting, active, check, commit, daily, integer, interface, optional_text,
+    optional_text_parameter, per_agent, set_whole, setting,
+    share::{plan_draws, planned_today},
+    text, text_parameter, whole_parameter,
 };
 
 pub(crate) fn module() -> Module {
@@ -21,7 +23,10 @@ pub(crate) fn module() -> Module {
             text_parameter("labour"),
             text_parameter("good"),
             per_agent(whole_parameter("reserve", 0, Some(0))),
-        ],
+        ]
+        .into_iter()
+        .chain(plan_parameters())
+        .collect(),
         description: Description {
             inputs: "Each household's need, hours and reserve properties, its stock of the good, and the names of the household type, labour resource and good.".to_string(),
             outputs: "Labour added to each household each day, and the household's wanted, urgent and unmet properties; the good it eats is removed.".to_string(),
@@ -40,6 +45,19 @@ pub(crate) fn module() -> Module {
     }
 }
 
+/// The optional parameters that make a household want its share of a plan instead.
+pub(crate) fn plan_parameters() -> [Parameter; 3] {
+    [
+        optional_text_parameter("plan"),
+        optional_text_parameter("plan_period"),
+        // Left null unless set, so the manifests of models without a plan do not change.
+        Parameter {
+            default: Some(Value::Null),
+            ..whole_parameter("plan_scale", 1, None)
+        },
+    ]
+}
+
 /// Installs working and eating on the whole-number property `need`, which holds the need each
 /// household is to meet today: its own `need`, or one another module sets earlier in the day.
 pub(crate) fn install(setup: &mut Setup<'_>, today: &'static str) -> Result<(), Failure> {
@@ -48,6 +66,23 @@ pub(crate) fn install(setup: &mut Setup<'_>, today: &'static str) -> Result<(), 
     let labour = text(setup, "labour")?;
     let good = text(setup, "good")?;
     let reserve = setting(setup, "reserve", &household)?;
+    let plan = optional_text(setup, "plan");
+    let every = optional_text(setup, "plan_period");
+    let scale = match setup.parameter("plan_scale") {
+        Some(Value::Integer(scale)) => *scale,
+        _ => 1,
+    };
+    let planned = match (&plan, &every) {
+        (Some(_), Some(every)) => Some(setup.ticks(every).filter(|ticks| *ticks > 0).ok_or_else(
+            || format!("parameter plan_period {every} is not a unit or period of the calendar"),
+        )?),
+        (Some(_), None) => return Err("parameter plan needs the parameter plan_period".into()),
+        (None, _) => None,
+    };
+    if let Some(ticks) = planned {
+        ticks.checked_mul(u64::try_from(scale)?).ok_or(OVERFLOW)?;
+        setup.declare_events(&["plan"]);
+    }
     let world = setup.world();
     let mut used = vec!["need", "hours", "wanted", "urgent", "unmet"];
     let mut set = vec!["wanted", "urgent", "unmet"];
@@ -56,11 +91,19 @@ pub(crate) fn install(setup: &mut Setup<'_>, today: &'static str) -> Result<(), 
         used.push(today);
         set.push(today);
     }
+    used.extend(plan.as_deref());
     check::entity_type(world, &household, &used, &set)?;
     check::resource(world, &labour)?;
     check::resource(world, &good)?;
     check::different("resource", ("labour", &labour), ("good", &good))?;
     let (h, g) = (household.clone(), good.clone());
+    if let (Some(plan), Some(ticks)) = (plan, planned) {
+        let household = household.clone();
+        // After every planning process, so the plan written on the period's first tick is read.
+        setup.add_process(daily("plan", "production", move |tick| {
+            want_plan(tick, &household, &plan, ticks, scale)
+        }));
+    }
     setup.add_process(daily("work", "planning", move |tick| {
         work(tick, &household, &labour, &good, &reserve, today)
     }));
@@ -94,6 +137,24 @@ fn work(
         }
         set_whole(&mut tx, id, "wanted", wanted)?;
         set_whole(&mut tx, id, "urgent", urgent)?;
+    }
+    commit(tx)
+}
+
+/// Sets `wanted` to the day's share of the plan; what is held does not reduce it.
+fn want_plan(
+    tick: &mut Tick<'_>,
+    household: &str,
+    plan: &str,
+    ticks: u64,
+    scale: i64,
+) -> Result<(), Failure> {
+    let draws = plan_draws(tick, ticks);
+    let number = tick.number();
+    let mut tx = tick.begin("plan", None, &[], &[])?;
+    for id in active(&tx, household) {
+        let wanted = planned_today(&tx, &draws, number, id, plan, ticks, scale)?;
+        set_whole(&mut tx, id, "wanted", wanted)?;
     }
     commit(tx)
 }

@@ -1,6 +1,8 @@
 //! Sharing an amount by chance, for the allocation modules (a shortage) and `issued_money`.
 
-use crate::{Failure, OVERFLOW};
+use econlab_kernel::{EntityId, Random, Tick, World};
+
+use crate::{Failure, OVERFLOW, integer};
 
 pub(crate) fn sum(amounts: &[i64]) -> Result<i64, Failure> {
     amounts
@@ -24,4 +26,35 @@ pub(crate) fn split(wants: &[i64], available: i64, u: i64) -> Vec<i64> {
             i64::try_from(after - before).expect("a share is at most `available`")
         })
         .collect()
+}
+
+/// The stream of the `plan` draws for the period of `ticks` ticks that `tick` is in, keyed by its
+/// first tick, so one draw is made per household per period.
+pub(crate) fn plan_draws(tick: &Tick<'_>, ticks: u64) -> Random {
+    tick.random_at("plan", tick.number() - (tick.number() - 1) % ticks)
+}
+
+/// The whole goods household `id` plans for tick `number` from the plan property `plan`, in
+/// sub-units of `scale` per good, over a period of `ticks` ticks: day d of the period gets
+/// floor((c(d+1)+u)/(T S)) - floor((cd+u)/(T S)) of the plan c, u drawn once a period.
+pub(crate) fn planned_today(
+    world: &World,
+    draws: &Random,
+    number: u64,
+    id: EntityId,
+    plan: &str,
+    ticks: u64,
+    scale: i64,
+) -> Result<i64, Failure> {
+    let day = (number - 1) % ticks;
+    let width = i128::from(ticks) * i128::from(scale);
+    let u = draws.for_entity(id).between(0, i64::try_from(width - 1)?)?;
+    let (c, d, u) = (
+        i128::from(integer(world, id, plan)?),
+        i128::from(day),
+        i128::from(u),
+    );
+    Ok(i64::try_from(
+        ((c * (d + 1) + u) / width) - ((c * d + u) / width),
+    )?)
 }

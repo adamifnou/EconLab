@@ -40,3 +40,5 @@ Without `plan`, `subsistence` is unchanged.
 4. The user (2026-12-26): `random_need`, which shares the install with `subsistence` and drives the flagship model, gets the same `plan` option.
 
 ## Progress
+
+- [x] 1. With `plan`, each tick wants its share of the period's plan, whatever is held (shared `share::planned_today`, also used by 63's market).
