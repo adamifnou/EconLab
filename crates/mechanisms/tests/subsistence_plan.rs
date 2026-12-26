@@ -86,3 +86,32 @@ fn a_plan_of_43_wants_2_or_3_a_tick_summing_to_43_with_the_extra_unit_on_varying
         );
     }
 }
+
+#[test]
+fn a_plan_of_63_wants_3_a_tick_whatever_the_need_and_urgent_is_the_unheld_need_capped_by_the_want()
+{
+    // (need, held, plan, wanted, urgent) on the first tick of a 21-tick month.
+    let cases = [
+        (1, 0, 63, 3, 1), // the need, not the want of 3
+        (5, 0, 21, 1, 1), // capped by the want of 1
+        (5, 0, 63, 3, 3), // capped by the want of 3
+        (3, 2, 63, 3, 1), // need less held
+        (1, 1, 63, 3, 0), // holding the need
+        (1, 4, 63, 3, 0), // holding more than the need: never below 0
+    ];
+    for (need, held, plan, wanted, urgent) in cases {
+        let mut model = Model::start(planned_village(need, held, plan), &catalogue()).unwrap();
+        let household = model.world().entity_ids().next().unwrap();
+        let case = format!("need {need} held {held} plan {plan}");
+        assert_eq!(model.step_days(1).1, None, "{case}");
+        assert_eq!(whole_of(&model, household, "wanted"), wanted, "{case}");
+        assert_eq!(whole_of(&model, household, "urgent"), urgent, "{case}");
+    }
+    // A plan of 63 wants 3 on every tick of the month, with a need of 1.
+    let mut model = Model::start(planned_village(1, 0, 63), &catalogue()).unwrap();
+    let household = model.world().entity_ids().next().unwrap();
+    for tick in 1..=21 {
+        assert_eq!(model.step_days(1).1, None);
+        assert_eq!(whole_of(&model, household, "wanted"), 3, "tick {tick}");
+    }
+}
