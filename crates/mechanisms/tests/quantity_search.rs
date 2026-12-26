@@ -957,3 +957,64 @@ fn with_quantity_search_at_250000_ppm_a_quarter_of_households_drop_a_seller_each
         "{dropped} of 400 households dropped a seller"
     );
 }
+
+/// A test module that closes bakery 1 on tick 10, before the markets.
+fn closing_bakery_1_on_tick_10() -> econlab_model::Module {
+    common::module("close_on_tick_10", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("close_on_tick_10", "demographics", |tick| {
+            if tick.number() == 10 {
+                let mut tx = tick.begin("close_on_tick_10", None, &[], &[])?;
+                tx.set_status(common::population::id(1), econlab_kernel::Status::Inactive)?;
+                common::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn a_link_reused_by_the_daily_top_up_starts_its_shortfall_sum_at_0() {
+    // One household knows bakeries 1 and 2, which have no bread, so whichever it visits falls
+    // short by 1; bakeries 3 and 4 have bread. Bakery 1 closes on tick 10 and the top-up
+    // rewrites its link to bakery 3 or 4, which cannot fall short: the sum must then be 0, not
+    // what bakery 1 fell short before. Quantity search is off.
+    let mut manifest = monthly_search(1, [0, 0, 100, 100], 0, 0);
+    manifest.modules.push(common::uses("close_on_tick_10"));
+    let mut modules = market_modules();
+    modules.push(closing_bakery_1_on_tick_10());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let sums = |model: &mut Model| -> Vec<(Value, Value)> {
+        let world = model.world();
+        common::of_type(world, "link")
+            .into_iter()
+            .map(|link| {
+                (
+                    world.property(link, "seller").unwrap(),
+                    world.property(link, "total").unwrap(),
+                )
+            })
+            .collect()
+    };
+    let seller = |at| Value::Reference(common::population::id(at));
+    model.step_days(9);
+    let before = sums(&mut model);
+    assert_eq!(before[0].0, seller(1));
+    assert!(
+        matches!(before[0].1, Value::Integer(n) if n > 0),
+        "the closing bakery fell short before tick 10: {before:?}"
+    );
+    for tick in 10..=21 {
+        model.step().unwrap();
+        let link = &sums(&mut model)[0];
+        assert!(
+            link.0 == seller(3) || link.0 == seller(4),
+            "tick {tick}: {link:?}"
+        );
+        assert_eq!(
+            link.1,
+            Value::Integer(0),
+            "tick {tick}: the new seller's sum"
+        );
+    }
+}
