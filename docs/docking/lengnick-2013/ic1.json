@@ -1,0 +1,638 @@
+{
+  "format": 1,
+  "name": "lengnick 2013 ic1",
+  "version": 1,
+  "engine": "0.1.0",
+  "modules": [],
+  "absent": [
+    "Behavior",
+    "Information",
+    "Demographics",
+    "Production",
+    "Allocation",
+    "Finance",
+    "Ownership",
+    "Institutions",
+    "ExternalSector"
+  ],
+  "entity_types": [
+    {
+      "name": "household",
+      "version": 1,
+      "properties": [
+        {
+          "name": "money",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "reservation_wage",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "jobless",
+          "value_type": "Boolean",
+          "optional": false,
+          "default": {
+            "Boolean": false
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "employer",
+          "value_type": "Reference",
+          "optional": true,
+          "default": "Null",
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    },
+    {
+      "name": "firm",
+      "version": 1,
+      "properties": [
+        {
+          "name": "money",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "wage",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "price",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "d_old",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "employees",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    },
+    {
+      "name": "link",
+      "version": 1,
+      "properties": [
+        {
+          "name": "buyer",
+          "value_type": "Reference",
+          "optional": true,
+          "default": "Null",
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "seller",
+          "value_type": "Reference",
+          "optional": true,
+          "default": "Null",
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "name": "good",
+      "unit": "milli-good",
+      "nature": "Consumable",
+      "storable": true,
+      "transformable": true,
+      "transferable": true,
+      "location_dependent": false
+    }
+  ],
+  "initial": [
+    {
+      "entity_type": "firm",
+      "count": 100,
+      "values": [
+        [
+          "money",
+          {
+            "Integer": 60000000000
+          }
+        ],
+        [
+          "wage",
+          {
+            "Integer": 60000000000
+          }
+        ],
+        [
+          "price",
+          {
+            "Integer": 1000000
+          }
+        ],
+        [
+          "d_old",
+          {
+            "Integer": 600000
+          }
+        ],
+        [
+          "employees",
+          {
+            "Integer": 10
+          }
+        ]
+      ],
+      "stocks": [
+        [
+          "good",
+          360000
+        ]
+      ]
+    },
+    {
+      "entity_type": "household",
+      "count": 1000,
+      "values": [
+        [
+          "money",
+          {
+            "Integer": 100000000000
+          }
+        ],
+        [
+          "reservation_wage",
+          {
+            "Integer": 60000000000
+          }
+        ],
+        [
+          "jobless",
+          {
+            "Boolean": false
+          }
+        ],
+        [
+          "employer",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 0,
+              "over": 100
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "link",
+      "count": 1000,
+      "values": [
+        [
+          "buyer",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 100,
+              "over": 1000
+            }
+          }
+        ],
+        [
+          "seller",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 0,
+              "over": 100
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "link",
+      "count": 999,
+      "values": [
+        [
+          "buyer",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 101,
+              "over": 999
+            }
+          }
+        ],
+        [
+          "seller",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 0,
+              "over": 100
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "link",
+      "count": 1,
+      "values": [
+        [
+          "buyer",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 100,
+              "over": 1
+            }
+          }
+        ],
+        [
+          "seller",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 99,
+              "over": 1
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "link",
+      "count": 998,
+      "values": [
+        [
+          "buyer",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 102,
+              "over": 998
+            }
+          }
+        ],
+        [
+          "seller",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 0,
+              "over": 100
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "link",
+      "count": 2,
+      "values": [
+        [
+          "buyer",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 100,
+              "over": 2
+            }
+          }
+        ],
+        [
+          "seller",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 98,
+              "over": 2
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "link",
+      "count": 997,
+      "values": [
+        [
+          "buyer",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 103,
+              "over": 997
+            }
+          }
+        ],
+        [
+          "seller",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 0,
+              "over": 100
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "link",
+      "count": 3,
+      "values": [
+        [
+          "buyer",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 100,
+              "over": 3
+            }
+          }
+        ],
+        [
+          "seller",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 97,
+              "over": 3
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "link",
+      "count": 996,
+      "values": [
+        [
+          "buyer",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 104,
+              "over": 996
+            }
+          }
+        ],
+        [
+          "seller",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 0,
+              "over": 100
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "link",
+      "count": 4,
+      "values": [
+        [
+          "buyer",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 100,
+              "over": 4
+            }
+          }
+        ],
+        [
+          "seller",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 96,
+              "over": 4
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "link",
+      "count": 995,
+      "values": [
+        [
+          "buyer",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 105,
+              "over": 995
+            }
+          }
+        ],
+        [
+          "seller",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 0,
+              "over": 100
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "link",
+      "count": 5,
+      "values": [
+        [
+          "buyer",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 100,
+              "over": 5
+            }
+          }
+        ],
+        [
+          "seller",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 95,
+              "over": 5
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "link",
+      "count": 994,
+      "values": [
+        [
+          "buyer",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 106,
+              "over": 994
+            }
+          }
+        ],
+        [
+          "seller",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 0,
+              "over": 100
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "link",
+      "count": 6,
+      "values": [
+        [
+          "buyer",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 100,
+              "over": 6
+            }
+          }
+        ],
+        [
+          "seller",
+          {
+            "Spread": {
+              "entity_type": "firm",
+              "first": 94,
+              "over": 6
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    }
+  ],
+  "calendar": {
+    "unit": "day",
+    "periods": [
+      {
+        "name": "month",
+        "ticks": 21
+      }
+    ]
+  },
+  "phases": [
+    "demographics",
+    "policy",
+    "information",
+    "planning",
+    "production",
+    "allocation",
+    "settlement",
+    "insolvency"
+  ],
+  "seed": 1
+}
