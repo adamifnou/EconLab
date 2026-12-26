@@ -36,6 +36,11 @@ Add these as general runner metrics, named by entity type and property, never wi
    - N7: `total` of the household plan property against the `flow` of goods transferred to households over the month (exists).
    A `where` sets exactly one of the bounds, `null` or `differs_from`. The metric kinds and `where` tests are documented on the runner's file format (`crates/experiment/src/experiment.rs`).
 
+5. Review (reviewer and economist, 2026-12-26). Nothing blocking. Notes for 43 from the economist:
+   - Firm size (C5/P4) must read the property holding the current month's requested total at month end (66's `sum`), not the lagged expectation, which holds last month's demand (and the initial value in month 1).
+   - N7 as planned minus bought includes the remainder 63's stop threshold leaves unbought (up to 5% of a day's plan); the economist rules in 43 whether P1(c) and P8 count it.
+   - N7's inputs differ in units: the plan is in `plan_scale` sub-units, bought in inventory units, so unsatisfied = 1 - bought * plan_scale / sum of plans.
+
 ## Progress
 
 - G1: a `where` with `null: true` (or `false`) keeps entities whose property is (or is not) null, of any declared type; U_t^end fixture (3 workers, 2 firms, 2 months) gives 1 then 0.
