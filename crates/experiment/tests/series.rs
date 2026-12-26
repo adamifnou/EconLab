@@ -162,6 +162,10 @@ fn manifest() -> Manifest {
 
 /// The value of `metric` in each month's row (ticks 21 and 42), in tick order.
 fn monthly(metric: Json) -> Vec<Json> {
+    monthly_in(&manifest(), metric)
+}
+
+fn monthly_in(manifest: &Manifest, metric: Json) -> Vec<Json> {
     let study = json!({
         "manifest": "unused",
         "days": 42,
@@ -174,7 +178,7 @@ fn monthly(metric: Json) -> Vec<Json> {
     });
     let modules = catalogue();
     let experiment =
-        Experiment::from_text(&study.to_string(), &manifest().to_text(), &modules).expect("valid");
+        Experiment::from_text(&study.to_string(), &manifest.to_text(), &modules).expect("valid");
     let result: Json = serde_json::from_str(&run(&experiment, &modules).expect("runs")).unwrap();
     let rows = result["rows"].as_array().unwrap();
     let mut months: Vec<_> = rows
@@ -227,4 +231,75 @@ fn a_month_row_reads_the_jobless_at_the_start_and_the_vacancies_after_the_hire_d
     let seen = json!({"name": "v", "total":
         {"entity_type": "firm", "property": "vacancies_seen", "over": "end"}});
     assert_eq!(monthly(seen), [2, 2]);
+}
+
+/// The fixture with prices that swing every day: each firm rotates `price`, `q` and `r` through
+/// three daily copies (price from q, q from r, r from price, in that order), which after the first
+/// day sends `price` between 10 and 12 on alternate days. `price_seen` copies the price at each
+/// month's start, before the swing. Firm A starts at (price, q, r) = (10, 10, 12) and firm B at
+/// (12, 10, 12). Either way day 1 ends at (10, 12, 10), day 2 at (12, 10, 12), and so on: the
+/// price is 10 after each odd day and 12 after each even one.
+fn swinging_manifest() -> Manifest {
+    let text = |value: &str| Value::String(value.to_string());
+    let copy = |from: &str, to: &str, every: &str| {
+        used(
+            "snapshot",
+            &[
+                ("type", text("firm")),
+                ("from", text(from)),
+                ("to", text(to)),
+                ("every", text(every)),
+                ("at", text("start")),
+            ],
+        )
+    };
+    let mut manifest = manifest();
+    manifest.modules.splice(
+        0..0,
+        [
+            copy("price", "price_seen", "month"),
+            copy("q", "price", "day"),
+            copy("r", "q", "day"),
+            copy("price", "r", "day"),
+        ],
+    );
+    manifest.entity_types[0]
+        .properties
+        .extend([whole("price_seen"), whole("q"), whole("r")]);
+    let firm = |price: i64| EntityGroup {
+        entity_type: "firm".to_string(),
+        count: 1,
+        values: vec![
+            ("wage".to_string(), Value::Integer(6_300_000).into()),
+            ("price".to_string(), Value::Integer(price).into()),
+            ("q".to_string(), Value::Integer(10).into()),
+            ("r".to_string(), Value::Integer(12).into()),
+            ("demand".to_string(), Value::Integer(100).into()),
+        ],
+        stocks: vec![("bread".to_string(), 24)],
+    };
+    manifest.initial.splice(0..1, [firm(10), firm(12)]);
+    manifest
+}
+
+#[test]
+fn a_differs_from_where_counts_the_firms_whose_month_end_price_is_not_the_month_start_copy() {
+    let manifest = swinging_manifest();
+    let total = |property: &str| {
+        monthly_in(
+            &manifest,
+            json!({"name": "t", "total": {"entity_type": "firm", "property": property, "over": "end"}}),
+        )
+    };
+    // Sanity, by hand: after day 21 (odd) both prices are 10, after day 42 (even) both are 12.
+    assert_eq!(total("price"), [20, 24]);
+    // The copy is the price before each month's first swing: month 1 starts at 10 and 12, month 2
+    // at the 10 and 10 that day 21 left.
+    assert_eq!(total("price_seen"), [22, 20]);
+
+    // Month 1: firm A went 10, 12, ..., 10 and is back where it started (unchanged, N6); firm B
+    // went 12 to 10 (changed): 1. Month 2: both went 10 to 12: 2.
+    let changed = json!({"name": "changed", "count": "firm",
+        "where": {"property": "price", "differs_from": "price_seen"}});
+    assert_eq!(monthly_in(&manifest, changed), [1, 2]);
 }
