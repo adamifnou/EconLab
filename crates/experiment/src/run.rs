@@ -223,6 +223,11 @@ pub(crate) fn observe(
                     let kept = kept(world, &spec.entity_type, metric.filter.as_ref());
                     distribution(&metric.name, &whole_numbers(world, &kept, &spec.property))
                 }
+                Some(Kind::Values(spec)) => {
+                    let kept = kept(world, &spec.entity_type, metric.filter.as_ref());
+                    let values = whole_numbers(world, &kept, &spec.property);
+                    vec![(metric.name.clone(), json!(values))]
+                }
                 Some(Kind::Stock(spec)) => {
                     let kept = kept(world, &spec.entity_type, None);
                     let total = kept.iter().try_fold(0_i64, |sum, &id| {

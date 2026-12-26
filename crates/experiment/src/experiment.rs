@@ -44,7 +44,7 @@ pub enum ExperimentError {
         scenario: String,
         reason: ManifestError,
     },
-    /// A metric must set exactly one of `count`, `distribution`, `stock`, `total` and `flow`.
+    /// A metric must set exactly one of `count`, `distribution`, `values`, `stock`, `total` and `flow`.
     BadMetric(String),
     RepeatedMetric(String),
     /// Two metrics would write rows under the same name.
@@ -56,7 +56,7 @@ pub enum ExperimentError {
     },
     UnknownEntityType(String),
     UnknownResource(String),
-    /// Only count, distribution and total metrics take a `where`.
+    /// Only count, distribution, values and total metrics take a `where`.
     WhereNotAllowed(String),
     /// A `where` sets exactly one of the bounds, `null` or `differs_from`, and `at_least` may not exceed `at_most`.
     BadWhere(String),
@@ -123,7 +123,7 @@ impl fmt::Display for ExperimentError {
             Self::BadMetric(name) => {
                 write!(
                     f,
-                    "metric `{name}` must set exactly one of count, distribution, stock, total and flow"
+                    "metric `{name}` must set exactly one of count, distribution, values, stock, total and flow"
                 )
             }
             Self::BadFlow { metric, reason } => write!(f, "flow metric `{metric}`: {reason}"),
@@ -134,7 +134,7 @@ impl fmt::Display for ExperimentError {
             Self::WhereNotAllowed(name) => {
                 write!(
                     f,
-                    "metric `{name}` cannot have a where: only count, distribution and total take one"
+                    "metric `{name}` cannot have a where: only count, distribution, values and total take one"
                 )
             }
             Self::UnknownResource(name) => {
@@ -301,12 +301,13 @@ impl FlowSpec {
 pub(crate) enum Kind<'a> {
     Count(&'a str),
     Distribution(&'a DistributionSpec),
+    Values(&'a DistributionSpec),
     Stock(&'a StockSpec),
     Total(&'a TotalSpec),
     Flow(&'a FlowSpec),
 }
 
-/// Exactly one of `count`, `distribution`, `stock`, `total` and `flow` is set.
+/// Exactly one of `count`, `distribution`, `values`, `stock`, `total` and `flow` is set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metric {
@@ -315,6 +316,10 @@ pub struct Metric {
     pub count: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub distribution: Option<DistributionSpec>,
+    /// Reports a JSON array of each kept entity's whole-number value of the property, in entity
+    /// order; values that are not whole numbers are left out. Takes a `where`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub values: Option<DistributionSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -331,6 +336,7 @@ impl Metric {
         let mut kinds = [
             self.count.as_deref().map(Kind::Count),
             self.distribution.as_ref().map(Kind::Distribution),
+            self.values.as_ref().map(Kind::Values),
             self.stock.as_ref().map(Kind::Stock),
             self.total.as_ref().map(Kind::Total),
             self.flow.as_ref().map(Kind::Flow),
@@ -514,7 +520,9 @@ impl Experiment {
         }
         let (entity_type, property) = match metric.kind() {
             Some(Kind::Count(entity_type)) => (entity_type, None),
-            Some(Kind::Distribution(spec)) => (&spec.entity_type[..], Some(&spec.property)),
+            Some(Kind::Distribution(spec) | Kind::Values(spec)) => {
+                (&spec.entity_type[..], Some(&spec.property))
+            }
             Some(Kind::Stock(spec)) => {
                 if !self
                     .manifest
