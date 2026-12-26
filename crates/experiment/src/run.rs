@@ -323,8 +323,7 @@ fn kept(world: &World, entity_type: &str, filter: Option<&Where>) -> Vec<EntityI
         .living(entity_type)
         .filter(|&id| {
             filter.is_none_or(|f| match world.property(id, &f.property) {
-                Ok(Value::Null) => f.null == Some(true),
-                Ok(_) if f.null == Some(false) => true,
+                Ok(value) if f.null.is_some() => (value == Value::Null) == f.null.unwrap_or(false),
                 Ok(Value::Integer(n)) => {
                     f.at_least.is_none_or(|low| n >= low) && f.at_most.is_none_or(|high| n <= high)
                 }
