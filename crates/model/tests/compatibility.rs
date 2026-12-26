@@ -468,6 +468,10 @@ fn a_repeatable_module_may_be_listed_again_and_each_entry_installs_with_its_own_
 
     let model = Model::start(manifest, &[copier]).unwrap();
 
-    let names: Vec<String> = model.processes().into_iter().map(|(_, name)| name).collect();
+    let names: Vec<String> = model
+        .processes()
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect();
     assert_eq!(names, ["copier/run1", "copier/run2"]);
 }

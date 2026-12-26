@@ -92,3 +92,36 @@ pub fn world(omega: i64, firms: &[(i64, i64)], sample: i64, searching: bool) -> 
     manifest.resources = vec![];
     manifest
 }
+
+/// Worker 0 and firm 1 (wage 50, price 5, price_start 0) with `snapshot` copying each firm's
+/// `price` into `price_start` on every month's first tick; no category is used.
+pub fn snapshot_world() -> Manifest {
+    let mut manifest = world(0, &[(50, 1)], 1, false);
+    let whole_price = |name: &str| Property {
+        name: name.to_string(),
+        value_type: ValueType::Integer {
+            min: None,
+            max: None,
+        },
+        ..whole(name)
+    };
+    manifest.entity_types[0]
+        .properties
+        .extend([whole_price("price"), whole_price("price_start")]);
+    manifest.initial[1]
+        .values
+        .push(("price".to_string(), Value::Integer(5).into()));
+    let mut snapshot = uses("snapshot");
+    snapshot.parameters = [
+        ("type", "firm"),
+        ("from", "price"),
+        ("to", "price_start"),
+        ("every", "month"),
+        ("at", "start"),
+    ]
+    .map(|(name, value)| (name.to_string(), Value::String(value.to_string())))
+    .to_vec();
+    manifest.modules = vec![snapshot];
+    manifest.absent = super::ALL_CATEGORIES.to_vec();
+    manifest
+}

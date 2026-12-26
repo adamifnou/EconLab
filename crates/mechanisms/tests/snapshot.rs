@@ -1,26 +1,12 @@
 //! The `snapshot` module copies a property into another on each period's first tick (ticket 77).
 
-use econlab_kernel::{Property, Value, ValueType};
+use econlab_kernel::Value;
 use econlab_mechanisms::catalogue;
 use econlab_model::{Model, Module};
 
 mod common;
 use common::population::id;
-use common::search::world;
-
-fn whole(name: &str) -> Property {
-    Property {
-        name: name.to_string(),
-        value_type: ValueType::Integer {
-            min: None,
-            max: None,
-        },
-        optional: false,
-        default: Value::Integer(0).into(),
-        unit: None,
-        mutable: true,
-    }
-}
+use common::search::snapshot_world;
 
 /// Each day, after `planning`, sets firm 1's price to 7 times the tick number.
 fn reprice() -> Module {
@@ -42,24 +28,8 @@ fn price_start(model: &Model) -> Value {
 
 #[test]
 fn snapshot_copies_a_property_on_each_periods_first_tick_and_keeps_it_for_the_period() {
-    let mut manifest = world(0, &[(50, 1)], 1, false);
-    manifest.entity_types[0]
-        .properties
-        .extend([whole("price"), whole("price_start")]);
-    manifest.initial[1]
-        .values
-        .push(("price".to_string(), Value::Integer(5).into()));
-    let mut snapshot = common::uses("snapshot");
-    snapshot.parameters = [
-        ("type", "firm"),
-        ("from", "price"),
-        ("to", "price_start"),
-        ("every", "month"),
-    ]
-    .map(|(name, value)| (name.to_string(), Value::String(value.to_string())))
-    .to_vec();
-    manifest.modules = vec![snapshot, common::uses("reprice")];
-    manifest.absent = common::ALL_CATEGORIES.to_vec();
+    let mut manifest = snapshot_world();
+    manifest.modules.push(common::uses("reprice"));
     let mut modules = catalogue();
     modules.push(reprice());
     let mut model = Model::start(manifest, &modules).unwrap();
