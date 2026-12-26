@@ -807,3 +807,43 @@ fn a_values_metric_reads_each_bakerys_units_asked_over_the_month() {
         );
     }
 }
+
+#[test]
+fn a_where_comparing_properties_of_different_types_or_mixing_bounds_with_null_is_a_bad_where() {
+    let refused = |entity_type: &str, filter: Json| {
+        let study = json!({
+            "manifest": "unused", "days": 21, "every": 21, "seeds": [1], "baseline": "base",
+            "scenarios": [{"name": "base", "overrides": []}], "sweeps": [],
+            "metrics": [{"name": "m", "count": entity_type, "where": filter}],
+        });
+        Experiment::from_text(&study.to_string(), &manifest().to_text(), &catalogue())
+            .expect_err("refused")
+    };
+    let bad_where = ExperimentError::BadWhere("m".to_string());
+
+    // (b) Two tests together are refused before the property's type is looked at.
+    for (entity_type, filter) in [
+        (
+            "worker",
+            json!({"property": "employer", "at_least": 0, "null": true}),
+        ),
+        (
+            "worker",
+            json!({"property": "employer", "at_most": 5, "null": false}),
+        ),
+        (
+            "firm",
+            json!({"property": "bonus", "at_least": 0, "null": true}),
+        ),
+    ] {
+        assert_eq!(refused(entity_type, filter.clone()), bad_where, "{filter}");
+    }
+
+    // (a) A whole number is not compared with a reference, in either order.
+    for filter in [
+        json!({"property": "reservation_wage", "differs_from": "employer"}),
+        json!({"property": "employer", "differs_from": "reservation_wage"}),
+    ] {
+        assert_eq!(refused("worker", filter.clone()), bad_where, "{filter}");
+    }
+}
