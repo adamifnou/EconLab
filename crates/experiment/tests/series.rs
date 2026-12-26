@@ -532,3 +532,67 @@ fn the_price_indices_and_the_unsatisfied_demand_inputs_read_a_month_of_sales() {
         {"entity_type": "household", "property": "plan", "over": "end"}});
     assert_eq!(read(plans, "plans"), [18, 18]);
 }
+
+/// Runs the study and returns the anchor's rows and the recorded events.
+fn observed(manifest: &Manifest, modules: &[Module], events: &[&str], metrics: &[Json]) -> (Vec<Json>, Json) {
+    let study = json!({
+        "manifest": "unused", "days": 42, "every": 21, "seeds": [1, 2, 3], "baseline": "base",
+        "scenarios": [{"name": "base", "overrides": []}], "sweeps": [],
+        "metrics": metrics, "events": events,
+    });
+    let experiment =
+        Experiment::from_text(&study.to_string(), &manifest.to_text(), modules).expect("valid");
+    let result: Json = serde_json::from_str(&run(&experiment, modules).expect("runs")).unwrap();
+    let rows = result["rows"].as_array().unwrap();
+    let anchor = rows.iter().filter(|r| r["metric"] == "anchor").cloned().collect();
+    (anchor, result["events"].clone())
+}
+
+#[test]
+fn a_run_with_every_series_metric_records_what_a_run_with_one_metric_does() {
+    let anchor = json!({"name": "anchor", "total":
+        {"entity_type": "household", "property": "money", "over": "end"}});
+    let mut modules = catalogue();
+    modules.push(stub("demand_stub", Category::Behavior, "household_demand", 2));
+    modules.push(stub("money_stub", Category::Finance, "money", 1));
+    let shopping = shopping_manifest();
+    let swinging = swinging_manifest();
+    let flow = |change: &str, extra: Json| {
+        let mut spec = json!({"change": change, "entity_type": "household", "event": "sell"});
+        spec.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        json!({"name": format!("flow_{change}"), "flow": spec})
+    };
+    let series_of_shopping = [
+        json!({"name": "no_buyer", "count": "link", "where": {"property": "buyer", "null": true}}),
+        json!({"name": "moved", "count": "link",
+            "where": {"property": "buyer", "differs_from": "seller"}}),
+        json!({"name": "plans", "values": {"entity_type": "household", "property": "plan"}}),
+        json!({"name": "plan_total", "total":
+            {"entity_type": "household", "property": "plan", "over": "end"}}),
+        json!({"name": "price", "distribution": {"entity_type": "bakery", "property": "price"}}),
+        flow("transferred", json!({"resource": "bread"})),
+        flow("increase", json!({"property": "money", "entity_type": "bakery"})),
+    ];
+    let with = |series: &[Json]| [&[anchor.clone()], series].concat();
+
+    let alone = observed(&shopping, &modules, &["sell", "consume"], &[anchor.clone()]);
+    let all = observed(&shopping, &modules, &["sell", "consume"], &with(&series_of_shopping));
+    assert!(!alone.0.is_empty());
+    assert_eq!(alone.0, all.0);
+    assert!(alone.1.as_array().is_some_and(|events| !events.is_empty()));
+    assert_eq!(alone.1, all.1);
+
+    let series_of_swinging = [
+        json!({"name": "no_employer", "count": "worker", "where": {"property": "employer", "null": true}}),
+        json!({"name": "changed", "count": "firm",
+            "where": {"property": "price", "differs_from": "price_seen"}}),
+        json!({"name": "sizes", "values": {"entity_type": "firm", "property": "price_seen"}}),
+    ];
+    let anchor = json!({"name": "anchor", "total":
+        {"entity_type": "firm", "property": "price", "over": "end"}});
+    let with = |series: &[Json]| [&[anchor.clone()], series].concat();
+    let alone = observed(&swinging, &catalogue(), &[], &[anchor.clone()]);
+    let all = observed(&swinging, &catalogue(), &[], &with(&series_of_swinging));
+    assert!(!alone.0.is_empty());
+    assert_eq!(alone.0, all.0);
+}
