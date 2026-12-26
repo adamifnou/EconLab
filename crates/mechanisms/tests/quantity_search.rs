@@ -798,41 +798,51 @@ fn the_shortfall_sum_adds_each_ticks_shortfall_and_restarts_after_the_search_on_
     assert_eq!(sum_after(43), whole(1));
 }
 
-/// The checkpoint text with the links' `short` and `total` set, in the order they were created:
-/// one `(short, total)` per link. The header's checksum (FNV-1a, 64 bits) is recomputed.
-fn with_links_short(text: &str, links: &[(i64, i64)]) -> String {
-    let (_, body) = text.split_once('\n').unwrap();
-    let mut saved: serde_json::Value = serde_json::from_str(body).unwrap();
-    let entities = saved["state"]["entities"].as_array_mut().unwrap();
-    let mut links = links.iter();
-    for entity in entities.iter_mut().filter(|e| e["entity_type"] == "link") {
-        let (short, total) = links.next().unwrap();
-        entity["values"][2] = serde_json::json!({ "Integer": short });
-        entity["values"][3] = serde_json::json!({ "Integer": total });
-    }
-    let body = saved.to_string();
-    let hash = body.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    });
-    format!("econlab-checkpoint 1 {hash:016x}\n{body}")
+/// A test module that on `tick`, before the markets, sets the `short` and `total` of the links
+/// created first, as one `(short, total)` each. The household and four bakeries come first, so
+/// the links are entities 5 and up.
+fn setting_links_on(tick: u64, links: &[(i64, i64)]) -> econlab_model::Module {
+    SET_LINKS.with(|set| *set.borrow_mut() = (tick, links.to_vec()));
+    common::module("set_links", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("set_links", "demographics", |t| {
+            let (tick, links) = SET_LINKS.with(|set| set.borrow().clone());
+            if t.number() == tick {
+                let mut tx = t.begin("set_links", None, &[], &[])?;
+                for (at, (short, total)) in links.iter().enumerate() {
+                    let link = common::population::id(5 + at as u64);
+                    tx.set_property(link, "short", Value::Integer(*short))?;
+                    tx.set_property(link, "total", Value::Integer(*total))?;
+                }
+                common::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+thread_local! {
+    /// What `set_links` writes: the tick and one `(short, total)` per link.
+    static SET_LINKS: std::cell::RefCell<(u64, Vec<(i64, i64)>)> =
+        const { std::cell::RefCell::new((0, vec![])) };
 }
 
 #[test]
 fn quantity_search_on_the_first_tick_of_a_month_weights_sellers_by_the_previous_months_total() {
     // One household knowing A (bakery 1) and B (bakery 2). The market cannot make A fall short
-    // by 1 on every tick and B by 7 on tick 10 alone, so run to tick 21 (nothing falls short, no
-    // link moves) and write the state it would have: sums 21 and 7, and tick 21's own shortfall,
-    // 1 at A and 0 at B. Tick 22 drops A for 21/28 = 3/4 of the seeds; weighting by tick 21's
-    // shortfall alone would drop A every time.
-    let mut model =
-        Model::start(monthly_search(1, [100; 4], 1_000_000, 0), &market_modules()).unwrap();
-    model.step_days(21);
-    let text = with_links_short(&model.save().unwrap(), &[(1, 21), (0, 7)]);
+    // by 1 on every tick and B by 7 on tick 10 alone, so a test module writes the state it
+    // would have before tick 22's market: sums 21 and 7, and tick 21's own shortfall, 1 at A
+    // and 0 at B. Tick 22 drops A for 21/28 = 3/4 of the seeds; weighting by tick 21's shortfall
+    // alone would drop A every time.
+    let mut modules = market_modules();
+    modules.push(setting_links_on(22, &[(1, 21), (0, 7)]));
     // 3/4 of 400 seeds: mean 300, standard deviation 8.7, 4 of them: 265 to 335.
     let mut dropped_a = 0;
     for seed in 0..400 {
-        let mut model = Model::branch(&text, &market_modules(), seed).unwrap();
-        model.step().unwrap();
+        let mut manifest = monthly_search(1, [100; 4], 1_000_000, seed);
+        manifest.modules.push(common::uses("set_links"));
+        let mut model = Model::start(manifest, &modules).unwrap();
+        model.step_days(22);
         let world = model.world();
         let links = common::of_type(world, "link");
         let a = world.property(links[0], "seller").unwrap();
@@ -878,6 +888,52 @@ fn with_quantity_search_at_250000_ppm_a_quarter_of_households_drop_a_seller_each
         (65..=135).contains(&dropped),
         "{dropped} of 400 households dropped a seller"
     );
+    // No link moves again until tick 43, when the next search runs.
+    let sellers = |model: &mut Model| -> Vec<String> {
+        let world = model.world();
+        common::of_type(world, "link")
+            .into_iter()
+            .map(|link| format!("{:?}", world.property(link, "seller")))
+            .collect()
+    };
+    let after_22 = sellers(&mut model);
+    for tick in 23..=42 {
+        model.step().unwrap();
+        assert_eq!(sellers(&mut model), after_22, "tick {tick}");
+    }
+    model.step().unwrap();
+    assert_ne!(sellers(&mut model), after_22, "tick 43 searches");
+}
+
+#[test]
+fn a_link_moved_on_a_search_tick_has_a_sum_of_only_that_ticks_shortfall_at_its_new_seller() {
+    // Every bakery has no bread, so any seller visited falls short by 1. Quantity search always
+    // on: on tick 22 links move, and after that tick every link's sum is exactly its own
+    // `short` (the sum of tick 22 alone), whatever it held before.
+    let mut moved = 0;
+    for seed in 0..16 {
+        let mut model = Model::start(
+            monthly_search(1, [0; 4], 1_000_000, seed),
+            &market_modules(),
+        )
+        .unwrap();
+        model.step_days(21);
+        let before: Vec<_> = common::of_type(model.world(), "link")
+            .into_iter()
+            .map(|link| model.world().property(link, "seller").unwrap())
+            .collect();
+        model.step().unwrap();
+        let world = model.world();
+        for (link, was) in common::of_type(world, "link").into_iter().zip(before) {
+            let (short, total) = (
+                world.property(link, "short").unwrap(),
+                world.property(link, "total").unwrap(),
+            );
+            assert_eq!(total, short, "seed {seed}: the link's sum");
+            moved += usize::from(world.property(link, "seller").unwrap() != was);
+        }
+    }
+    assert!(moved > 0, "no link moved on tick 22");
 }
 
 /// A test module that closes bakery 1 on tick 10, before the markets.
@@ -1040,14 +1096,14 @@ fn a_search_period_of_a_day_changes_no_link_on_any_tick() {
 
 #[test]
 fn a_shortfall_sum_that_would_overflow_stops_the_run_with_an_error() {
-    // Tick 1's search resets every sum, so run one tick, then set both links' sums to the
+    // Tick 1's search resets every sum, so on tick 2 a test module sets both links' sums to the
     // largest whole number: tick 2's shortfall (1, at the bakery visited) cannot be added.
-    let mut model =
-        Model::start(monthly_search(1, [0, 0, 100, 100], 0, 0), &market_modules()).unwrap();
-    model.step().unwrap();
-    let text = with_links_short(&model.save().unwrap(), &[(0, i64::MAX), (0, i64::MAX)]);
-    let mut model = Model::load(&text, &market_modules()).unwrap();
-    let (days, failure) = model.step_days(1);
+    let mut manifest = monthly_search(1, [0, 0, 100, 100], 0, 0);
+    manifest.modules.push(common::uses("set_links"));
+    let mut modules = market_modules();
+    modules.push(setting_links_on(2, &[(0, i64::MAX), (0, i64::MAX)]));
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let (days, failure) = model.step_days(2);
     let failure = failure.unwrap_or_else(|| panic!("no failure; days run: {days:?}"));
     assert!(failure.contains("too large"), "{failure}");
 }
