@@ -2,8 +2,8 @@
 
 use econlab_experiment::{Experiment, run};
 use econlab_kernel::{EntityType, Period, Property, Value, ValueType};
-use econlab_mechanisms::{catalogue, village};
-use econlab_model::{Category, EntityGroup, Manifest, ModuleUse};
+use econlab_mechanisms::{catalogue, money_village, village};
+use econlab_model::{Category, Description, EntityGroup, Interface, Manifest, Module, ModuleUse};
 use serde_json::{Value as Json, json};
 
 fn property(name: &str, value_type: ValueType, optional: bool) -> Property {
@@ -166,6 +166,12 @@ fn monthly(metric: Json) -> Vec<Json> {
 }
 
 fn monthly_in(manifest: &Manifest, metric: Json) -> Vec<Json> {
+    let row = metric["name"].clone();
+    monthly_row(manifest, metric, &row)
+}
+
+/// Like `monthly_in`, for a metric whose rows are named differently (a distribution's `name.mean`).
+fn monthly_row(manifest: &Manifest, metric: Json, row_name: &Json) -> Vec<Json> {
     let study = json!({
         "manifest": "unused",
         "days": 42,
@@ -183,7 +189,7 @@ fn monthly_in(manifest: &Manifest, metric: Json) -> Vec<Json> {
     let rows = result["rows"].as_array().unwrap();
     let mut months: Vec<_> = rows
         .iter()
-        .filter(|row| row["metric"] == metric["name"])
+        .filter(|row| row["metric"] == *row_name)
         .map(|row| (row["tick"].as_u64().unwrap(), row["value"].clone()))
         .collect();
     months.sort_by_key(|(tick, _)| *tick);
@@ -326,4 +332,203 @@ fn a_values_metric_lists_each_kept_firms_whole_number_in_entity_order() {
     // A `where` keeps only the firms at 11 or more: B in month 1, none in month 2.
     let high = json!({"property": "price_seen", "at_least": 11});
     assert_eq!(values(high), [json!([12]), json!([])]);
+}
+
+/// A module that only provides an interface, so `adjusting_prices` finds the demand and money it
+/// needs (the stand-ins of `search.rs`).
+fn stub(id: &str, category: Category, interface: &str, version: u32) -> Module {
+    Module {
+        id: id.to_string(),
+        version: 1,
+        categories: vec![category],
+        provides: vec![Interface {
+            name: interface.to_string(),
+            version,
+        }],
+        requires: vec![],
+        conflicts: vec![],
+        parameters: vec![],
+        description: Description::default(),
+        repeatable: false,
+        install: |_| Ok(()),
+    }
+}
+
+fn reference(name: &str) -> Property {
+    property(name, ValueType::Reference, true)
+}
+
+/// Three households shop at two bakeries by `adjusting_prices` sequential shopping, with plans
+/// per month and prices that never move (`price_change` 0). Each household has one link, so its
+/// shopping does not depend on the order of service or of visits; bakeries are ids 3 and 4.
+///
+/// | household | plan | money | link | bakery | price | stock |
+/// |-----------|------|-------|------|--------|-------|-------|
+/// | H1 (id 0) | 10   | 100   | B1   | B1     | 4     | 6     |
+/// | H2 (id 1) | 3    | 100   | B2   | B2     | 8     | 10    |
+/// | H3 (id 2) | 5    | 20    | B2   | |      |       |       |
+///
+/// A plan of c over a month of 21 days gives goods per day that add up to exactly c (the
+/// per-household draw only moves them between days), and each is at most 1 a day.
+fn shopping_manifest() -> Manifest {
+    let text = |value: &str| Value::String(value.to_string());
+    let mut manifest = money_village();
+    let used = |id: &str, parameters: Vec<(&str, Value)>| ModuleUse {
+        id: id.to_string(),
+        version: 1,
+        parameters: parameters
+            .into_iter()
+            .map(|(name, value)| (name.to_string(), value))
+            .collect(),
+    };
+    manifest.modules = vec![
+        used("demand_stub", vec![]),
+        used("money_stub", vec![]),
+        used(
+            "adjusting_prices",
+            vec![
+                ("household", text("household")),
+                ("producer", text("bakery")),
+                ("labour", text("labour")),
+                ("good", text("bread")),
+                ("money", text("money")),
+                ("wage_change", Value::Integer(0)),
+                ("price_change", Value::Integer(0)),
+                ("link", text("link")),
+                ("known", Value::Integer(1)),
+                // Nobody may switch seller, so each link stays.
+                ("switch_ppm", Value::Integer(1_000_000)),
+                ("visits", Value::Integer(1)),
+                ("plan", text("plan")),
+                ("plan_period", text("month")),
+                ("eat", Value::Boolean(true)),
+            ],
+        ),
+    ];
+    manifest.absent = vec![
+        Category::Information,
+        Category::Demographics,
+        Category::Production,
+        Category::Ownership,
+        Category::Institutions,
+        Category::ExternalSector,
+    ];
+    manifest.calendar.periods = vec![Period {
+        name: "month".to_string(),
+        ticks: 21,
+    }];
+    let rate = |name: &str| Property {
+        value_type: ValueType::Integer {
+            min: Some(1),
+            max: None,
+        },
+        default: Value::Integer(1).into(),
+        ..whole(name)
+    };
+    for (entity_type, extra) in [
+        ("household", vec![rate("wage"), whole("plan")]),
+        ("bakery", vec![rate("price")]),
+    ] {
+        manifest
+            .entity_types
+            .iter_mut()
+            .find(|entity| entity.name == entity_type)
+            .unwrap()
+            .properties
+            .extend(extra);
+    }
+    manifest.entity_types.push(EntityType {
+        name: "link".to_string(),
+        version: 1,
+        properties: vec![reference("buyer"), reference("seller")],
+    });
+    let number = |name: &str, value: i64| (name.to_string(), Value::Integer(value).into());
+    let id = |number: u64| serde_json::from_value(json!(number)).unwrap();
+    let household = |plan: i64, money: i64| EntityGroup {
+        entity_type: "household".to_string(),
+        count: 1,
+        values: vec![
+            number("wanted", 0),
+            number("money", money),
+            number("hours", 0),
+            number("wage", 1),
+            number("plan", plan),
+        ],
+        stocks: vec![],
+    };
+    let bakery = |price: i64, bread: i64| EntityGroup {
+        entity_type: "bakery".to_string(),
+        count: 1,
+        values: vec![number("money", 0), number("price", price)],
+        stocks: vec![("bread".to_string(), bread)],
+    };
+    let link = |buyer: u64, seller: u64| EntityGroup {
+        entity_type: "link".to_string(),
+        count: 1,
+        values: vec![
+            ("buyer".to_string(), Value::Reference(id(buyer)).into()),
+            ("seller".to_string(), Value::Reference(id(seller)).into()),
+        ],
+        stocks: vec![],
+    };
+    manifest.initial = vec![
+        household(10, 100),
+        household(3, 100),
+        household(5, 20),
+        bakery(4, 6),
+        bakery(8, 10),
+        link(0, 3),
+        link(1, 4),
+        link(2, 4),
+    ];
+    manifest
+}
+
+#[test]
+fn the_price_indices_and_the_unsatisfied_demand_inputs_read_a_month_of_sales() {
+    let mut modules = catalogue();
+    modules.push(stub("demand_stub", Category::Behavior, "household_demand", 2));
+    modules.push(stub("money_stub", Category::Finance, "money", 1));
+    let manifest = shopping_manifest();
+    let read = |metric: Json, row: &str| {
+        let study = json!({
+            "manifest": "unused", "days": 42, "every": 21, "seeds": [1], "baseline": "base",
+            "scenarios": [{"name": "base", "overrides": []}], "sweeps": [], "metrics": [metric],
+        });
+        let experiment =
+            Experiment::from_text(&study.to_string(), &manifest.to_text(), &modules).expect("valid");
+        let result: Json =
+            serde_json::from_str(&run(&experiment, &modules).expect("runs")).unwrap();
+        let mut rows: Vec<_> = result["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["metric"] == row)
+            .map(|r| (r["tick"].as_u64().unwrap(), r["value"].clone()))
+            .collect();
+        rows.sort_by_key(|(tick, _)| *tick);
+        rows.into_iter().map(|(_, v)| v).collect::<Vec<_>>()
+    };
+
+    // Unweighted index: the mean of the two prices, 4 and 8, which never move.
+    let prices = json!({"name": "price", "distribution": {"entity_type": "bakery", "property": "price"}});
+    assert_eq!(read(prices, "price.mean"), [6.0, 6.0]);
+
+    // Month 1. H1 asks 10 of B1, which holds 6: it buys 6 at 4 (24) and is cut by a stock-out of
+    // 4. H2 buys its 3 at 8 (24) from B2's 10. H3 wants 5 at 8 with 20 in hand, so it affords 2
+    // (16) and is cut by the affordability cap of 3. Each buyer has one seller, so no total depends
+    // on the order. Goods: 6 + 3 + 2 = 11; money to bakeries: 24 + 24 + 16 = 64 (sales-weighted
+    // index 64 / 11). Month 2. B1 is empty, so H1 buys 0 (stock-out of 10). H2 buys its 3 (24)
+    // from B2's 4 left. H3 has 4 left, under the price 8: 0 bought (cap of 5). Goods 3; money 24
+    // (index 8). Plans total 18 in both: unsatisfied 18 - 11 = 7 (4 stock-out, 3 cap), then
+    // 18 - 3 = 15 (10 stock-out, 5 cap).
+    let sold = |resource: &str| json!({"name": "goods", "flow": {"change": "transferred",
+        "resource": resource, "entity_type": "household", "event": "sell"}});
+    assert_eq!(read(sold("bread"), "goods"), [11, 3]);
+    let income = json!({"name": "income", "flow": {"change": "increase",
+        "property": "money", "entity_type": "bakery", "event": "sell"}});
+    assert_eq!(read(income, "income"), [64, 24]);
+    let plans = json!({"name": "plans", "total":
+        {"entity_type": "household", "property": "plan", "over": "end"}});
+    assert_eq!(read(plans, "plans"), [18, 18]);
 }

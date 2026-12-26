@@ -30,7 +30,7 @@ Add these as general runner metrics, named by entity type and property, never wi
 4. Delivery design (Master, 2026-12-26). Each series is built from runner metrics, ratios left to 43:
    - U_t^end, U_t^start: `count` of workers with a new `where` test `null: true` on `employer` and on 77's copy.
    - V_t: `total` of 77's `vacancies` copy, `over: end` (exists).
-   - Unweighted index: `distribution` of firm `price`, its `mean` (exists). Sales-weighted index: `flow` of money transferred to firms in sale events over `flow` of goods transferred to households in them (exists).
+   - Unweighted index: `distribution` of firm `price`, its `mean` (exists). Sales-weighted index: `flow` `increase` of the firms' `money` property in sale events (money is a property, not a resource) over `flow` of goods transferred to households in them (exists).
    - Firm size by demand (C5): a new `values` kind, `{entity_type, property}`, whose value is the list of each kept entity's whole number in entity order, so 43 pools skewness over firms and months.
    - N6: `count` of firms with a new `where` test `differs_from: "<property>"` (price against 77's start-of-month copy) over the `count` of firms.
    - N7: `total` of the household plan property against the `flow` of goods transferred to households over the month (exists).
@@ -43,3 +43,4 @@ Add these as general runner metrics, named by entity type and property, never wi
 - G3: U_t^start [3, 1] and V_t [2, 2] read from 77's copies, against month-end [1, 0] and [0, 1] (passed at once, kept as protection).
 - G4: a `where` with `differs_from` keeps entities whose property differs from another on the same entity; N6 fixture: a firm whose price swung and came back counts as unchanged, giving 1 then 2 of 2 firms.
 - G5: a `values` metric reports each kept entity's whole number as a list in entity order (C5 pools skewness from it); cross-seed summaries skip it like null.
+- G6: price indices and N7 inputs over a month of sequential shopping (3 households, 2 bakeries, 2 months): unweighted 6.0 both months; sales-weighted 64/11 then 8; planned 18, bought 11 then 3, so unsatisfied 7 (4 stock-out, 3 affordability) then 15 (10, 5). Passed at once (existing kinds), kept as protection.
