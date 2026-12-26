@@ -1,0 +1,13 @@
+year 30 (the last 360 days), mean (sd) [min, max] over seeds
+top-10% share of household money           base: 0.9842 (0.011) [0.9534, 0.9977] n=20 | plan: 0.3224 (0.12) [0.1542, 0.6049] n=20
+household money Gini                       base: 0.9872 (0.006) [0.9689, 0.9935] n=20 | plan: 0.4651 (0.11) [0.2744, 0.7222] n=20
+hunger: unmet / need                       base: 0.323 (0.0083) [0.309, 0.3407] n=20 | plan: 0.7744 (0.13) [0.4724, 0.9354] n=20
+hungry household-days / household-days     base: 0.4051 (0.013) [0.3814, 0.4262] n=20 | plan: 0.867 (0.1) [0.6134, 0.9763] n=20
+output: bread made per day                 base: 3100 (73) [2996, 3249] n=20 | plan: 1461 (8.6e+02) [372.1, 3461] n=20
+unemployment: unsold hours / supplied      base: 0.4628 (0.0039) [0.4551, 0.4704] n=20 | plan: 0.7428 (0.15) [0.4017, 0.93] n=20
+bakeries                                   base: 5.7 (2.3) [2, 12] n=20 | plan: 14.9 (6.2) [7, 31] n=20
+median wage                                base: 1 (0) [1, 1] n=20 | plan: 2.35 (5.2) [1, 24] n=20
+median price                               base: 1.6 (0.68) [1, 3] n=20 | plan: 11.8 (21) [1, 67] n=20
+households                                 base: 1276 (23) [1229, 1318] n=20 | plan: 1274 (22) [1231, 1313] n=20
+base: largest accounting residual over every window and seed: 0.0
+plan: largest accounting residual over every window and seed: 0.0
