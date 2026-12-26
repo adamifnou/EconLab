@@ -32,3 +32,4 @@ Ticket 67 reads the world once per period. Protocol A7 needs vacancies V_t after
 - G4: a snapshot listed before `inventory_pricing` keeps the pre-decision price (passed at once); install refuses a `to` that cannot hold every value of `from`.
 - G5: refusals (holding, `at`, duplicate target) and checkpoint survival; all passed at once, kept as protection.
 - G6: an experiment's month-end totals read Σ `vacancies_seen` = 3 against Σ `vacancies` = 1 (passed at once).
+- G7 (review): `branch_changed` pairs the k-th entry of a repeated module with the k-th old entry.
