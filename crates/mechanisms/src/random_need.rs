@@ -31,13 +31,13 @@ pub(crate) fn module() -> Module {
         .chain(subsistence::plan_parameters())
         .collect(),
         description: Description {
-            inputs: "As subsistence, plus each household's variation.".to_string(),
+            inputs: "As subsistence, plus each household's variation, and the optional `plan`, `plan_scale` and `plan_period`, which work as in subsistence.".to_string(),
             outputs: "The household's need for today, then labour, wanted, urgent and unmet as in subsistence.".to_string(),
             constraints: "Today's need is never below 0. Clipping at 0 raises the mean when the variation exceeds the need.".to_string(),
             information: "Each household sees only its own need and its own random draw; the shocks are independent between households.".to_string(),
-            randomness: "Uses one stream, `need`, with one draw for each household, so results do not depend on visiting order.".to_string(),
+            randomness: "Uses one stream, `need`, with one draw for each household, so results do not depend on visiting order. With a plan it also uses the stream `plan`, as in subsistence.".to_string(),
             failure: "As subsistence: refuses to install on a missing type, resource or property, or if labour and good are the same resource. Stops the run with an error on an overflow or an invalid draw range.".to_string(),
-            rule: "Each day a household's need is its normal need plus a random whole number from minus to plus its variation, clipped at 0; it then works and eats as in subsistence, so demand moves with the shock.".to_string(),
+            rule: "Each day a household's need is its normal need plus a random whole number from minus to plus its variation, clipped at 0; it then works and eats as in subsistence, so demand moves with the shock. With a plan it wants its share of the plan as in subsistence, whatever the shock, and eats everything it holds.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "As in subsistence, a household decides how much of the good to want: today's need plus a reserve, less what it holds.".to_string()),
