@@ -367,6 +367,16 @@ fn search_period_and_shortfall_sum_are_refused_when_inconsistent_or_malformed_an
             }),
         ),
         (
+            "shortfall_sum names the shortfall property",
+            "shortfall_sum",
+            edit(|m| set_parameter(m, MODULE, "shortfall_sum", text("short"))),
+        ),
+        (
+            "shortfall_sum without shortfall",
+            "shortfall_sum",
+            edit(|m| without(m, &["shortfall", "quantity_search_ppm"])),
+        ),
+        (
             "quantity_search_ppm with search_period but no shortfall_sum",
             "shortfall_sum",
             edit(|m| without(m, &["shortfall_sum"])),
