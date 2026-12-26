@@ -22,12 +22,15 @@ fn property(name: &str, value_type: ValueType, optional: bool) -> Property {
     }
 }
 
-fn whole(name: &str) -> Property {
-    let whole = ValueType::Integer {
+fn whole_type() -> ValueType {
+    ValueType::Integer {
         min: Some(0),
         max: None,
-    };
-    property(name, whole, false)
+    }
+}
+
+fn whole(name: &str) -> Property {
+    property(name, whole_type(), false)
 }
 
 fn used(id: &str, parameters: &[(&str, Value)]) -> ModuleUse {
@@ -112,7 +115,9 @@ fn manifest() -> Manifest {
             version: 1,
             properties: ["wage", "vacancies", "vacancies_seen", "price", "demand"]
                 .map(whole)
-                .to_vec(),
+                .into_iter()
+                .chain([property("bonus", whole_type(), true)])
+                .collect(),
         },
         EntityType {
             name: "worker".to_string(),
@@ -185,4 +190,17 @@ fn a_null_where_counts_the_workers_without_an_employer_at_each_month_end() {
     let jobless = json!({"name": "jobless", "count": "worker",
         "where": {"property": "employer", "null": true}});
     assert_eq!(monthly(jobless), [1, 0]);
+}
+
+#[test]
+fn a_null_test_on_a_whole_number_property_keeps_only_the_null_ones() {
+    // Both firms have `demand` 100 (never null) and `bonus` never set (null).
+    let firms = |property: &str, is_null: bool| {
+        monthly(json!({"name": "n", "count": "firm",
+            "where": {"property": property, "null": is_null}}))
+    };
+    assert_eq!(firms("demand", true), [0, 0]);
+    assert_eq!(firms("demand", false), [2, 2]);
+    assert_eq!(firms("bonus", true), [2, 2]);
+    assert_eq!(firms("bonus", false), [0, 0]);
 }
