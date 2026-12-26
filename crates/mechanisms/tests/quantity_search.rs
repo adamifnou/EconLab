@@ -796,3 +796,164 @@ fn the_shortfall_sum_adds_each_ticks_shortfall_and_restarts_after_the_search_on_
     // Tick 43's search starts the next month's sum afresh.
     assert_eq!(sum_after(43), whole(1));
 }
+
+/// `households` households (each 1,000 money, plan 1 a day) and four bakeries (price 5, the
+/// given stocks), a 21-tick `month` as `search_period`, `shortfall_sum` kept in the link's
+/// `total`, and quantity search at `ppm`. Each household knows the first two bakeries (ids
+/// `households` and `households` + 1); the last two are unknown. Nobody switches on price.
+fn monthly_search(households: usize, stocks: [i64; 4], ppm: i64, seed: u64) -> Manifest {
+    let buyers = vec![(0, 1000, 0, 1); households];
+    let bakeries: Vec<_> = stocks.iter().map(|bread| (0, *bread, 5)).collect();
+    let mut manifest = adjusting_manifest((0, 0), seed, &buyers, &bakeries);
+    manifest.calendar.periods = vec![econlab_kernel::Period {
+        name: "month".to_string(),
+        ticks: 21,
+    }];
+    let reference = |name: &str| Property {
+        name: name.to_string(),
+        value_type: ValueType::Reference,
+        optional: true,
+        default: Value::Null.into(),
+        unit: None,
+        mutable: true,
+    };
+    manifest.entity_types.push(econlab_kernel::EntityType {
+        name: "link".to_string(),
+        version: 1,
+        properties: vec![
+            reference("buyer"),
+            reference("seller"),
+            whole("short"),
+            whole("total"),
+        ],
+    });
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "household")
+        .unwrap()
+        .properties
+        .push(whole("plan"));
+    for household in &mut manifest.initial[..households] {
+        household
+            .values
+            .push(("plan".to_string(), Value::Integer(1).into()));
+    }
+    for buyer in 0..households {
+        for seller in [households, households + 1] {
+            manifest.initial.push(EntityGroup {
+                entity_type: "link".to_string(),
+                count: 1,
+                values: vec![
+                    (
+                        "buyer".to_string(),
+                        Value::Reference(common::population::id(buyer as u64)).into(),
+                    ),
+                    (
+                        "seller".to_string(),
+                        Value::Reference(common::population::id(seller as u64)).into(),
+                    ),
+                ],
+                stocks: vec![],
+            });
+        }
+    }
+    let used = "adjusting_prices";
+    for (name, value) in [
+        ("link", text("link")),
+        ("known", Value::Integer(2)),
+        ("switch_ppm", Value::Integer(1_000_000)),
+        ("visits", Value::Integer(1)),
+        ("plan", text("plan")),
+        ("plan_period", text("day")),
+        ("shortfall", text("short")),
+        ("shortfall_sum", text("total")),
+        ("search_period", text("month")),
+        ("quantity_search_ppm", Value::Integer(ppm)),
+    ] {
+        set_parameter(&mut manifest, used, name, value);
+    }
+    manifest
+}
+
+/// The checkpoint text with the links' `short` and `total` set, in the order they were created:
+/// one `(short, total)` per link. The header's checksum (FNV-1a, 64 bits) is recomputed.
+fn with_links_short(text: &str, links: &[(i64, i64)]) -> String {
+    let (_, body) = text.split_once('\n').unwrap();
+    let mut saved: serde_json::Value = serde_json::from_str(body).unwrap();
+    let entities = saved["state"]["entities"].as_array_mut().unwrap();
+    let mut links = links.iter();
+    for entity in entities.iter_mut().filter(|e| e["entity_type"] == "link") {
+        let (short, total) = links.next().unwrap();
+        entity["values"][2] = serde_json::json!({ "Integer": short });
+        entity["values"][3] = serde_json::json!({ "Integer": total });
+    }
+    let body = saved.to_string();
+    let hash = body.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("econlab-checkpoint 1 {hash:016x}\n{body}")
+}
+
+#[test]
+fn quantity_search_on_the_first_tick_of_a_month_weights_sellers_by_the_previous_months_total() {
+    // One household knowing A (bakery 1) and B (bakery 2). The market cannot make A fall short
+    // by 1 on every tick and B by 7 on tick 10 alone, so run to tick 21 (nothing falls short, no
+    // link moves) and write the state it would have: sums 21 and 7, and tick 21's own shortfall,
+    // 1 at A and 0 at B. Tick 22 drops A for 21/28 = 3/4 of the seeds; weighting by tick 21's
+    // shortfall alone would drop A every time.
+    let mut model =
+        Model::start(monthly_search(1, [100; 4], 1_000_000, 0), &market_modules()).unwrap();
+    model.step_days(21);
+    let text = with_links_short(&model.save().unwrap(), &[(1, 21), (0, 7)]);
+    // 3/4 of 400 seeds: mean 300, standard deviation 8.7, 4 of them: 265 to 335.
+    let mut dropped_a = 0;
+    for seed in 0..400 {
+        let mut model = Model::branch(&text, &market_modules(), seed).unwrap();
+        model.step().unwrap();
+        let world = model.world();
+        let links = common::of_type(world, "link");
+        let a = world.property(links[0], "seller").unwrap();
+        dropped_a += i64::from(a != Value::Reference(common::population::id(1)));
+    }
+    assert!(
+        (265..=335).contains(&dropped_a),
+        "{dropped_a} of 400 dropped the seller that fell short 21 of 28"
+    );
+}
+
+#[test]
+fn with_quantity_search_at_250000_ppm_a_quarter_of_households_drop_a_seller_each_month() {
+    // 400 households, each linked to two bakeries with no bread, so one falls short on every
+    // day it is visited; the unknown bakeries (ids 402 and 403) have bread. Each household
+    // drops a seller on tick 22 with chance 1/4: mean 100, standard deviation 8.7, 4 of them:
+    // 65 to 135. Dropping every day would drop nearly all of them within the month.
+    let mut model = Model::start(
+        monthly_search(400, [0, 0, 100, 100], 250_000, 7),
+        &market_modules(),
+    )
+    .unwrap();
+    let new_sellers = |model: &mut Model| {
+        let world = model.world();
+        common::of_type(world, "link")
+            .into_iter()
+            .filter(|link| {
+                let seller = world.property(*link, "seller").unwrap();
+                seller == Value::Reference(common::population::id(402))
+                    || seller == Value::Reference(common::population::id(403))
+            })
+            .count()
+    };
+    model.step_days(21);
+    assert_eq!(
+        new_sellers(&mut model),
+        0,
+        "no household moved before tick 22"
+    );
+    model.step().unwrap();
+    let dropped = new_sellers(&mut model);
+    assert!(
+        (65..=135).contains(&dropped),
+        "{dropped} of 400 households dropped a seller"
+    );
+}
