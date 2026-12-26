@@ -36,6 +36,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Stochasticity, "The units a shortage cannot share evenly are given by chance.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["assign", "allocate"]);
             let household = text(setup, "household")?;

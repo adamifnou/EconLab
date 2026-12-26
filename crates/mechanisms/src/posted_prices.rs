@@ -40,6 +40,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Stochasticity, "The long side of a market is rationed by chance.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             let (wage, price) = (whole(setup, "wage")?, whole(setup, "price")?);
             install(setup, Price::Posted(wage), Price::Posted(price))

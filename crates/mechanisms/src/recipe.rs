@@ -32,6 +32,7 @@ pub(crate) fn module() -> Module {
             source: "EconLab design; no published source.".to_string(),
             ..Default::default()
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["produce"]);
             let producer = text(setup, "producer")?;

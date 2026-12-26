@@ -53,6 +53,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Stochasticity, "Who gets the units that do not divide evenly is drawn by chance.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["issue", "withdraw"]);
             let offset = period_offset(setup)?;

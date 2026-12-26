@@ -45,9 +45,10 @@ impl Model {
                     available: module.version,
                 });
             }
-            if modules
-                .iter()
-                .any(|earlier: &&Module| earlier.id == module.id)
+            if !module.repeatable
+                && modules
+                    .iter()
+                    .any(|earlier: &&Module| earlier.id == module.id)
             {
                 return Err(ManifestError::DuplicateModule(module.id.clone()));
             }

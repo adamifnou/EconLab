@@ -46,6 +46,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Heterogeneity, "Each firm holds its own wage and vacancies and draws its own step.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["vacancy_wage"]);
             // Names any `at` other than start or end in its refusal; the offset itself is not used.

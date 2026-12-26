@@ -27,6 +27,7 @@ pub(crate) fn module() -> Module {
             source: "Conservation of money in exchange with no debt, as in Dragulescu & Yakovenko 2000, Statistical mechanics of money (Eur. Phys. J. B 17); the implementation is EconLab's own.".to_string(),
             ..Default::default()
         },
+        repeatable: false,
         install: |setup| {
             let property = text(setup, "property")?;
             starting_money(setup.world(), &property)?;
