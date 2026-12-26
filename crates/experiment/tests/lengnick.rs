@@ -83,3 +83,157 @@ fn ic1_manifest_loads_at_paper_size_and_starts_in_the_protocol_state() {
         .sum();
     assert_eq!(money, 106_000 * UNIT);
 }
+
+fn ic1() -> Manifest {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013/ic1.json"
+    );
+    let text = std::fs::read_to_string(path).expect("ic1.json exists");
+    Manifest::from_text(&text).expect("manifest file")
+}
+
+#[test]
+fn ic1_manifest_holds_every_module_of_protocol_section_5_with_table_1_values() {
+    let int = Value::Integer;
+    let text = |s: &str| Value::String(s.to_string());
+    let month = || text("month");
+    let start = || text("start");
+    // (module, parameter, expected). A row holds when some use of the module sets the parameter
+    // to the value. `None` means the parameter is only named, with any text value.
+    let table: Vec<(&str, &str, Option<Value>)> = vec![
+        // Section 2.1 and 5: money is a fixed stock.
+        ("fixed_money", "property", Some(text("money"))),
+        // Section 5: production lambda = 3 goods per worker-day = 3,000 milli-goods, one worker-day a batch.
+        ("recipe", "labour_per_batch", Some(int(1))),
+        ("recipe", "good_per_batch", Some(int(3_000))),
+        // Table 1: psi_Price = psi_Quant = 0.25, xi = 1% (switch at most 1% below), n = 7 visits,
+        // 95% stop (section 2.3), 7 links (p.105). Section 5: searches monthly (ticket 78), the
+        // draw of the new seller proportional to employees (section 2.2, N13).
+        ("adjusting_prices", "price_search_ppm", Some(int(250_000))),
+        (
+            "adjusting_prices",
+            "quantity_search_ppm",
+            Some(int(250_000)),
+        ),
+        ("adjusting_prices", "switch_percent", Some(int(1))),
+        ("adjusting_prices", "known", Some(int(7))),
+        ("adjusting_prices", "visits", Some(int(7))),
+        ("adjusting_prices", "stop_percent", Some(int(95))),
+        ("adjusting_prices", "search_period", Some(month())),
+        ("adjusting_prices", "search_weight", Some(text("employees"))),
+        // Ticket 43: price and wage change only by the monthly rules, so daily repricing is frozen.
+        ("adjusting_prices", "price_change", Some(int(0))),
+        ("adjusting_prices", "wage_change", Some(int(0))),
+        // Table 1: phi_ = 0.25, phi-bar = 1, price bounds 1.025 and 1.15 times mc, vartheta = 0.02,
+        // theta = 0.75; section 2.2: monthly at the month's start; fn 18 and N1: one vacancy;
+        // lambda x 21 days = 63,000 milli-goods per worker-month; d_old is the demand.
+        ("inventory_pricing", "every", Some(month())),
+        ("inventory_pricing", "at", Some(start())),
+        ("inventory_pricing", "lower_band_ppm", Some(int(250_000))),
+        ("inventory_pricing", "upper_band_ppm", Some(int(1_000_000))),
+        ("inventory_pricing", "lower_bound_ppm", Some(int(1_025_000))),
+        ("inventory_pricing", "upper_bound_ppm", Some(int(1_150_000))),
+        ("inventory_pricing", "raise_ppm", Some(int(20_000))),
+        ("inventory_pricing", "cut_ppm", Some(int(20_000))),
+        ("inventory_pricing", "adopt_ppm", Some(int(750_000))),
+        ("inventory_pricing", "output", Some(int(63_000))),
+        (
+            "inventory_pricing",
+            "one_vacancy",
+            Some(Value::Boolean(true)),
+        ),
+        ("inventory_pricing", "demand", Some(text("d_old"))),
+        // N1 (employment target) and N3 (a fired worker is marked, the link is cut a month later).
+        ("inventory_pricing", "target", None),
+        ("inventory_pricing", "marked", None),
+        // Table 1: delta = 0.019, gamma = 24; N2: the window slides (no reset).
+        ("vacancy_wage", "every", Some(month())),
+        ("vacancy_wage", "at", Some(start())),
+        ("vacancy_wage", "delta_ppm", Some(int(19_000))),
+        ("vacancy_wage", "gamma", Some(int(24))),
+        // Section 2.4: monthly pay, emergency wage cut (A8).
+        ("employment", "every", Some(month())),
+        // Table 1: beta = 5 visits, accept the first acceptable wage; pi = 0.1 (A3, section 2.2).
+        ("job_search", "every", Some(month())),
+        ("job_search", "at", Some(start())),
+        ("job_search", "accept", Some(text("first"))),
+        ("job_search", "sample", Some(int(5))),
+        ("job_search", "on_the_job_ppm", Some(int(100_000))),
+        // Table 1: omega cut 10% per month of unemployment (section 2.4).
+        ("reservation_wage", "every", Some(month())),
+        ("reservation_wage", "cut_pct", Some(int(10))),
+        // Table 1: alpha = 0.9, planned monthly (section 2.2) in milli-goods.
+        ("planned_spending", "every", Some(month())),
+        ("planned_spending", "at", Some(start())),
+        ("planned_spending", "alpha_num", Some(int(9))),
+        ("planned_spending", "alpha_den", Some(int(10))),
+        ("planned_spending", "price_unit", Some(int(1_000))),
+        ("planned_spending", "plan_unit", Some(int(1_000))),
+        // Section 2.2: P_h is the mean price of the household's own sellers.
+        ("mean_price", "every", Some(month())),
+        ("mean_price", "at", Some(start())),
+        ("mean_price", "link", None),
+        // Table 1: chi = 0.1 buffer, monthly profit pool pro rata to money (section 2.4).
+        ("payout", "every", Some(month())),
+        ("payout", "buffer_ppm", Some(int(100_000))),
+        // A10: the start-of-month snapshots of price, vacancies and employer.
+        ("snapshot", "from", Some(text("price"))),
+        ("snapshot", "from", Some(text("vacancies"))),
+        ("snapshot", "from", Some(text("employer"))),
+        // Section 5: d_old follows last month's demand with speed 100%, summed over the month.
+        ("adaptive_expectations", "every", Some(month())),
+        ("adaptive_expectations", "speed", Some(int(100))),
+        ("adaptive_expectations", "sum", None),
+    ];
+    let manifest = ic1();
+    let missing: Vec<String> = table
+        .iter()
+        .filter(|(module, parameter, expected)| {
+            !manifest
+                .modules
+                .iter()
+                .filter(|used| used.id == *module)
+                .any(|used| {
+                    used.parameters.iter().any(|(name, value)| {
+                        name == parameter
+                            && match expected {
+                                Some(expected) => value == expected,
+                                None => matches!(value, Value::String(_)),
+                            }
+                    })
+                })
+        })
+        .map(|(module, parameter, expected)| format!("{module}.{parameter} = {expected:?}"))
+        .collect();
+    assert!(missing.is_empty(), "missing: {missing:#?}");
+}
+
+#[test]
+fn ic1_runs_three_months_without_error_and_keeps_total_money() {
+    let mut model = Model::start(ic1(), &catalogue()).expect("ic1 starts");
+    let total = |model: &Model| -> i64 {
+        let world = model.world();
+        ["household", "firm"]
+            .iter()
+            .flat_map(|kind| world.living(kind))
+            .map(|id| match world.property(id, "money") {
+                Ok(Value::Integer(n)) => n,
+                other => panic!("money of {id:?}: {other:?}"),
+            })
+            .sum()
+    };
+    let before = total(&model);
+    assert_eq!(before, 106_000 * UNIT);
+    let (summaries, error) = model.step_days(63);
+    assert_eq!((summaries.len(), error), (63, None));
+    assert_eq!(total(&model), before);
+    // The model did something: production and trade moved some firm's stock off its start.
+    let world = model.world();
+    assert!(
+        world
+            .living("firm")
+            .any(|f| world.stock(f, "good") != Ok(360 * GOOD)),
+        "no firm's stock moved in 63 ticks"
+    );
+}
