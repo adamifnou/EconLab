@@ -299,3 +299,87 @@ fn a_saved_run_keeps_its_copies_and_copies_again_when_the_next_month_starts() {
     assert_eq!(model.step_days(12).1, None);
     assert_eq!(observe(&loaded), observe(&model));
 }
+
+/// Adds a firm property `name` of this type, starting at `default`.
+fn add(manifest: &mut Manifest, name: &str, value_type: ValueType, default: Value) {
+    property(manifest, "firm", "price", name);
+    let added = manifest.entity_types[0].properties.last_mut().unwrap();
+    added.value_type = value_type;
+    added.default = default.into();
+}
+
+fn whole_to(min: Option<i64>, max: Option<i64>) -> ValueType {
+    ValueType::Integer { min, max }
+}
+
+fn float_to(min: f64, max: f64) -> ValueType {
+    ValueType::Float {
+        min: Some(min),
+        max: Some(max),
+    }
+}
+
+fn kinds(allowed: &[&str]) -> ValueType {
+    ValueType::Enumeration {
+        allowed: allowed.iter().map(|name| name.to_string()).collect(),
+    }
+}
+
+/// Starts a copy of `a` (typed `from`) into `b` (typed `to`).
+fn typed_copy(from: ValueType, to: ValueType, start: Value) -> Result<(), String> {
+    start_copying("a", "b", |manifest| {
+        add(manifest, "a", from, start.clone());
+        add(manifest, "b", to, start);
+    })
+}
+
+#[test]
+fn it_refuses_a_target_with_a_lower_max_or_a_narrower_float_range_or_fewer_allowed_values() {
+    let zero = Value::Integer(0);
+    assert!(
+        typed_copy(
+            whole_to(None, Some(10)),
+            whole_to(None, Some(5)),
+            zero.clone()
+        )
+        .is_err()
+    );
+    assert_eq!(
+        typed_copy(whole_to(None, Some(5)), whole_to(None, Some(10)), zero),
+        Ok(())
+    );
+
+    let half = Value::Float(0.5);
+    assert!(typed_copy(float_to(0.0, 1.0), float_to(0.0, 0.5), half.clone()).is_err());
+    assert!(typed_copy(float_to(0.0, 1.0), float_to(0.25, 1.0), half.clone()).is_err());
+    assert_eq!(
+        typed_copy(float_to(0.25, 0.75), float_to(0.0, 1.0), half),
+        Ok(())
+    );
+
+    let wind = Value::Enumeration("wind".to_string());
+    assert!(typed_copy(kinds(&["wind", "water"]), kinds(&["wind"]), wind.clone()).is_err());
+    assert_eq!(
+        typed_copy(kinds(&["wind"]), kinds(&["wind", "water"]), wind),
+        Ok(())
+    );
+}
+
+#[test]
+fn it_refuses_an_immutable_target_and_an_every_that_is_not_a_period_at_start() {
+    let immutable = start_copying("price", "price_start", |manifest| {
+        manifest.entity_types[0]
+            .properties
+            .iter_mut()
+            .find(|p| p.name == "price_start")
+            .unwrap()
+            .mutable = false;
+    })
+    .unwrap_err();
+    assert!(immutable.contains("price_start"), "{immutable}");
+
+    let every = refusal(|manifest| {
+        manifest.modules[0].parameters[3].1 = Value::String("fortnight".to_string());
+    });
+    assert!(every.contains("fortnight"), "{every}");
+}
