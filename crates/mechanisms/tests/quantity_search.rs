@@ -1107,3 +1107,53 @@ fn a_shortfall_sum_that_would_overflow_stops_the_run_with_an_error() {
     let failure = failure.unwrap_or_else(|| panic!("no failure; days run: {days:?}"));
     assert!(failure.contains("too large"), "{failure}");
 }
+
+/// A test module that sets household 0 inactive on tick 15 and active again on tick 31, before
+/// the markets: it is away across the search on tick 22.
+fn household_0_away_across_tick_22() -> econlab_model::Module {
+    common::module("away_22", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("away_22", "demographics", |tick| {
+            let status = match tick.number() {
+                15 => econlab_kernel::Status::Inactive,
+                31 => econlab_kernel::Status::Active,
+                _ => return Ok(()),
+            };
+            let mut tx = tick.begin("away_22", None, &[], &[])?;
+            tx.set_status(common::population::id(0), status)?;
+            common::finish(tx)?;
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn a_household_inactive_across_a_search_tick_has_its_sums_reset_and_they_grow_again_once_active() {
+    // Its two bakeries have no bread, so one link falls short by 1 on each active tick.
+    for seed in 0..4 {
+        let mut manifest = monthly_search(1, [0, 0, 100, 100], 0, seed);
+        manifest.modules.push(common::uses("away_22"));
+        let mut modules = market_modules();
+        modules.push(household_0_away_across_tick_22());
+        let mut model = Model::start(manifest, &modules).unwrap();
+        let total = |model: &mut Model| -> i64 {
+            let world = model.world();
+            common::of_type(world, "link")
+                .into_iter()
+                .map(|link| match world.property(link, "total") {
+                    Ok(Value::Integer(n)) => n,
+                    other => panic!("{other:?}"),
+                })
+                .sum()
+        };
+        model.step_days(14);
+        assert_eq!(total(&mut model), 14, "seed {seed}: before it went away");
+        for tick in 15..=30 {
+            model.step().unwrap();
+            let expected = if tick < 22 { 14 } else { 0 };
+            assert_eq!(total(&mut model), expected, "seed {seed}, tick {tick}");
+        }
+        model.step_days(5);
+        assert_eq!(total(&mut model), 5, "seed {seed}: ticks 31 to 35");
+    }
+}
