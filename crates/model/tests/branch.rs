@@ -231,12 +231,12 @@ fn branch_changed_compares_each_entry_of_a_repeatable_module_with_the_same_numbe
     let mut start = manifest(7);
     start.absent = ALL_CATEGORIES.to_vec();
     start.modules = vec![entry(1), entry(2)];
-    let mut model = Model::start(start.clone(), &[tally.clone()]).unwrap();
+    let mut model = Model::start(start.clone(), std::slice::from_ref(&tally)).unwrap();
     model.step_days(3);
     let checkpoint = model.save().unwrap();
 
     let (_, differences) =
-        Model::branch_changed(&checkpoint, &[tally.clone()], 100, &start).unwrap();
+        Model::branch_changed(&checkpoint, std::slice::from_ref(&tally), 100, &start).unwrap();
     assert_eq!(differences, vec![]);
 
     let mut changed = start.clone();
