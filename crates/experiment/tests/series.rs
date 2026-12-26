@@ -487,7 +487,12 @@ fn shopping_manifest() -> Manifest {
 #[test]
 fn the_price_indices_and_the_unsatisfied_demand_inputs_read_a_month_of_sales() {
     let mut modules = catalogue();
-    modules.push(stub("demand_stub", Category::Behavior, "household_demand", 2));
+    modules.push(stub(
+        "demand_stub",
+        Category::Behavior,
+        "household_demand",
+        2,
+    ));
     modules.push(stub("money_stub", Category::Finance, "money", 1));
     let manifest = shopping_manifest();
     let read = |metric: Json, row: &str| {
@@ -495,8 +500,8 @@ fn the_price_indices_and_the_unsatisfied_demand_inputs_read_a_month_of_sales() {
             "manifest": "unused", "days": 42, "every": 21, "seeds": [1], "baseline": "base",
             "scenarios": [{"name": "base", "overrides": []}], "sweeps": [], "metrics": [metric],
         });
-        let experiment =
-            Experiment::from_text(&study.to_string(), &manifest.to_text(), &modules).expect("valid");
+        let experiment = Experiment::from_text(&study.to_string(), &manifest.to_text(), &modules)
+            .expect("valid");
         let result: Json =
             serde_json::from_str(&run(&experiment, &modules).expect("runs")).unwrap();
         let mut rows: Vec<_> = result["rows"]
@@ -511,7 +516,8 @@ fn the_price_indices_and_the_unsatisfied_demand_inputs_read_a_month_of_sales() {
     };
 
     // Unweighted index: the mean of the two prices, 4 and 8, which never move.
-    let prices = json!({"name": "price", "distribution": {"entity_type": "bakery", "property": "price"}});
+    let prices =
+        json!({"name": "price", "distribution": {"entity_type": "bakery", "property": "price"}});
     assert_eq!(read(prices, "price.mean"), [6.0, 6.0]);
 
     // Month 1. H1 asks 10 of B1, which holds 6: it buys 6 at 4 (24) and is cut by a stock-out of
@@ -522,8 +528,10 @@ fn the_price_indices_and_the_unsatisfied_demand_inputs_read_a_month_of_sales() {
     // from B2's 4 left. H3 has 4 left, under the price 8: 0 bought (cap of 5). Goods 3; money 24
     // (index 8). Plans total 18 in both: unsatisfied 18 - 11 = 7 (4 stock-out, 3 cap), then
     // 18 - 3 = 15 (10 stock-out, 5 cap).
-    let sold = |resource: &str| json!({"name": "goods", "flow": {"change": "transferred",
-        "resource": resource, "entity_type": "household", "event": "sell"}});
+    let sold = |resource: &str| {
+        json!({"name": "goods", "flow": {"change": "transferred",
+        "resource": resource, "entity_type": "household", "event": "sell"}})
+    };
     assert_eq!(read(sold("bread"), "goods"), [11, 3]);
     let income = json!({"name": "income", "flow": {"change": "increase",
         "property": "money", "entity_type": "bakery", "event": "sell"}});
@@ -534,7 +542,12 @@ fn the_price_indices_and_the_unsatisfied_demand_inputs_read_a_month_of_sales() {
 }
 
 /// Runs the study and returns the anchor's rows and the recorded events.
-fn observed(manifest: &Manifest, modules: &[Module], events: &[&str], metrics: &[Json]) -> (Vec<Json>, Json) {
+fn observed(
+    manifest: &Manifest,
+    modules: &[Module],
+    events: &[&str],
+    metrics: &[Json],
+) -> (Vec<Json>, Json) {
     let study = json!({
         "manifest": "unused", "days": 42, "every": 21, "seeds": [1, 2, 3], "baseline": "base",
         "scenarios": [{"name": "base", "overrides": []}], "sweeps": [],
@@ -544,7 +557,11 @@ fn observed(manifest: &Manifest, modules: &[Module], events: &[&str], metrics: &
         Experiment::from_text(&study.to_string(), &manifest.to_text(), modules).expect("valid");
     let result: Json = serde_json::from_str(&run(&experiment, modules).expect("runs")).unwrap();
     let rows = result["rows"].as_array().unwrap();
-    let anchor = rows.iter().filter(|r| r["metric"] == "anchor").cloned().collect();
+    let anchor = rows
+        .iter()
+        .filter(|r| r["metric"] == "anchor")
+        .cloned()
+        .collect();
     (anchor, result["events"].clone())
 }
 
@@ -553,13 +570,20 @@ fn a_run_with_every_series_metric_records_what_a_run_with_one_metric_does() {
     let anchor = json!({"name": "anchor", "total":
         {"entity_type": "household", "property": "money", "over": "end"}});
     let mut modules = catalogue();
-    modules.push(stub("demand_stub", Category::Behavior, "household_demand", 2));
+    modules.push(stub(
+        "demand_stub",
+        Category::Behavior,
+        "household_demand",
+        2,
+    ));
     modules.push(stub("money_stub", Category::Finance, "money", 1));
     let shopping = shopping_manifest();
     let swinging = swinging_manifest();
     let flow = |change: &str, extra: Json| {
         let mut spec = json!({"change": change, "entity_type": "household", "event": "sell"});
-        spec.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        spec.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
         json!({"name": format!("flow_{change}"), "flow": spec})
     };
     let series_of_shopping = [
@@ -571,12 +595,25 @@ fn a_run_with_every_series_metric_records_what_a_run_with_one_metric_does() {
             {"entity_type": "household", "property": "plan", "over": "end"}}),
         json!({"name": "price", "distribution": {"entity_type": "bakery", "property": "price"}}),
         flow("transferred", json!({"resource": "bread"})),
-        flow("increase", json!({"property": "money", "entity_type": "bakery"})),
+        flow(
+            "increase",
+            json!({"property": "money", "entity_type": "bakery"}),
+        ),
     ];
-    let with = |series: &[Json]| [&[anchor.clone()], series].concat();
+    let with = |series: &[Json]| [std::slice::from_ref(&anchor), series].concat();
 
-    let alone = observed(&shopping, &modules, &["sell", "consume"], &[anchor.clone()]);
-    let all = observed(&shopping, &modules, &["sell", "consume"], &with(&series_of_shopping));
+    let alone = observed(
+        &shopping,
+        &modules,
+        &["sell", "consume"],
+        std::slice::from_ref(&anchor),
+    );
+    let all = observed(
+        &shopping,
+        &modules,
+        &["sell", "consume"],
+        &with(&series_of_shopping),
+    );
     assert!(!alone.0.is_empty());
     assert_eq!(alone.0, all.0);
     assert!(alone.1.as_array().is_some_and(|events| !events.is_empty()));
@@ -590,8 +627,8 @@ fn a_run_with_every_series_metric_records_what_a_run_with_one_metric_does() {
     ];
     let anchor = json!({"name": "anchor", "total":
         {"entity_type": "firm", "property": "price", "over": "end"}});
-    let with = |series: &[Json]| [&[anchor.clone()], series].concat();
-    let alone = observed(&swinging, &catalogue(), &[], &[anchor.clone()]);
+    let with = |series: &[Json]| [std::slice::from_ref(&anchor), series].concat();
+    let alone = observed(&swinging, &catalogue(), &[], std::slice::from_ref(&anchor));
     let all = observed(&swinging, &catalogue(), &[], &with(&series_of_swinging));
     assert!(!alone.0.is_empty());
     assert_eq!(alone.0, all.0);
@@ -641,9 +678,7 @@ fn a_where_or_values_metric_that_is_malformed_is_refused_with_its_own_error() {
     );
 
     // `values` is checked like `distribution`, and is one kind among the others.
-    let values = |entity_type: &str, property: &str| {
-        json!({"name": "m", "values": {"entity_type": entity_type, "property": property}})
-    };
+    let values = |entity_type: &str, property: &str| json!({"name": "m", "values": {"entity_type": entity_type, "property": property}});
     assert_eq!(
         refused(values("nobody", "price")),
         ExperimentError::UnknownEntityType("nobody".to_string())
