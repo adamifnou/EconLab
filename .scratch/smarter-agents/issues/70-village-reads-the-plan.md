@@ -44,3 +44,4 @@ Without `plan`, `subsistence` is unchanged.
 - [x] 1. With `plan`, each tick wants its share of the period's plan, whatever is held (shared `share::planned_today`, also used by 63's market).
 - [x] 2. A 43-good plan splits into 2s and 3s on varying ticks, at any plan scale (protection; passed at once).
 - [x] 3. With a plan, need does not cap the want; urgent = max(0, min(need − held, wanted)).
+- [x] 4. With a plan, the household eats everything it holds; unmet = max(0, need − eaten).

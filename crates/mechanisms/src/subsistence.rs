@@ -96,7 +96,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, today: &'static str) -> Result<(), 
     check::resource(world, &labour)?;
     check::resource(world, &good)?;
     check::different("resource", ("labour", &labour), ("good", &good))?;
-    let (h, g) = (household.clone(), good.clone());
+    let (h, g, everything) = (household.clone(), good.clone(), planned.is_some());
     let good_held = good.clone();
     if let (Some(plan), Some(ticks)) = (plan, planned) {
         let household = household.clone();
@@ -109,7 +109,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, today: &'static str) -> Result<(), 
         work(tick, &household, &labour, &good, &reserve, today)
     }));
     setup.add_process(daily("eat", "consumption", move |tick| {
-        eat(tick, &h, &g, today)
+        eat(tick, &h, &g, today, everything)
     }));
     Ok(())
 }
@@ -167,15 +167,24 @@ fn want_plan(
     commit(tx)
 }
 
-fn eat(tick: &mut Tick<'_>, household: &str, good: &str, today: &str) -> Result<(), Failure> {
+/// Eats the need or what is held, whichever is less, or with a plan everything held, so what was
+/// bought does not pile up.
+fn eat(
+    tick: &mut Tick<'_>,
+    household: &str,
+    good: &str,
+    today: &str,
+    everything: bool,
+) -> Result<(), Failure> {
     let mut tx = tick.begin("consume", None, &[], &[])?;
     for id in active(&tx, household) {
         let need = integer(&tx, id, today)?;
-        let eaten = need.min(tx.stock(id, good)?);
+        let held = tx.stock(id, good)?;
+        let eaten = if everything { held } else { need.min(held) };
         if eaten > 0 {
             tx.remove(id, good, eaten)?;
         }
-        set_whole(&mut tx, id, "unmet", need - eaten)?;
+        set_whole(&mut tx, id, "unmet", (need - eaten).max(0))?;
     }
     commit(tx)
 }
