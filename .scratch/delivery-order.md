@@ -21,6 +21,7 @@ Revised 2026-12-24 after the audit by the reviewer (resolved tickets against the
 | 13 | 71 Mean over known sellers | B | After 40 and 68. |
 | 14 | 77 Series read inside a period | B | After 39 and 40; 67 needs it. |
 | 15 | 67 Lengnick series | B | After 62, 63 and 77. |
+| 15a | 82 adjusting_prices without its labour market | | Blocks 43; needs triage. |
 | 16 | 43 Lengnick engine inputs and fingerprint | | Needs everything above. No longer waits on 42. Split (user, 2026-12-27): 43, then 80, then 81. |
 | 16a | 80 Lengnick clean-room reference | | Independent of 43; needs triage. |
 | 16b | 81 Lengnick runs, comparison and report | | After 43 and 80; needs triage. |
