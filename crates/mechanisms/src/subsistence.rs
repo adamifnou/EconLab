@@ -79,6 +79,22 @@ pub(crate) fn install(setup: &mut Setup<'_>, today: &'static str) -> Result<(), 
         (Some(_), None) => return Err("parameter plan needs the parameter plan_period".into()),
         (None, _) => None,
     };
+    if plan.is_some() && !matches!(reserve, Setting::Same(0)) {
+        return Err("parameter plan needs the parameter reserve to be 0".into());
+    }
+    if plan.is_none() {
+        for (name, given) in [
+            ("plan_period", every.is_some()),
+            (
+                "plan_scale",
+                matches!(setup.parameter("plan_scale"), Some(Value::Integer(_))),
+            ),
+        ] {
+            if given {
+                return Err(format!("parameter {name} needs the parameter plan").into());
+            }
+        }
+    }
     if let Some(ticks) = planned {
         ticks.checked_mul(u64::try_from(scale)?).ok_or(OVERFLOW)?;
         setup.declare_events(&["plan"]);

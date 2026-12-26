@@ -45,3 +45,4 @@ Without `plan`, `subsistence` is unchanged.
 - [x] 2. A 43-good plan splits into 2s and 3s on varying ticks, at any plan scale (protection; passed at once).
 - [x] 3. With a plan, need does not cap the want; urgent = max(0, min(need − held, wanted)).
 - [x] 4. With a plan, the household eats everything it holds; unmet = max(0, need − eaten).
+- [x] 5. Refusals: a plan with any reserve but 0; plan without plan_period; plan_period not of the calendar; plan naming a missing property; plan_scale or plan_period without plan.
