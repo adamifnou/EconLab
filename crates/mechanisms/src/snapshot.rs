@@ -30,7 +30,7 @@ pub(crate) fn module() -> Module {
             information: "Each entity's own `from` only.".to_string(),
             randomness: "Uses no random streams.".to_string(),
             failure: "Refuses to install if the type or a property is missing, `to` is immutable or cannot hold every value `from` can take, `at` is omitted, null or `end`, or `every` is omitted or not a unit or period of the calendar.".to_string(),
-            rule: "At each period's `start`, on its first tick, in phase `planning`, every active entity of `type` gets the value of `from` in `to`. The order within `planning` follows the manifest: list the module before the one whose values it should catch to keep the previous period's, or after it to keep the values that module has just set. The module may be listed more than once, with different `to` properties.".to_string(),
+            rule: "At each period's `start`, on its first tick, in phase `planning`, every active entity of `type` gets the value of `from` in `to`. The order within `planning` follows the manifest: list the module before the one whose values it should catch to keep the previous period's, or after it to keep the values that module has just set. Only entities active on a period's first tick are copied: one created later in the period keeps its starting `to` until the next period's first tick, so a copy of `employer` reads null for a worker created mid-month. The module may be listed more than once, with different `to` properties.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![(Concept::Observation, "Keeps a value as it stood at the start of the period, for others to read.".to_string())],
         },
