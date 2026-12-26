@@ -311,21 +311,29 @@ pub(crate) enum Kind<'a> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metric {
+    /// The name the metric's row is reported under; the key for `distribution` is `<name>.<stat>`.
     pub name: String,
+    /// Reports the number of kept living entities of this type at the row's tick. Takes a `where`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<String>,
+    /// Reports ten statistics, `<name>.<stat>`, of kept entities' whole-number values at the row's tick. Takes a `where`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub distribution: Option<DistributionSpec>,
     /// Reports a JSON array of each kept entity's whole-number value of the property, in entity
     /// order; values that are not whole numbers are left out. Takes a `where`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub values: Option<DistributionSpec>,
+    /// Reports the summed stock of the resource across all entities of the type at the row's tick. Takes no `where`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockSpec>,
+    /// Reports the summed whole-number property of kept entities. With `over: end` it is read at the row's tick;
+    /// with `over: sum` it adds each day's sum over the window since the previous row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<TotalSpec>,
+    /// Reports the summed amounts of one change kind over the window since the previous row. Takes no `where`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<FlowSpec>,
+    /// Keeps only the entities that pass one test; applies to the kinds that take a `where`.
     #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
     pub filter: Option<Where>,
 }
