@@ -115,3 +115,17 @@ fn a_plan_of_63_wants_3_a_tick_whatever_the_need_and_urgent_is_the_unheld_need_c
         assert_eq!(whole_of(&model, household, "wanted"), 3, "tick {tick}");
     }
 }
+
+#[test]
+fn with_a_plan_the_household_eats_everything_it_holds_and_unmet_is_the_need_not_eaten() {
+    // The bakery holds nothing, so nothing is bought: (need, held, unmet) after the first tick.
+    let cases = [(1, 4, 0), (5, 2, 3), (2, 0, 2), (3, 3, 0)];
+    for (need, held, unmet) in cases {
+        let mut model = Model::start(planned_village(need, held, 63), &catalogue()).unwrap();
+        let household = model.world().entity_ids().next().unwrap();
+        let case = format!("need {need} held {held}");
+        assert_eq!(model.step_days(1).1, None, "{case}");
+        assert_eq!(model.world().stock(household, "bread"), Ok(0), "{case}");
+        assert_eq!(whole_of(&model, household, "unmet"), unmet, "{case}");
+    }
+}
