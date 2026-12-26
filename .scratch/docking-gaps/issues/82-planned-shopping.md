@@ -25,6 +25,7 @@ Add a new module, `planned_shopping`, that reuses `market.rs`'s sequential shopp
 - [ ] `employment` and `planned_shopping` install together.
 - [ ] `employment` and `random_need` refuse each other (`random_need` installs subsistence's `work` step, `subsistence.rs:141`, which would add labour a second time).
 - [ ] Worked example (economist): one household with money 300, a plan of 21 goods a month, employed at wage 30; one firm with stock 5 goods and price 10 a good, whose 1 worker makes 3 goods a day. After 21 days the firm's stock is 5 + 63 − 21 = 47, the household holds 300 − 210 + 30 = 120 and the firm has gained 180. Total money is unchanged.
+- [ ] The link top-up and the price and quantity searches are a separate daily process in phase `planning` (the searches on the first tick of `search_period` only); daily trade stays in `allocation`. A test shows a search on a month's first tick sees prices set earlier in that tick's planning phase (ticket 83, Decision 2).
 - [ ] Existing manifests run bit-identically (their tests unchanged).
 - [ ] The demand and consumption composition (Decision 2) is documented in `docs/creating-worlds.md`, and `plan_scale`'s wording there (line 323, "per good") says "per unit of the good resource".
 
@@ -32,7 +33,7 @@ Add a new module, `planned_shopping`, that reuses `market.rs`'s sequential shopp
 
 1. Drafted by the Master at ticket 43's delivery (2026-12-27); the user chose a separate ticket and to park 43.
 2. Triage by the economist on the user's delegation (2026-12-27). An option on `adjusting_prices` cannot work (item 2 of the Goal), so the fix is a new module. Demand and consumption for Lengnick: `planned_spending` (planning, `at` = start, every month) writes `plan`; `planned_shopping` turns it into daily purchases with `visits`, `plan_period` = month and `plan_scale` = 65,536 for milli-goods; `eat` = true, so households eat exactly what they buy, as `consume` events. No `random_need` or `subsistence`, no `need`, `need_today`, `wanted`, `urgent`, `unmet` or `hours` for demand, and no consumption phase. N7 unmet demand = plan / scale − consumed, from these records.
-3. Order within a month (A10) is ticket 83. Plan scale and production order in the Lengnick manifest are ticket 43's.
+3. Order within a month (A10) is ticket 83; the search's own phase is in this ticket (economist's triage of 83, 2026-12-27). Plan scale and production order in the Lengnick manifest are ticket 43's.
 
 ## Progress
 
