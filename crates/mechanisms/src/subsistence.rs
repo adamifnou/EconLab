@@ -97,11 +97,12 @@ pub(crate) fn install(setup: &mut Setup<'_>, today: &'static str) -> Result<(), 
     check::resource(world, &good)?;
     check::different("resource", ("labour", &labour), ("good", &good))?;
     let (h, g) = (household.clone(), good.clone());
+    let good_held = good.clone();
     if let (Some(plan), Some(ticks)) = (plan, planned) {
         let household = household.clone();
         // After every planning process, so the plan written on the period's first tick is read.
         setup.add_process(daily("plan", "production", move |tick| {
-            want_plan(tick, &household, &plan, ticks, scale)
+            want_plan(tick, &household, &plan, ticks, scale, &good_held, today)
         }));
     }
     setup.add_process(daily("work", "planning", move |tick| {
@@ -141,20 +142,27 @@ fn work(
     commit(tx)
 }
 
-/// Sets `wanted` to the day's share of the plan; what is held does not reduce it.
+/// Sets `wanted` to the day's share of the plan, which what is held does not reduce, and `urgent`
+/// to the need not held, at most the want.
 fn want_plan(
     tick: &mut Tick<'_>,
     household: &str,
     plan: &str,
     ticks: u64,
     scale: i64,
+    good: &str,
+    today: &str,
 ) -> Result<(), Failure> {
     let draws = plan_draws(tick, ticks);
     let number = tick.number();
     let mut tx = tick.begin("plan", None, &[], &[])?;
     for id in active(&tx, household) {
         let wanted = planned_today(&tx, &draws, number, id, plan, ticks, scale)?;
+        let unheld = integer(&tx, id, today)?
+            .checked_sub(tx.stock(id, good)?)
+            .ok_or(OVERFLOW)?;
         set_whole(&mut tx, id, "wanted", wanted)?;
+        set_whole(&mut tx, id, "urgent", unheld.min(wanted).max(0))?;
     }
     commit(tx)
 }
