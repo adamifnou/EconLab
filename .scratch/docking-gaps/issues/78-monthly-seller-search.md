@@ -38,6 +38,8 @@ Add a search period (for example `search_period`, a calendar period; search runs
 - [x] 2. `shortfall_sum`: each tick's shortfall is added after the market (checked addition), and every sum is reset to 0 after the search on a search tick.
 - [x] 3. With `shortfall_sum`, quantity search weights by the previous period's total (3/4 case); the paper rate of 1/4 per month is guarded.
 - [x] 4. A dead link reused by the daily top-up starts its `shortfall_sum` at 0; search-tick rewrites are covered by the reset of every sum after the search.
+- [x] 5. Links of inactive households keep their sums frozen (passed at once; kept as protection).
+- [x] 6. `search_period: day` moves links exactly as no `search_period` (passed at once; kept as protection).
 
 ## Decisions
 

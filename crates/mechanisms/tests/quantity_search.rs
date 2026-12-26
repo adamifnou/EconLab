@@ -1018,3 +1018,100 @@ fn a_link_reused_by_the_daily_top_up_starts_its_shortfall_sum_at_0() {
         );
     }
 }
+
+/// A test module that sets household 0 inactive on tick 10 and active again on tick 15, before
+/// the markets.
+fn household_0_away_from_tick_10_to_14() -> econlab_model::Module {
+    common::module("away", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("away", "demographics", |tick| {
+            let status = match tick.number() {
+                10 => econlab_kernel::Status::Inactive,
+                15 => econlab_kernel::Status::Active,
+                _ => return Ok(()),
+            };
+            let mut tx = tick.begin("away", None, &[], &[])?;
+            tx.set_status(common::population::id(0), status)?;
+            common::finish(tx)?;
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn while_a_household_is_inactive_its_links_shortfall_sums_do_not_grow() {
+    // The household's two bakeries have no bread, so whichever it visits falls short by 1 and
+    // the sums grow every tick it is active; it is away for ticks 10 to 14.
+    for seed in 0..8 {
+        let mut manifest = monthly_search(1, [0, 0, 100, 100], 0, seed);
+        manifest.modules.push(common::uses("away"));
+        let mut modules = market_modules();
+        modules.push(household_0_away_from_tick_10_to_14());
+        let mut model = Model::start(manifest, &modules).unwrap();
+        let total = |model: &mut Model| -> i64 {
+            let world = model.world();
+            common::of_type(world, "link")
+                .into_iter()
+                .map(|link| match world.property(link, "total") {
+                    Ok(Value::Integer(n)) => n,
+                    other => panic!("{other:?}"),
+                })
+                .sum()
+        };
+        model.step_days(9);
+        let at_9 = total(&mut model);
+        assert_eq!(at_9, 9, "seed {seed}: one shortfall a day on ticks 1 to 9");
+        for tick in 10..=14 {
+            model.step().unwrap();
+            assert_eq!(total(&mut model), at_9, "seed {seed}, tick {tick}: away");
+        }
+        model.step_days(7);
+        assert_eq!(total(&mut model), at_9 + 7, "seed {seed}: ticks 15 to 21");
+    }
+}
+
+#[test]
+fn a_search_period_of_a_day_changes_no_link_on_any_tick() {
+    // Price search and quantity search both on, over 43 ticks: the unknown bakeries are cheaper,
+    // and the known ones have no bread, so links move on many ticks. The run with a period also
+    // keeps `shortfall_sum`, which a one-tick period holds to the last tick's shortfall.
+    let searching = |seed, period: bool| {
+        let mut manifest = monthly_search(5, [0, 0, 100, 100], 500_000, seed);
+        for group in &mut manifest.initial[5 + 2..5 + 4] {
+            for (name, value) in &mut group.values {
+                if name == "price" {
+                    *value = Value::Integer(2).into();
+                }
+            }
+        }
+        let used = manifest
+            .modules
+            .iter_mut()
+            .find(|used| used.id == "adjusting_prices")
+            .unwrap();
+        used.parameters.retain(|(name, _)| {
+            !["shortfall_sum", "search_period", "switch_ppm"].contains(&name.as_str())
+        });
+        let used = "adjusting_prices";
+        set_parameter(
+            &mut manifest,
+            used,
+            "price_search_ppm",
+            Value::Integer(300_000),
+        );
+        set_parameter(&mut manifest, used, "switch_percent", Value::Integer(1));
+        if period {
+            set_parameter(&mut manifest, used, "search_period", text("day"));
+            set_parameter(&mut manifest, used, "shortfall_sum", text("total"));
+        }
+        manifest
+    };
+    let mut moved = 0;
+    for seed in 0..4 {
+        let without = links_each_day(searching(seed, false), 43);
+        let with = links_each_day(searching(seed, true), 43);
+        assert_eq!(with, without, "seed {seed}");
+        moved += without.windows(2).filter(|days| days[0] != days[1]).count();
+    }
+    assert!(moved > 0, "no link ever moved");
+}
