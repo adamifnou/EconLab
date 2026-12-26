@@ -1,6 +1,6 @@
 # 67: Runner series for the Lengnick statistics
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (raised at triage: the pre-registered statistics depend on these series)
 **Blocked by:** 56, 62, 63, 77
 **SRS:** 17.3, 9.5
@@ -15,11 +15,11 @@ Add these as general runner metrics, named by entity type and property, never wi
 
 ## Acceptance criteria
 
-- [ ] Each series has a fixture with values computed by hand: 3 households, 2 firms, 2 months.
-- [ ] The price-change share counts a firm that changed and changed back within the month as unchanged (N6).
-- [ ] Unsatisfied demand counts both stock-outs and the affordability cap (N7).
-- [ ] Metrics are read-only: a run with them equals a run without them.
-- [ ] Each metric is documented in the runner's description.
+- [x] Each series has a fixture with values computed by hand: 3 households, 2 firms, 2 months.
+- [x] The price-change share counts a firm that changed and changed back within the month as unchanged (N6).
+- [x] Unsatisfied demand counts both stock-outs and the affordability cap (N7).
+- [x] Metrics are read-only: a run with them equals a run without them.
+- [x] Each metric is documented in the runner's description.
 
 ## Decisions
 
@@ -55,3 +55,4 @@ Add these as general runner metrics, named by entity type and property, never wi
 - G9: every metric field of the runner's file format (`Metric` in `crates/experiment/src/experiment.rs`) is documented.
 - G10 (review): C5 fixture reads each bakery's monthly asks (`values` of 66's `sum`, [20, 14] then [21, 0]); a `values` row's cross-seed summary has n 0; `values` on an optional whole number is refused as `OptionalProperty`. Passed at once.
 - G11 (review): a `where` mixing tests is `BadWhere` before its properties are checked; `differs_from` between properties of different value types is `BadWhere`; `kept` decides by the kind of test first (refactor).
+- Verify (fresh qa): all criteria met, no defects.
