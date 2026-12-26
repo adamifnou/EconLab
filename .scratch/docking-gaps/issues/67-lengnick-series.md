@@ -45,3 +45,4 @@ Add these as general runner metrics, named by entity type and property, never wi
 - G5: a `values` metric reports each kept entity's whole number as a list in entity order (C5 pools skewness from it); cross-seed summaries skip it like null.
 - G6: price indices and N7 inputs over a month of sequential shopping (3 households, 2 bakeries, 2 months): unweighted 6.0 both months; sales-weighted 64/11 then 8; planned 18, bought 11 then 3, so unsatisfied 7 (4 stock-out, 3 affordability) then 15 (10, 5). Passed at once (existing kinds), kept as protection.
 - G7: a run with every series metric records the same anchor rows and events as a run with one metric (seeds 1–3, both fixtures; passed at once).
+- G8: refusals for malformed `where` (mixed or no test, undeclared properties) and `values` (unknown type or property, optional property, with another kind); passed at once.

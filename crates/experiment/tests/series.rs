@@ -1,6 +1,6 @@
 //! The runner's series for the Lengnick statistics (ticket 67), read at each month's end.
 
-use econlab_experiment::{Experiment, run};
+use econlab_experiment::{Experiment, ExperimentError, run};
 use econlab_kernel::{EntityType, Period, Property, Value, ValueType};
 use econlab_mechanisms::{catalogue, money_village, village};
 use econlab_model::{Category, Description, EntityGroup, Interface, Manifest, Module, ModuleUse};
@@ -595,4 +595,65 @@ fn a_run_with_every_series_metric_records_what_a_run_with_one_metric_does() {
     let all = observed(&swinging, &catalogue(), &[], &with(&series_of_swinging));
     assert!(!alone.0.is_empty());
     assert_eq!(alone.0, all.0);
+}
+
+#[test]
+fn a_where_or_values_metric_that_is_malformed_is_refused_with_its_own_error() {
+    let refused = |metric: Json| {
+        let study = json!({
+            "manifest": "unused", "days": 21, "every": 21, "seeds": [1], "baseline": "base",
+            "scenarios": [{"name": "base", "overrides": []}], "sweeps": [],
+            "metrics": [metric],
+        });
+        Experiment::from_text(&study.to_string(), &manifest().to_text(), &catalogue())
+            .expect_err("refused")
+    };
+    let count = |filter: Json| json!({"name": "m", "count": "firm", "where": filter});
+    let bad_where = ExperimentError::BadWhere("m".to_string());
+    let unknown = |property: &str| ExperimentError::UnknownProperty {
+        entity_type: "firm".to_string(),
+        property: property.to_string(),
+    };
+
+    // A where sets exactly one test.
+    for filter in [
+        json!({"property": "price", "at_least": 1, "null": true}),
+        json!({"property": "price", "at_most": 1, "null": false}),
+        json!({"property": "price", "null": true, "differs_from": "demand"}),
+        json!({"property": "price", "at_least": 1, "differs_from": "demand"}),
+        json!({"property": "price"}),
+    ] {
+        assert_eq!(refused(count(filter.clone())), bad_where, "{filter}");
+    }
+
+    // Both properties must exist.
+    assert_eq!(
+        refused(count(json!({"property": "nope", "null": true}))),
+        unknown("nope")
+    );
+    assert_eq!(
+        refused(count(json!({"property": "nope", "differs_from": "price"}))),
+        unknown("nope")
+    );
+    assert_eq!(
+        refused(count(json!({"property": "price", "differs_from": "nope"}))),
+        unknown("nope")
+    );
+
+    // `values` is checked like `distribution`, and is one kind among the others.
+    let values = |entity_type: &str, property: &str| {
+        json!({"name": "m", "values": {"entity_type": entity_type, "property": property}})
+    };
+    assert_eq!(
+        refused(values("nobody", "price")),
+        ExperimentError::UnknownEntityType("nobody".to_string())
+    );
+    assert_eq!(refused(values("firm", "nope")), unknown("nope"));
+    assert!(matches!(
+        refused(values("worker", "employer")),
+        ExperimentError::OptionalProperty { .. } | ExperimentError::NotWholeNumber { .. }
+    ));
+    let mut both = values("firm", "price");
+    both["count"] = json!("firm");
+    assert_eq!(refused(both), ExperimentError::BadMetric("m".to_string()));
 }
