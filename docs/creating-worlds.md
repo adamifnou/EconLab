@@ -320,7 +320,7 @@ People work, decide how much they want, and eat.
 | `household` | the type that works and eats |
 | `labour`, `good` | the resources they supply and eat |
 | `reserve` | how much they try to keep in store beyond a day's need; 0 by default. May be `{"String": "<property>"}` to read each household's own value from that property. |
-| `plan`, `plan_period`, `plan_scale` | optional. `plan` names a required whole-number household property holding the period's planned goods (for example the one `planned_spending` writes); `plan_period` is the unit or period of the calendar it covers and is required with `plan`; `plan_scale` (1 or more, 1 if absent) is the plan's sub-units per good (65536 times `plan_unit` when the plan comes from `planned_spending`). |
+| `plan`, `fixed_plan`, `plan_period`, `plan_scale` | optional. `plan` names a required whole-number household property holding the period's planned goods (for example the one `planned_spending` writes); `fixed_plan` (required with `plan`) names a mutable whole-number household property that keeps the plan fixed for the period; `plan_period` is the unit or period of the calendar it covers and is required with `plan`; `plan_scale` (1 or more, 1 if absent) is the plan's sub-units per good (65536 times `plan_unit` when the plan comes from `planned_spending`). |
 
 The household type needs these properties, all whole numbers from 0:
 
@@ -332,7 +332,7 @@ The household type needs these properties, all whole numbers from 0:
 
 `unmet` is the one to watch: it is how much food each one went without today.
 
-With `plan`, `wanted` is the day's share of the period's plan, split over the period's ticks by cumulative rounding with one random draw per household per period (stream `plan`), so a plan of 43 over 21 ticks gives 2 or 3 a tick. What a household holds is not subtracted and `need` does not cap it. `urgent` is the need it lacks, at most `wanted`. It eats everything it holds, and `unmet` is the need not eaten. `reserve` must be 0. Run `planned_spending` with the same period and `at: start`. The plan is not neutral to the size of the good unit: the share of money spent is z^(alpha-1) with z in goods (docking protocol A11).
+With `plan`, `wanted` is the day's share of the period's plan, split over the period's ticks by cumulative rounding with one random draw per household per period (stream `plan`), so a plan of 43 over 21 ticks gives 2 or 3 a tick. What a household holds is not subtracted and `need` does not cap it. `urgent` is the need it lacks, at most `wanted`. It eats everything it holds, and `unmet` is the need not eaten. `reserve` must be 0. The plan is copied into `fixed_plan` on the period's first tick and `fixed_plan` is what is split, so a change to `plan` waits for the next period. Run `planned_spending` with the same period and `at: start`; with `at: end` the plan takes effect one period later. A household created mid-period wants from its `fixed_plan`'s starting value, so nothing if 0. The plan is not neutral to the size of the good unit: the share of money spent is z^(alpha-1) with z in goods (docking protocol A11).
 
 The phases must include `consumption`, as in the island example.
 
@@ -349,7 +349,7 @@ The floor at 0 has a cost when `variation` is larger than `need`: the days that 
 | `reserve` | as in `subsistence`; 0 by default. May be `{"String": "<property>"}`, reading each household's own value. The property must be a required whole number of 0 or more. |
 | `variation` | how far a day's need can move either way. May be `{"String": "<property>"}`, reading each household's own value. The property must be a required whole number of 0 or more. |
 
-It takes the same `plan`, `plan_period` and `plan_scale` options as `subsistence`, with the same rule and unit note: with a plan the day's need still varies, but `wanted` is the plan's share.
+It takes the same `plan`, `fixed_plan`, `plan_period` and `plan_scale` options as `subsistence`, with the same rule and unit note: with a plan the day's need still varies, but `wanted` is the plan's share.
 
 The household type needs the properties `subsistence` needs, plus `need_today`, a mutable whole number from 0 with no maximum, which the module sets each day.
 

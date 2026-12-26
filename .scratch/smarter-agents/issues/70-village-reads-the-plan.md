@@ -50,3 +50,4 @@ Without `plan`, `subsistence` is unchanged.
 - [x] 6. random_need takes the same plan options (wants from the plan, eats all, refuses a reserve).
 - [x] 7. A village fed by planned_spending wants the plan, conserves goods and money and repeats by seed (protection; passed at once).
 - [x] 8. Descriptions and the guide state the plan rule, the stream, the refusals and the unit note.
+- [x] 9. The plan is kept in `fixed_plan` on the period's first tick; a change waits for the next period (user decision after review).
