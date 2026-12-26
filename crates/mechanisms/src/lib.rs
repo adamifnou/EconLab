@@ -23,6 +23,7 @@ mod random_need;
 mod recipe;
 mod reservation_wage;
 mod share;
+mod snapshot;
 mod subsistence;
 mod vacancy_wage;
 mod village;
@@ -65,6 +66,7 @@ pub fn catalogue() -> Vec<Module> {
         job_search::module(),
         inventory_pricing::module(),
         mean_price::module(),
+        snapshot::module(),
         planned_spending::module(),
     ]
 }
