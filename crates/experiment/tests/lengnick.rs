@@ -56,14 +56,21 @@ fn ic1_manifest_loads_at_paper_size_and_starts_in_the_protocol_state() {
     let mut sellers: Vec<BTreeSet<EntityId>> = vec![BTreeSet::new(); HOUSEHOLDS];
     let mut links = 0;
     for link in world.living("link") {
-        let (Ok(Value::Reference(buyer)), Ok(Value::Reference(seller))) =
-            (world.property(link, "buyer"), world.property(link, "seller"))
-        else {
+        let (Ok(Value::Reference(buyer)), Ok(Value::Reference(seller))) = (
+            world.property(link, "buyer"),
+            world.property(link, "seller"),
+        ) else {
             panic!("{link:?} lacks a buyer or a seller");
         };
         assert!(firms.contains(&seller), "{link:?} sells to a non-firm");
-        let at = households.iter().position(|h| *h == buyer).expect("household");
-        assert!(sellers[at].insert(seller), "{buyer:?} links {seller:?} twice");
+        let at = households
+            .iter()
+            .position(|h| *h == buyer)
+            .expect("household");
+        assert!(
+            sellers[at].insert(seller),
+            "{buyer:?} links {seller:?} twice"
+        );
         links += 1;
     }
     assert_eq!(links, 7 * HOUSEHOLDS);
