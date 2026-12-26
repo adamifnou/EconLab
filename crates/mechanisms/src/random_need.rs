@@ -26,7 +26,10 @@ pub(crate) fn module() -> Module {
             text_parameter("good"),
             per_agent(whole_parameter("reserve", 0, Some(0))),
             per_agent(whole_parameter("variation", 0, None)),
-        ],
+        ]
+        .into_iter()
+        .chain(subsistence::plan_parameters())
+        .collect(),
         description: Description {
             inputs: "As subsistence, plus each household's variation.".to_string(),
             outputs: "The household's need for today, then labour, wanted, urgent and unmet as in subsistence.".to_string(),

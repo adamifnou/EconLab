@@ -180,6 +180,9 @@ None beyond the manifest.
 - good = bread
 - reserve = reserve_own
 - variation = need_swing
+- plan = null
+- plan_period = null
+- plan_scale = null
 
 **Inputs.** As subsistence, plus each household's variation.
 
