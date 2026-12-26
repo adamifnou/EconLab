@@ -303,3 +303,27 @@ fn a_differs_from_where_counts_the_firms_whose_month_end_price_is_not_the_month_
         "where": {"property": "price", "differs_from": "price_seen"}});
     assert_eq!(monthly_in(&manifest, changed), [1, 2]);
 }
+
+#[test]
+fn a_values_metric_lists_each_kept_firms_whole_number_in_entity_order() {
+    let manifest = swinging_manifest();
+    // Sanity: the same property by `total` (10 + 12, then 10 + 10), as in the test above.
+    let total = json!({"name": "t", "total":
+        {"entity_type": "firm", "property": "price_seen", "over": "end"}});
+    assert_eq!(monthly_in(&manifest, total), [22, 20]);
+
+    // The month-start copies, firm A (created first) then firm B: month 1 starts at 10 and 12,
+    // month 2 at the 10 and 10 that day 21 left, so the order matters in month 1 only.
+    let values = |filter: Json| {
+        let mut metric = json!({"name": "v", "values":
+            {"entity_type": "firm", "property": "price_seen"}});
+        if !filter.is_null() {
+            metric["where"] = filter;
+        }
+        monthly_in(&manifest, metric)
+    };
+    assert_eq!(values(Json::Null), [json!([10, 12]), json!([10, 10])]);
+    // A `where` keeps only the firms at 11 or more: B in month 1, none in month 2.
+    let high = json!({"property": "price_seen", "at_least": 11});
+    assert_eq!(values(high), [json!([12]), json!([])]);
+}
