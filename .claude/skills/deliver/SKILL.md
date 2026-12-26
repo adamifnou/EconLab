@@ -14,7 +14,7 @@ You are the Master reviewer. Direct the workers and check their work yourself: t
    - `helper` fails once: give the step to `dev`.
    - `dev` fails twice: give the step to `fixer`, with what was tried.
    - `fixer` fails once, or `qa` fails twice: stop and ask the user.
-2. **Run commands yourself.** Run tests, type checks and git directly; never spawn an agent for them. Use quiet output and read only the failures.
+2. **Run commands yourself.** Run tests, type checks and git directly; never spawn an agent for them. Use quiet output and read only the failures. Keep to CLAUDE.md's "Machine load": one heavy job at a time, never your suite run while a worker's runs.
 3. **Keep context small.** Give workers the ticket path, the SRS section numbers and the relevant file paths, not pasted contents. Ask for short reports. Search the SRS for the sections you need; never read it whole.
 4. **One ticket per session.** If this conversation has already delivered a ticket or did other long work, ask the user to run `/clear` and then `/deliver <ticket>`, and stop. They may tell you to continue anyway.
 

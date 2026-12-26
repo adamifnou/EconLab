@@ -16,6 +16,15 @@ Decisions and reasons are in `docs/adr/`.
 - **One-time install** for those two: `rustup component add llvm-tools-preview --toolchain 1.100.1` and `cargo install --locked cargo-llvm-cov@0.9.4 cargo-nextest@0.9.154`.
 - **Full check**, before each merge: `npm run check`. GitHub Actions runs it on every push.
 
+## Machine load
+
+The development machine (8 cores, 4 fast) overheats under parallel heavy work.
+
+- **One heavy job at a time** across the whole session, workers included. Heavy means a full `cargo test`, `npm run check`, `npm run coverage`, a release build, or a simulation or experiment run. Before starting one, check `pgrep -fl "cargo|rustc|econlab-experiment|nextest"` and wait if any is running.
+- **Half the cores**: run cargo with `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4`.
+- **Iterate small**: during RED and GREEN run only the test file at hand (`--test <name>`), and the full suite once per step.
+- **Experiments in sequence**: never run two experiment files at once. Pause with `kill -STOP <pid>` and resume with `kill -CONT <pid>` rather than run in parallel.
+
 ## Roles
 
 - **Master reviewer**: the main session. Plans, delegates, verifies, reviews, commits and merges. Writes no production code or tests.
