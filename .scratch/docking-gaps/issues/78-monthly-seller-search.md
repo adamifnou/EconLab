@@ -1,6 +1,6 @@
 # 78: Monthly seller search on the month's shortfall
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (randomness)
 **Blocked by:** 64 (resolved)
 **SRS:** 7.3, 9.2
@@ -20,17 +20,17 @@ Add a search period (for example `search_period`, a calendar period; search runs
 
 ## Acceptance criteria
 
-- [ ] With `search_period: month` (21 ticks), links change through price search, ticket 40's switch or quantity search only on ticks 1, 22, 43 and so on. On ticks 2–21 not one link moves, whatever the prices and shortfalls.
-- [ ] A household with sellers A and B: A falls short by 1 on every tick from 1 to 21 (sum 21), and B falls short by 7 on tick 10 only (sum 7). On tick 22 it picks A 21/28 = 3/4 of the time, within a binomial interval.
-- [ ] A shortfall on tick 21 alone counts in tick 22's search. A shortfall on tick 22 does not; it counts on tick 43. `shortfall_sum` is 0 just before tick 22's market.
-- [ ] Paper rate: with `quantity_search_ppm` 250,000 and households short at a seller every month, the share that drop a seller is 1/4 per month, not per day, within a binomial interval over at least 400 household-months.
-- [ ] A dead link reused by the daily top-up halfway through a period starts its `shortfall_sum` at 0, so the new seller is not blamed for what the closed seller fell short. The same holds for every link whose seller is rewritten.
-- [ ] Only links of active households add to the sum. A household's links are frozen while it is inactive, so their sums do not grow.
-- [ ] With `search_period: day`, links are the same on every tick as with no `search_period`, except for a household that was inactive on some tick since its last search: the searches in between reset its sum to 0 (Decision 7).
-- [ ] A checkpoint on tick 10, then resume, matches a run with no break, including the half-month `shortfall_sum` and the links on tick 22.
-- [ ] If the sum overflows, the run stops with an error, not a panic.
-- [ ] Install refuses `search_period` without `link`, or when it is not a unit or period of the calendar. It refuses `shortfall_sum` without `search_period` or `shortfall`, naming `shortfall`'s property, or if it is not a mutable required whole number of the link type. It refuses `quantity_search_ppm` together with `search_period` unless `shortfall_sum` is given.
-- [ ] With the new parameters left out, every existing fixture is unchanged.
+- [x] With `search_period: month` (21 ticks), links change through price search, ticket 40's switch or quantity search only on ticks 1, 22, 43 and so on. On ticks 2–21 not one link moves, whatever the prices and shortfalls.
+- [x] A household with sellers A and B: A falls short by 1 on every tick from 1 to 21 (sum 21), and B falls short by 7 on tick 10 only (sum 7). On tick 22 it picks A 21/28 = 3/4 of the time, within a binomial interval.
+- [x] A shortfall on tick 21 alone counts in tick 22's search. A shortfall on tick 22 does not; it counts on tick 43. `shortfall_sum` is 0 just before tick 22's market.
+- [x] Paper rate: with `quantity_search_ppm` 250,000 and households short at a seller every month, the share that drop a seller is 1/4 per month, not per day, within a binomial interval over at least 400 household-months.
+- [x] A dead link reused by the daily top-up halfway through a period starts its `shortfall_sum` at 0, so the new seller is not blamed for what the closed seller fell short. The same holds for every link whose seller is rewritten.
+- [x] Only links of active households add to the sum. A household's links are frozen while it is inactive, so their sums do not grow.
+- [x] With `search_period: day`, links are the same on every tick as with no `search_period`, except for a household that was inactive on some tick since its last search: the searches in between reset its sum to 0 (Decision 7).
+- [x] A checkpoint on tick 10, then resume, matches a run with no break, including the half-month `shortfall_sum` and the links on tick 22.
+- [x] If the sum overflows, the run stops with an error, not a panic.
+- [x] Install refuses `search_period` without `link`, or when it is not a unit or period of the calendar. It refuses `shortfall_sum` without `search_period` or `shortfall`, naming `shortfall`'s property, or if it is not a mutable required whole number of the link type. It refuses `quantity_search_ppm` together with `search_period` unless `shortfall_sum` is given.
+- [x] With the new parameters left out, every existing fixture is unchanged.
 
 ## Progress
 
@@ -44,6 +44,7 @@ Add a search period (for example `search_period`, a calendar period; search runs
 - [x] 8. An overflowing sum stops the run with an error (passed at once, as step 2 used checked addition; a wrapping-add mutation makes it fail).
 - [x] 9. Install refuses `search_period` without `link` or outside the calendar, `shortfall_sum` without `search_period` or not a mutable required whole of the link type, and quantity search with `search_period` but no `shortfall_sum` (the first two by mutation).
 - [x] Review round 1: Decision 7 (reset every sum, AC7 amended); refusals of `shortfall_sum` without `shortfall` or naming its property; protection tests for search-tick rewrites, quantity search on ticks 23–43 and Decision 7; link state set by a test module instead of patched checkpoints; description corrected.
+- [x] Verified by a fresh `qa` (every criterion has a test); `npm run check` passes.
 
 ## Decisions
 
