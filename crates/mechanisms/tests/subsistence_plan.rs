@@ -357,3 +357,75 @@ fn a_village_spending_from_planned_spending_wants_the_plan_conserves_and_repeats
     }
     assert_eq!(first, run(1));
 }
+
+#[test]
+fn the_descriptions_of_subsistence_and_random_need_state_the_plan_rule_and_the_unit_note() {
+    let catalogue = catalogue();
+    let describe = |id: &str| {
+        &catalogue
+            .iter()
+            .find(|module| module.id == id)
+            .unwrap()
+            .description
+    };
+    let d = describe("subsistence");
+    // (field, text, substrings it must contain)
+    let checks: [(&str, &str, &[&str]); 5] = [
+        (
+            "inputs",
+            &d.inputs,
+            &["`plan`", "`plan_scale`", "`plan_period`"],
+        ),
+        (
+            "rule",
+            &d.rule,
+            &[
+                "floor",
+                "(d+1)",
+                "not subtracted",
+                "everything it holds",
+                "urgent",
+            ],
+        ),
+        (
+            "randomness",
+            &d.randomness,
+            &["`plan`", "household", "first tick"],
+        ),
+        ("failure", &d.failure, &["reserve", "`plan_period`"]),
+        (
+            "constraints",
+            &d.constraints,
+            &[
+                "not neutral",
+                "z^(alpha-1)",
+                "A11",
+                "`planned_spending`",
+                "`at`",
+            ],
+        ),
+    ];
+    for (field, text, words) in checks {
+        for word in words {
+            assert!(
+                text.contains(word),
+                "subsistence {field} lacks {word:?}: {text}"
+            );
+        }
+    }
+    assert!(
+        !d.randomness.contains("no random streams"),
+        "{}",
+        d.randomness
+    );
+
+    let r = describe("random_need");
+    let options = format!("{} {}", r.inputs, r.rule);
+    for word in ["`plan`", "`plan_scale`", "`plan_period`"] {
+        assert!(
+            options.contains(word),
+            "random_need lacks {word:?}: {options}"
+        );
+    }
+    assert!(r.randomness.contains("`plan`"), "{}", r.randomness);
+}
