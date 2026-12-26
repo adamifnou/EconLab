@@ -29,7 +29,7 @@ Add a search period (for example `search_period`, a calendar period; search runs
 - [ ] With `search_period: day`, links are the same on every tick as with no `search_period`, except for a household that was inactive on some tick since its last search: the searches in between reset its sum to 0 (Decision 7).
 - [ ] A checkpoint on tick 10, then resume, matches a run with no break, including the half-month `shortfall_sum` and the links on tick 22.
 - [ ] If the sum overflows, the run stops with an error, not a panic.
-- [ ] Install refuses `search_period` without `link`, or when it is not a unit or period of the calendar. It refuses `shortfall_sum` without `search_period`, or if it is not a mutable required whole number of the link type. It refuses `quantity_search_ppm` together with `search_period` unless `shortfall_sum` is given.
+- [ ] Install refuses `search_period` without `link`, or when it is not a unit or period of the calendar. It refuses `shortfall_sum` without `search_period` or `shortfall`, naming `shortfall`'s property, or if it is not a mutable required whole number of the link type. It refuses `quantity_search_ppm` together with `search_period` unless `shortfall_sum` is given.
 - [ ] With the new parameters left out, every existing fixture is unchanged.
 
 ## Progress
@@ -43,6 +43,7 @@ Add a search period (for example `search_period`, a calendar period; search runs
 - [x] 7. A checkpoint on tick 10 resumes to the same sums and links through ticks 22 and 43 (passed at once; kept).
 - [x] 8. An overflowing sum stops the run with an error (passed at once, as step 2 used checked addition; a wrapping-add mutation makes it fail).
 - [x] 9. Install refuses `search_period` without `link` or outside the calendar, `shortfall_sum` without `search_period` or not a mutable required whole of the link type, and quantity search with `search_period` but no `shortfall_sum` (the first two by mutation).
+- [x] Review round 1: Decision 7 (reset every sum, AC7 amended); refusals of `shortfall_sum` without `shortfall` or naming its property; protection tests for search-tick rewrites, quantity search on ticks 23–43 and Decision 7; link state set by a test module instead of patched checkpoints; description corrected.
 
 ## Decisions
 
