@@ -9,7 +9,7 @@ use crate::{
     Failure, OVERFLOW, Setting, active, check, commit, daily, integer,
     maths::chance,
     optional_text, set_whole, setting,
-    share::{split, sum},
+    share::{optional_whole, plan_draws, plan_ticks, planned_today, split, sum},
     text,
 };
 
@@ -82,23 +82,18 @@ pub(crate) struct Sequence {
 }
 
 impl Sequence {
-    /// The whole goods buyer `id` plans for this tick: day d of the period gets
-    /// floor((c(d+1)+u)/(T S)) - floor((cd+u)/(T S)) of the plan c, u drawn once a period.
+    /// The whole goods buyer `id` plans for this tick.
     fn today(&self, tick: &Tick<'_>, id: EntityId) -> Result<i64, Failure> {
-        let day = (tick.number() - 1) % self.ticks;
-        let width = i128::from(self.ticks) * i128::from(self.scale);
-        let u = tick
-            .random_at("plan", tick.number() - day)
-            .for_entity(id)
-            .between(0, i64::try_from(width - 1)?)?;
-        let (c, d, u) = (
-            i128::from(integer(tick, id, &self.plan)?),
-            i128::from(day),
-            i128::from(u),
-        );
-        Ok(i64::try_from(
-            ((c * (d + 1) + u) / width) - ((c * d + u) / width),
-        )?)
+        let draws = plan_draws(tick, self.ticks);
+        planned_today(
+            tick,
+            &draws,
+            tick.number(),
+            id,
+            &self.plan,
+            self.ticks,
+            self.scale,
+        )
     }
 }
 
@@ -616,14 +611,6 @@ impl Price {
     }
 }
 
-/// A whole-number parameter, or `default` if it is null.
-fn optional_whole(setup: &Setup<'_>, name: &str, default: i64) -> i64 {
-    match setup.parameter(name) {
-        Some(Value::Integer(value)) => *value,
-        _ => default,
-    }
-}
-
 /// Installs the two daily markets, `labour` in planning and `goods` in allocation, with the
 /// prices `hire` and `sell`. Own prices live in the `wage` of households and the `price` of
 /// producers, which must be required, mutable whole numbers with a minimum of exactly 1.
@@ -679,14 +666,8 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
                 .ok_or("parameter visits needs the parameter plan")?;
             let every = optional_text(setup, "plan_period")
                 .ok_or("parameter visits needs the parameter plan_period")?;
-            let ticks = setup
-                .ticks(&every)
-                .filter(|ticks| *ticks > 0)
-                .ok_or_else(|| {
-                    format!("parameter plan_period {every} is not a unit or period of the calendar")
-                })?;
             let scale = optional_whole(setup, "plan_scale", 1);
-            ticks.checked_mul(u64::try_from(scale)?).ok_or(OVERFLOW)?;
+            let ticks = plan_ticks(setup, &every, scale)?;
             Some(Sequence {
                 visits,
                 plan,

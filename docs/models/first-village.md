@@ -69,7 +69,7 @@ Each tick runs the phases in this order, and the processes of a phase in the ord
 ## 4. Design concepts
 
 - Background: subsistence: EconLab design; no published source. recipe: EconLab design; no published source. administrative_allocation: Central allocation by rule is the idea behind material-balance planning; this module is EconLab's own design, with no published source.
-- Decision-making: subsistence: A household decides how much of the good to want: its need plus a reserve, less what it holds.
+- Decision-making: subsistence: A household decides how much of the good to want: its need plus a reserve, less what it holds, or, with a plan, its share of the period's plan.
 - Learning: not modelled
 - Sensing: subsistence: Only the household's own properties and stock; it sees no prices and no other agent. recipe: Only the producer's own labour stock. administrative_allocation: A central rule sees every household's wanted and urgent amounts and every producer's stock.
 - Prediction: not modelled
@@ -106,20 +106,24 @@ None beyond the manifest.
 - labour = labour
 - good = bread
 - reserve = 0
+- plan = null
+- fixed_plan = null
+- plan_period = null
+- plan_scale = null
 
-**Inputs.** Each household's need, hours and reserve properties, its stock of the good, and the names of the household type, labour resource and good.
+**Inputs.** Each household's need, hours and reserve properties, its stock of the good, and the names of the household type, labour resource and good. Optional `plan` names a required whole-number household property with the period's planned goods (in sub-units of `plan_scale`, whole, at least 1, 1 if absent), and `fixed_plan` (required with `plan`) names a mutable whole-number household property that keeps the plan fixed for the period, and `plan_period` (required with `plan`) the unit or period of the calendar it covers. When the plan comes from `planned_spending`, `plan_scale` is 65536 times its `plan_unit`.
 
 **Outputs.** Labour added to each household each day, and the household's wanted, urgent and unmet properties; the good it eats is removed.
 
-**Constraints.** A household eats no more than it holds, and nothing is created or destroyed except labour made and the good eaten. Labour and the good must be different resources.
+**Constraints.** A household eats no more than it holds (with a plan, everything it holds), and nothing is created or destroyed except labour made and the good eaten. Labour and the good must be different resources. With a plan `reserve` must be 0. The plan is not neutral to the size of the good unit: the share of money spent is z^(alpha-1) with z in goods (docking protocol A11), so the unit of the good matters. The plan comes from `planned_spending`, which should run with the same period as `plan_period` and `at`: start, so the plan written on the period's first tick is the one copied; with `at`: end the plan uses money one tick earlier, and the first period splits the starting value of `fixed_plan` (nothing if 0). A household created mid-period wants from the value its `fixed_plan` was created with, so nothing if 0.
 
 **Information.** Only the household's own properties and stock; it sees no prices and no other agent.
 
-**Randomness.** It uses no random streams.
+**Randomness.** Without a plan it draws nothing. With a plan it uses one stream, `plan`, with one draw for each household on the period's first tick, which fixes which days get the extra unit.
 
-**Failure.** Refuses to install if a type or resource is missing, lacks a needed property, or labour and good are the same resource. Stops the run with an error if an amount overflows.
+**Failure.** Refuses to install if a type or resource is missing, lacks a needed property, or labour and good are the same resource. Also refuses `plan` with a `reserve` other than 0 or without `plan_period` or `fixed_plan`, a `fixed_plan` that is `plan` or a property the module sets (`wanted`, `urgent`, `unmet`, or the need property), `plan_period`, `fixed_plan` or `plan_scale` without `plan`, and a `plan_period` that is not a unit or period of the calendar. Stops the run with an error if an amount overflows.
 
-**Rule.** Each day a household supplies its hours of labour, wants the need it lacks in stock plus a reserve (urgent is the need alone), and later eats as much of the good as it holds up to its need, recording what stays unmet.
+**Rule.** Each day a household supplies its hours of labour, wants the need it lacks in stock plus a reserve (urgent is the need alone), and later eats as much of the good as it holds up to its need, recording what stays unmet. With a plan, `wanted` is instead the day's share of the period's plan c, copied into `fixed_plan` on the period's first tick so a change waits for the next period, over T ticks with scale S: floor((c(d+1)+u)/(T S)) - floor((cd+u)/(T S)) on day d from 0, u a draw from 0 to T S - 1 made on the period's first tick; what it holds is not subtracted and need does not cap it. Urgent is then the need it lacks, at most the want, never below 0. It eats everything it holds, and unmet is the need not eaten, never below 0.
 
 **Source.** EconLab design; no published source.
 
