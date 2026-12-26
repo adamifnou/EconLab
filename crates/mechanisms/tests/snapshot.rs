@@ -383,3 +383,36 @@ fn it_refuses_an_immutable_target_and_an_every_that_is_not_a_period_at_start() {
     });
     assert!(every.contains("fortnight"), "{every}");
 }
+
+/// On the first tick, before `planning`, switches firm 2 off.
+fn retire() -> Module {
+    common::module("retire", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("retire", "demographics", |tick| {
+            if tick.number() == 1 {
+                let mut tx = tick.begin("retire", None, &[], &[])?;
+                tx.set_status(id(2), econlab_kernel::Status::Inactive)?;
+                common::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn it_copies_only_active_entities() {
+    let mut manifest = snapshot_world();
+    let mut second = manifest.initial[1].clone();
+    second.values[2].1 = Value::Integer(9).into();
+    manifest.initial.push(second);
+    manifest.modules.push(common::uses("retire"));
+    let mut modules = catalogue();
+    modules.push(retire());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    assert_eq!(number(model.world(), id(2), "price"), 9);
+
+    assert_eq!(model.step_days(1).1, None);
+
+    assert_eq!(number(model.world(), id(1), "price_start"), 5);
+    assert_eq!(number(model.world(), id(2), "price_start"), 0);
+}

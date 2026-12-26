@@ -35,3 +35,4 @@ Ticket 67 reads the world once per period. Protocol A7 needs vacancies V_t after
 - G7 (review): `branch_changed` pairs the k-th entry of a repeated module with the k-th old entry.
 - G8 (review): a scenario overriding a module listed more than once is refused (`ModuleListedTwice`).
 - G9 (review): tests for every `holds` arm, the immutable-target and bad-`every` refusals, and `repeatable` in the catalogue JSON; passed at once (a flipped upper-bound check fails them).
+- G10 (verify): only entities active on the first tick are copied (passed at once).
