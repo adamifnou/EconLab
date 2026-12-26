@@ -1,6 +1,6 @@
 //! The `snapshot` module copies a property into another on each period's first tick (ticket 77).
 
-use econlab_kernel::Value;
+use econlab_kernel::{Value, ValueType};
 use econlab_mechanisms::catalogue;
 use econlab_model::{EntityGroup, Manifest, Model, Module, ModuleUse};
 
@@ -144,4 +144,73 @@ fn snapshots_between_the_hire_decision_and_search_show_what_search_then_changes(
         world.property(id(3), "employer_seen").unwrap(),
         Value::Reference(id(0))
     );
+}
+
+/// Ten firms priced 100 and short of bread, so each hires and may raise its price. A snapshot of
+/// `price` listed before `inventory_pricing` keeps the old price, and one listed after keeps the
+/// new one.
+#[test]
+fn a_snapshot_listed_before_inventory_pricing_keeps_the_price_it_had_before_the_decision() {
+    let firm = Firm {
+        inventory: 24,
+        price: 100,
+    };
+    let mut manifest = world_with_workers(&vec![firm; 10], &[]);
+    common::set_parameter(
+        &mut manifest,
+        "inventory_pricing",
+        "raise_ppm",
+        Value::Integer(1_000_000),
+    );
+    property(&mut manifest, "firm", "price", "price_start");
+    property(&mut manifest, "firm", "price", "price_after");
+    let at = manifest
+        .modules
+        .iter()
+        .position(|used| used.id == "inventory_pricing")
+        .unwrap();
+    manifest
+        .modules
+        .insert(at, copying("firm", "price", "price_start"));
+    manifest
+        .modules
+        .push(copying("firm", "price", "price_after"));
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+
+    assert_eq!(model.step_days(21).1, None);
+
+    let read = |firm: u64, name: &str| number(model.world(), id(firm), name);
+    let mut raised = 0;
+    for firm in 0..10 {
+        assert_eq!(read(firm, "price_start"), 100, "firm {firm} before");
+        assert_eq!(
+            read(firm, "price_after"),
+            read(firm, "price"),
+            "firm {firm} after"
+        );
+        raised += usize::from(read(firm, "price") > 100);
+    }
+    assert!(raised > 0, "no firm raised its price");
+}
+
+/// `snapshot_world` with the firm's `price` copied into `to`, after `change` to its manifest.
+fn refusal(change: impl FnOnce(&mut Manifest)) -> String {
+    let mut manifest = snapshot_world();
+    change(&mut manifest);
+    Model::start(manifest, &catalogue())
+        .err()
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn it_refuses_a_target_of_another_value_type_than_its_source() {
+    let message = refusal(|manifest| {
+        property(manifest, "firm", "price", "flag");
+        let flag = manifest.entity_types[0].properties.last_mut().unwrap();
+        flag.value_type = ValueType::Boolean;
+        flag.default = Value::Boolean(false).into();
+        manifest.modules[0].parameters[2].1 = Value::String("flag".to_string());
+    });
+    assert!(message.contains("flag"), "{message}");
 }
