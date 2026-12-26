@@ -219,7 +219,7 @@ fn find_sellers(
     if let Some((_, name)) = quantity {
         for (id, seller) in linked.values().flatten() {
             if sellers.contains(seller) {
-                short.insert(*id, integer(tick, *id, name)?);
+                short.insert(*id, integer(tick, *id, sum.as_ref().unwrap_or(name))?);
             }
         }
     }
