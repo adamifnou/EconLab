@@ -135,6 +135,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Stochasticity, "The long side of a market is rationed by chance.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             let (household, producer) = (text(setup, "household")?, text(setup, "producer")?);
             let wage_change = setting(setup, "wage_change", &household)?;

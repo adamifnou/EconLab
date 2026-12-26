@@ -60,6 +60,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Heterogeneity, "Each worker can look at a different number of firms.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["job_search"]);
             // Names any `at` other than start or end in its refusal.

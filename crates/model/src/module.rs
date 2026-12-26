@@ -27,6 +27,9 @@ pub struct Module {
     /// What the module says about itself (SRS 7.2). Left out of the catalogue JSON while empty.
     #[serde(skip_serializing_if = "Description::is_empty")]
     pub description: Description,
+    /// Only a repeatable module may be listed more than once in a manifest. Left out of the catalogue JSON while false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub repeatable: bool,
     /// Must check that any entity type, resource or property its parameters name exists.
     #[serde(skip)]
     pub install: fn(&mut Setup<'_>) -> Result<(), Box<dyn std::error::Error>>,

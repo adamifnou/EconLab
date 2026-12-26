@@ -73,6 +73,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Heterogeneity, "Each firm holds its own stock, demand, price and vacancies.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["inventory_pricing"]);
             let offset = period_offset(setup)?;

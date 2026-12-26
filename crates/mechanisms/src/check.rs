@@ -102,7 +102,11 @@ pub(crate) fn own_setting(
 }
 
 /// The type and its property exist.
-fn found<'a>(world: &'a World, name: &str, property: &str) -> Result<&'a Property, Failure> {
+pub(crate) fn found<'a>(
+    world: &'a World,
+    name: &str,
+    property: &str,
+) -> Result<&'a Property, Failure> {
     let Some(entity_type) = world.entity_type(name) else {
         return Err(format!("type {name} does not exist").into());
     };

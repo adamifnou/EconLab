@@ -41,6 +41,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Prediction, "The mean price is what an agent can expect to pay.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["mean_price"]);
             let offset = period_offset(setup)?;

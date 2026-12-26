@@ -66,6 +66,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Heterogeneity, "Each agent can have its own adjustment speed.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["update expectations"]);
             let agent = text(setup, "agent")?;

@@ -34,6 +34,7 @@ pub(crate) fn module() -> Module {
             source: "Fixed-proportions (Leontief) production is textbook economics; this module is EconLab's own implementation, with no single published source.".to_string(),
             ..Default::default()
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["produce"]);
             let producer = text(setup, "producer")?;

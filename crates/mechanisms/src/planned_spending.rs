@@ -45,6 +45,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Prediction, "A household plans what it expects its money to buy at the mean price.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["planned_spending"]);
             let offset = period_offset(setup)?;

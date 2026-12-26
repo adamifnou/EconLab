@@ -41,6 +41,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Heterogeneity, "The reserve can be set per household.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| install(setup, "need"),
     }
 }

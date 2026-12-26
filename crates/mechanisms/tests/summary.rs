@@ -171,3 +171,19 @@ fn varied_village_json_gives_the_committed_day_20_summary() {
         serde_json::from_str::<serde_json::Value>(&expected).unwrap()
     );
 }
+
+#[test]
+fn the_catalogue_description_marks_only_the_repeatable_modules() {
+    let described: serde_json::Value =
+        serde_json::from_str(&describe_catalogue(&catalogue())).unwrap();
+    let entry = |id: &str| {
+        described
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["id"] == id)
+            .unwrap()
+    };
+    assert_eq!(entry("snapshot")["repeatable"], json!(true));
+    assert_eq!(entry("mean_price").get("repeatable"), None);
+}

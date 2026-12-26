@@ -45,6 +45,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Heterogeneity, "Reserve and variation can be set per household.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["draw need"]);
             let household = text(setup, "household")?;

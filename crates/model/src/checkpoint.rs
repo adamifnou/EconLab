@@ -36,8 +36,13 @@ pub struct ParameterChange {
 /// The module-parameter differences, in the new manifest's module order, then parameter order.
 fn parameter_changes(old: &Manifest, new: &Manifest) -> Vec<ParameterChange> {
     let mut changes = vec![];
-    for used in &new.modules {
-        let before = old.modules.iter().find(|m| m.id == used.id);
+    for (position, used) in new.modules.iter().enumerate() {
+        // The k-th entry of a repeatable module pairs with the k-th old entry of the same id.
+        let earlier = new.modules[..position]
+            .iter()
+            .filter(|m| m.id == used.id)
+            .count();
+        let before = old.modules.iter().filter(|m| m.id == used.id).nth(earlier);
         let get = |parameters: Option<&ModuleUse>, name: &str| {
             parameters.and_then(|m| {
                 m.parameters

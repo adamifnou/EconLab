@@ -65,6 +65,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Stochasticity, "Wear of capital and the founding of businesses are drawn by chance.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["plan", "build", "found", "wear", "pay", "close"]);
             let offset = period_offset(setup)?;

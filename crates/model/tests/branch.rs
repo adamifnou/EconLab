@@ -30,6 +30,7 @@ fn install_rain(setup: &mut Setup<'_>) -> Installed {
 fn catalogue() -> Vec<Module> {
     vec![Module {
         description: Default::default(),
+        repeatable: false,
         categories: vec![Category::ExternalSector],
         parameters: vec![Parameter {
             name: "max".to_string(),
@@ -193,4 +194,61 @@ fn branch_changed_refuses_any_change_but_module_parameter_values() {
     let mut parameter = same;
     parameter.modules[0].parameters = vec![("max".to_string(), Value::Integer(5))];
     assert!(Model::branch_changed(&checkpoint, &catalogue(), 100, &parameter).is_ok());
+}
+
+// A repeatable module whose process is named after its parameter `n`.
+fn install_tally(setup: &mut Setup<'_>) -> Installed {
+    let Some(Value::Integer(n)) = setup.parameter("n").cloned() else {
+        return Err("n".into());
+    };
+    setup.add_process(process(&format!("run{n}"), "production", "day", 0, |_| {
+        Ok(())
+    }));
+    Ok(())
+}
+
+#[test]
+fn branch_changed_compares_each_entry_of_a_repeatable_module_with_the_same_numbered_old_entry() {
+    let tally = Module {
+        repeatable: true,
+        parameters: vec![Parameter {
+            name: "n".to_string(),
+            value_type: ValueType::Integer {
+                min: None,
+                max: None,
+            },
+            default: None,
+            unit: None,
+            per_agent: false,
+        }],
+        ..module("tally", install_tally)
+    };
+    let entry = |n: i64| ModuleUse {
+        id: "tally".to_string(),
+        version: 1,
+        parameters: vec![("n".to_string(), Value::Integer(n))],
+    };
+    let mut start = manifest(7);
+    start.absent = ALL_CATEGORIES.to_vec();
+    start.modules = vec![entry(1), entry(2)];
+    let mut model = Model::start(start.clone(), std::slice::from_ref(&tally)).unwrap();
+    model.step_days(3);
+    let checkpoint = model.save().unwrap();
+
+    let (_, differences) =
+        Model::branch_changed(&checkpoint, std::slice::from_ref(&tally), 100, &start).unwrap();
+    assert_eq!(differences, vec![]);
+
+    let mut changed = start.clone();
+    changed.modules[1] = entry(3);
+    let (_, differences) = Model::branch_changed(&checkpoint, &[tally], 100, &changed).unwrap();
+    assert_eq!(
+        differences,
+        vec![ParameterChange {
+            module: "tally".to_string(),
+            parameter: "n".to_string(),
+            from: Some(Value::Integer(2)),
+            to: Some(Value::Integer(3)),
+        }]
+    );
 }

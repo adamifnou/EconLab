@@ -34,6 +34,11 @@ pub enum ExperimentError {
         scenario: String,
         module: String,
     },
+    /// An override names a module the manifest lists more than once.
+    ModuleListedTwice {
+        scenario: String,
+        module: String,
+    },
     /// The scenario's manifest does not start (unknown parameter, refused value, ...).
     Refused {
         scenario: String,
@@ -95,6 +100,12 @@ impl fmt::Display for ExperimentError {
                 write!(
                     f,
                     "scenario `{scenario}` overrides module `{module}`, which the manifest does not use"
+                )
+            }
+            Self::ModuleListedTwice { scenario, module } => {
+                write!(
+                    f,
+                    "scenario `{scenario}` overrides module `{module}`, which the manifest lists more than once, so the override cannot tell which entry is meant"
                 )
             }
             Self::Refused { scenario, reason } => {
@@ -617,6 +628,18 @@ impl Experiment {
             .find(|s| s.name == scenario)
             .ok_or_else(|| ExperimentError::UnknownScenario(scenario.to_string()))?;
         for over in &scenario.overrides {
+            if manifest
+                .modules
+                .iter()
+                .filter(|m| m.id == over.module)
+                .count()
+                > 1
+            {
+                return Err(ExperimentError::ModuleListedTwice {
+                    scenario: scenario.name.clone(),
+                    module: over.module.clone(),
+                });
+            }
             let used = manifest
                 .modules
                 .iter_mut()

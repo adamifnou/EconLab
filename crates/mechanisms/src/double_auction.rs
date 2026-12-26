@@ -119,6 +119,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Observation, "Each trader's realised surplus is a property, and each trade an event.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["open", "close", "cap", "trade"]);
             let rule = match setup.parameter("rule") {

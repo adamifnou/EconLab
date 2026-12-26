@@ -37,6 +37,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Heterogeneity, "Each worker holds its own reservation wage.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["reservation_wage"]);
             let offset = period_offset(setup)?;

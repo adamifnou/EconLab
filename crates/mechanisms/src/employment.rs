@@ -43,6 +43,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Heterogeneity, "Each worker has its own hours and employer, and each firm its own wage.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["work", "pay", "wage_cut"]);
             let offset = period_offset(setup)?;

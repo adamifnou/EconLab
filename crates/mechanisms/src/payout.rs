@@ -39,6 +39,7 @@ pub(crate) fn module() -> Module {
                 (Concept::DecisionMaking, "A firm decides how much of its money to keep as a buffer and how much to pay out.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["payout"]);
             let offset = period_offset(setup)?;

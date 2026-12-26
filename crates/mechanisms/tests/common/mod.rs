@@ -129,6 +129,7 @@ pub fn module(
 ) -> Module {
     Module {
         description: Default::default(),
+        repeatable: false,
         id: id.to_string(),
         version: 1,
         categories,

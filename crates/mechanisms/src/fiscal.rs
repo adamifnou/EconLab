@@ -58,6 +58,7 @@ pub(crate) fn module() -> Module {
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["tax", "transfer"]);
             let offset = period_offset(setup)?;

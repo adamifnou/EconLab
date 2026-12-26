@@ -63,6 +63,7 @@ pub(crate) fn module() -> Module {
                 (Concept::Collectives, "People live in households, which close when no adult remains.".to_string()),
             ],
         },
+        repeatable: false,
         install: |setup| {
             setup.declare_events(&["settle", "count", "leave", "death", "birth"]);
             let offset = period_offset(setup)?;
