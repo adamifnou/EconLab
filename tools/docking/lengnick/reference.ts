@@ -14,7 +14,10 @@ export type Household = {
   omega: number;
   employer: number;
   sellers: number[];
-  shortfalls: Record<number, number>; // N14: firm -> requested minus supplied last month
+  shortfalls: Record<number, number>; // N14: firm -> requested minus supplied this month
+  plan: number[]; // 21 daily amounts, milli-goods
+  planned: number; // sum of plan
+  bought: number; // milli-goods bought this month
 };
 export type Firm = {
   money: number;
@@ -25,6 +28,8 @@ export type Firm = {
   workers: number[];
   target: number; // N1: target employment L*
   fireMarked: number; // N3: worker to release next month, -1 for none
+  demand: number; // milli-goods requested this month, after the affordability cap (A2)
+  sales: number; // nanos received this month
 };
 export type World = { households: Household[]; firms: Firm[] };
 export type Params = { H: number; F: number; links: number };
@@ -108,6 +113,9 @@ export function initialWorld(opts: {
     employer: -1,
     sellers: [],
     shortfalls: {},
+    plan: [],
+    planned: 0,
+    bought: 0,
   }));
 
   const wages = Array.from({ length: F }, () =>
@@ -134,6 +142,8 @@ export function initialWorld(opts: {
       workers: workers[i],
       target: l,
       fireMarked: -1,
+      demand: 0,
+      sales: 0,
     };
   });
 
@@ -337,4 +347,81 @@ export function jobSearch(w: World, h: number, rng: Rng, p: JobParams = {}): boo
 
 export function jobSearchAll(w: World, rng: Rng, p: JobParams = {}): void {
   for (const h of randomOrder(w.households.length, rng)) jobSearch(w, h, rng, p);
+}
+
+const Q16 = 65_536;
+const DAY_UNITS = 21 * Q16;
+const MAX_GOODS = 2 ** 20;
+const DAYS_ASKED = 7;
+const LAMBDA_MILLI = 3_000;
+
+// 8.7: mean of the seller prices, rounded to nearest, ties to even.
+export function meanPrice(prices: number[]): number {
+  const sum = prices.reduce((a, b) => a + b, 0);
+  const k = prices.length;
+  const q = Math.floor(sum / k);
+  const twice = 2 * (sum - q * k);
+  return twice > k || (twice === k && q % 2 === 1) ? q + 1 : q;
+}
+
+// Eqs 11-12: c = min(z^0.9, z) for z = m / P goods, as Q16 milli-goods.
+// The cap is exact (BigInt). z^0.9 uses f64 Math.pow, which the economist's
+// note on ticket 80 allows: the result is never fed back as an exact
+// balance, only as a plan, and the error is about 1e-16 relative.
+export function plannedConsumption(money: number, price: number): number {
+  const goods = money / price / 1000;
+  if (goods > MAX_GOODS) throw new Error(`z = ${goods} goods is outside the domain`);
+  const capQ16 = Number((BigInt(money) * BigInt(Q16)) / BigInt(price));
+  if (goods < 1) return capQ16;
+  return Math.min(capQ16, Math.floor(Math.pow(goods, 0.9) * 1000 * Q16));
+}
+
+// 8.3: c split over 21 days by cumulative rounding with phase u in [0, 21 * 2^16).
+export function dailyAmounts(cQ16: number, u: number): number[] {
+  return Array.from(
+    { length: 21 },
+    (_, d) => Math.floor((cQ16 * (d + 1) + u) / DAY_UNITS) - Math.floor((cQ16 * d + u) / DAY_UNITS),
+  );
+}
+
+// Start of month, after the searches: plan the month and reset the counters.
+export function planMonth(w: World, rng: Rng): void {
+  for (const h of w.households) {
+    const p = meanPrice(h.sellers.map((s) => w.firms[s].price));
+    h.plan = dailyAmounts(plannedConsumption(h.money, p), rng.between(0, DAY_UNITS - 1));
+    h.planned = h.plan.reduce((a, b) => a + b, 0);
+    h.bought = 0;
+    h.shortfalls = {};
+  }
+}
+
+// 2.3: households in random order visit their sellers in random order, without
+// replacement, up to n firms, until 95% of the day's plan is met.
+export function buyDay(w: World, day: number, rng: Rng, p: { n?: number } = {}): void {
+  for (const hi of randomOrder(w.households.length, rng)) {
+    const h = w.households[hi];
+    const wanted = h.plan[day] ?? 0;
+    if (wanted === 0) continue;
+    let got = 0;
+    for (const fi of rng.shuffle(h.sellers).slice(0, p.n ?? DAYS_ASKED)) {
+      if (100 * got >= 95 * wanted) break;
+      const f = w.firms[fi];
+      const request = Math.min(wanted - got, Math.floor(h.money / f.price));
+      const supplied = Math.min(request, f.inventory);
+      const payment = supplied * f.price;
+      h.money -= payment;
+      f.money += payment;
+      f.sales += payment;
+      f.inventory -= supplied;
+      f.demand += request;
+      h.bought += supplied;
+      got += supplied;
+      if (request > supplied) h.shortfalls[fi] = (h.shortfalls[fi] ?? 0) + request - supplied;
+    }
+  }
+}
+
+// Eqs 13-14: lambda = 3 goods per worker per day.
+export function produce(w: World): void {
+  for (const f of w.firms) f.inventory += LAMBDA_MILLI * f.workers.length;
 }

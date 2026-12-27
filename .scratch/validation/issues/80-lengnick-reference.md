@@ -31,6 +31,7 @@ A clean-room TypeScript implementation of Lengnick (2013), written by a fresh `q
 - Price rule (eqs 8–10, A1, A4): exact §8.7 bounds from the wage, ν step drawn then θ adoption as a whole percent.
 - Seller search (§2.2, N5, N13, N14): price and quantity search in keyed random order (§8.9), draws ∝ employees with a counted uniform fallback when all weights are 0.
 - Job search (§2.2, A3, N4): β visits without replacement, π for the satisfied, first acceptable vacancy; a marked worker who moves keeps the new job and the old firm still lowers its target.
+- Consumption plan, daily buying, production (eqs 11–14, §8.2–8.3, A2, N7, N14): z^0.9 by f64 `Math.pow` (economist's note), Q16 plan split by §8.3 phase draw, affordability cap, stock-outs, n firms without replacement, 95% stop; firm demand, sales money and household shortfalls recorded.
 
 ## Comments
 
