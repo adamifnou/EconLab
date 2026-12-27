@@ -66,3 +66,10 @@ A clean-room TypeScript implementation of Lengnick (2013), written by a fresh `q
 ## Comments
 
 **Economist triage (2026-12-27, on the user's request):** Status ready-for-agent, Critical, no blockers (37 resolved); must not wait on or see 43. Implement the protocol, not 43's deviations: keyed random sellers, search weight after the fire (l_f − 1), d_old = the month's asks without the one-day shift, IC-2 drawn per seed; the comparison then measures what the deviations cost. f64 for x^0.9 is acceptable; thresholds use §8.7's integer cross-multiplication. Also record planned and bought goods (N7), emergency cuts and sizes (fn 24), weighted-draw fallbacks (N5), sales money (S3). Keep the `vitest.config.ts` seam; `npm run test:lengnick` while iterating, `npm run check` once.
+
+**Review (2026-12-27).** `economist`: PASS. `reviewer`: one blocking finding (the `simulate` wiring was untested: 20 single-line mutations of the month loop stayed green), six non-blocking. For ticket 81, the economist found, at paper size (seed 1, IC-1, months 150–300):
+- **The protocol's rules don't settle near the paper.** Mean U_end is 14 (the paper's is about 8). Mean V is 4,689 (Fig 5 shows 20–85). The median share of firms changing price is 0.42 (the paper's is 0.09). 3.3% of firm-months have an emergency cut. 65% of firm-months have zero employees.
+- **Cause:** the protocol's own rules, not a fault in the reference. Lasting A8 cuts, ω ratcheting up (fn 25) and §8.4's zero step below 53 nanos together make dead firms an absorbing state. The variants S1, S4 and S5 don't remove it.
+- **Before 81's compute:** run the engine's `main/0` for about 150 months and compare zero-employee firms, V, the cut count and the wage minimum. Change the protocol only by dated amendment.
+- **Zombie firms drag the unweighted index (A7) down.** It fell from 0.92 to 0.70 while the weighted index stayed near 1.03, so P2's ΔP_t is driven by firms that sell nothing. Report it next to S3.
+- **Recorded differences from the engine:** IC-1 and IC-2 are drawn per seed here, but fixed by the engine (2026-12-27 amendment). An employed household's one visit can land on its own firm.
