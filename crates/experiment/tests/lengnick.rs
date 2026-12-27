@@ -731,3 +731,108 @@ fn main_seed_0_for_twelve_months_is_bit_identical_on_repeat_and_conserves_money(
     assert_eq!(end(seed), end(seed), "final world differs on repeat");
     eprintln!("main/0 repeat check ran in {:?}", started.elapsed());
 }
+
+#[test]
+fn ic1_firm_stock_output_and_demand_bookkeeping_agree_month_by_month() {
+    use econlab_kernel::Change;
+    // Three months of IC-1, one tick at a time. Per firm and tick the stock change must equal
+    // produced minus sold (read from the tick's events: `produce` adds or transforms into the
+    // good, `sell` transfers the good from the firm). Then, per month:
+    //  2. month 1 output is 10 workers x 3,000 milli-goods x 21 days = 630,000 (protocol 2.3, 5);
+    //  3. d_old, once the month-end update has run (adaptive_expectations, information phase of
+    //     the next month's first tick), is 100 x the sum of `requested` over the month's 21 ticks
+    //     (speed 100%, hundredths of a milli-good; ticket 67 note on the one-day lag included).
+    let mut model = Model::start(ic1(), &catalogue()).expect("ic1 starts");
+    let firms: Vec<EntityId> = model.world().living("firm").collect();
+    let n = firms.len();
+    let whole = |model: &Model, id: EntityId, name: &str| match model.world().property(id, name) {
+        Ok(Value::Integer(v)) => v,
+        other => panic!("{name} of {id:?}: {other:?}"),
+    };
+    let stocks = |model: &Model| -> Vec<i64> {
+        firms.iter().map(|f| model.world().stock(*f, "good").expect("stock")).collect()
+    };
+    let at = |f: EntityId| firms.iter().position(|x| *x == f);
+    let mut problems: Vec<String> = vec![];
+    let mut end_stock = vec![stocks(&model)]; // end_stock[m] at the end of month m
+    let (mut produced, mut sold) = (vec![vec![0_i64; n]; 4], vec![vec![0_i64; n]; 4]);
+    let mut requested = vec![vec![0_i64; n]; 4]; // sum over month m's ticks
+    let mut d_old = vec![vec![0_i64; n]; 4]; // after month m's end-of-month update
+    let mut d_carry = vec![vec![0_i64; n]; 4];
+    for tick in 0..63_usize {
+        let month = tick / 21 + 1;
+        let before = stocks(&model);
+        model.step().expect("steps");
+        let (mut made, mut gone) = (vec![0_i64; n], vec![0_i64; n]);
+        for event in model.take_events() {
+            for change in &event.changes {
+                match change {
+                    Change::Added { entity, resource, amount } if resource == "good" && event.info.kind == "produce" => {
+                        if let Some(i) = at(*entity) { made[i] += amount }
+                    }
+                    Change::Transformed { entity, outputs, .. } => {
+                        if let Some(i) = at(*entity) {
+                            made[i] += outputs.iter().filter(|o| o.0 == "good").map(|o| o.1).sum::<i64>()
+                        }
+                    }
+                    Change::Transferred { from, resource, amount, .. } if resource == "good" => {
+                        if let Some(i) = at(*from) { gone[i] += amount }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let after = stocks(&model);
+        for i in 0..n {
+            if after[i] - before[i] != made[i] - gone[i] && problems.len() < 5 {
+                problems.push(format!(
+                    "tick {tick} firm {i}: stock {} -> {}, but produced {} sold {}",
+                    before[i], after[i], made[i], gone[i]
+                ));
+            }
+            produced[month][i] += made[i];
+            sold[month][i] += gone[i];
+            requested[month][i] += whole(&model, firms[i], "requested");
+        }
+        if tick % 21 == 20 {
+            end_stock.push(after);
+        }
+        // The month-end update runs on the next month's first tick, so month m-1's d_old is read now.
+        if tick % 21 == 0 && tick > 0 {
+            for i in 0..n {
+                d_old[month - 1][i] = whole(&model, firms[i], "d_old");
+                d_carry[month - 1][i] = whole(&model, firms[i], "d_carry");
+            }
+        }
+    }
+    eprintln!("firm 0: month | end stock | produced | sold | sum requested | d_old/100 | d_carry");
+    for m in 1..=3 {
+        eprintln!(
+            "  {m} | {} | {} | {} | {} | {} | {}",
+            end_stock[m][0], produced[m][0], sold[m][0], requested[m][0], d_old[m][0] / 100, d_carry[m][0]
+        );
+    }
+    for m in 1..=3 {
+        for i in 0..n {
+            if end_stock[m][i] != end_stock[m - 1][i] + produced[m][i] - sold[m][i] && problems.len() < 10 {
+                problems.push(format!("month {m} firm {i}: stock flow does not close"));
+            }
+        }
+    }
+    for i in 0..n {
+        if produced[1][i] != 10 * 3_000 * 21 && problems.len() < 15 {
+            problems.push(format!("month 1 firm {i}: produced {} not 630,000", produced[1][i]));
+        }
+    }
+    for m in 1..=2 {
+        for i in 0..n {
+            if d_old[m][i] != 100 * requested[m][i] && problems.len() < 20 {
+                problems.push(format!(
+                    "month {m} firm {i}: d_old {} is not 100 x sum requested {}",
+                    d_old[m][i], requested[m][i]
+                ));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+}
