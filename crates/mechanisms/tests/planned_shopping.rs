@@ -530,3 +530,40 @@ fn planned_shopping_has_no_switch_ppm_hiring_or_labour_parameter() {
         );
     }
 }
+
+#[test]
+fn planned_shopping_runs_with_weighted_replacement_requests_and_fallbacks() {
+    let mut manifest = short_of_goods();
+    for name in ["weight", "asked"] {
+        manifest.entity_types[0]
+            .properties
+            .push(common::expectations::whole(name, None));
+    }
+    manifest.entity_types[1]
+        .properties
+        .push(common::expectations::whole("fallbacks", None));
+    for (name, value) in [
+        ("search_weight", Value::String("weight".into())),
+        ("requested", Value::String("asked".into())),
+        ("fallbacks", Value::String("fallbacks".into())),
+        ("replacement", Value::Boolean(true)),
+        ("uniform_replacement", Value::Boolean(true)),
+    ] {
+        set(&mut manifest, name, value);
+    }
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let total = |model: &Model| -> i64 {
+        [0, 1, 3]
+            .map(|n| number(model.world(), id(n), "money"))
+            .iter()
+            .sum()
+    };
+    let before = total(&model);
+    assert_eq!(model.step_days(1).1, None);
+    // Plan 210 a 21-day month is 10 goods a day; the one linked seller is asked for all 10
+    // (the household's 300 buys 30), and the unlinked firm 3 for none.
+    assert_eq!(number(model.world(), id(0), "asked"), 10);
+    assert_eq!(number(model.world(), id(3), "asked"), 0);
+    assert_eq!(model.step_days(4).1, None);
+    assert_eq!(total(&model), before);
+}

@@ -1,6 +1,6 @@
 # 82: planned_shopping, a goods market beside employment
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (money, transactions)
 **Blocked by:** none
 **SRS:** 3.2, 7.3, 9.2
@@ -19,15 +19,15 @@ Add a new module, `planned_shopping`, that reuses `market.rs`'s sequential shopp
 
 ## Acceptance criteria
 
-- [ ] `planned_shopping` requires only `money`, needs `visits`, `plan`, `plan_period` and `link`, and takes the search options of tickets 63, 64 and 78 (`known`, `stop_percent`, `price_search_ppm`, `switch_percent`, `quantity_search_ppm`, `search_weight`, `search_period`, `shortfall`, `shortfall_sum`, `requested`, `replacement`, `uniform_replacement`, `fallbacks`, `eat`).
-- [ ] It moves no labour, writes no `wage` and no `price`, and needs no `household_demand` provider.
-- [ ] It conflicts with `adjusting_prices`, `posted_prices` and `administrative_allocation`.
-- [ ] `employment` and `planned_shopping` install together.
-- [ ] `employment` and `random_need` refuse each other (`random_need` installs subsistence's `work` step, `subsistence.rs:141`, which would add labour a second time).
-- [ ] Worked example (economist): one household with money 300, a plan of 21 goods a month, employed at wage 30; one firm with stock 5 goods and price 10 a good, whose 1 worker makes 3 goods a day. After 21 days the firm's stock is 5 + 63 − 21 = 47, the household holds 300 − 210 + 30 = 120 and the firm has gained 180. Total money is unchanged.
-- [ ] The link top-up and the price and quantity searches are a separate daily process in phase `planning` (the searches on the first tick of `search_period` only); daily trade stays in `allocation`. A test shows a search on a month's first tick sees prices set earlier in that tick's planning phase (ticket 83, Decision 2).
-- [ ] Existing manifests run bit-identically (their tests unchanged).
-- [ ] The demand and consumption composition (Decision 2) is documented in `docs/creating-worlds.md`, and `plan_scale`'s wording there (line 323, "per good") says "per unit of the good resource".
+- [x] `planned_shopping` requires only `money`, needs `visits`, `plan`, `plan_period` and `link`, and takes the search options of tickets 63, 64 and 78 (`known`, `stop_percent`, `price_search_ppm`, `switch_percent`, `quantity_search_ppm`, `search_weight`, `search_period`, `shortfall`, `shortfall_sum`, `requested`, `replacement`, `uniform_replacement`, `fallbacks`, `eat`).
+- [x] It moves no labour, writes no `wage` and no `price`, and needs no `household_demand` provider.
+- [x] It conflicts with `adjusting_prices`, `posted_prices` and `administrative_allocation`.
+- [x] `employment` and `planned_shopping` install together.
+- [x] `employment` and `random_need` refuse each other (`random_need` installs subsistence's `work` step, `subsistence.rs:141`, which would add labour a second time).
+- [x] Worked example (economist): one household with money 300, a plan of 21 goods a month, employed at wage 30; one firm with stock 5 goods and price 10 a good, whose 1 worker makes 3 goods a day. After 21 days the firm's stock is 5 + 63 − 21 = 47, the household holds 300 − 210 + 30 = 120 and the firm has gained 180. Total money is unchanged.
+- [x] The link top-up and the price and quantity searches are a separate daily process in phase `planning` (the searches on the first tick of `search_period` only); daily trade stays in `allocation`. A test shows a search on a month's first tick sees prices set earlier in that tick's planning phase (ticket 83, Decision 2).
+- [x] Existing manifests run bit-identically (their tests unchanged).
+- [x] The demand and consumption composition (Decision 2) is documented in `docs/creating-worlds.md`, and `plan_scale`'s wording there (line 323, "per good") says "per unit of the good resource".
 
 ## Decisions
 
@@ -42,6 +42,7 @@ Add a new module, `planned_shopping`, that reuses `market.rs`'s sequential shopp
 - [x] B3 The link top-up and searches are `planned_shopping/search` in planning; trade stays in allocation; a search sees prices set earlier in planning, and a later planning module sees its result.
 - [x] B4 Protection (passed at once): Decision 2 composition with `planned_spending` and `eat`; searches only on a month's first tick, daily top-up; install refusals.
 - [x] Review fix: no `switch_ppm` switch step in `planned_shopping` without `price_search_ppm`; `switch_ppm`, `hiring`, `labour` refused.
+- [x] VERIFY gap: the remaining search options (`search_weight`, `requested`, `replacement`, `uniform_replacement`, `fallbacks`) run under `planned_shopping`.
 
 ## Comments
 
