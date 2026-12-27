@@ -92,7 +92,7 @@ The wage trap is gone. No seed's lowest wage falls below 53 nanos. The median po
 
 ## Also reported, not graded
 
-fn 24 says cuts are rare: 0.01 of firm-months, 0.006 for a large cut. The engine's output carries no per-firm cut data and no cut sizes: under `period`, a `wage_cut` event's two wage changes net to zero, and cut sizes come with ticket 88. So only the reference gives the per-cut, per-firm and underpaid figures.
+fn 24 says cuts are rare: 0.01 of firm-months, 0.006 for a large cut. The engine's output carries no per-firm cut data and no cut sizes: under `period`, a `wage_cut` event's two wage changes net to zero, and cut sizes come with ticket 88. So only the reference gives the per-cut, per-firm and underpaid figures. The engine's cuts per firm-month come from its `wage_cuts` count, as defined above.
 
 | Figure | Reference 150–300 | Reference 450–600 | Engine 150–300 | Engine 450–600 |
 |---|---|---|---|---|

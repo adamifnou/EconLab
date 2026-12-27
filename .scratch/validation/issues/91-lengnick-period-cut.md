@@ -1,6 +1,6 @@
 # 91: Emergency cut for this month only as the primary rule, and the pilot rerun
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (money: wage payment in the reference)
 **Blocked by:** 87 (resolved)
 **SRS:** 17.3
