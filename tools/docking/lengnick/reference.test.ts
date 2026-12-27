@@ -2,12 +2,18 @@
 // docs/docking/lengnick-2013.md alone. Money is in nanos, goods in milli-goods.
 import { describe, expect, it } from "vitest";
 import {
+  decideHiring,
   decideWage,
   initialWorld,
   makeRng,
+  quit,
   recordMonthEnd,
+  releaseMarked,
+  startOfMonthHiring,
   totalMoney,
+  vacancies,
   type WageState,
+  type World,
 } from "./reference.ts";
 
 const UNIT = 1_000_000_000; // one money unit in nanos
@@ -281,5 +287,147 @@ describe("firm wage rule (eq 5, N2)", () => {
     recordMonthEnd(f, 0);
     const ws = Array.from({ length: 100 }, () => decideWage(f, r));
     expect(ws.filter((w) => w < W).length).toBeGreaterThan(90);
+  });
+});
+
+describe("hiring and firing (eqs 6-7, N1, N3, fn 18)", () => {
+  // Hand-built world: firm 0 has workers 0..workers-1; every household is employed there.
+  const build = (workers: number, inventory: number, dOld: number, target = workers): World => ({
+    households: Array.from({ length: workers }, () => ({
+      money: 0,
+      omega: 0,
+      employer: 0,
+      sellers: [0],
+    })),
+    firms: [
+      {
+        money: 0,
+        inventory,
+        price: 1_000_000,
+        wage: UNIT,
+        dOld,
+        workers: Array.from({ length: workers }, (_, i) => i),
+        target,
+        fireMarked: -1,
+      },
+    ],
+  });
+  const D = 1_000_000; // d_old of 1000 goods
+
+  it("starts every firm with target employment equal to its workers and nobody marked", () => {
+    for (const start of ["ic1", "ic2"] as const) {
+      const w = initialWorld({ start, seed: 1, params: { H: 20, F: 3 } });
+      for (const f of w.firms) expect(f).toMatchObject({ target: f.workers.length, fireMarked: -1 });
+    }
+  });
+
+  it("counts a vacancy as target minus workers, never below zero", () => {
+    expect(vacancies(build(3, 0, 0, 5).firms[0])).toBe(2);
+    expect(vacancies(build(3, 0, 0, 3).firms[0])).toBe(0);
+    expect(vacancies(build(3, 0, 0, 2).firms[0])).toBe(0);
+  });
+
+  it("opens one vacancy at once when inventory is below a quarter of d_old (4i < d)", () => {
+    const w = build(4, 249_999, D);
+    expect(decideHiring(w.firms[0], makeRng(1))).toBe("hire");
+    expect(w.firms[0].target).toBe(5);
+    expect(vacancies(w.firms[0])).toBe(1);
+    expect(w.firms[0].fireMarked).toBe(-1);
+    expect(w.firms[0].workers).toHaveLength(4);
+  });
+
+  it("does nothing exactly at the lower band (4i = d) and at the upper band (i = d)", () => {
+    for (const inv of [250_000, 600_000, D]) {
+      const w = build(4, inv, D);
+      expect(decideHiring(w.firms[0], makeRng(1))).toBe("none");
+      expect(w.firms[0]).toMatchObject({ target: 4, fireMarked: -1 });
+    }
+  });
+
+  it("marks one random worker for firing when inventory is above d_old, without yet changing target or staff", () => {
+    const marked = new Set<number>();
+    for (let seed = 0; seed < 300; seed++) {
+      const w = build(4, D + 1, D);
+      expect(decideHiring(w.firms[0], makeRng(seed))).toBe("fire");
+      const m = w.firms[0].fireMarked;
+      expect(m >= 0 && m < 4).toBe(true);
+      expect(w.firms[0].target).toBe(4);
+      expect(w.firms[0].workers).toEqual([0, 1, 2, 3]);
+      expect(w.households[m].employer).toBe(0); // still employed this month
+      marked.add(m);
+    }
+    expect(marked.size).toBe(4);
+  });
+
+  it("cannot fire in a firm without workers", () => {
+    const w = build(0, D + 1, D);
+    expect(decideHiring(w.firms[0], makeRng(1))).toBe("none");
+    expect(w.firms[0]).toMatchObject({ target: 0, fireMarked: -1 });
+  });
+
+  it("makes at most one decision per month and keeps carry-over vacancies", () => {
+    const w = build(3, 0, D, 5); // 2 vacancies already open, stock empty
+    decideHiring(w.firms[0], makeRng(1));
+    expect(w.firms[0].target).toBe(6);
+    expect(vacancies(w.firms[0])).toBe(3);
+    const q = build(3, 500_000, D, 5); // inside the bands: nothing new, the 2 carry over
+    expect(decideHiring(q.firms[0], makeRng(1))).toBe("none");
+    expect(vacancies(q.firms[0])).toBe(2);
+  });
+
+  it("releases the marked worker at the start of the next month: link cut, target lowered by 1", () => {
+    const w = build(4, D + 1, D);
+    decideHiring(w.firms[0], makeRng(2));
+    const m = w.firms[0].fireMarked;
+    releaseMarked(w, 0);
+    expect(w.firms[0].workers).toHaveLength(3);
+    expect(w.firms[0].workers).not.toContain(m);
+    expect(w.households[m].employer).toBe(-1);
+    expect(w.firms[0]).toMatchObject({ target: 3, fireMarked: -1 });
+    expect(vacancies(w.firms[0])).toBe(0);
+  });
+
+  it("releases nothing when nobody is marked", () => {
+    const w = build(4, 500_000, D);
+    releaseMarked(w, 0);
+    expect(w.firms[0].workers).toEqual([0, 1, 2, 3]);
+    expect(w.firms[0].target).toBe(4);
+  });
+
+  it("removes a quitting worker, leaving a vacancy and the target unchanged", () => {
+    const w = build(4, 500_000, D);
+    quit(w, 2);
+    expect(w.firms[0].workers).toEqual([0, 1, 3]);
+    expect(w.households[2].employer).toBe(-1);
+    expect(w.firms[0].target).toBe(4);
+    expect(vacancies(w.firms[0])).toBe(1);
+  });
+
+  it("start of month: cuts the marked link before deciding, so a new fire picks only remaining workers", () => {
+    const w = build(4, D + 1, D);
+    decideHiring(w.firms[0], makeRng(3));
+    const old = w.firms[0].fireMarked;
+    const seen = new Set<number>();
+    for (let seed = 0; seed < 100; seed++) {
+      const c = structuredClone(w);
+      startOfMonthHiring(c, makeRng(seed));
+      expect(c.firms[0].workers).toHaveLength(3);
+      expect(c.firms[0].workers).not.toContain(old);
+      expect(c.households[old].employer).toBe(-1);
+      expect(c.firms[0].workers).toContain(c.firms[0].fireMarked);
+      expect(c.firms[0].target).toBe(3); // the earlier fire lowered it; the new one waits a month
+      seen.add(c.firms[0].fireMarked);
+    }
+    expect(seen.size).toBe(3);
+  });
+
+  it("start of month: a released worker and a low-stock hire leave one vacancy", () => {
+    const w = build(5, D + 1, D);
+    decideHiring(w.firms[0], makeRng(4));
+    w.firms[0].inventory = 0; // stock sold out meanwhile
+    startOfMonthHiring(w, makeRng(5));
+    expect(w.firms[0].workers).toHaveLength(4);
+    expect(w.firms[0].target).toBe(5);
+    expect(vacancies(w.firms[0])).toBe(1);
   });
 });
