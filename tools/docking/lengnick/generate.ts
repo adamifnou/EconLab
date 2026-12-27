@@ -22,24 +22,35 @@ const start = str("start");
 const spread = (entity_type: string, first: number, over: number) => ({ Spread: { entity_type, first, over } });
 
 /**
- * Firm f is entity f and household h is entity F + h. Link group s gives household h the seller
- * (h - s) mod F, for s = 0..6: a spread only counts up, so the households s..H-1 come in one group
- * (seller index i mod F) and the wrapped households 0..s-1 in another (sellers F-s..F-1). Seven
- * distinct offsets give 7 distinct sellers per household and 70 links to every firm.
+ * Firm f is entity f and household h is entity F + h. Each household gets 7 distinct sellers sampled
+ * without replacement (a partial Fisher-Yates shuffle of the firms), one link entity each.
  */
-function linkGroups() {
-  const group = (count: number, buyer: number, seller: number, over: number, sellerOver: number) => ({
-    entity_type: "link",
-    count,
-    values: [["buyer", spread("household", F + buyer, over)], ["seller", spread("firm", seller, sellerOver)]],
-    stocks: [],
-  });
+function linkGroups(draw: (low: number, high: number) => number) {
   const groups = [];
-  for (let s = 0; s < SELLERS; s++) {
-    groups.push(group(H - s, s, 0, H - s, F));
-    if (s > 0) groups.push(group(s, 0, F - s, s, s));
+  for (let h = 0; h < H; h++) {
+    const firms = Array.from({ length: F }, (_, f) => f);
+    for (let s = 0; s < SELLERS; s++) {
+      const j = draw(s, F - 1);
+      [firms[s], firms[j]] = [firms[j], firms[s]];
+      groups.push({
+        entity_type: "link",
+        count: 1,
+        values: [["buyer", spread("household", F + h, 1)], ["seller", spread("firm", firms[s], 1)]],
+        stocks: [],
+      });
+    }
   }
   return groups;
+}
+
+/** `slots` firm indices, each firm `slots / F` times, in Fisher-Yates order: the keyed shuffle of workers. */
+function shuffledWorkers(draw: (low: number, high: number) => number, slots: number) {
+  const firms = Array.from({ length: slots }, (_, i) => i % F);
+  for (let i = slots - 1; i > 0; i--) {
+    const j = draw(0, i);
+    [firms[i], firms[j]] = [firms[j], firms[i]];
+  }
+  return firms;
 }
 
 // d_old is kept by adaptive_expectations in hundredths of a milli-good, while inventory_pricing compares
@@ -82,7 +93,7 @@ function modules() {
 }
 
 /** The manifest both starts share: modules, types and calendar. Only `initial` (firms, households) differs. */
-function manifest(name: string, firms: unknown[], households: unknown[]) {
+function manifest(name: string, firms: unknown[], households: unknown[], links: unknown[]) {
   return {
     format: 1,
     name,
@@ -99,7 +110,7 @@ function manifest(name: string, firms: unknown[], households: unknown[]) {
       { name: "labour", unit: "worker-day", nature: "Renewable", storable: false, transformable: true, transferable: true, location_dependent: false },
       { name: "good", unit: "milli-good", nature: "Consumable", storable: true, transformable: true, transferable: true, location_dependent: false },
     ],
-    initial: [...firms, ...households, ...linkGroups()],
+    initial: [...firms, ...households, ...links],
     calendar: { unit: "day", periods: [{ name: "month", ticks: 21 }] },
     phases: ["demographics", "policy", "information", "planning", "allocation", "production", "settlement", "insolvency"],
     seed: 1,
@@ -115,18 +126,20 @@ export function ic1() {
     values: [["money", int(60 * UNIT)], ["wage", int(60 * UNIT)], ["price", int(1_000_000)], ["d_old", int(600 * GOOD * 100)], ["employees", int(H / F)]],
     stocks: FIRM_STOCK,
   }];
-  const households = [{
+  const draw = drawer("lengnick-2013/ic1/init");
+  const works = shuffledWorkers(draw, H);
+  const households = works.map((f) => ({
     entity_type: "household",
-    count: H,
-    values: [["money", int(100 * UNIT)], ["reservation_wage", int(60 * UNIT)], ["jobless", { Boolean: false }], ["employer", spread("firm", 0, F)]],
+    count: 1,
+    values: [["money", int(100 * UNIT)], ["reservation_wage", int(60 * UNIT)], ["jobless", { Boolean: false }], ["employer", spread("firm", f, 1)]],
     stocks: [],
-  }];
-  return manifest("lengnick 2013 ic1", firms, households);
+  }));
+  return manifest("lengnick 2013 ic1", firms, households, linkGroups(draw));
 }
 
 /**
- * The fixed draw of IC-2: splitmix64 seeded by the FNV-1a hash of the text, integers only. Not the
- * kernel's `init` stream (a manifest cannot draw one value from another), so every ic2 seed shares it.
+ * The fixed draw of IC-1 and IC-2: splitmix64 seeded by the FNV-1a hash of the text, integers only. Not the
+ * kernel's `init` stream (a manifest cannot draw one value from another), so every seed of the label shares it.
  */
 function drawer(text: string) {
   const M = (1n << 64n) - 1n;
@@ -159,15 +172,17 @@ export function ic2() {
       stocks: FIRM_STOCK,
     });
   }
+  const network = drawer("lengnick-2013/ic2/network");
+  const works = shuffledWorkers(network, H - H / 10);
   const households = [];
   let employed = 0;
   for (let h = 0; h < H; h++) {
     const jobless = h % 10 === 9;
     const values = [["money", int(draw(50 * UNIT, 150 * UNIT))], ["reservation_wage", int(draw(48 * UNIT, 72 * UNIT))], ["jobless", { Boolean: jobless }]];
-    if (!jobless) values.push(["employer", spread("firm", employed++ % F, 1)]);
+    if (!jobless) values.push(["employer", spread("firm", works[employed++], 1)]);
     households.push({ entity_type: "household", count: 1, values, stocks: [] });
   }
-  return manifest("lengnick 2013 ic2", firms, households);
+  return manifest("lengnick 2013 ic2", firms, households, linkGroups(network));
 }
 
 /** SipHash-2-4 of the text's UTF-8 bytes under the key (0, 0): the kernel's `hash_text` (ADR 0004). */
