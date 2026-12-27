@@ -335,6 +335,51 @@ fn when_every_unknown_weight_is_0_the_draw_is_uniform_and_counted_in_fallbacks()
 }
 
 #[test]
+fn the_search_weight_offset_is_added_to_each_weight_so_all_0_weights_fall_back_to_nothing() {
+    let id = common::population::id;
+    let offset = |mut manifest: Manifest| {
+        set_parameter(
+            &mut manifest,
+            "adjusting_prices",
+            "search_weight_offset",
+            Value::Integer(1),
+        );
+        manifest
+    };
+
+    // Both unknown sellers weigh 0 and become 1 and 1 with the offset: no draw falls back, so
+    // `fallbacks` stays 0 on every seed (without the offset each draw counts 1).
+    for seed in 0..20 {
+        let (found, counted) =
+            day_with_fallbacks(offset(counting_fallbacks([1000, 1000, 0, 0], true, seed)));
+        assert_eq!(found.len(), 2, "seed {seed}");
+        assert_eq!(
+            counted, 0,
+            "seed {seed}: the offset makes the total positive"
+        );
+    }
+
+    // Unknown weights 0 and 2 become 1 and 3: seller 3 is chosen 1/4 of the time, 100 of 400
+    // seeds (standard deviation sqrt(400 x 3/16) = 8.7, 4 of them: 65 to 135). Without the offset
+    // it is never chosen.
+    let mut third = 0;
+    for seed in 0..400 {
+        let (found, counted) =
+            day_with_fallbacks(offset(counting_fallbacks([1000, 1000, 0, 2], true, seed)));
+        assert_eq!(counted, 0, "seed {seed}");
+        assert!(
+            found.contains(&id(3)) != found.contains(&id(4)),
+            "seed {seed}"
+        );
+        third += i64::from(found.contains(&id(3)));
+    }
+    assert!(
+        (65..=135).contains(&third),
+        "{third} of 400 chose the seller of weight 0"
+    );
+}
+
+#[test]
 fn a_fallback_is_not_counted_when_the_chance_says_the_household_keeps_its_seller() {
     // Probability 0, a shortfall on the first link, every unknown weight 0: no replacement is
     // ever drawn, so nothing falls back, on any day.
