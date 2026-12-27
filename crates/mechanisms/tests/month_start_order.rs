@@ -395,9 +395,10 @@ fn rounded_mean(prices: &[i64]) -> i64 {
     low + i64::from(2 * rest > count || (2 * rest == count && low % 2 == 1))
 }
 
-/// Whether, for every seed, each household's mean is that of its sellers' prices after the tick.
-fn means_after_a_tick(phase: &str) -> bool {
-    let mut all_match = true;
+/// The households, over every seed, whose mean is not that of their sellers' prices after the
+/// tick, as (seed, household, prices, got, expected).
+fn means_after_a_tick(phase: &str) -> Vec<(u64, usize, Vec<i64>, i64, i64)> {
+    let mut mismatches = vec![];
     for seed in 1..=6 {
         let mut model = Model::start(priced(seed, phase), &catalogue()).unwrap();
         assert_eq!(model.step_days(1).1, None);
@@ -409,15 +410,25 @@ fn means_after_a_tick(phase: &str) -> bool {
         );
         for (household, sellers) in KNOWN.iter().enumerate() {
             let known: Vec<i64> = sellers.iter().map(|s| prices[*s as usize]).collect();
-            all_match &= number(world, id(5 + household as u64), "mean") == rounded_mean(&known);
+            let (got, expected) = (
+                number(world, id(5 + household as u64), "mean"),
+                rounded_mean(&known),
+            );
+            if got != expected {
+                mismatches.push((seed, household, prices.clone(), got, expected));
+            }
         }
     }
-    all_match
+    mismatches
 }
 
 #[test]
 fn each_households_mean_is_that_of_its_sellers_prices_after_this_months_pricing_draws() {
-    assert!(means_after_a_tick("planning"));
+    let planning = means_after_a_tick("planning");
+    assert!(
+        planning.is_empty(),
+        "(seed, household, prices, got, expected): {planning:?}"
+    );
     // Planned in `information`, the means are those of the prices before this month's draws.
-    assert!(!means_after_a_tick("information"));
+    assert!(!means_after_a_tick("information").is_empty());
 }
