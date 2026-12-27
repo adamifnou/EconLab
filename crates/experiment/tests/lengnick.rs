@@ -671,3 +671,63 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
     }
     eprintln!("experiment files ran in {:?}", started.elapsed());
 }
+
+#[test]
+fn main_seed_0_for_twelve_months_is_bit_identical_on_repeat_and_conserves_money() {
+    use serde_json::{Value as Json, json};
+    let started = std::time::Instant::now();
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let text = std::fs::read_to_string(format!("{dir}/experiments/main.json")).expect("main");
+    let manifest = std::fs::read_to_string(format!("{dir}/ic1.json")).expect("ic1");
+    let mut file: Json = serde_json::from_str(&text).expect("JSON");
+    // 12 months of 21 days; seed i = 0 only; two extra metrics read each month's money.
+    file["days"] = Json::from(252);
+    file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
+    for kind in ["household", "firm"] {
+        file["metrics"].as_array_mut().expect("metrics").push(json!({
+            "name": format!("money_{kind}"),
+            "total": {"entity_type": kind, "property": "money", "over": "end"},
+        }));
+    }
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(&file.to_string(), &manifest, &catalogue).expect("valid");
+
+    // The recorded outputs match byte for byte.
+    let first = econlab_experiment::run(&experiment, &catalogue).expect("runs");
+    let second = econlab_experiment::run(&experiment, &catalogue).expect("runs again");
+    assert_eq!(first, second, "two runs of main/0 differ");
+
+    // Money (section 2.1, 5: a fixed stock) is 106,000 units after every month.
+    let output: Json = serde_json::from_str(&first).expect("output JSON");
+    let rows = output["rows"].as_array().expect("rows");
+    let total = |tick: u64| -> i64 {
+        ["money_household", "money_firm"]
+            .iter()
+            .map(|name| {
+                let row = rows
+                    .iter()
+                    .find(|r| r["metric"] == *name && r["tick"] == tick)
+                    .unwrap_or_else(|| panic!("no {name} at tick {tick}"));
+                row["value"].as_i64().expect("whole number")
+            })
+            .sum()
+    };
+    for month in 1..=12 {
+        assert_eq!(total(21 * month), 106_000 * UNIT, "money after month {month}");
+    }
+
+    // The final world is identical too: the checkpoint text holds the whole state.
+    let end = |seed: u64| {
+        let mut start = experiment.manifest.clone();
+        start.seed = seed;
+        let mut model = Model::start(start, &catalogue).expect("starts");
+        assert_eq!(model.step_days(252).1, None);
+        model.save().expect("saves")
+    };
+    let seed = experiment.seeds()[0];
+    assert_eq!(end(seed), end(seed), "final world differs on repeat");
+    eprintln!("main/0 repeat check ran in {:?}", started.elapsed());
+}
