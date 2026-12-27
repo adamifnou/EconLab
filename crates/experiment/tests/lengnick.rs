@@ -570,13 +570,14 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
 /// Protocol 6.2: label, number of seeds, and the initial condition's manifest. Seeds per 6.2 are
 /// `hash_text("lengnick-2013/<label>/<i>")`; run counts are 6.2's table and 7.9 (sens: 20 each).
 /// `p8` has 50 runs per grid point.
-// Left out until tickets 84 to 86: p6, p7c, sens-S1 and sens-S8 (a money drop, and per-firm sales
-/// and employees + 1 weights, which module overrides cannot express).
-const LABELS: [(&str, usize, &str); 12] = [
+/// Left out until tickets 84 to 86: p6, p7c and sens-S8 (a money drop, and employees + 1 weights,
+/// which module overrides cannot express).
+const LABELS: [(&str, usize, &str); 13] = [
     ("main", 100, "ic1.json"),
     ("ic2", 20, "ic2.json"),
     ("p7h", 20, "ic1.json"),
     ("p8", 50, "ic1.json"),
+    ("sens-S1", 20, "ic1.json"),
     ("sens-S2", 20, "ic2.json"), // 7.9: S2 (A6) is IC-2
     ("sens-S3", 20, "ic1.json"),
     ("sens-S4", 20, "ic1.json"),
@@ -659,6 +660,15 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         let yes = || json!({"Boolean": true});
         // (module, parameter, value; None: any value) the label's variation must set.
         let pins: Vec<(&str, &str, Option<Json>)> = match label {
+            // S1 (A2, ticket 85): d_old counts units sold, not requested.
+            "sens-S1" => vec![
+                ("planned_shopping", "sold", Some(json!({"String": "sold"}))),
+                (
+                    "adaptive_expectations",
+                    "observed",
+                    Some(json!({"String": "sold"})),
+                ),
+            ],
             // S4 (A8): employment `cut` = `period`.
             "sens-S4" => vec![("employment", "cut", Some(json!({"String": "period"})))],
             // S5 (N1, line 186): at most one open vacancy per firm.
@@ -955,4 +965,57 @@ fn ic1_firm_stock_output_and_demand_bookkeeping_agree_month_by_month() {
         }
     }
     assert!(problems.is_empty(), "{problems:#?}");
+}
+
+#[test]
+fn sens_s1_firms_record_the_units_they_sold_each_tick_and_they_sum_to_the_goods_sold() {
+    use econlab_kernel::Change;
+    // Ticket 85: with `planned_shopping.sold` set, each firm's `sold` is what it sold that tick,
+    // so Σ sold is the tick's `sales_goods` flow (goods that leave firms to households) and no firm
+    // sells more than it was asked for.
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let text = std::fs::read_to_string(format!("{dir}/experiments/sens-S1.json"))
+        .unwrap_or_else(|e| panic!("experiments/sens-S1.json: {e}"));
+    let initial = std::fs::read_to_string(format!("{dir}/ic1.json")).expect("ic1");
+    let experiment = Experiment::from_text(&text, &initial, &catalogue()).expect("sens-S1");
+    let manifest = experiment
+        .manifest_for("sens-S1", experiment.seeds()[0])
+        .expect("overrides");
+    let mut model = Model::start(manifest, &catalogue()).expect("sens-S1 starts");
+    let firms: Vec<EntityId> = model.world().living("firm").collect();
+    let whole = |model: &Model, id: EntityId, name: &str| match model.world().property(id, name) {
+        Ok(Value::Integer(v)) => v,
+        other => panic!("{name} of {id:?}: {other:?}"),
+    };
+    let mut total = 0;
+    for tick in 0..5 {
+        model.step().expect("steps");
+        let flow: i64 = model
+            .take_events()
+            .iter()
+            .flat_map(|e| &e.changes)
+            .map(|c| match c {
+                Change::Transferred {
+                    from,
+                    resource,
+                    amount,
+                    ..
+                } if resource == "good" && firms.contains(from) => *amount,
+                _ => 0,
+            })
+            .sum();
+        let sold: i64 = firms.iter().map(|f| whole(&model, *f, "sold")).sum();
+        assert_eq!(sold, flow, "tick {tick}: Σ sold is not the goods sold");
+        for f in &firms {
+            let (s, r) = (whole(&model, *f, "sold"), whole(&model, *f, "requested"));
+            assert!(s <= r, "tick {tick}: sold {s} exceeds requested {r}");
+        }
+        total += sold;
+    }
+    assert!(total > 0, "nothing was sold");
+    // A firm that sells less than it is asked for is covered in
+    // crates/mechanisms/tests/planned_shopping.rs.
 }

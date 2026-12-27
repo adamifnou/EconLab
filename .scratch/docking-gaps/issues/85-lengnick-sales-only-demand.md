@@ -1,6 +1,6 @@
 # 85: Sales-only demand for Lengnick sensitivity run S1
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** 43
 **SRS:** 17.3
@@ -11,8 +11,14 @@ Found at ticket 43's step 6 (2026-12-27). Protocol §4 A2 and §7.9 S1: d_old co
 
 ## Acceptance criteria
 
-- [ ] A firm property holding the goods it sold in the period (summed over the month), written by an existing module's option.
-- [ ] `sens-S1` overrides `adaptive_expectations` to observe it. Generated; covered by ticket 43's experiment-file test.
+- [x] A firm property holding the goods it sold in the period (summed over the month), written by an existing module's option.
+- [x] `sens-S1` overrides `adaptive_expectations` to observe it. Generated; covered by ticket 43's experiment-file test.
+
+## Progress
+
+- B1: `planned_shopping` takes an optional `sold`: each tick every active producer's property is overwritten with the units it sold, 0 if not visited (validated like `requested`).
+- B2: ic1 and ic2 firms declare `sold`; generated `experiments/sens-S1.json` overrides `planned_shopping.sold` and `adaptive_expectations.observed` to `sold`. Per tick Σ sold = goods leaving firms, sold ≤ requested. Main's fingerprint unchanged (`check:lengnick`).
+- Review (reviewer, round 1): `sold` naming `requested`'s property is refused; reset of `sold` on a later tick and the price refusal pinned; README notes S1's `requested_sum` holds sales.
 
 ## Comments
 

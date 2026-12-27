@@ -103,7 +103,7 @@ function manifest(name: string, firms: unknown[], households: unknown[], links: 
     absent: ABSENT,
     entity_types: [
       { name: "household", version: 1, properties: [...["money", "reservation_wage", "income", "worked", "plan", "unpriced", "mean", "fallbacks"].map((n) => whole(n)), whole("wage", 1), whole("hours", 1), flag("jobless"), reference("employer"), reference("employer_start")] },
-      { name: "firm", version: 1, properties: [...["money", "price_start", "d_old", "d_carry", "employees", "vacancies", "vacancies_start", "target", "requested", "requested_sum", "full_periods"].map((n) => whole(n)), whole("wage", 1), whole("price", 1), reference("marked")] },
+      { name: "firm", version: 1, properties: [...["money", "price_start", "d_old", "d_carry", "employees", "vacancies", "vacancies_start", "target", "requested", "sold", "requested_sum", "full_periods"].map((n) => whole(n)), whole("wage", 1), whole("price", 1), reference("marked")] },
       { name: "link", version: 1, properties: [reference("buyer"), reference("seller"), whole("shortfall"), whole("shortfall_sum")] },
     ],
     resources: [
@@ -246,7 +246,7 @@ function experiment(label: string, initial: string, runs: number, months: number
 
 /**
  * The experiment files that can be built from overrides of ic1 and ic2. Missing, for want of an engine
- * feature: p6 and p7c (a proportional helicopter drop), sens-S1 (a sales property) and sens-S8 (employees + 1).
+ * feature: p6 and p7c (a proportional helicopter drop) and sens-S8 (employees + 1).
  */
 export function experiments() {
   const base = [{ name: "base", overrides: [] }];
@@ -261,6 +261,7 @@ export function experiments() {
       sweep("theta", "inventory_pricing", "adopt_ppm", [100_000, 200_000, 300_000, 500_000, 1_000_000]),
       sweep("k", "planned_shopping", "known", [3, 4, 5, 6, 10]),
     ])],
+    sens("sens-S1", [override("planned_shopping", "sold", str("sold")), override("adaptive_expectations", "observed", str("sold"))]),
     sens("sens-S2", [], "ic2.json"),
     // S3 (A7): V and U both at month end, so this label also records V at the end of the month.
     sens("sens-S3", [], "ic1.json", [{ name: "vacancies_end", total: { entity_type: "firm", property: "vacancies", over: "end" } }]),
