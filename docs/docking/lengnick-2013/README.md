@@ -10,6 +10,14 @@ Inputs for the docking run of ticket 43, built from `docs/docking/lengnick-2013.
 
 Units: `d_old` is in hundredths of a milli-good (what `adaptive_expectations` writes), so IC-1 starts it at 600 x 1,000 x 100 and the inventory bands are Table 1's 0.25 and 1 divided by 100 (`lower_band_ppm` 2,500, `upper_band_ppm` 10,000). The comparison with stock in milli-goods is exact, so this is not a deviation.
 
+## Fingerprint
+
+`main/0` (the first seed of `experiments/main.json`) is run for a fixed number of months and the SHA-256 of its recorded rows is compared with `tools/docking/lengnick/fingerprint.txt` (`<months> <sha256>` per line). A changed hash means the engine's behaviour changed.
+
+- `npm run check:lengnick` runs 120 months (about 18 s) and is part of `npm run check`.
+- `npm run check:fingerprint` runs 7,000 months (1,000 burn-in and 6,000 measured, about 18 minutes) in its own CI job, not in `npm run check`.
+- To update after an intended change: `node tools/docking/lengnick/fingerprint.ts <months> --update`, for 120 and for 7000, and commit `fingerprint.txt` with the reason. The script builds `target/release/econlab-experiment` if it is missing; rebuild it first after an engine change.
+
 ## Deviations
 
 - IC-1 draws (protocol 6.1, 6.2): workers and sellers are keyed draws, as in IC-2, not the kernel's stream `init`: the generator's integer generator (splitmix64 seeded by the FNV-1a hash of "lengnick-2013/ic1/init") shuffles the workers (Fisher-Yates, 10 per firm) and samples 7 distinct sellers per household without replacement. IC-1 is therefore one fixed draw shared by all `main` seeds; the seeds differ only in the run.
@@ -26,3 +34,9 @@ Units: `d_old` is in hundredths of a milli-good (what `adaptive_expectations` wr
 - Missing, protocol 7.6 and 7.7 (p6, p7c, A12, p.113): a helicopter drop in proportion to balances needs `issued_money` with `scale_ppm` and `once`, which conflicts with `fixed_money` (listed in IC-1, pinned by the table test) and needs an issuer entity. An override cannot swap a module or add an entity, so `p6` and `p7c` have no file.
 - Missing, protocol 7.9 S1 (A2): d_old from sales only needs a per-firm property of the units sold; `planned_shopping` writes only `requested` (asks) and `shortfall`, so no `observed` override can express it. No `sens-S1` file.
 - Missing, protocol 7.9 S8 (N5): weight employees + 1 needs a firm property that holds employees + 1; no module keeps one. No `sens-S8` file.
+
+## Timing
+
+Measured 2026-12-27 on Apple Silicon (M-series, release build, one core, nothing else running): `main/0` at full length (1,000 + 6,000 months, 147,000 days) took 987 s of wall time, 0.141 s a month. The 120-month check takes about 17.5 s.
+
+Ticket 81's design (protocol §7.11, about 3.7 million months, plus about 50,000 more for P6 run from tick 0) at that rate is about 530,000 s: roughly 147 core-hours, or 6.1 days run one at a time on this machine. P1–P5 alone (700,000 months) are about 27 hours. The runs are independent per seed, so they spread over cores; the economist recommends a profiling ticket and running off this machine before trimming any part of the design.
