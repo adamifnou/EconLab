@@ -93,3 +93,26 @@ fn an_add_phase_that_is_not_one_of_the_manifests_phases_is_refused_at_install() 
     let refused = Model::start(manifest, &modules).err().expect("refused");
     assert!(refused.to_string().contains("no_such_phase"), "{refused}");
 }
+
+#[test]
+fn an_unknown_add_phase_is_refused_even_without_a_sum() {
+    // With no `sum` there is no add process, but the phase name is still checked, for either `at`.
+    for at in [Some("start"), None] {
+        let (mut manifest, modules) = village(at, Some("no_such_phase"));
+        manifest
+            .modules
+            .iter_mut()
+            .find(|m| m.id == "adaptive_expectations")
+            .unwrap()
+            .parameters
+            .retain(|(name, _)| name != "sum");
+        let refused = Model::start(manifest, &modules).err();
+        let Some(refused) = refused else {
+            panic!("at {at:?}: an unknown add_phase was accepted without a sum");
+        };
+        assert!(
+            refused.to_string().contains("no_such_phase"),
+            "at {at:?}: {refused}"
+        );
+    }
+}
