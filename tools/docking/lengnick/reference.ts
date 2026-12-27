@@ -185,8 +185,11 @@ export function decideHiring(f: Firm, rng: Rng): "hire" | "fire" | "none" {
 export function releaseMarked(w: World, firmIndex: number): void {
   const f = w.firms[firmIndex];
   if (f.fireMarked < 0) return;
-  f.workers = f.workers.filter((h) => h !== f.fireMarked);
-  w.households[f.fireMarked].employer = -1;
+  // A marked worker who already moved on keeps the new job; the decision still stands.
+  if (w.households[f.fireMarked].employer === firmIndex) {
+    f.workers = f.workers.filter((h) => h !== f.fireMarked);
+    w.households[f.fireMarked].employer = -1;
+  }
   f.target--;
   f.fireMarked = -1;
 }
@@ -299,4 +302,39 @@ export function sellerSearch(w: World, rng: Rng, stats: SearchStats, p: SearchPa
     priceSearch(w, h, rng, stats, p);
     quantitySearch(w, h, rng, stats, p);
   }
+}
+
+export type JobParams = { beta?: number; piPct?: number };
+
+const BETA = 5;
+const PI_PCT = 10;
+
+// Job search (2.2, A3, N4). Unemployed: visit up to beta firms without
+// replacement and take the first vacancy with w >= omega. Employed: satisfied
+// (w >= omega) look with probability pi, unsatisfied always; both visit one
+// random firm. A satisfied worker needs a strictly higher wage, an unsatisfied
+// one w >= omega. A move is a quit (vacancy left behind) plus a hire.
+export function jobSearch(w: World, h: number, rng: Rng, p: JobParams = {}): boolean {
+  const hh = w.households[h];
+  const employed = hh.employer >= 0;
+  const current = employed ? w.firms[hh.employer].wage : 0;
+  const unsatisfied = employed && current < hh.omega;
+  let visits: number[];
+  if (!employed) visits = rng.shuffle(w.firms.map((_, i) => i)).slice(0, p.beta ?? BETA);
+  else if (unsatisfied || rng.between(0, 99) < (p.piPct ?? PI_PCT)) visits = [rng.below(w.firms.length)];
+  else return false;
+  for (const i of visits) {
+    const f = w.firms[i];
+    if (vacancies(f) === 0) continue;
+    if (employed && !unsatisfied ? f.wage <= current : f.wage < hh.omega) continue;
+    if (employed) quit(w, h);
+    f.workers.push(h);
+    hh.employer = i;
+    return true;
+  }
+  return false;
+}
+
+export function jobSearchAll(w: World, rng: Rng, p: JobParams = {}): void {
+  for (const h of randomOrder(w.households.length, rng)) jobSearch(w, h, rng, p);
 }
