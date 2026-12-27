@@ -30,3 +30,7 @@ Carry out the protocol's 2026-12-28 amendment (`docs/docking/lengnick-2013.md`, 
 - Order: `vacancy_wage` runs on the month's first tick and the cut never changes the wage, so their order does not matter. Prices (mc = w / 63) keep the posted wage.
 - "Settles" thresholds are 87's, unchanged; `wage.min` ≥ 53 is nearly automatic under `period` (only `vacancy_wage` moves the wage) but stays. Collapse: idle ≥ 25% or V ≥ 1,000.
 - The 7,000-month fingerprint needs a 7,000-month run: heavy, run alone, apart from the pilot.
+
+## Progress
+
+- [x] Reference `endOfMonth`: `cut` = `period` (default) pays ⌊m/l⌋ for the month and keeps the posted wage; `lasting` kept for S4 (`Params.cut`).
