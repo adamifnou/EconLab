@@ -1,7 +1,14 @@
 // Tests for the clean-room Lengnick (2013) reference, written from
 // docs/docking/lengnick-2013.md alone. Money is in nanos, goods in milli-goods.
 import { describe, expect, it } from "vitest";
-import { initialWorld, makeRng, totalMoney } from "./reference.ts";
+import {
+  decideWage,
+  initialWorld,
+  makeRng,
+  recordMonthEnd,
+  totalMoney,
+  type WageState,
+} from "./reference.ts";
 
 const UNIT = 1_000_000_000; // one money unit in nanos
 
@@ -166,5 +173,113 @@ describe("initial world IC-2 (section 6.1)", () => {
     const sum =
       w.households.reduce((a, h) => a + h.money, 0) + w.firms.reduce((a, f) => a + f.money, 0);
     expect(totalMoney(w)).toBe(sum);
+  });
+});
+
+describe("firm wage rule (eq 5, N2)", () => {
+  const W = 60 * UNIT;
+  const firm = (over: Partial<WageState> = {}): WageState => ({
+    wage: W,
+    vacancyLastMonth: false,
+    fullMonths: 0,
+    ...over,
+  });
+
+  it("raises the wage within [w, w(1+0.019)] when a vacancy was open last month", () => {
+    const r = makeRng(1);
+    const ws = Array.from({ length: 2000 }, () => decideWage(firm({ vacancyLastMonth: true }), r));
+    expect(Math.min(...ws)).toBeGreaterThanOrEqual(W);
+    expect(Math.max(...ws)).toBeLessThanOrEqual(Math.floor((W * 1_019_000) / 1_000_000));
+    expect(Math.max(...ws)).toBeGreaterThan(W * 1.018); // the range is used up to its top
+    expect(ws.filter((w) => w > W).length).toBeGreaterThan(1990);
+  });
+
+  it("takes its step from one between(0, 19000) draw: w + floor(w*k/1e6)", () => {
+    const k = makeRng(9).between(0, 19000);
+    expect(decideWage(firm({ vacancyLastMonth: true }), makeRng(9))).toBe(W + Math.floor((W * k) / 1_000_000));
+  });
+
+  it("averages half the limit: mean relative step 0.0095, up and down alike", () => {
+    const r = makeRng(2);
+    const n = 5000;
+    let up = 0;
+    let down = 0;
+    for (let i = 0; i < n; i++) {
+      up += decideWage(firm({ vacancyLastMonth: true }), r) / W - 1;
+      down += 1 - decideWage(firm({ fullMonths: 24 }), r) / W;
+    }
+    expect(up / n).toBeGreaterThan(0.0093);
+    expect(up / n).toBeLessThan(0.0097);
+    expect(down / n).toBeGreaterThan(0.0093);
+    expect(down / n).toBeLessThan(0.0097);
+  });
+
+  it("lowers the wage within [w(1-0.019), w] after 24 full months", () => {
+    const r = makeRng(3);
+    const ws = Array.from({ length: 2000 }, () => decideWage(firm({ fullMonths: 24 }), r));
+    expect(Math.max(...ws)).toBeLessThanOrEqual(W);
+    expect(Math.min(...ws)).toBeGreaterThanOrEqual(W - Math.floor((W * 19_000) / 1_000_000));
+    expect(Math.min(...ws)).toBeLessThan(W * 0.982);
+    expect(ws.filter((w) => w < W).length).toBeGreaterThan(1990);
+  });
+
+  it("leaves the wage alone after 23 full months, and with no history", () => {
+    const r = makeRng(4);
+    expect(decideWage(firm({ fullMonths: 23 }), r)).toBe(W);
+    expect(decideWage(firm(), r)).toBe(W);
+  });
+
+  it("keeps cutting every month while the window holds (sliding)", () => {
+    const r = makeRng(5);
+    const ws = Array.from({ length: 200 }, () => decideWage(firm({ fullMonths: 60 }), r));
+    expect(ws.filter((w) => w < W).length).toBeGreaterThan(190);
+  });
+
+  it("lets a raise win over a cut", () => {
+    const r = makeRng(6);
+    const ws = Array.from({ length: 200 }, () => decideWage(firm({ vacancyLastMonth: true, fullMonths: 40 }), r));
+    expect(Math.min(...ws)).toBeGreaterThanOrEqual(W);
+    expect(ws.filter((w) => w > W).length).toBeGreaterThan(190);
+  });
+
+  it("reads gamma from params", () => {
+    const r = makeRng(7);
+    expect(decideWage(firm({ fullMonths: 2 }), r, { gamma: 3 })).toBe(W);
+    expect(decideWage(firm({ fullMonths: 3 }), r, { gamma: 3 })).toBeLessThanOrEqual(W);
+    const ws = Array.from({ length: 100 }, () => decideWage(firm({ fullMonths: 3 }), r, { gamma: 3 }));
+    expect(ws.filter((w) => w < W).length).toBeGreaterThan(90);
+  });
+
+  it("rounds the step down in both directions: a wage of 1000 nanos moves by at most 19", () => {
+    const r = makeRng(8);
+    for (let i = 0; i < 500; i++) {
+      expect(decideWage(firm({ wage: 1000, vacancyLastMonth: true }), r)).toBeLessThanOrEqual(1019);
+      expect(decideWage(firm({ wage: 1000, fullMonths: 24 }), r)).toBeGreaterThanOrEqual(981);
+    }
+  });
+
+  it("records month end: an open vacancy resets the full-month count, none adds one", () => {
+    const f = firm();
+    recordMonthEnd(f, 0);
+    recordMonthEnd(f, 0);
+    expect(f).toMatchObject({ vacancyLastMonth: false, fullMonths: 2 });
+    recordMonthEnd(f, 3);
+    expect(f).toMatchObject({ vacancyLastMonth: true, fullMonths: 0 });
+    recordMonthEnd(f, 0);
+    expect(f).toMatchObject({ vacancyLastMonth: false, fullMonths: 1 });
+  });
+
+  it("cuts only after 24 consecutive empty-vacancy months, one gap restarts the count", () => {
+    const f = firm();
+    const r = makeRng(10);
+    for (let m = 0; m < 23; m++) recordMonthEnd(f, 0);
+    expect(decideWage(f, r)).toBe(W);
+    recordMonthEnd(f, 1); // a vacancy appears in month 24
+    expect(decideWage(f, r)).toBeGreaterThanOrEqual(W);
+    for (let m = 0; m < 23; m++) recordMonthEnd(f, 0);
+    expect(decideWage(f, r)).toBe(W); // only 23 since the gap
+    recordMonthEnd(f, 0);
+    const ws = Array.from({ length: 100 }, () => decideWage(f, r));
+    expect(ws.filter((w) => w < W).length).toBeGreaterThan(90);
   });
 });
