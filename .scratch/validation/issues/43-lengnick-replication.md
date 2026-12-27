@@ -1,6 +1,6 @@
 # 43: Lengnick engine inputs and fingerprint
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 32, 33, 37, 38, 39, 40, 41, 54–68, 71, 73, 74, 77, 78, 82, 83
 **SRS:** 17.1, 17.3
@@ -15,13 +15,13 @@ The clean-room reference is ticket 80. The full runs, comparison and report are 
 
 ## Acceptance criteria
 
-- [ ] Manifests for IC-1 and IC-2 at paper size (H = 1,000, F = 100, 21-day month), with Table 1's values in the units of §6.1 and §8.1. Tests check the starting state against §6.1.
-- [ ] Every row of §5 maps to a module and parameter in the manifest. Rules that cannot be expressed exactly are logged as deviations in `docs/docking/lengnick-2013/README.md`, with protocol and page references.
-- [ ] The monthly price and wage rules compose with `adjusting_prices` (economist's comment on 63): price and wage change only by the monthly rules, never by the daily repricing. Tested.
-- [ ] Experiment files for every label of §6.2 except `p6`, `p7c`, `sens-S1` and `sens-S8`, which move to tickets 84–86 (`main`, `ic2`, `p7h`, `p8`, `sens-S2` … `sens-S7`, `sens-S9`, `sens-S10`), seeded per §6.2 and recording ticket 67's series. A test runs each for a few months and finds the series.
-- [ ] A short run of `main/0` is bit-identical on repeat and conserves money.
-- [ ] A committed SHA-256 fingerprint of `main/0` at 1,000 + 6,000 months is compared by `npm run check:fingerprint`, run in its own CI job; `npm run check` compares a short (120-month) fingerprint. Both match on Apple Silicon and on CI's Linux x86_64 runner.
-- [ ] The wall time of `main/0` is recorded, with a measured estimate for ticket 81's full design.
+- [x] Manifests for IC-1 and IC-2 at paper size (H = 1,000, F = 100, 21-day month), with Table 1's values in the units of §6.1 and §8.1. Tests check the starting state against §6.1.
+- [x] Every row of §5 maps to a module and parameter in the manifest. Rules that cannot be expressed exactly are logged as deviations in `docs/docking/lengnick-2013/README.md`, with protocol and page references.
+- [x] The monthly price and wage rules compose with `adjusting_prices` (economist's comment on 63): price and wage change only by the monthly rules, never by the daily repricing. Tested.
+- [x] Experiment files for every label of §6.2 except `p6`, `p7c`, `sens-S1` and `sens-S8`, which move to tickets 84–86 (`main`, `ic2`, `p7h`, `p8`, `sens-S2` … `sens-S7`, `sens-S9`, `sens-S10`), seeded per §6.2 and recording ticket 67's series. A test runs each for a few months and finds the series.
+- [x] A short run of `main/0` is bit-identical on repeat and conserves money.
+- [x] A committed SHA-256 fingerprint of `main/0` at 1,000 + 6,000 months is compared by `npm run check:fingerprint`, run in its own CI job; `npm run check` compares a short (120-month) fingerprint. Both match on Apple Silicon and on CI's Linux x86_64 runner.
+- [x] The wall time of `main/0` is recorded, with a measured estimate for ticket 81's full design.
 
 ## Decisions
 
@@ -51,6 +51,7 @@ The clean-room reference is ticket 80. The full runs, comparison and report are 
 - B8: `tools/docking/lengnick/fingerprint.ts` hashes `main/0`'s rows; `fingerprint.txt` holds 120 and 7,000 months; `npm run check` runs `test:lengnick` and `check:lengnick` (120); `check:fingerprint` (7,000) runs in its own CI job. Full run: 987 s on Apple Silicon; estimate for 81 in the README's Timing section.
 - Economist's triage of 82 (2026-12-27): replace `adjusting_prices` with the new `planned_shopping` in the manifest (B2's table rows for `adjusting_prices` move to it); `plan_scale` = 65,536 for milli-goods (the spike's ×1,000 is wrong); list `allocation` before `production` so month-start stock includes day 21's output (§2.3); no `random_need`, `subsistence` or consumption phase (82, Decision 2). The A10 order is ticket 83; list modules in 83's order.
 - Economist's triage of 83: `search_weight` = `employees` is recomputed only by `employment`'s work step, so on a month's first tick a firm that just fired still counts the fired worker (weight l_f, not l_f − 1). Log it as a deviation or raise a ticket for `inventory_pricing`'s refresh to lower `employees`.
+- Review: reviewer and economist, two rounds; blocking findings fixed (S7 job visits with replacement, S3 month-end vacancies, fingerprint always builds). Fresh qa VERIFY passed. CI (run 52125058590) matched 120 and 7,000 months on Linux x86_64.
 
 ## Comments
 
