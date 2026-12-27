@@ -5,6 +5,7 @@ Inputs for the docking run of ticket 43, built from `docs/docking/lengnick-2013.
 | File | What it is |
 |---|---|
 | `ic1.json` | Initial condition IC-1 at paper size (protocol 6.1, units of 8.1). Modules of protocol 5 with Table 1 values (p.110) in the month-start order of ticket 83 (A10, Fig 3 p.108); `planned_shopping` replaces `adjusting_prices` (ticket 82). |
+| `ic2.json` | Initial condition IC-2 at paper size (protocol 6.1): same modules as IC-1, 10% of households jobless, omega and wages x[0.8, 1.2] of 60, prices x[0.9, 1.1] of the wage-implied price, household money in [50, 150] units. |
 
 Units: `d_old` is in hundredths of a milli-good (what `adaptive_expectations` writes), so IC-1 starts it at 600 x 1,000 x 100 and the inventory bands are Table 1's 0.25 and 1 divided by 100 (`lower_band_ppm` 2,500, `upper_band_ppm` 10,000). The comparison with stock in milli-goods is exact, so this is not a deviation.
 
@@ -15,3 +16,5 @@ Units: `d_old` is in hundredths of a milli-good (what `adaptive_expectations` wr
 - Daily demand (protocol 2.3, 8.3, pp.108-109): `planned_shopping` buys floor((c(d+1)+u)/(T S)) - floor((cd+u)/(T S)) goods on day d, with one random phase u per household and month, so a day's demand is c/21 only on average and a month's total is exact; Lengnick's c/21 is not rounded this way (protocol 8.3).
 - Consumption (protocol 2.3, p.109): no consumption phase and no `random_need` or `subsistence`. A household eats what it buys the same day (`eat`), so it holds no goods between days.
 - Day order (protocol 2.3, pp.108-109): the manifest lists the phases with allocation before production, so a day is goods market, then production as in Lengnick, and the month's first stock includes day 21's output. IC-1's initial stock of 360 goods per firm is sold from on day 1, before any production.
+- IC-2 draws (protocol 6.1, 6.2): the draw is not the kernel's stream `init`, because a manifest cannot give a property a value tied to another's draw (a firm's price depends on its wage). The generator draws integers with splitmix64 seeded by the FNV-1a hash of "lengnick-2013/ic2/init", so IC-2 is one fixed draw shared by every `ic2` seed; the seeds differ only in the run.
+- IC-2 reading of "wage-implied price" (protocol 6.1 IC-1 check): marginal cost mc = w / 63 goods per worker-day and the implied price is 1.05 mc (p/mc = 1.05), which is w / 60,000 nanos per milli-good (1 unit per good at w = 60). The price is drawn uniformly over whole numbers from ceil(0.9 x) to floor(1.1 x) of it. Jobless households are every tenth household (the last of each ten); they draw omega like the rest; the 900 employed are spread over the firms 9 each.

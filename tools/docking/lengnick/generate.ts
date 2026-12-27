@@ -81,10 +81,11 @@ function modules() {
   ];
 }
 
-export function ic1() {
+/** The manifest both starts share: modules, types and calendar. Only `initial` (firms, households) differs. */
+function manifest(name: string, firms: unknown[], households: unknown[]) {
   return {
     format: 1,
-    name: "lengnick 2013 ic1",
+    name,
     version: 1,
     engine: "0.1.0",
     modules: modules(),
@@ -98,28 +99,79 @@ export function ic1() {
       { name: "labour", unit: "worker-day", nature: "Renewable", storable: false, transformable: true, transferable: true, location_dependent: false },
       { name: "good", unit: "milli-good", nature: "Consumable", storable: true, transformable: true, transferable: true, location_dependent: false },
     ],
-    initial: [
-      {
-        entity_type: "firm",
-        count: F,
-        values: [["money", int(60 * UNIT)], ["wage", int(60 * UNIT)], ["price", int(1_000_000)], ["d_old", int(600 * GOOD * 100)], ["employees", int(H / F)]],
-        stocks: [["good", 360 * GOOD]],
-      },
-      {
-        entity_type: "household",
-        count: H,
-        values: [["money", int(100 * UNIT)], ["reservation_wage", int(60 * UNIT)], ["jobless", { Boolean: false }], ["employer", spread("firm", 0, F)]],
-        stocks: [],
-      },
-      ...linkGroups(),
-    ],
+    initial: [...firms, ...households, ...linkGroups()],
     calendar: { unit: "day", periods: [{ name: "month", ticks: 21 }] },
     phases: ["demographics", "policy", "information", "planning", "allocation", "production", "settlement", "insolvency"],
     seed: 1,
   };
 }
 
+const FIRM_STOCK: [string, number][] = [["good", 360 * GOOD]];
+
+export function ic1() {
+  const firms = [{
+    entity_type: "firm",
+    count: F,
+    values: [["money", int(60 * UNIT)], ["wage", int(60 * UNIT)], ["price", int(1_000_000)], ["d_old", int(600 * GOOD * 100)], ["employees", int(H / F)]],
+    stocks: FIRM_STOCK,
+  }];
+  const households = [{
+    entity_type: "household",
+    count: H,
+    values: [["money", int(100 * UNIT)], ["reservation_wage", int(60 * UNIT)], ["jobless", { Boolean: false }], ["employer", spread("firm", 0, F)]],
+    stocks: [],
+  }];
+  return manifest("lengnick 2013 ic1", firms, households);
+}
+
+/**
+ * The fixed draw of IC-2: splitmix64 seeded by the FNV-1a hash of the text, integers only. Not the
+ * kernel's `init` stream (a manifest cannot draw one value from another), so every ic2 seed shares it.
+ */
+function drawer(text: string) {
+  const M = (1n << 64n) - 1n;
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(text)) hash = ((hash ^ BigInt(byte)) * 0x100000001b3n) & M;
+  let state = hash;
+  /** Uniform whole number from low to high, both included (modulo bias below 2^-40). */
+  return (low: number, high: number) => {
+    state = (state + 0x9e3779b97f4a7c15n) & M;
+    let z = state;
+    z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & M;
+    z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & M;
+    z ^= z >> 31n;
+    return low + Number(z % BigInt(high - low + 1));
+  };
+}
+
+/** IC-2 (protocol 6.1): 10% jobless, omega and wages x[0.8, 1.2] of 60, price x[0.9, 1.1] of 1.05 w / 63, money in [50, 150]. */
+export function ic2() {
+  const draw = drawer("lengnick-2013/ic2/init");
+  const firms = [];
+  for (let f = 0; f < F; f++) {
+    const wage = draw(48 * UNIT, 72 * UNIT);
+    // The implied price in nanos per milli-good is 1.05 w / 63,000 = w / 60,000: exact integer bounds.
+    const price = draw(Math.ceil((wage * 9) / 600_000), Math.floor((wage * 11) / 600_000));
+    firms.push({
+      entity_type: "firm",
+      count: 1,
+      values: [["money", int(60 * UNIT)], ["wage", int(wage)], ["price", int(price)], ["d_old", int(600 * GOOD * 100)], ["employees", int(0.9 * H / F)]],
+      stocks: FIRM_STOCK,
+    });
+  }
+  const households = [];
+  let employed = 0;
+  for (let h = 0; h < H; h++) {
+    const jobless = h % 10 === 9;
+    const values = [["money", int(draw(50 * UNIT, 150 * UNIT))], ["reservation_wage", int(draw(48 * UNIT, 72 * UNIT))], ["jobless", { Boolean: jobless }]];
+    if (!jobless) values.push(["employer", spread("firm", employed++ % F, 1)]);
+    households.push({ entity_type: "household", count: 1, values, stocks: [] });
+  }
+  return manifest("lengnick 2013 ic2", firms, households);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = fileURLToPath(new URL("../../../docs/docking/lengnick-2013/", import.meta.url));
   writeFileSync(`${dir}ic1.json`, JSON.stringify(ic1(), null, 2) + "\n");
+  writeFileSync(`${dir}ic2.json`, JSON.stringify(ic2(), null, 2) + "\n");
 }
