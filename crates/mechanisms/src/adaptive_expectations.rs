@@ -138,6 +138,10 @@ pub(crate) fn module() -> Module {
                     commit(tx)
                 }),
             };
+            if add.is_none() && add_phase.is_some() {
+                // shortcut: no accessor lists the manifest's phases, so an empty process in `add_phase` makes install refuse an unknown one; upgrade if Setup gains `phases()`.
+                setup.add_process(daily("add_phase check", &add_in, |_| Ok(())));
+            }
             // Processes in a phase run in the order added: at the period's end the tick is added first.
             let (before, after) = if offset == 0 {
                 (add, Some(update))
