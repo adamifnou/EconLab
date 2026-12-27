@@ -3,14 +3,754 @@
   "name": "lengnick 2013 ic1",
   "version": 1,
   "engine": "0.1.0",
-  "modules": [],
+  "modules": [
+    {
+      "id": "fixed_money",
+      "version": 1,
+      "parameters": [
+        [
+          "property",
+          {
+            "String": "money"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "recipe",
+      "version": 1,
+      "parameters": [
+        [
+          "producer",
+          {
+            "String": "firm"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "good"
+          }
+        ],
+        [
+          "labour_per_batch",
+          {
+            "Integer": 1
+          }
+        ],
+        [
+          "good_per_batch",
+          {
+            "Integer": 3000
+          }
+        ]
+      ]
+    },
+    {
+      "id": "adaptive_expectations",
+      "version": 1,
+      "parameters": [
+        [
+          "agent",
+          {
+            "String": "firm"
+          }
+        ],
+        [
+          "observed",
+          {
+            "String": "requested"
+          }
+        ],
+        [
+          "expected",
+          {
+            "String": "d_old"
+          }
+        ],
+        [
+          "carry",
+          {
+            "String": "d_carry"
+          }
+        ],
+        [
+          "speed",
+          {
+            "Integer": 100
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "month"
+          }
+        ],
+        [
+          "sum",
+          {
+            "String": "requested_sum"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "vacancy_wage",
+      "version": 1,
+      "parameters": [
+        [
+          "firm",
+          {
+            "String": "firm"
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "month"
+          }
+        ],
+        [
+          "at",
+          {
+            "String": "start"
+          }
+        ],
+        [
+          "delta_ppm",
+          {
+            "Integer": 19000
+          }
+        ],
+        [
+          "gamma",
+          {
+            "Integer": 24
+          }
+        ]
+      ]
+    },
+    {
+      "id": "snapshot",
+      "version": 1,
+      "parameters": [
+        [
+          "type",
+          {
+            "String": "firm"
+          }
+        ],
+        [
+          "from",
+          {
+            "String": "price"
+          }
+        ],
+        [
+          "to",
+          {
+            "String": "price_start"
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "month"
+          }
+        ],
+        [
+          "at",
+          {
+            "String": "start"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "inventory_pricing",
+      "version": 1,
+      "parameters": [
+        [
+          "worker",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "firm",
+          {
+            "String": "firm"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "good"
+          }
+        ],
+        [
+          "demand",
+          {
+            "String": "d_old"
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "month"
+          }
+        ],
+        [
+          "at",
+          {
+            "String": "start"
+          }
+        ],
+        [
+          "target",
+          {
+            "String": "target"
+          }
+        ],
+        [
+          "marked",
+          {
+            "String": "marked"
+          }
+        ],
+        [
+          "one_vacancy",
+          {
+            "Boolean": true
+          }
+        ],
+        [
+          "lower_band_ppm",
+          {
+            "Integer": 250000
+          }
+        ],
+        [
+          "upper_band_ppm",
+          {
+            "Integer": 1000000
+          }
+        ],
+        [
+          "lower_bound_ppm",
+          {
+            "Integer": 1025000
+          }
+        ],
+        [
+          "upper_bound_ppm",
+          {
+            "Integer": 1150000
+          }
+        ],
+        [
+          "raise_ppm",
+          {
+            "Integer": 20000
+          }
+        ],
+        [
+          "cut_ppm",
+          {
+            "Integer": 20000
+          }
+        ],
+        [
+          "adopt_ppm",
+          {
+            "Integer": 750000
+          }
+        ],
+        [
+          "output",
+          {
+            "Integer": 63000
+          }
+        ]
+      ]
+    },
+    {
+      "id": "snapshot",
+      "version": 1,
+      "parameters": [
+        [
+          "type",
+          {
+            "String": "firm"
+          }
+        ],
+        [
+          "from",
+          {
+            "String": "vacancies"
+          }
+        ],
+        [
+          "to",
+          {
+            "String": "vacancies_start"
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "month"
+          }
+        ],
+        [
+          "at",
+          {
+            "String": "start"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "snapshot",
+      "version": 1,
+      "parameters": [
+        [
+          "type",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "from",
+          {
+            "String": "employer"
+          }
+        ],
+        [
+          "to",
+          {
+            "String": "employer_start"
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "month"
+          }
+        ],
+        [
+          "at",
+          {
+            "String": "start"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "planned_shopping",
+      "version": 1,
+      "parameters": [
+        [
+          "household",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "producer",
+          {
+            "String": "firm"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "good"
+          }
+        ],
+        [
+          "money",
+          {
+            "String": "money"
+          }
+        ],
+        [
+          "link",
+          {
+            "String": "link"
+          }
+        ],
+        [
+          "plan",
+          {
+            "String": "plan"
+          }
+        ],
+        [
+          "plan_period",
+          {
+            "String": "month"
+          }
+        ],
+        [
+          "plan_scale",
+          {
+            "Integer": 65536
+          }
+        ],
+        [
+          "known",
+          {
+            "Integer": 7
+          }
+        ],
+        [
+          "visits",
+          {
+            "Integer": 7
+          }
+        ],
+        [
+          "stop_percent",
+          {
+            "Integer": 95
+          }
+        ],
+        [
+          "eat",
+          {
+            "Boolean": true
+          }
+        ],
+        [
+          "search_period",
+          {
+            "String": "month"
+          }
+        ],
+        [
+          "price_search_ppm",
+          {
+            "Integer": 250000
+          }
+        ],
+        [
+          "switch_percent",
+          {
+            "Integer": 1
+          }
+        ],
+        [
+          "quantity_search_ppm",
+          {
+            "Integer": 250000
+          }
+        ],
+        [
+          "search_weight",
+          {
+            "String": "employees"
+          }
+        ],
+        [
+          "requested",
+          {
+            "String": "requested"
+          }
+        ],
+        [
+          "shortfall",
+          {
+            "String": "shortfall"
+          }
+        ],
+        [
+          "shortfall_sum",
+          {
+            "String": "shortfall_sum"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "job_search",
+      "version": 1,
+      "parameters": [
+        [
+          "worker",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "firm",
+          {
+            "String": "firm"
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "month"
+          }
+        ],
+        [
+          "at",
+          {
+            "String": "start"
+          }
+        ],
+        [
+          "accept",
+          {
+            "String": "first"
+          }
+        ],
+        [
+          "sample",
+          {
+            "Integer": 5
+          }
+        ],
+        [
+          "on_the_job_ppm",
+          {
+            "Integer": 100000
+          }
+        ]
+      ]
+    },
+    {
+      "id": "employment",
+      "version": 1,
+      "parameters": [
+        [
+          "worker",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "firm",
+          {
+            "String": "firm"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "money",
+          {
+            "String": "money"
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "month"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "reservation_wage",
+      "version": 1,
+      "parameters": [
+        [
+          "worker",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "month"
+          }
+        ],
+        [
+          "cut_pct",
+          {
+            "Integer": 10
+          }
+        ]
+      ]
+    },
+    {
+      "id": "mean_price",
+      "version": 1,
+      "parameters": [
+        [
+          "agent",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "seller",
+          {
+            "String": "firm"
+          }
+        ],
+        [
+          "price",
+          {
+            "String": "price"
+          }
+        ],
+        [
+          "mean",
+          {
+            "String": "mean"
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "month"
+          }
+        ],
+        [
+          "at",
+          {
+            "String": "start"
+          }
+        ],
+        [
+          "link",
+          {
+            "String": "link"
+          }
+        ],
+        [
+          "phase",
+          {
+            "String": "planning"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "planned_spending",
+      "version": 1,
+      "parameters": [
+        [
+          "agent",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "money",
+          {
+            "String": "money"
+          }
+        ],
+        [
+          "price",
+          {
+            "String": "mean"
+          }
+        ],
+        [
+          "plan",
+          {
+            "String": "plan"
+          }
+        ],
+        [
+          "unpriced",
+          {
+            "String": "unpriced"
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "month"
+          }
+        ],
+        [
+          "at",
+          {
+            "String": "start"
+          }
+        ],
+        [
+          "alpha_num",
+          {
+            "Integer": 9
+          }
+        ],
+        [
+          "alpha_den",
+          {
+            "Integer": 10
+          }
+        ],
+        [
+          "price_unit",
+          {
+            "Integer": 1000
+          }
+        ],
+        [
+          "plan_unit",
+          {
+            "Integer": 1000
+          }
+        ]
+      ]
+    },
+    {
+      "id": "payout",
+      "version": 1,
+      "parameters": [
+        [
+          "holder",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "firm",
+          {
+            "String": "firm"
+          }
+        ],
+        [
+          "money",
+          {
+            "String": "money"
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "month"
+          }
+        ],
+        [
+          "buffer_ppm",
+          {
+            "Integer": 100000
+          }
+        ]
+      ]
+    }
+  ],
   "absent": [
-    "Behavior",
-    "Information",
     "Demographics",
-    "Production",
-    "Allocation",
-    "Finance",
     "Ownership",
     "Institutions",
     "ExternalSector"
@@ -51,6 +791,126 @@
           "mutable": true
         },
         {
+          "name": "income",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "hours",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "worked",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "plan",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "unpriced",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "mean",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "fallbacks",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "wage",
+          "value_type": {
+            "Integer": {
+              "min": 1,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 1
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
           "name": "jobless",
           "value_type": "Boolean",
           "optional": false,
@@ -62,6 +922,14 @@
         },
         {
           "name": "employer",
+          "value_type": "Reference",
+          "optional": true,
+          "default": "Null",
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "employer_start",
           "value_type": "Reference",
           "optional": true,
           "default": "Null",
@@ -90,22 +958,7 @@
           "mutable": true
         },
         {
-          "name": "wage",
-          "value_type": {
-            "Integer": {
-              "min": 0,
-              "max": null
-            }
-          },
-          "optional": false,
-          "default": {
-            "Integer": 0
-          },
-          "unit": null,
-          "mutable": true
-        },
-        {
-          "name": "price",
+          "name": "price_start",
           "value_type": {
             "Integer": {
               "min": 0,
@@ -135,6 +988,21 @@
           "mutable": true
         },
         {
+          "name": "d_carry",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
           "name": "employees",
           "value_type": {
             "Integer": {
@@ -146,6 +1014,134 @@
           "default": {
             "Integer": 0
           },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "vacancies",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "vacancies_start",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "target",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "requested",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "requested_sum",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "full_periods",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "wage",
+          "value_type": {
+            "Integer": {
+              "min": 1,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 1
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "price",
+          "value_type": {
+            "Integer": {
+              "min": 1,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 1
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "marked",
+          "value_type": "Reference",
+          "optional": true,
+          "default": "Null",
           "unit": null,
           "mutable": true
         }
@@ -170,11 +1166,50 @@
           "default": "Null",
           "unit": null,
           "mutable": true
+        },
+        {
+          "name": "shortfall",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "shortfall_sum",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
         }
       ]
     }
   ],
   "resources": [
+    {
+      "name": "labour",
+      "unit": "worker-day",
+      "nature": "Renewable",
+      "storable": false,
+      "transformable": true,
+      "transferable": true,
+      "location_dependent": false
+    },
     {
       "name": "good",
       "unit": "milli-good",
@@ -629,8 +1664,8 @@
     "policy",
     "information",
     "planning",
-    "production",
     "allocation",
+    "production",
     "settlement",
     "insolvency"
   ],

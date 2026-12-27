@@ -4,8 +4,12 @@ Inputs for the docking run of ticket 43, built from `docs/docking/lengnick-2013.
 
 | File | What it is |
 |---|---|
-| `ic1.json` | Initial condition IC-1 at paper size (protocol 6.1, units of 8.1). No modules yet. |
+| `ic1.json` | Initial condition IC-1 at paper size (protocol 6.1, units of 8.1). Modules of protocol 5 with Table 1 values (p.110) in the month-start order of ticket 83 (A10, Fig 3 p.108); `planned_shopping` replaces `adjusting_prices` (ticket 82). |
 
 ## Deviations
 
 - IC-1 workers and sellers are cyclic spreads, not the keyed shuffle of protocol 6.1 (a spread cannot shuffle): household h works at firm h mod 100 and links to firms (h - s) mod 100 for s = 0 to 6, so every household has 7 distinct sellers and every firm 10 workers and 70 links.
+- Search weight (protocol 2.2, N13, p.107): `search_weight` is `employees`, which only `employment`'s work step recomputes. On a month's first tick a firm that has just fired a worker (`inventory_pricing`, same tick) still counts that worker in the weight, l_f and not l_f - 1, until the next work step. Lengnick draws on the post-fire size. Raise a ticket for the refresh to lower `employees` if P4 or P8 is sensitive to it.
+- Daily demand (protocol 2.3, 8.3, pp.108-109): `planned_shopping` buys floor((c(d+1)+u)/(T S)) - floor((cd+u)/(T S)) goods on day d, with one random phase u per household and month, so a day's demand is c/21 only on average and a month's total is exact; Lengnick's c/21 is not rounded this way (protocol 8.3).
+- Consumption (protocol 2.3, p.109): no consumption phase and no `random_need` or `subsistence`. A household eats what it buys the same day (`eat`), so it holds no goods between days.
+- Day order (protocol 2.3, pp.108-109): the manifest lists the phases with allocation before production, so a day is goods market, then production as in Lengnick, and the month's first stock includes day 21's output. IC-1's initial stock of 360 goods per firm is sold from on day 1, before any production.

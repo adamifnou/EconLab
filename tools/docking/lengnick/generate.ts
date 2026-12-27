@@ -9,12 +9,16 @@ const GOOD = 1_000; // goods: milli-goods
 const H = 1_000;
 const F = 100;
 const SELLERS = 7;
-const CATEGORIES = ["Behavior", "Information", "Demographics", "Production", "Allocation", "Finance", "Ownership", "Institutions", "ExternalSector"];
+const ABSENT = ["Demographics", "Ownership", "Institutions", "ExternalSector"];
 
-const whole = (name: string, mutable = true) => ({ name, value_type: { Integer: { min: 0, max: null } }, optional: false, default: { Integer: 0 }, unit: null, mutable });
+const whole = (name: string, min = 0) => ({ name, value_type: { Integer: { min, max: null } }, optional: false, default: { Integer: min }, unit: null, mutable: true });
 const flag = (name: string) => ({ name, value_type: "Boolean", optional: false, default: { Boolean: false }, unit: null, mutable: true });
 const reference = (name: string) => ({ name, value_type: "Reference", optional: true, default: "Null", unit: null, mutable: true });
 const int = (n: number) => ({ Integer: n });
+const str = (v: string) => ({ String: v });
+const mod = (id: string, parameters: [string, unknown][]) => ({ id, version: 1, parameters });
+const month = str("month");
+const start = str("start");
 const spread = (entity_type: string, first: number, over: number) => ({ Spread: { entity_type, first, over } });
 
 /**
@@ -38,20 +42,59 @@ function linkGroups() {
   return groups;
 }
 
+/**
+ * In manifest order, which is the order within a phase on a month's first tick (ticket 83): d_old
+ * and last month's fire in information; then in planning the wage, the price snapshot, the hire
+ * and price decision, the vacancy and employer snapshots, the search, job search, the work step,
+ * the mean price and the plan. Ticket 82: `planned_shopping` replaces `adjusting_prices`.
+ */
+function modules() {
+  return [
+    mod("fixed_money", [["property", str("money")]]),
+    mod("recipe", [["producer", str("firm")], ["labour", str("labour")], ["good", str("good")], ["labour_per_batch", int(1)], ["good_per_batch", int(3 * GOOD)]]),
+    mod("adaptive_expectations", [["agent", str("firm")], ["observed", str("requested")], ["expected", str("d_old")], ["carry", str("d_carry")], ["speed", int(100)], ["every", month], ["sum", str("requested_sum")]]),
+    mod("vacancy_wage", [["firm", str("firm")], ["every", month], ["at", start], ["delta_ppm", int(19_000)], ["gamma", int(24)]]),
+    mod("snapshot", [["type", str("firm")], ["from", str("price")], ["to", str("price_start")], ["every", month], ["at", start]]),
+    mod("inventory_pricing", [
+      ["worker", str("household")], ["firm", str("firm")], ["good", str("good")], ["demand", str("d_old")], ["every", month], ["at", start],
+      ["target", str("target")], ["marked", str("marked")], ["one_vacancy", { Boolean: true }],
+      ["lower_band_ppm", int(250_000)], ["upper_band_ppm", int(1_000_000)], ["lower_bound_ppm", int(1_025_000)], ["upper_bound_ppm", int(1_150_000)],
+      ["raise_ppm", int(20_000)], ["cut_ppm", int(20_000)], ["adopt_ppm", int(750_000)], ["output", int(21 * 3 * GOOD)],
+    ]),
+    mod("snapshot", [["type", str("firm")], ["from", str("vacancies")], ["to", str("vacancies_start")], ["every", month], ["at", start]]),
+    mod("snapshot", [["type", str("household")], ["from", str("employer")], ["to", str("employer_start")], ["every", month], ["at", start]]),
+    mod("planned_shopping", [
+      ["household", str("household")], ["producer", str("firm")], ["good", str("good")], ["money", str("money")], ["link", str("link")],
+      ["plan", str("plan")], ["plan_period", month], ["plan_scale", int(65_536)], ["known", int(SELLERS)], ["visits", int(SELLERS)], ["stop_percent", int(95)], ["eat", { Boolean: true }],
+      ["search_period", month], ["price_search_ppm", int(250_000)], ["switch_percent", int(1)], ["quantity_search_ppm", int(250_000)],
+      ["search_weight", str("employees")], ["requested", str("requested")], ["shortfall", str("shortfall")], ["shortfall_sum", str("shortfall_sum")],
+    ]),
+    mod("job_search", [["worker", str("household")], ["firm", str("firm")], ["every", month], ["at", start], ["accept", str("first")], ["sample", int(5)], ["on_the_job_ppm", int(100_000)]]),
+    mod("employment", [["worker", str("household")], ["firm", str("firm")], ["labour", str("labour")], ["money", str("money")], ["every", month]]),
+    mod("reservation_wage", [["worker", str("household")], ["every", month], ["cut_pct", int(10)]]),
+    mod("mean_price", [["agent", str("household")], ["seller", str("firm")], ["price", str("price")], ["mean", str("mean")], ["every", month], ["at", start], ["link", str("link")], ["phase", str("planning")]]),
+    mod("planned_spending", [["agent", str("household")], ["money", str("money")], ["price", str("mean")], ["plan", str("plan")], ["unpriced", str("unpriced")], ["every", month], ["at", start], ["alpha_num", int(9)], ["alpha_den", int(10)], ["price_unit", int(1_000)], ["plan_unit", int(1_000)]]),
+    mod("payout", [["holder", str("household")], ["firm", str("firm")], ["money", str("money")], ["every", month], ["buffer_ppm", int(100_000)]]),
+  ];
+}
+
 export function ic1() {
   return {
     format: 1,
     name: "lengnick 2013 ic1",
     version: 1,
     engine: "0.1.0",
-    modules: [],
-    absent: CATEGORIES,
+    modules: modules(),
+    absent: ABSENT,
     entity_types: [
-      { name: "household", version: 1, properties: [whole("money"), whole("reservation_wage"), flag("jobless"), reference("employer")] },
-      { name: "firm", version: 1, properties: [whole("money"), whole("wage"), whole("price"), whole("d_old"), whole("employees")] },
-      { name: "link", version: 1, properties: [reference("buyer"), reference("seller")] },
+      { name: "household", version: 1, properties: [...["money", "reservation_wage", "income", "hours", "worked", "plan", "unpriced", "mean", "fallbacks"].map((n) => whole(n)), whole("wage", 1), flag("jobless"), reference("employer"), reference("employer_start")] },
+      { name: "firm", version: 1, properties: [...["money", "price_start", "d_old", "d_carry", "employees", "vacancies", "vacancies_start", "target", "requested", "requested_sum", "full_periods"].map((n) => whole(n)), whole("wage", 1), whole("price", 1), reference("marked")] },
+      { name: "link", version: 1, properties: [reference("buyer"), reference("seller"), whole("shortfall"), whole("shortfall_sum")] },
     ],
-    resources: [{ name: "good", unit: "milli-good", nature: "Consumable", storable: true, transformable: true, transferable: true, location_dependent: false }],
+    resources: [
+      { name: "labour", unit: "worker-day", nature: "Renewable", storable: false, transformable: true, transferable: true, location_dependent: false },
+      { name: "good", unit: "milli-good", nature: "Consumable", storable: true, transformable: true, transferable: true, location_dependent: false },
+    ],
     initial: [
       {
         entity_type: "firm",
@@ -68,7 +111,7 @@ export function ic1() {
       ...linkGroups(),
     ],
     calendar: { unit: "day", periods: [{ name: "month", ticks: 21 }] },
-    phases: ["demographics", "policy", "information", "planning", "production", "allocation", "settlement", "insolvency"],
+    phases: ["demographics", "policy", "information", "planning", "allocation", "production", "settlement", "insolvency"],
     seed: 1,
   };
 }
