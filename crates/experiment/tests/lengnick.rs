@@ -606,7 +606,6 @@ const SERIES: [&str; 9] = [
 #[test]
 fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_ticket_67_series() {
     use serde_json::{Value as Json, json};
-    let started = std::time::Instant::now();
     let dir = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/docking/lengnick-2013"
@@ -697,11 +696,10 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
                 "{label}: no override {module}.{parameter} = {value:?}"
             );
         }
-        match label {
-            // 7.8: 17 distinct configurations with the shared baseline once.
-            "p8" => assert_eq!(whole.scenarios().len(), 17, "p8 configurations"),
-            // S2 is IC-2 (the manifest above) and S3 reads the series, so neither has an override.
-            _ => {}
+        // 7.8: 17 distinct configurations with the shared baseline once. S2 is IC-2 (the manifest
+        // above) and S3 reads the series, so neither has an override.
+        if label == "p8" {
+            assert_eq!(whole.scenarios().len(), 17, "p8 configurations");
         }
 
         // A run of two months through the public API, one seed.
@@ -736,13 +734,11 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
             assert_eq!(ticks, BTreeSet::from([21, 42]), "{label}: `{name}` ticks");
         }
     }
-    eprintln!("experiment files ran in {:?}", started.elapsed());
 }
 
 #[test]
 fn main_seed_0_for_twelve_months_is_bit_identical_on_repeat_and_conserves_money() {
     use serde_json::{Value as Json, json};
-    let started = std::time::Instant::now();
     let dir = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/docking/lengnick-2013"
@@ -804,7 +800,6 @@ fn main_seed_0_for_twelve_months_is_bit_identical_on_repeat_and_conserves_money(
     };
     let seed = experiment.seeds()[0];
     assert_eq!(end(seed), end(seed), "final world differs on repeat");
-    eprintln!("main/0 repeat check ran in {:?}", started.elapsed());
 }
 
 #[test]
@@ -923,12 +918,9 @@ fn ic1_firm_stock_output_and_demand_bookkeeping_agree_month_by_month() {
             }
         }
     }
-    for i in 0..n {
-        if produced[1][i] != 10 * 3_000 * 21 && problems.len() < 15 {
-            problems.push(format!(
-                "month 1 firm {i}: produced {} not 630,000",
-                produced[1][i]
-            ));
+    for (i, made) in produced[1].iter().enumerate() {
+        if *made != 10 * 3_000 * 21 && problems.len() < 15 {
+            problems.push(format!("month 1 firm {i}: produced {made} not 630,000"));
         }
     }
     for m in 1..=2 {
