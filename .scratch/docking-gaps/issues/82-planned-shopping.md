@@ -39,6 +39,7 @@ Add a new module, `planned_shopping`, that reuses `market.rs`'s sequential shopp
 
 - [x] B1 Worked example: `planned_shopping` installs beside `employment` and `recipe`, reads but never writes `price`, no labour market (`Price::Read`, `install` with no `hire`).
 - [x] B2 Conflicts with `adjusting_prices`, `posted_prices`, `administrative_allocation`; `employment` and `random_need` refuse each other.
+- [x] B3 The link top-up and searches are `planned_shopping/search` in planning; trade stays in allocation; a search sees prices set earlier in planning, and a later planning module sees its result.
 
 ## Comments
 

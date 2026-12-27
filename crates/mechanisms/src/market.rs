@@ -1,6 +1,9 @@
 //! One daily market, shared by `posted_prices` and `adjusting_prices`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
 
 use econlab_kernel::{EntityId, Random, Status, Tick, Value};
 use econlab_model::Setup;
@@ -64,6 +67,8 @@ pub(crate) struct Search {
     pub(crate) sum: Option<String>,
     /// Buyers visit one seller at a time, if set.
     pub(crate) sequence: Option<Sequence>,
+    /// The search runs in its own planning process, so the market only reads the links.
+    pub(crate) apart: bool,
 }
 
 /// Buyers who shop around in person, at most `visits` sellers a day, for a share of a plan.
@@ -181,6 +186,33 @@ fn commit_search(
     commit(tx)
 }
 
+/// For each buyer, its links as (link entity, seller).
+fn links_of(tick: &Tick<'_>, link: &str) -> BTreeMap<EntityId, Vec<(EntityId, EntityId)>> {
+    let end = |id, name| match tick.property(id, name) {
+        Ok(Value::Reference(to)) => Some(to),
+        _ => None,
+    };
+    let mut linked: BTreeMap<EntityId, Vec<(EntityId, EntityId)>> = BTreeMap::new();
+    for id in tick.living(link) {
+        if let (Some(buyer), Some(seller)) = (end(id, "buyer"), end(id, "seller")) {
+            linked.entry(buyer).or_default().push((id, seller));
+        }
+    }
+    linked
+}
+
+/// The search of an `apart` market, run in planning: tops up and moves the buyers' links.
+pub(crate) fn search_links(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure> {
+    if let (Some(search), Price::Own(property, _) | Price::Read(property)) =
+        (&market.search, &market.price)
+    {
+        let buyers = active(tick, &market.buyers);
+        let sellers = active(tick, &market.sellers);
+        find_sellers(tick, search, property, &buyers, &sellers)?;
+    }
+    Ok(())
+}
+
 /// Gives each buyer with fewer than `known` links to active sellers new links to sellers it does
 /// not know, drawn by a shuffle keyed to the buyer, until it has that many or knows them all.
 /// Then each buyer draws one unknown active seller and one known seller, and moves that link to
@@ -205,17 +237,7 @@ fn find_sellers(
         sum,
         ..
     } = search;
-    let end = |id, name| match tick.property(id, name) {
-        Ok(Value::Reference(to)) => Some(to),
-        _ => None,
-    };
-    // For each buyer, its links as (link entity, seller).
-    let mut linked: BTreeMap<EntityId, Vec<(EntityId, EntityId)>> = BTreeMap::new();
-    for id in tick.living(link) {
-        if let (Some(buyer), Some(seller)) = (end(id, "buyer"), end(id, "seller")) {
-            linked.entry(buyer).or_default().push((id, seller));
-        }
-    }
+    let mut linked = links_of(tick, link);
     // What each link fell short by, read before any link is rewritten.
     let mut short = BTreeMap::new();
     if let Some((_, name)) = quantity {
@@ -412,6 +434,7 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
         }
     }
     let known = match (search, price) {
+        (Some(search), _) if search.apart => Some(links_of(tick, &search.link)),
         (Some(search), Price::Own(property, _) | Price::Read(property)) => {
             Some(find_sellers(tick, search, property, &buyers, &open)?)
         }
@@ -812,6 +835,8 @@ pub(crate) fn install(
         }
         _ => None,
     };
+    // Without a labour market, the search has a planning process of its own.
+    let apart = hire.is_none();
     let quantity = match setup.parameter("quantity_search_ppm") {
         Some(Value::Integer(ppm)) => Some((
             *ppm,
@@ -913,6 +938,7 @@ pub(crate) fn install(
             period,
             sum,
             sequence,
+            apart,
         }),
         None => None,
     };
@@ -929,6 +955,13 @@ pub(crate) fn install(
     };
     if let Some(hire) = hire {
         setup.add_process(daily("labour", "planning", move |tick| market(tick, &hire)));
+    }
+    let sell = Rc::new(sell);
+    if apart {
+        let sell = Rc::clone(&sell);
+        setup.add_process(daily("search", "planning", move |tick| {
+            search_links(tick, &sell)
+        }));
     }
     setup.add_process(daily("goods", "allocation", move |tick| {
         market(tick, &sell)
