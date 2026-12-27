@@ -23,3 +23,4 @@ Found at ticket 43's step 6 (2026-12-27). Protocol §4 N5 and §7.9 S8: the size
 - [x] 1. Price search adds `search_weight_offset` to every `search_weight` weight (shared parser; the quantity-search draw and the "needs search_weight" refusal came in the same change, tests follow).
 - [x] 2. Quantity search: offset 1 keeps `fallbacks` at 0 and draws in proportion to weight + 1 (test passed at once; fails with the offset removed).
 - [x] 3. planned_shopping refuses a negative offset and an offset without `search_weight` (passed at once; each guard checked by removing it).
+- [x] 4. `experiments/sens-S8.json` generated with `planned_shopping.search_weight_offset` = 1; pinned by the ticket 43 experiment-file test.
