@@ -135,7 +135,11 @@ fn ic1_manifest_holds_every_module_of_protocol_section_5_with_table_1_values() {
         // the triage in ticket 43: `planned_shopping` replaces `adjusting_prices` (no labour
         // market, no price writes); the quantity search needs the shortfall properties (named only).
         ("planned_shopping", "price_search_ppm", Some(int(250_000))),
-        ("planned_shopping", "quantity_search_ppm", Some(int(250_000))),
+        (
+            "planned_shopping",
+            "quantity_search_ppm",
+            Some(int(250_000)),
+        ),
         ("planned_shopping", "switch_percent", Some(int(1))),
         ("planned_shopping", "known", Some(int(7))),
         ("planned_shopping", "visits", Some(int(7))),
@@ -307,9 +311,9 @@ fn ic1_manifest_lists_modules_in_ticket_83_month_start_order() {
     ];
     let mut next = 0;
     for (module, tell) in order {
-        let found = uses[next..].iter().position(|m| {
-            m.id == module && tell.is_none_or(|(name, value)| has(m, name, value))
-        });
+        let found = uses[next..]
+            .iter()
+            .position(|m| m.id == module && tell.is_none_or(|(name, value)| has(m, name, value)));
         let Some(found) = found else {
             panic!("{module} {tell:?} not listed after position {next} in {uses:?}");
         };
@@ -391,14 +395,25 @@ fn ic1_firm_price_and_wage_change_only_on_a_months_first_tick() {
         if tick % 21 == 0 {
             changed_at_month_start |= after != before;
         } else {
-            assert_eq!(prices(&after), prices(&before), "a price changed on tick {tick}");
+            assert_eq!(
+                prices(&after),
+                prices(&before),
+                "a price changed on tick {tick}"
+            );
             if tick % 21 != 20 {
-                assert_eq!(wages(&after), wages(&before), "a wage changed on tick {tick}");
+                assert_eq!(
+                    wages(&after),
+                    wages(&before),
+                    "a wage changed on tick {tick}"
+                );
             }
         }
         before = after;
     }
-    assert!(changed_at_month_start, "no price or wage changed at any month start");
+    assert!(
+        changed_at_month_start,
+        "no price or wage changed at any month start"
+    );
 }
 
 #[test]
@@ -425,7 +440,12 @@ fn ic1_firm_inside_the_stock_band_keeps_its_target_and_price_in_month_two() {
             .living("firm")
             .map(|f| {
                 let stock = world.stock(f, "good").expect("stock");
-                (stock, whole(f, "d_old"), whole(f, "target"), whole(f, "price"))
+                (
+                    stock,
+                    whole(f, "d_old"),
+                    whole(f, "target"),
+                    whole(f, "price"),
+                )
             })
             .collect()
     };
@@ -445,7 +465,10 @@ fn ic1_firm_inside_the_stock_band_keeps_its_target_and_price_in_month_two() {
             );
         }
     }
-    assert!(in_band > 0, "no firm is inside the band, so the test shows nothing");
+    assert!(
+        in_band > 0,
+        "no firm is inside the band, so the test shows nothing"
+    );
 }
 
 fn ic2() -> Manifest {
@@ -492,7 +515,10 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
     );
 
     // IC-2: omega and wages drawn x[0.8, 1.2] of 60 units; money uniform on [50, 150] units.
-    let omegas: Vec<i64> = households.iter().map(|h| whole(*h, "reservation_wage")).collect();
+    let omegas: Vec<i64> = households
+        .iter()
+        .map(|h| whole(*h, "reservation_wage"))
+        .collect();
     assert!(omegas.iter().all(|w| in_range(*w, 48 * UNIT, 72 * UNIT)));
     assert!(distinct(&omegas) >= MANY, "omega is not drawn");
     let moneys: Vec<i64> = households.iter().map(|h| whole(*h, "money")).collect();
@@ -509,7 +535,10 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
     // 0.9 x 1.05 w / 63,000 <= p <= 1.1 x 1.05 w / 63,000, so 9,000 x 105 w <= p x 63,000 x 1,000,000.
     let prices: Vec<i64> = firms.iter().map(|f| whole(*f, "price")).collect();
     for (price, wage) in prices.iter().zip(&wages) {
-        let (p, w) = (i128::from(*price) * 63_000 * 1_000_000, i128::from(*wage) * 105);
+        let (p, w) = (
+            i128::from(*price) * 63_000 * 1_000_000,
+            i128::from(*wage) * 105,
+        );
         assert!(
             9_000 * w <= p && p <= 11_000 * w,
             "price {price} outside 0.9 to 1.1 of the implied price for wage {wage}"
@@ -528,7 +557,11 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
     assert_eq!(world.living("link").count(), 7 * HOUSEHOLDS);
 
     // Total money is the sum of its parts (not pinned to 106,000 units).
-    let total: i64 = households.iter().chain(&firms).map(|id| whole(*id, "money")).sum();
+    let total: i64 = households
+        .iter()
+        .chain(&firms)
+        .map(|id| whole(*id, "money"))
+        .sum();
     assert_eq!(total, moneys.iter().sum::<i64>() + 100 * 60 * UNIT);
 }
 
@@ -604,7 +637,10 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         let scenarios = file["scenarios"].as_array().expect("scenarios");
         // Every (module, parameter, value) the file sets, by a scenario's override or a sweep.
         let mut declared: Vec<(String, String, Json)> = vec![];
-        for o in scenarios.iter().flat_map(|s| s["overrides"].as_array().expect("overrides")) {
+        for o in scenarios
+            .iter()
+            .flat_map(|s| s["overrides"].as_array().expect("overrides"))
+        {
             declared.push((
                 o["module"].as_str().expect("module").to_string(),
                 o["parameter"].as_str().expect("parameter").to_string(),
@@ -718,13 +754,17 @@ fn main_seed_0_for_twelve_months_is_bit_identical_on_repeat_and_conserves_money(
     file["days"] = Json::from(252);
     file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
     for kind in ["household", "firm"] {
-        file["metrics"].as_array_mut().expect("metrics").push(json!({
-            "name": format!("money_{kind}"),
-            "total": {"entity_type": kind, "property": "money", "over": "end"},
-        }));
+        file["metrics"]
+            .as_array_mut()
+            .expect("metrics")
+            .push(json!({
+                "name": format!("money_{kind}"),
+                "total": {"entity_type": kind, "property": "money", "over": "end"},
+            }));
     }
     let catalogue = catalogue();
-    let experiment = Experiment::from_text(&file.to_string(), &manifest, &catalogue).expect("valid");
+    let experiment =
+        Experiment::from_text(&file.to_string(), &manifest, &catalogue).expect("valid");
 
     // The recorded outputs match byte for byte.
     let first = econlab_experiment::run(&experiment, &catalogue).expect("runs");
@@ -747,7 +787,11 @@ fn main_seed_0_for_twelve_months_is_bit_identical_on_repeat_and_conserves_money(
             .sum()
     };
     for month in 1..=12 {
-        assert_eq!(total(21 * month), 106_000 * UNIT, "money after month {month}");
+        assert_eq!(
+            total(21 * month),
+            106_000 * UNIT,
+            "money after month {month}"
+        );
     }
 
     // The final world is identical too: the checkpoint text holds the whole state.
@@ -781,7 +825,10 @@ fn ic1_firm_stock_output_and_demand_bookkeeping_agree_month_by_month() {
         other => panic!("{name} of {id:?}: {other:?}"),
     };
     let stocks = |model: &Model| -> Vec<i64> {
-        firms.iter().map(|f| model.world().stock(*f, "good").expect("stock")).collect()
+        firms
+            .iter()
+            .map(|f| model.world().stock(*f, "good").expect("stock"))
+            .collect()
     };
     let at = |f: EntityId| firms.iter().position(|x| *x == f);
     let mut problems: Vec<String> = vec![];
@@ -798,16 +845,35 @@ fn ic1_firm_stock_output_and_demand_bookkeeping_agree_month_by_month() {
         for event in model.take_events() {
             for change in &event.changes {
                 match change {
-                    Change::Added { entity, resource, amount } if resource == "good" && event.info.kind == "produce" => {
-                        if let Some(i) = at(*entity) { made[i] += amount }
-                    }
-                    Change::Transformed { entity, outputs, .. } => {
+                    Change::Added {
+                        entity,
+                        resource,
+                        amount,
+                    } if resource == "good" && event.info.kind == "produce" => {
                         if let Some(i) = at(*entity) {
-                            made[i] += outputs.iter().filter(|o| o.0 == "good").map(|o| o.1).sum::<i64>()
+                            made[i] += amount
                         }
                     }
-                    Change::Transferred { from, resource, amount, .. } if resource == "good" => {
-                        if let Some(i) = at(*from) { gone[i] += amount }
+                    Change::Transformed {
+                        entity, outputs, ..
+                    } => {
+                        if let Some(i) = at(*entity) {
+                            made[i] += outputs
+                                .iter()
+                                .filter(|o| o.0 == "good")
+                                .map(|o| o.1)
+                                .sum::<i64>()
+                        }
+                    }
+                    Change::Transferred {
+                        from,
+                        resource,
+                        amount,
+                        ..
+                    } if resource == "good" => {
+                        if let Some(i) = at(*from) {
+                            gone[i] += amount
+                        }
                     }
                     _ => {}
                 }
@@ -840,19 +906,29 @@ fn ic1_firm_stock_output_and_demand_bookkeeping_agree_month_by_month() {
     for m in 1..=3 {
         eprintln!(
             "  {m} | {} | {} | {} | {} | {} | {}",
-            end_stock[m][0], produced[m][0], sold[m][0], requested[m][0], d_old[m][0] / 100, d_carry[m][0]
+            end_stock[m][0],
+            produced[m][0],
+            sold[m][0],
+            requested[m][0],
+            d_old[m][0] / 100,
+            d_carry[m][0]
         );
     }
     for m in 1..=3 {
         for i in 0..n {
-            if end_stock[m][i] != end_stock[m - 1][i] + produced[m][i] - sold[m][i] && problems.len() < 10 {
+            if end_stock[m][i] != end_stock[m - 1][i] + produced[m][i] - sold[m][i]
+                && problems.len() < 10
+            {
                 problems.push(format!("month {m} firm {i}: stock flow does not close"));
             }
         }
     }
     for i in 0..n {
         if produced[1][i] != 10 * 3_000 * 21 && problems.len() < 15 {
-            problems.push(format!("month 1 firm {i}: produced {} not 630,000", produced[1][i]));
+            problems.push(format!(
+                "month 1 firm {i}: produced {} not 630,000",
+                produced[1][i]
+            ));
         }
     }
     for m in 1..=2 {

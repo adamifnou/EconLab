@@ -35,7 +35,13 @@ fn village(at: Option<&str>, add_phase: Option<&str>) -> (Manifest, Vec<econlab_
         );
     }
     let mut modules = catalogue();
-    modules.push(module("observe", vec![], vec![], vec![], install_observe_tick_number));
+    modules.push(module(
+        "observe",
+        vec![],
+        vec![],
+        vec![],
+        install_observe_tick_number,
+    ));
     (manifest, modules)
 }
 
