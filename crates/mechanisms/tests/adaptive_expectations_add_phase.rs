@@ -9,7 +9,7 @@ mod common;
 use common::expectations::{monthly, whole_of};
 use common::{Installed, daily, finish, module, set_parameter, uses};
 
-// In `allocation`, after information and before `production`: the household observes the tick's
+// In `allocation`, after information and before `settlement`: the household observes the tick's
 // own number (1, 2, 3, ...), as Lengnick's `requested` is written in the market.
 fn install_observe_tick_number(setup: &mut Setup<'_>) -> Installed {
     setup.add_process(daily("observe", "allocation", |tick| {
@@ -53,10 +53,10 @@ fn expected_at(manifest: Manifest, modules: &[econlab_model::Module], ticks: u64
 #[test]
 fn at_start_with_a_later_add_phase_a_months_update_counts_ticks_1_to_21_including_the_last_mid_tick_value()
  {
-    let (manifest, modules) = village(Some("start"), Some("production"));
+    let (manifest, modules) = village(Some("start"), Some("settlement"));
     let expected = expected_at(manifest, &modules, 43);
     // Tick 1 has no finished month. Tick 22's update (information) runs before tick 22's add
-    // (production), after tick 21's add, which saw tick 21's value 21. Month 1 = 1 + 2 + ... + 21
+    // (settlement), after tick 21's add, which saw tick 21's value 21. Month 1 = 1 + 2 + ... + 21
     // = 231, so 23,100 hundredths. Leaving tick 21 out would give 210 x 100 = 21,000, and
     // counting tick 22 would give 253 x 100 = 25,300.
     assert!(expected[..21].iter().all(|e| *e == 0), "{expected:?}");
@@ -71,7 +71,7 @@ fn at_end_with_a_later_add_phase_the_update_follows_the_add_so_the_last_tick_cou
     // Rule: with `add_phase`, an update at the period's end runs in `add_phase` right after that
     // tick's add (otherwise it would run in information, before tick 21's value is added, and
     // the last day would fall into the next month, the very lag `add_phase` removes).
-    let (manifest, modules) = village(None, Some("production"));
+    let (manifest, modules) = village(None, Some("settlement"));
     let expected = expected_at(manifest, &modules, 42);
     // Tick 21 counts 1 + ... + 21 = 231: 23,100. Ticks 1 to 20 hold 0.
     assert!(expected[..20].iter().all(|e| *e == 0), "{expected:?}");
