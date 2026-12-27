@@ -323,7 +323,7 @@ fn ic1_runs_three_months_without_error_and_keeps_total_money() {
 #[test]
 fn ic1_firm_price_and_wage_change_only_on_a_months_first_tick() {
     // Ticket 43 acceptance: price and wage change only by the monthly rules (section 2.2, A10),
-    // never by daily repricing. A month is 21 ticks (section 2.3), so its first ticks are 0, 21, 42.
+    // never by daily repricing. A month is 21 ticks (section 2.3), so its first ticks are 0, 21, 42, ...
     let mut model = Model::start(ic1(), &catalogue()).expect("ic1 starts");
     let read = |model: &Model| -> Vec<(i64, i64)> {
         let world = model.world();
@@ -338,7 +338,11 @@ fn ic1_firm_price_and_wage_change_only_on_a_months_first_tick() {
     };
     let mut before = read(&model);
     let mut changed_at_month_start = false;
-    for tick in 0..63 {
+    // Table 1: gamma = 24. Firms inside the stock band neither hire nor reprice, so the first
+    // change at a month start is vacancy_wage's wage cut once full_periods reaches 24: nothing
+    // happens in period 0, and one more full period counts at each later start, so at tick
+    // 21 x 24 = 504. 26 months (546 ticks) cover it.
+    for tick in 0..546 {
         let (summaries, error) = model.step_days(1);
         assert_eq!((summaries.len(), error), (1, None), "tick {tick}");
         let after = read(&model);
