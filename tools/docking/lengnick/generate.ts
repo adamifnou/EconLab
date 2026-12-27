@@ -84,7 +84,8 @@ function modules() {
       ["search_weight", str("employees")], ["requested", str("requested")], ["shortfall", str("shortfall")], ["shortfall_sum", str("shortfall_sum")],
     ]),
     mod("job_search", [["worker", str("household")], ["firm", str("firm")], ["every", month], ["at", start], ["accept", str("first")], ["sample", int(5)], ["on_the_job_ppm", int(100_000)]]),
-    mod("employment", [["worker", str("household")], ["firm", str("firm")], ["labour", str("labour")], ["money", str("money")], ["every", month], ["cut", str("period")]]), // protocol amendment 2026-12-28, A8: emergency cut applies to this month's pay only
+    // protocol amendment 2026-12-28, A8: emergency cut applies to this month's pay only
+    mod("employment", [["worker", str("household")], ["firm", str("firm")], ["labour", str("labour")], ["money", str("money")], ["every", month], ["cut", str("period")]]),
     mod("reservation_wage", [["worker", str("household")], ["every", month], ["cut_pct", int(10)]]),
     mod("mean_price", [["agent", str("household")], ["seller", str("firm")], ["price", str("price")], ["mean", str("mean")], ["every", month], ["at", start], ["link", str("link")], ["phase", str("planning")]]),
     mod("planned_spending", [["agent", str("household")], ["money", str("money")], ["price", str("mean")], ["plan", str("plan")], ["unpriced", str("unpriced")], ["every", month], ["at", start], ["alpha_num", int(9)], ["alpha_den", int(10)], ["price_unit", int(1_000)], ["plan_unit", int(1_000)]]),
