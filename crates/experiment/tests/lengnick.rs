@@ -990,7 +990,7 @@ fn sens_s1_firms_record_the_units_they_sold_each_tick_and_they_sum_to_the_goods_
         Ok(Value::Integer(v)) => v,
         other => panic!("{name} of {id:?}: {other:?}"),
     };
-    let (mut total, mut short) = (0, 0);
+    let mut total = 0;
     for tick in 0..5 {
         model.step().expect("steps");
         let flow: i64 = model
@@ -1012,10 +1012,10 @@ fn sens_s1_firms_record_the_units_they_sold_each_tick_and_they_sum_to_the_goods_
         for f in &firms {
             let (s, r) = (whole(&model, *f, "sold"), whole(&model, *f, "requested"));
             assert!(s <= r, "tick {tick}: sold {s} exceeds requested {r}");
-            short += i64::from(s < r);
         }
         total += sold;
     }
     assert!(total > 0, "nothing was sold");
-    assert!(short > 0, "no firm ever sold less than it was asked for");
+    // A firm that sells less than it is asked for is covered in
+    // crates/mechanisms/tests/planned_shopping.rs.
 }
