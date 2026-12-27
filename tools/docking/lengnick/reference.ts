@@ -425,3 +425,65 @@ export function buyDay(w: World, day: number, rng: Rng, p: { n?: number } = {}):
 export function produce(w: World): void {
   for (const f of w.firms) f.inventory += LAMBDA_MILLI * f.workers.length;
 }
+
+export type Cut = { firm: number; from: number; to: number };
+export type EndStats = { cuts: Cut[] };
+
+const KAPPA_PCT = 10;
+
+// 8.5: shares proportional to wants by cumulative rounding with one phase draw
+// u in [0, M). Each share is within 1 of exact, unbiased, and they sum to the
+// pool exactly. BigInt because the products pass 2^53.
+export function splitProportional(wants: number[], pool: number, rng: Rng): number[] {
+  const total = wants.reduce((a, b) => a + b, 0);
+  if (total === 0) return wants.map(() => 0);
+  const m = BigInt(total);
+  const u = BigInt(rng.below(total));
+  const big = BigInt(pool);
+  let cum = 0n;
+  let prev = u / m;
+  return wants.map((x) => {
+    cum += BigInt(x);
+    const cur = (cum * big + u) / m;
+    const share = Number(cur - prev);
+    prev = cur;
+    return share;
+  });
+}
+
+// 2.4. Wages (A8 emergency cut when the bill is not covered), buffer and profit
+// pool (A9), then the reservation-wage update.
+export function endOfMonth(w: World, rng: Rng, stats: EndStats, p: { kappaPct?: number } = {}): void {
+  const income = w.households.map(() => 0);
+  const profit = w.firms.map(() => 0);
+  w.firms.forEach((f, i) => {
+    const l = f.workers.length;
+    let pay = f.wage;
+    if (f.money < f.wage * l) {
+      pay = Math.floor(f.money / l);
+      const posted = Math.max(pay, 1);
+      stats.cuts.push({ firm: i, from: f.wage, to: posted });
+      f.wage = posted;
+    } else {
+      profit[i] = Math.max(0, f.money - f.wage * l - Math.floor((f.wage * l) / 10));
+    }
+    for (const h of f.workers) {
+      w.households[h].money += pay;
+      income[h] = pay;
+    }
+    f.money -= pay * l;
+  });
+
+  const pool = profit.reduce((a, b) => a + b, 0);
+  const held = w.households.map((h) => h.money);
+  if (pool > 0 && held.some((m) => m > 0)) {
+    const shares = splitProportional(held, pool, rng);
+    w.households.forEach((h, i) => (h.money += shares[i]));
+    w.firms.forEach((f, i) => (f.money -= profit[i]));
+  }
+
+  w.households.forEach((h, i) => {
+    if (h.employer < 0) h.omega = Math.floor((h.omega * (100 - (p.kappaPct ?? KAPPA_PCT))) / 100);
+    else if (income[i] > h.omega) h.omega = income[i];
+  });
+}
