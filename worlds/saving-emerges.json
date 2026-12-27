@@ -1,0 +1,132 @@
+{
+  "manifest": "../examples/saving-village.json",
+  "days": 1080,
+  "every": 30,
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "baseline": "alpha_1.0",
+  "scenarios": [
+    {
+      "name": "alpha_1.0",
+      "overrides": [
+        {
+          "module": "planned_spending",
+          "parameter": "alpha_num",
+          "value": {
+            "Integer": 10
+          }
+        }
+      ]
+    },
+    {
+      "name": "alpha_0.9",
+      "overrides": [
+        {
+          "module": "planned_spending",
+          "parameter": "alpha_num",
+          "value": {
+            "Integer": 9
+          }
+        }
+      ]
+    },
+    {
+      "name": "alpha_0.8",
+      "overrides": [
+        {
+          "module": "planned_spending",
+          "parameter": "alpha_num",
+          "value": {
+            "Integer": 8
+          }
+        }
+      ]
+    }
+  ],
+  "sweeps": [],
+  "metrics": [
+    {
+      "name": "bread_made",
+      "flow": {
+        "change": "made",
+        "resource": "bread"
+      }
+    },
+    {
+      "name": "bread_sold",
+      "flow": {
+        "change": "transferred",
+        "resource": "bread",
+        "event": "sell"
+      }
+    },
+    {
+      "name": "wage_bill",
+      "flow": {
+        "change": "increase",
+        "property": "money",
+        "entity_type": "household",
+        "event": "hire"
+      }
+    },
+    {
+      "name": "spending",
+      "flow": {
+        "change": "increase",
+        "property": "money",
+        "entity_type": "bakery",
+        "event": "sell"
+      }
+    },
+    {
+      "name": "money_households",
+      "total": {
+        "entity_type": "household",
+        "property": "money",
+        "over": "end"
+      }
+    },
+    {
+      "name": "money_bakeries",
+      "total": {
+        "entity_type": "bakery",
+        "property": "money",
+        "over": "end"
+      }
+    },
+    {
+      "name": "plan_q16",
+      "total": {
+        "entity_type": "household",
+        "property": "plan",
+        "over": "end"
+      }
+    },
+    {
+      "name": "mean_price",
+      "total": {
+        "entity_type": "household",
+        "property": "mean_price",
+        "over": "end"
+      }
+    },
+    {
+      "name": "wages",
+      "total": {
+        "entity_type": "household",
+        "property": "wage",
+        "over": "end"
+      }
+    },
+    {
+      "name": "bread_bakeries",
+      "stock": {
+        "entity_type": "bakery",
+        "resource": "bread"
+      }
+    }
+  ]
+}
