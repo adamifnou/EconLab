@@ -1,6 +1,6 @@
 # 86: Search weight employees + 1 for Lengnick sensitivity run S8
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Standard
 **Blocked by:** 43
 **SRS:** 17.3
@@ -13,3 +13,7 @@ Found at ticket 43's step 6 (2026-12-27). Protocol §4 N5 and §7.9 S8: the size
 
 - [ ] An option that gives each firm weight employees + 1 in the draw (an offset on `search_weight`, or a property kept by `employment`).
 - [ ] `sens-S8` sets it. Generated; covered by ticket 43's experiment-file test.
+
+## Comments
+
+**Economist triage (2026-12-27, on the user's request):** Status ready-for-agent, Standard, blocked by 43. Route: `search_weight_offset` (whole number ≥ 0, default 0) on `planned_shopping`, added to every weight in the price- and quantity-search draws; N5 and N13 share the size draw, so S8 covers both (say so). sens-S8 sets it to 1. Example: firms with 0, 1, 9 employees get weights 1, 2, 10, W = 13; u in 0..12 picks A at 0, B at 1–2, C at 3–12 (without the offset: 0, 1/10, 9/10). Criteria: offset 0 is bit-identical to today; offset ≥ 1 keeps W > 0, so `fallbacks` stays 0. The l_f lag stays. Test: `cargo test -p econlab-mechanisms --test price_search --test quantity_search`.
