@@ -7,13 +7,19 @@ import {
   decideWage,
   initialWorld,
   makeRng,
+  pickWeighted,
+  priceSearch,
+  quantitySearch,
+  randomOrder,
   quit,
   recordMonthEnd,
   releaseMarked,
+  sellerSearch,
   startOfMonthHiring,
   totalMoney,
   vacancies,
   type PriceState,
+  type SearchStats,
   type WageState,
   type World,
 } from "./reference.ts";
@@ -534,5 +540,249 @@ describe("firm price rule (eqs 8-10, A1, A4)", () => {
       expect(p).toBeGreaterThanOrEqual(980);
       expect(p).toBeLessThanOrEqual(1000);
     }
+  });
+});
+
+describe("household seller search (section 2.2, 8.6, N5, N13, N14)", () => {
+  // Hand-built world: firm i has employees[i] workers (ids are irrelevant) and prices[i].
+  const net = (prices: number[], employees: number[], links: number[][], shortfalls: Record<number, number>[] = []): World => ({
+    households: links.map((sellers, h) => ({
+      money: 0,
+      omega: 0,
+      employer: -1,
+      sellers: sellers.slice(),
+      shortfalls: { ...(shortfalls[h] ?? {}) },
+    })),
+    firms: prices.map((price, i) => ({
+      money: 0,
+      inventory: 0,
+      price,
+      wage: UNIT,
+      dOld: 0,
+      workers: Array.from({ length: employees[i] }, (_, k) => k),
+      target: employees[i],
+      fireMarked: -1,
+    })),
+  });
+  const stats = (): SearchStats => ({ fallbacks: 0 });
+  const ALWAYS = { psiPricePct: 100, psiQuantPct: 100 };
+  const NEVER = { psiPricePct: 0, psiQuantPct: 0 };
+
+  it("starts every household with an empty shortfall record", () => {
+    const w = initialWorld({ start: "ic1", seed: 1, params: { H: 20, F: 3 } });
+    for (const h of w.households) expect(h.shortfalls).toEqual({});
+  });
+
+  describe("pickWeighted (8.6)", () => {
+    it("draws in proportion to the weights and never picks a zero weight", () => {
+      const items = [{ id: 0, weight: 1 }, { id: 1, weight: 0 }, { id: 2, weight: 3 }];
+      const r = makeRng(1);
+      const n = 8000;
+      const c = [0, 0, 0];
+      for (let i = 0; i < n; i++) {
+        const p = pickWeighted(items, r)!;
+        expect(p.fallback).toBe(false);
+        c[p.id]++;
+      }
+      expect(c[1]).toBe(0);
+      expect(c[0] / n).toBeGreaterThan(0.22);
+      expect(c[0] / n).toBeLessThan(0.28);
+    });
+
+    it("falls back to a uniform draw when every weight is zero, and says so", () => {
+      const items = [{ id: 4, weight: 0 }, { id: 7, weight: 0 }, { id: 9, weight: 0 }];
+      const r = makeRng(2);
+      const seen = new Set<number>();
+      for (let i = 0; i < 300; i++) {
+        const p = pickWeighted(items, r)!;
+        expect(p.fallback).toBe(true);
+        seen.add(p.id);
+      }
+      expect(seen).toEqual(new Set([4, 7, 9]));
+    });
+
+    it("returns null for no candidates", () => {
+      expect(pickWeighted([], makeRng(3))).toBeNull();
+    });
+  });
+
+  describe("randomOrder (8.9)", () => {
+    it("is a permutation, repeatable per seed and different across seeds", () => {
+      const a = randomOrder(30, makeRng(1));
+      expect([...a].sort((x, y) => x - y)).toEqual(Array.from({ length: 30 }, (_, i) => i));
+      expect(randomOrder(30, makeRng(1))).toEqual(a);
+      expect(randomOrder(30, makeRng(2))).not.toEqual(a);
+    });
+
+    it("breaks ties by id: equal keys give the identity order", () => {
+      const flat = { ...makeRng(1), next: () => 5 };
+      expect(randomOrder(6, flat)).toEqual([0, 1, 2, 3, 4, 5]);
+    });
+
+    it("puts each id first about equally often", () => {
+      const c = [0, 0, 0, 0];
+      for (let s = 0; s < 4000; s++) c[randomOrder(4, makeRng(s))[0]]++;
+      for (const x of c) {
+        expect(x).toBeGreaterThan(850);
+        expect(x).toBeLessThan(1150);
+      }
+    });
+  });
+
+  describe("price search", () => {
+    it("swaps one random link for an unlinked firm drawn by employees, never a zero-employee firm", () => {
+      // linked 0 and 1 at 1.0; unlinked 2 (10 staff) and 3 (0 staff) are both cheaper
+      const replaced = new Set<number>();
+      const s = stats();
+      for (let seed = 0; seed < 300; seed++) {
+        const w = net([1_000_000, 1_000_000, 900_000, 800_000], [5, 5, 10, 0], [[0, 1]]);
+        expect(priceSearch(w, 0, makeRng(seed), s, ALWAYS)).toBe(true);
+        const sel = w.households[0].sellers;
+        expect(sel).toHaveLength(2);
+        expect(sel).toContain(2);
+        expect(sel).not.toContain(3);
+        replaced.add(sel.includes(0) ? 1 : 0);
+      }
+      expect(replaced).toEqual(new Set([0, 1])); // either linked firm can be the one compared
+      expect(s.fallbacks).toBe(0);
+    });
+
+    it("switches when 100 p_new <= 99 p_old exactly, not otherwise", () => {
+      const w = net([1_000_000, 990_000], [5, 5], [[0]]);
+      expect(priceSearch(w, 0, makeRng(1), stats(), ALWAYS)).toBe(true);
+      expect(w.households[0].sellers).toEqual([1]);
+      const x = net([1_000_000, 990_001], [5, 5], [[0]]);
+      expect(priceSearch(x, 0, makeRng(1), stats(), ALWAYS)).toBe(false);
+      expect(x.households[0].sellers).toEqual([0]);
+      const y = net([1_000_000, 1_100_000], [5, 5], [[0]]);
+      expect(priceSearch(y, 0, makeRng(1), stats(), ALWAYS)).toBe(false);
+    });
+
+    it("searches with probability 0.25 by default and never at 0", () => {
+      let hit = 0;
+      const n = 8000;
+      for (let seed = 0; seed < n; seed++) {
+        const w = net([1_000_000, 500_000], [5, 5], [[0]]);
+        if (priceSearch(w, 0, makeRng(seed), stats())) hit++;
+      }
+      expect(hit / n).toBeGreaterThan(0.22);
+      expect(hit / n).toBeLessThan(0.28);
+      const w = net([1_000_000, 500_000], [5, 5], [[0]]);
+      for (let seed = 0; seed < 200; seed++) expect(priceSearch(w, 0, makeRng(seed), stats(), NEVER)).toBe(false);
+    });
+
+    it("counts a fallback when no unlinked firm has employees, and still draws uniformly among them", () => {
+      const s = stats();
+      const got = new Set<number>();
+      for (let seed = 0; seed < 50; seed++) {
+        const w = net([1_000_000, 500_000, 500_000], [5, 0, 0], [[0]]);
+        priceSearch(w, 0, makeRng(seed), s, ALWAYS);
+        got.add(w.households[0].sellers[0]);
+      }
+      expect(s.fallbacks).toBe(50);
+      expect(got).toEqual(new Set([1, 2]));
+    });
+
+    it("does nothing when the household is linked to every firm", () => {
+      const w = net([1_000_000, 500_000], [5, 5], [[0, 1]]);
+      const s = stats();
+      expect(priceSearch(w, 0, makeRng(1), s, ALWAYS)).toBe(false);
+      expect(w.households[0].sellers).toEqual([0, 1]);
+      expect(s.fallbacks).toBe(0);
+    });
+  });
+
+  describe("quantity search (N13, N14)", () => {
+    it("does nothing without a shortfall, even at probability 1", () => {
+      const w = net([1e6, 1e6, 1e6, 1e6], [5, 5, 5, 5], [[0, 1, 2]]);
+      expect(quantitySearch(w, 0, makeRng(1), stats(), ALWAYS)).toBe(false);
+      expect(w.households[0].sellers).toEqual([0, 1, 2]);
+    });
+
+    it("drops one constrained seller in proportion to its shortfall, never an unconstrained one", () => {
+      const n = 4000;
+      let dropped1 = 0;
+      for (let seed = 0; seed < n; seed++) {
+        const w = net([1e6, 1e6, 1e6, 1e6], [5, 5, 5, 5], [[0, 1, 2]], [{ 0: 100, 1: 300 }]);
+        expect(quantitySearch(w, 0, makeRng(seed), stats(), ALWAYS)).toBe(true);
+        const sel = w.households[0].sellers;
+        expect(sel).toHaveLength(3);
+        expect(sel).toContain(2);
+        expect(sel).toContain(3); // the only unlinked firm
+        if (!sel.includes(1)) dropped1++;
+      }
+      expect(dropped1 / n).toBeGreaterThan(0.72);
+      expect(dropped1 / n).toBeLessThan(0.78);
+    });
+
+    it("replaces by employees among firms it is not linked to, excluding the one it just dropped", () => {
+      const n = 4000;
+      const c: Record<number, number> = { 1: 0, 3: 0, 4: 0, 5: 0 };
+      for (let seed = 0; seed < n; seed++) {
+        // firm 1 is constrained and has 100 staff; unlinked: 3 (30), 4 (10), 5 (0)
+        const w = net([1e6, 1e6, 1e6, 1e6, 1e6, 1e6], [5, 100, 5, 30, 10, 0], [[0, 1, 2]], [{ 1: 50 }]);
+        quantitySearch(w, 0, makeRng(seed), stats(), ALWAYS);
+        const added = w.households[0].sellers.find((f) => ![0, 2].includes(f))!;
+        c[added]++;
+      }
+      expect(c[1]).toBe(0);
+      expect(c[5]).toBe(0);
+      expect(c[3] / n).toBeGreaterThan(0.72);
+      expect(c[3] / n).toBeLessThan(0.78);
+    });
+
+    it("replaces the dropped link in the same slot", () => {
+      const w = net([1e6, 1e6, 1e6, 1e6], [5, 5, 5, 5], [[0, 1, 2]], [{ 1: 10 }]);
+      quantitySearch(w, 0, makeRng(1), stats(), ALWAYS);
+      expect(w.households[0].sellers[0]).toBe(0);
+      expect(w.households[0].sellers[1]).toBe(3);
+      expect(w.households[0].sellers[2]).toBe(2);
+    });
+
+    it("acts with probability 0.25 by default and never at 0", () => {
+      let hit = 0;
+      const n = 8000;
+      for (let seed = 0; seed < n; seed++) {
+        const w = net([1e6, 1e6, 1e6], [5, 5, 5], [[0, 1]], [{ 0: 10 }]);
+        if (quantitySearch(w, 0, makeRng(seed), stats())) hit++;
+      }
+      expect(hit / n).toBeGreaterThan(0.22);
+      expect(hit / n).toBeLessThan(0.28);
+      const w = net([1e6, 1e6, 1e6], [5, 5, 5], [[0, 1]], [{ 0: 10 }]);
+      for (let seed = 0; seed < 200; seed++) expect(quantitySearch(w, 0, makeRng(seed), stats(), NEVER)).toBe(false);
+    });
+
+    it("counts a fallback when no unlinked firm has employees", () => {
+      const s = stats();
+      for (let seed = 0; seed < 40; seed++) {
+        const w = net([1e6, 1e6, 1e6, 1e6], [5, 5, 0, 0], [[0, 1]], [{ 0: 10 }]);
+        quantitySearch(w, 0, makeRng(seed), s, ALWAYS);
+        expect([2, 3]).toContain(w.households[0].sellers[0]);
+      }
+      expect(s.fallbacks).toBe(40);
+    });
+  });
+
+  describe("sellerSearch over all households", () => {
+    it("runs every household in random order, keeping 7 distinct links, repeatably per seed", () => {
+      const base = initialWorld({ start: "ic1", seed: 3, params: { H: 40, F: 10 } });
+      base.households.forEach((h, i) => {
+        h.shortfalls = { [h.sellers[0]]: 100 + i };
+      });
+      for (const f of base.firms) f.price = 1_000_000 - f.workers.length * 1000;
+      const a = structuredClone(base);
+      const b = structuredClone(base);
+      sellerSearch(a, makeRng(1), stats(), ALWAYS);
+      sellerSearch(b, makeRng(1), stats(), ALWAYS);
+      expect(a).toEqual(b);
+      let moved = 0;
+      a.households.forEach((h, i) => {
+        expect(h.sellers).toHaveLength(7);
+        expect(new Set(h.sellers).size).toBe(7);
+        for (const f of h.sellers) expect(f >= 0 && f < 10).toBe(true);
+        if (h.sellers.join() !== base.households[i].sellers.join()) moved++;
+      });
+      expect(moved).toBeGreaterThan(30);
+    });
   });
 });
