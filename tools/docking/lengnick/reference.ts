@@ -9,7 +9,13 @@ export type Rng = {
   shuffle<T>(items: readonly T[]): T[];
 };
 
-export type Household = { money: number; omega: number; employer: number; sellers: number[] };
+export type Household = {
+  money: number;
+  omega: number;
+  employer: number;
+  sellers: number[];
+  shortfalls: Record<number, number>; // N14: firm -> requested minus supplied last month
+};
 export type Firm = {
   money: number;
   inventory: number;
@@ -101,6 +107,7 @@ export function initialWorld(opts: {
     omega: ic2 ? scaled(60 * UNIT, 800_000, 1_200_000) : 60 * UNIT,
     employer: -1,
     sellers: [],
+    shortfalls: {},
   }));
 
   const wages = Array.from({ length: F }, () =>
@@ -214,4 +221,82 @@ export function decidePrice(f: PriceState, rng: Rng, p: { thetaPct?: number } = 
   const step = Math.floor((f.price * rng.between(0, NU_PPM)) / 1_000_000);
   if (rng.between(0, 99) >= (p.thetaPct ?? THETA_PCT)) return f.price;
   return raise ? f.price + step : f.price - step;
+}
+
+export type SearchStats = { fallbacks: number };
+export type SearchParams = { psiPricePct?: number; psiQuantPct?: number };
+
+const PSI_PCT = 25;
+
+// 8.6: exact integer weights, walk the cumulative sum in list order. With no
+// weight at all, draw uniformly and flag it (N5). Null for no candidates.
+export function pickWeighted(
+  items: { id: number; weight: number }[],
+  rng: Rng,
+): { id: number; fallback: boolean } | null {
+  if (items.length === 0) return null;
+  const total = items.reduce((a, i) => a + i.weight, 0);
+  if (total === 0) return { id: items[rng.below(items.length)].id, fallback: true };
+  let u = rng.below(total);
+  for (const i of items) {
+    if (u < i.weight) return { id: i.id, fallback: false };
+    u -= i.weight;
+  }
+  throw new Error("unreachable");
+}
+
+// 8.9: sort by each entity's own keyed draw, ties by id.
+export function randomOrder(n: number, rng: Rng): number[] {
+  const keys = Array.from({ length: n }, () => rng.next());
+  return keys
+    .map((k, i) => ({ k, i }))
+    .sort((a, b) => a.k - b.k || a.i - b.i)
+    .map((x) => x.i);
+}
+
+// A firm the household is not linked to, drawn by employees (price search, N13).
+function drawUnlinked(w: World, h: number, rng: Rng, stats: SearchStats, skip = -1): number | null {
+  const linked = w.households[h].sellers;
+  const items = w.firms
+    .map((f, id) => ({ id, weight: f.workers.length }))
+    .filter((x) => x.id !== skip && !linked.includes(x.id));
+  const pick = pickWeighted(items, rng);
+  if (pick?.fallback) stats.fallbacks++;
+  return pick ? pick.id : null;
+}
+
+// Price search: with probability psi compare one random linked firm with one
+// unlinked firm; switch when 100 p_new <= 99 p_old (8.7).
+export function priceSearch(w: World, h: number, rng: Rng, stats: SearchStats, p: SearchParams = {}): boolean {
+  if (rng.between(0, 99) >= (p.psiPricePct ?? PSI_PCT)) return false;
+  const hh = w.households[h];
+  const slot = rng.below(hh.sellers.length);
+  const fresh = drawUnlinked(w, h, rng, stats);
+  if (fresh === null) return false;
+  if (100 * w.firms[fresh].price > 99 * w.firms[hh.sellers[slot]].price) return false;
+  hh.sellers[slot] = fresh;
+  return true;
+}
+
+// Quantity search: pick a constraining seller by shortfall; with probability
+// psi drop it for an unlinked firm drawn by employees (N13, N14).
+export function quantitySearch(w: World, h: number, rng: Rng, stats: SearchStats, p: SearchParams = {}): boolean {
+  const hh = w.households[h];
+  const short = hh.sellers
+    .map((id) => ({ id, weight: hh.shortfalls[id] ?? 0 }))
+    .filter((x) => x.weight > 0);
+  const drop = pickWeighted(short, rng);
+  if (!drop) return false;
+  if (rng.between(0, 99) >= (p.psiQuantPct ?? PSI_PCT)) return false;
+  const fresh = drawUnlinked(w, h, rng, stats, drop.id);
+  if (fresh === null) return false;
+  hh.sellers[hh.sellers.indexOf(drop.id)] = fresh;
+  return true;
+}
+
+export function sellerSearch(w: World, rng: Rng, stats: SearchStats, p: SearchParams = {}): void {
+  for (const h of randomOrder(w.households.length, rng)) {
+    priceSearch(w, h, rng, stats, p);
+    quantitySearch(w, h, rng, stats, p);
+  }
 }
