@@ -34,3 +34,5 @@ Carry out the protocol's 2026-12-28 amendment (`docs/docking/lengnick-2013.md`, 
 ## Progress
 
 - [x] Reference `endOfMonth`: `cut` = `period` (default) pays ⌊m/l⌋ for the month and keeps the posted wage; `lasting` kept for S4 (`Params.cut`).
+- [x] `generate.ts`: shared employment `cut` = `period`, `sens-S4` = `lasting`; ic1.json, ic2.json, sens-S4.json regenerated.
+- [x] `main/0` fingerprints updated once each: 120 months, 7,000 months (16 min 44 s).
