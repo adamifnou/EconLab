@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   decideHiring,
+  decidePrice,
   decideWage,
   initialWorld,
   makeRng,
@@ -12,6 +13,7 @@ import {
   startOfMonthHiring,
   totalMoney,
   vacancies,
+  type PriceState,
   type WageState,
   type World,
 } from "./reference.ts";
@@ -429,5 +431,108 @@ describe("hiring and firing (eqs 6-7, N1, N3, fn 18)", () => {
     expect(w.firms[0].workers).toHaveLength(4);
     expect(w.firms[0].target).toBe(5);
     expect(vacancies(w.firms[0])).toBe(1);
+  });
+});
+
+describe("firm price rule (eqs 8-10, A1, A4)", () => {
+  // w = 63 units: mc = w / 63,000 = 1,000,000 nanos per milli-good (A1).
+  // Bounds: lower 1.025 mc = 1,025,000; upper 1.15 mc = 1,150,000.
+  const W63 = 63 * UNIT;
+  const D = 1_000_000;
+  const LOW = 100_000; // inventory below 0.25 d_old
+  const HIGH = 2_000_000; // inventory above d_old
+  const MID = 500_000; // inside the bands
+  const st = (price: number, inventory: number, wage = W63): PriceState => ({
+    price,
+    wage,
+    inventory,
+    dOld: D,
+  });
+  const run = (s: PriceState, n: number, seed: number, p?: { thetaPct?: number }) => {
+    const r = makeRng(seed);
+    return Array.from({ length: n }, () => decidePrice(s, r, p));
+  };
+
+  it("raises within [p, p(1+0.02)] when stock is low and p is below the upper bound", () => {
+    const ps = run(st(1_000_000, LOW), 3000, 1, { thetaPct: 100 });
+    expect(Math.min(...ps)).toBeGreaterThanOrEqual(1_000_000);
+    expect(Math.max(...ps)).toBeLessThanOrEqual(1_020_000);
+    expect(Math.max(...ps)).toBeGreaterThan(1_019_000);
+    expect(ps.filter((p) => p > 1_000_000).length).toBeGreaterThan(2990);
+  });
+
+  it("cuts within [p(1-0.02), p] when stock is high and p is above the lower bound", () => {
+    const ps = run(st(1_100_000, HIGH), 3000, 2, { thetaPct: 100 });
+    expect(Math.max(...ps)).toBeLessThanOrEqual(1_100_000);
+    expect(Math.min(...ps)).toBeGreaterThanOrEqual(1_078_000);
+    expect(Math.min(...ps)).toBeLessThan(1_079_000);
+    expect(ps.filter((p) => p < 1_100_000).length).toBeGreaterThan(2990);
+  });
+
+  it("follows the text for the cut branch (A4): a price above the upper bound is cut, not held", () => {
+    const ps = run(st(2_000_000, HIGH), 200, 3, { thetaPct: 100 });
+    expect(Math.max(...ps)).toBeLessThanOrEqual(2_000_000);
+    expect(ps.filter((p) => p < 2_000_000).length).toBeGreaterThan(190);
+  });
+
+  it("does not raise at or above the upper bound, and does not cut at or below the lower bound", () => {
+    for (const p of run(st(2_000_000, LOW), 200, 4, { thetaPct: 100 })) expect(p).toBe(2_000_000);
+    for (const p of run(st(1_000_000, HIGH), 200, 5, { thetaPct: 100 })) expect(p).toBe(1_000_000);
+  });
+
+  it("compares bounds exactly: strict at 1.15 mc for a raise, strict at 1.025 mc for a cut", () => {
+    for (const p of run(st(1_150_000, LOW), 100, 6, { thetaPct: 100 })) expect(p).toBe(1_150_000);
+    expect(Math.max(...run(st(1_149_999, LOW), 500, 6, { thetaPct: 100 }))).toBeGreaterThan(1_149_999);
+    for (const p of run(st(1_025_000, HIGH), 100, 7, { thetaPct: 100 })) expect(p).toBe(1_025_000);
+    expect(Math.min(...run(st(1_025_001, HIGH), 500, 7, { thetaPct: 100 }))).toBeLessThan(1_025_001);
+  });
+
+  it("measures the bounds from the wage (A1): the same price is above the bound for a lower wage", () => {
+    // w = 60 units: upper bound 1.15 * 60e9 / 63,000 = 1,095,238.1
+    for (const p of run(st(1_100_000, LOW, 60 * UNIT), 100, 8, { thetaPct: 100 })) expect(p).toBe(1_100_000);
+    expect(Math.max(...run(st(1_100_000, LOW, 63 * UNIT), 100, 8, { thetaPct: 100 }))).toBeGreaterThan(1_100_000);
+  });
+
+  it("leaves the price alone inside the inventory bands, whatever the price", () => {
+    for (const p of [900_000, 1_100_000, 3_000_000]) {
+      for (const q of run(st(p, MID), 100, 9, { thetaPct: 100 })) expect(q).toBe(p);
+      for (const q of run(st(p, D), 100, 9, { thetaPct: 100 })) expect(q).toBe(p); // i = d_old
+      for (const q of run(st(p, D / 4), 100, 9, { thetaPct: 100 })) expect(q).toBe(p); // 4i = d_old
+    }
+  });
+
+  it("adopts a change with probability theta = 0.75 by default", () => {
+    const n = 8000;
+    const changed = run(st(1_000_000, LOW), n, 10).filter((p) => p !== 1_000_000).length;
+    expect(changed / n).toBeGreaterThan(0.72);
+    expect(changed / n).toBeLessThan(0.78);
+  });
+
+  it("reads theta from params: 0 never adopts, 100 percent always does", () => {
+    for (const p of run(st(1_000_000, LOW), 300, 11, { thetaPct: 0 })) expect(p).toBe(1_000_000);
+    expect(run(st(1_000_000, LOW), 300, 11, { thetaPct: 100 }).filter((p) => p > 1_000_000).length).toBeGreaterThan(290);
+    const n = 6000;
+    const some = run(st(1_000_000, LOW), n, 12, { thetaPct: 30 }).filter((p) => p !== 1_000_000).length;
+    expect(some / n).toBeGreaterThan(0.27);
+    expect(some / n).toBeLessThan(0.33);
+  });
+
+  it("draws a new step each time, averaging half the limit (0.01)", () => {
+    const ps = run(st(1_000_000, LOW), 4000, 13, { thetaPct: 100 });
+    expect(new Set(ps).size).toBeGreaterThan(1000);
+    const mean = ps.reduce((a, p) => a + p / 1_000_000 - 1, 0) / ps.length;
+    expect(mean).toBeGreaterThan(0.0095);
+    expect(mean).toBeLessThan(0.0105);
+  });
+
+  it("rounds the step down in both directions: a price of 1000 moves by at most 20", () => {
+    for (const p of run(st(1000, LOW, 1_000_000), 500, 14, { thetaPct: 100 })) {
+      expect(p).toBeGreaterThanOrEqual(1000);
+      expect(p).toBeLessThanOrEqual(1020);
+    }
+    for (const p of run(st(1000, HIGH, 800_000), 500, 15, { thetaPct: 100 })) {
+      expect(p).toBeGreaterThanOrEqual(980);
+      expect(p).toBeLessThanOrEqual(1000);
+    }
   });
 });
