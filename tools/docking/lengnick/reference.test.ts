@@ -26,10 +26,11 @@ import {
   sellerSearch,
   simulate,
   splitProportional,
-  startOfMonthHiring,
   totalMoney,
   vacancies,
   type EndStats,
+  type Firm,
+  type Household,
   type PriceState,
   type SearchStats,
   type WageState,
@@ -37,6 +38,29 @@ import {
 } from "./reference.ts";
 
 const UNIT = 1_000_000_000; // one money unit in nanos
+
+// Complete records for hand-built worlds: say what matters, the rest is empty.
+const house = (h: Partial<Household> & Pick<Household, "employer" | "sellers">): Household => ({
+  money: 0,
+  omega: 0,
+  shortfalls: {},
+  plan: [],
+  planned: 0,
+  bought: 0,
+  ...h,
+});
+const firm = (f: Partial<Firm> & Pick<Firm, "workers">): Firm => ({
+  money: 0,
+  inventory: 0,
+  price: 1_000_000,
+  wage: UNIT,
+  dOld: 0,
+  target: f.workers.length,
+  fireMarked: -1,
+  demand: 0,
+  sales: 0,
+  ...f,
+});
 
 describe("generator", () => {
   const take = (r: ReturnType<typeof makeRng>, n: number) => Array.from({ length: n }, () => r.next());
@@ -313,24 +337,8 @@ describe("firm wage rule (eq 5, N2)", () => {
 describe("hiring and firing (eqs 6-7, N1, N3, fn 18)", () => {
   // Hand-built world: firm 0 has workers 0..workers-1; every household is employed there.
   const build = (workers: number, inventory: number, dOld: number, target = workers): World => ({
-    households: Array.from({ length: workers }, () => ({
-      money: 0,
-      omega: 0,
-      employer: 0,
-      sellers: [0],
-    })),
-    firms: [
-      {
-        money: 0,
-        inventory,
-        price: 1_000_000,
-        wage: UNIT,
-        dOld,
-        workers: Array.from({ length: workers }, (_, i) => i),
-        target,
-        fireMarked: -1,
-      },
-    ],
+    households: Array.from({ length: workers }, () => house({ employer: 0, sellers: [0] })),
+    firms: [firm({ inventory, dOld, workers: Array.from({ length: workers }, (_, i) => i), target })],
   });
   const D = 1_000_000; // d_old of 1000 goods
 
@@ -420,34 +428,6 @@ describe("hiring and firing (eqs 6-7, N1, N3, fn 18)", () => {
     expect(w.firms[0].workers).toEqual([0, 1, 3]);
     expect(w.households[2].employer).toBe(-1);
     expect(w.firms[0].target).toBe(4);
-    expect(vacancies(w.firms[0])).toBe(1);
-  });
-
-  it("start of month: cuts the marked link before deciding, so a new fire picks only remaining workers", () => {
-    const w = build(4, D + 1, D);
-    decideHiring(w.firms[0], makeRng(3));
-    const old = w.firms[0].fireMarked;
-    const seen = new Set<number>();
-    for (let seed = 0; seed < 100; seed++) {
-      const c = structuredClone(w);
-      startOfMonthHiring(c, makeRng(seed));
-      expect(c.firms[0].workers).toHaveLength(3);
-      expect(c.firms[0].workers).not.toContain(old);
-      expect(c.households[old].employer).toBe(-1);
-      expect(c.firms[0].workers).toContain(c.firms[0].fireMarked);
-      expect(c.firms[0].target).toBe(3); // the earlier fire lowered it; the new one waits a month
-      seen.add(c.firms[0].fireMarked);
-    }
-    expect(seen.size).toBe(3);
-  });
-
-  it("start of month: a released worker and a low-stock hire leave one vacancy", () => {
-    const w = build(5, D + 1, D);
-    decideHiring(w.firms[0], makeRng(4));
-    w.firms[0].inventory = 0; // stock sold out meanwhile
-    startOfMonthHiring(w, makeRng(5));
-    expect(w.firms[0].workers).toHaveLength(4);
-    expect(w.firms[0].target).toBe(5);
     expect(vacancies(w.firms[0])).toBe(1);
   });
 });
@@ -558,23 +538,12 @@ describe("firm price rule (eqs 8-10, A1, A4)", () => {
 describe("household seller search (section 2.2, 8.6, N5, N13, N14)", () => {
   // Hand-built world: firm i has employees[i] workers (ids are irrelevant) and prices[i].
   const net = (prices: number[], employees: number[], links: number[][], shortfalls: Record<number, number>[] = []): World => ({
-    households: links.map((sellers, h) => ({
-      money: 0,
-      omega: 0,
-      employer: -1,
-      sellers: sellers.slice(),
-      shortfalls: { ...(shortfalls[h] ?? {}) },
-    })),
-    firms: prices.map((price, i) => ({
-      money: 0,
-      inventory: 0,
-      price,
-      wage: UNIT,
-      dOld: 0,
-      workers: Array.from({ length: employees[i] }, (_, k) => k),
-      target: employees[i],
-      fireMarked: -1,
-    })),
+    households: links.map((sellers, h) =>
+      house({ employer: -1, sellers: sellers.slice(), shortfalls: { ...(shortfalls[h] ?? {}) } }),
+    ),
+    firms: prices.map((price, i) =>
+      firm({ price, workers: Array.from({ length: employees[i] }, (_, k) => k) }),
+    ),
   });
   const stats = (): SearchStats => ({ fallbacks: 0 });
   const ALWAYS = { psiPricePct: 100, psiQuantPct: 100 };
@@ -801,25 +770,13 @@ describe("household seller search (section 2.2, 8.6, N5, N13, N14)", () => {
 
 describe("household job search (section 2.2, A3, N4)", () => {
   // Households are {employer, omega}; firm i pays wages[i] and has open[i] vacancies.
-  const jobs = (wages: number[], open: number[], hh: { employer: number; omega: number }[]): World => {
-    const firms = wages.map((wage, i) => {
+  const jobs = (wages: number[], open: number[], hh: { employer: number; omega: number }[]): World => ({
+    households: hh.map((h) => house({ omega: h.omega, employer: h.employer, sellers: [0] })),
+    firms: wages.map((wage, i) => {
       const workers = hh.flatMap((h, k) => (h.employer === i ? [k] : []));
-      return {
-        money: 0,
-        inventory: 0,
-        price: 1_000_000,
-        wage,
-        dOld: 0,
-        workers,
-        target: workers.length + open[i],
-        fireMarked: -1,
-      };
-    });
-    return {
-      households: hh.map((h) => ({ money: 0, omega: h.omega, employer: h.employer, sellers: [0], shortfalls: {} })),
-      firms,
-    };
-  };
+      return firm({ wage, workers, target: workers.length + open[i] });
+    }),
+  });
   const out = (omega: number) => ({ employer: -1, omega });
   const at = (employer: number, omega: number) => ({ employer, omega });
 
@@ -1758,7 +1715,7 @@ describe("simulate: the month loop, one link at a time (A10)", () => {
     ];
     const w0 = build(
       firms,
-      Array.from({ length: 40 }, (_, i) => ({ sellers: both, shortfalls: i < 20 ? { 0: 100 } : {} })),
+      Array.from({ length: 40 }, (_, i) => ({ sellers: both, shortfalls: i < 20 ? { 0: 100 } : ({} as Record<number, number>) })),
     );
     let seen: number[][] = [];
     go(w0, 1, 5, (w, _m, stage) => {
@@ -1965,7 +1922,7 @@ describe("simulate: the month loop, one link at a time (A10)", () => {
       const world = (equalPrices: boolean) => {
         const w = build(
           firms,
-          Array.from({ length: 40 }, (_, i) => ({ sellers: [0, 1], shortfalls: i < 20 ? { 0: 100 } : {} })),
+          Array.from({ length: 40 }, (_, i) => ({ sellers: [0, 1], shortfalls: i < 20 ? { 0: 100 } : ({} as Record<number, number>) })),
         );
         if (equalPrices) w.firms[2].price = 1_200_000;
         return w;

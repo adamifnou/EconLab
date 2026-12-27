@@ -195,7 +195,7 @@ export function decideWage(f: WageState, rng: Rng, p: { gamma?: number } = {}): 
   return raise ? f.wage + step : f.wage - step;
 }
 
-export function recordMonthEnd(f: WageState, openVacancies: number): void {
+export function recordMonthEnd(f: Omit<WageState, "wage">, openVacancies: number): void {
   f.vacancyLastMonth = openVacancies > 0;
   f.fullMonths = openVacancies > 0 ? 0 : f.fullMonths + 1;
 }
@@ -235,13 +235,6 @@ export function quit(w: World, household: number): void {
   const f = w.firms[w.households[household].employer];
   f.workers = f.workers.filter((h) => h !== household);
   w.households[household].employer = -1;
-}
-
-export function startOfMonthHiring(w: World, rng: Rng): void {
-  w.firms.forEach((f, i) => {
-    releaseMarked(w, i);
-    decideHiring(f, rng);
-  });
 }
 
 export type PriceState = { price: number; wage: number; inventory: number; dOld: number };
@@ -294,11 +287,11 @@ export function randomOrder(n: number, rng: Rng): number[] {
 }
 
 // A firm the household is not linked to, drawn by employees (price search, N13).
-function drawUnlinked(w: World, h: number, rng: Rng, stats: SearchStats, skip = -1): number | null {
+function drawUnlinked(w: World, h: number, rng: Rng, stats: SearchStats): number | null {
   const linked = w.households[h].sellers;
   const items = w.firms
     .map((f, id) => ({ id, weight: f.workers.length }))
-    .filter((x) => x.id !== skip && !linked.includes(x.id));
+    .filter((x) => !linked.includes(x.id));
   const pick = pickWeighted(items, rng);
   if (pick?.fallback) stats.fallbacks++;
   return pick ? pick.id : null;
@@ -327,7 +320,7 @@ export function quantitySearch(w: World, h: number, rng: Rng, stats: SearchStats
   const drop = pickWeighted(short, rng);
   if (!drop) return false;
   if (rng.between(0, 99) >= (p.psiQuantPct ?? PSI_PCT)) return false;
-  const fresh = drawUnlinked(w, h, rng, stats, drop.id);
+  const fresh = drawUnlinked(w, h, rng, stats);
   if (fresh === null) return false;
   hh.sellers[hh.sellers.indexOf(drop.id)] = fresh;
   return true;
@@ -560,7 +553,7 @@ export function simulate(opts: {
     : initialWorld({ start: opts.start, seed: opts.seed, params: opts.params });
   const rng = makeRng(opts.seed, "run");
   const p = { ...DEFAULTS, ...opts.params };
-  const memory = w.firms.map(() => ({ vacancyLastMonth: false, fullMonths: 0 }));
+  const memory: Omit<WageState, "wage">[] = w.firms.map(() => ({ vacancyLastMonth: false, fullMonths: 0 }));
   const records: MonthRecord[] = [];
 
   for (let month = 0; month < opts.burnIn + opts.months; month++) {
@@ -592,11 +585,7 @@ export function simulate(opts: {
       produce(w);
     }
     endOfMonth(w, rng, end, p);
-    w.firms.forEach((f, i) => {
-      const m = { wage: f.wage, ...memory[i] };
-      recordMonthEnd(m, vacancies(f));
-      memory[i] = { vacancyLastMonth: m.vacancyLastMonth, fullMonths: m.fullMonths };
-    });
+    w.firms.forEach((f, i) => recordMonthEnd(memory[i], vacancies(f)));
 
     opts.hook?.(w, month, "ended");
     if (month < opts.burnIn) continue;
