@@ -1874,6 +1874,41 @@ describe("simulate: the month loop, one link at a time (A10)", () => {
     ]);
   });
 
+  it("indexes prices by unit value: total sales money over total goods sold, not weighted by sales money", () => {
+    // no workers, so no production; stock is sold out within the month
+    const shop = (stock0: number, stock1: number) =>
+      build(
+        [
+          { workers: [], inventory: stock0, dOld: stock0, price: 1_000_000 },
+          { workers: [], inventory: stock1, dOld: stock1, price: 2_000_000 },
+        ],
+        Array.from({ length: 5 }, () => ({ sellers: both })),
+      );
+    // 1000 milli-goods at 1.0 and 1000 at 2.0: 3e9 nanos for 2000 milli-goods = 1.5 (sales-money weights would give 1.667)
+    const [even] = go(shop(1000, 1000), 1, 20);
+    expect(even.salesMoney).toBe(3_000_000_000);
+    expect(even.priceIndexWeighted).toBe(1_500_000);
+    // 3000 at 1.0 and 1000 at 2.0: 5e9 for 4000 = 1.25 (unweighted mean 1.5, sales-money weights 1.4)
+    const [uneven] = go(shop(3000, 1000), 1, 21);
+    expect(uneven.salesMoney).toBe(5_000_000_000);
+    expect(uneven.priceIndexWeighted).toBe(1_250_000);
+    expect(uneven.priceIndex).toBe(1_500_000);
+  });
+
+  it("falls back to the unweighted index when nothing was sold", () => {
+    const w0 = build(
+      [
+        { workers: [], inventory: 0, dOld: 0, price: 1_000_000 },
+        { workers: [], inventory: 0, dOld: 0, price: 3_000_000 },
+      ],
+      Array.from({ length: 5 }, () => ({ sellers: both })),
+    );
+    const [r] = go(w0, 1, 22);
+    expect(r.salesMoney).toBe(0);
+    expect(r.priceIndexWeighted).toBe(2_000_000);
+    expect(r.priceIndex).toBe(2_000_000);
+  });
+
   it("records what is in the world at the month's points, month after month", () => {
     const params = { H: 100, F: 10 };
     const starts: number[] = [];
