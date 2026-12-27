@@ -25,6 +25,7 @@ A clean-room TypeScript implementation of Lengnick (2013), written by a fresh `q
 
 ## Progress
 
+- Clean room: one fresh `qa` wrote `reference.ts` and `reference.test.ts`, test-first in nine steps, given only this ticket (with its economist comment), `docs/docking/lengnick-2013.md`, `package.json`, `tools/docking/lengnick/vitest.config.ts` and, for style only, `tools/docking/gode-sunder/reference.ts`. It was told not to open `crates/`, `ui/`, `docs/docking/lengnick-2013/`, other tickets, Rust files or the other files in `tools/docking/lengnick/`, and reported opening nothing else at every step.
 - Generator (xoshiro128** seeded by splitmix32 per seed and stream) and IC-1 / IC-2 initial worlds, scaled by params H, F.
 - Firm wage rule (eq 5, N2): sliding count of vacancy-free month ends; raise wins; step ⌊w·k/10⁶⌋, k ∈ [0, 19000].
 - Hiring and firing (eqs 6–7, N1, N3, fn 18): target employment, strict bands 4i < d and i > d, fire marked at t and released at t+1, quits leave vacancies.
@@ -33,6 +34,34 @@ A clean-room TypeScript implementation of Lengnick (2013), written by a fresh `q
 - Job search (§2.2, A3, N4): β visits without replacement, π for the satisfied, first acceptable vacancy; a marked worker who moves keeps the new job and the old firm still lowers its target.
 - Consumption plan, daily buying, production (eqs 11–14, §8.2–8.3, A2, N7, N14): z^0.9 by f64 `Math.pow` (economist's note), Q16 plan split by §8.3 phase draw, affordability cap, stock-outs, n firms without replacement, 95% stop; firm demand, sales money and household shortfalls recorded.
 - End of month (§2.4, A8, A9, fn 24): wages, buffer ⌊w·l/10⌋, one profit pool split by money after wages with exact cumulative rounding, emergency cuts recorded with sizes, ω update (κ = 10).
+- `simulate()` (A10 order, §7 series): per month, release marked workers, roll d_old (from month 2) and reset demand and sales, snapshot prices, per firm wage → hire/fire → price, count V and U_start, seller search, job search, plan, 21 × (buy, produce), end of month, wage-rule month-end record. Records the ticket's series plus planned and bought goods, emergency cuts, fallbacks and sales money. Money conserved exactly every month from both starts.
+
+### Interpretations beyond the protocol
+
+1. Generator: xoshiro128** seeded by splitmix32 from the seed and a stream name; `below(n)` by 53-bit rejection, no modulo bias. Streams `init` (starts) and `run` (everything else, in the order above).
+2. IC-1 and IC-2 are both drawn per seed (worker shuffle, sellers; IC-2 values too).
+3. Workers dealt round-robin from a keyed shuffle; when H/F is not whole the first H mod F firms get one extra. IC-2 leaves round(H/10) unemployed.
+4. Start stock 36 goods and d_old 60 goods per worker, buffer ⌊w·l/10⌋: the protocol's values at 10 workers, scaled for other sizes.
+5. IC-2 multipliers on a 10⁻⁶ grid, floored; price = ⌊w·21/(20·63000)⌋ × [0.9, 1.1]; household money uniform in whole nanos.
+6. Each household links to min(links, F) distinct sellers.
+7. Wage rule N2: a count of consecutive vacancy-free month ends; a no-change month draws nothing.
+8. Hire stacks on carried-over vacancies (no cap of one, S5 covers that); a fire needs workers; the target drops when the marked link is released.
+9. A marked worker who moves to another firm keeps the new job; the old firm still lowers its target at the next month start.
+10. Price rule: step drawn before the θ adoption draw; θ, ψ and π are whole percents; mc uses the wage just set this month.
+11. Price search: ψ draw, then a uniform linked slot, then an unlinked firm ∝ employees; the new link takes the old slot.
+12. N5 fallback: if every candidate has zero employees, draw uniformly and count a fallback (counted even if the switch is then rejected).
+13. Quantity search: pick a seller ∝ shortfall first, then the ψ draw; the replacement excludes the firm just dropped.
+14. Job search: an employed household visits one uniformly random firm of all F, its own included; the unemployed take the first acceptable vacancy, not the best.
+15. z^0.9 by f64 `Math.pow` (economist's note); the z < 1 cap is exact. Above 2²⁰ goods it throws.
+16. Daily buying: the request is min(remaining want, ⌊m/p⌋); firm demand records that capped request (A2); money-limited shortfalls are not shortfalls (N14).
+17. Production 3,000 milli-goods per worker per day after all households have bought.
+18. A firm in an emergency cut pays no profit; a firm with no workers pays out all its money; with no household money, profit stays in the firms.
+19. Profit pool split by cumulative rounding with one phase draw: exact sum, each share within 1 nano.
+20. "Unemployed during the month" means no employer at month end; profit shares are not labour income for ω.
+21. Month 1 keeps the initial d_old; d_old is the previous month's summed requests, no day shift.
+22. Wage-rule memory records the vacancies after the month's job search.
+23. Weighted price index weights by sales money, unweighted when nothing sold. Output = 63,000 milli-goods × employed at month end.
+24. The small-world sanity test's thresholds are the `qa`'s own guards, not protocol values.
 
 ## Comments
 

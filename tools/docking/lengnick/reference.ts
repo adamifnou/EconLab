@@ -487,3 +487,105 @@ export function endOfMonth(w: World, rng: Rng, stats: EndStats, p: { kappaPct?: 
     else if (income[i] > h.omega) h.omega = income[i];
   });
 }
+
+export type MonthRecord = {
+  unemployedStart: number; // after the fire release, before household search (A7)
+  unemployedEnd: number;
+  vacancies: number; // open positions after the hiring decisions, before household search
+  priceIndex: number; // unweighted mean posted price at month end, nanos per milli-good
+  priceIndexWeighted: number; // weighted by each firm's sales money
+  firmSizes: number[]; // employees at month end
+  firmDemand: number[]; // milli-goods requested
+  priceChangeShare: number; // share of firms whose price differs from the month's start (N6)
+  unsatisfiedDemand: number; // (planned - bought) / planned (N7)
+  output: number; // milli-goods produced
+  householdMoney: number;
+  firmMoney: number;
+  planned: number;
+  bought: number;
+  emergencyCuts: Cut[];
+  fallbacks: number; // weighted-draw fallbacks (N5)
+  salesMoney: number;
+};
+
+const DAYS = 21;
+
+const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
+
+// A10: firms decide (release, wage, hire or fire, price), households search
+// (sellers, then work) and plan, 21 days of buying then production, then the
+// end of month. Burn-in months run but are not recorded.
+export function simulate(opts: {
+  start: "ic1" | "ic2";
+  seed: number;
+  burnIn: number;
+  months: number;
+  params?: Partial<Params>;
+}): MonthRecord[] {
+  const w = initialWorld({ start: opts.start, seed: opts.seed, params: opts.params });
+  const rng = makeRng(opts.seed, "run");
+  const memory = w.firms.map(() => ({ vacancyLastMonth: false, fullMonths: 0 }));
+  const records: MonthRecord[] = [];
+
+  for (let month = 0; month < opts.burnIn + opts.months; month++) {
+    const search: SearchStats = { fallbacks: 0 };
+    const end: EndStats = { cuts: [] };
+
+    w.firms.forEach((f, i) => {
+      releaseMarked(w, i);
+      if (month > 0) f.dOld = f.demand; // A2, no day shift
+      f.demand = 0;
+      f.sales = 0;
+    });
+    const priceAtStart = w.firms.map((f) => f.price);
+    w.firms.forEach((f, i) => {
+      f.wage = decideWage({ wage: f.wage, ...memory[i] }, rng);
+      decideHiring(f, rng);
+      f.price = decidePrice(f, rng);
+    });
+    const openVacancies = sum(w.firms.map(vacancies));
+    const unemployedStart = w.households.filter((h) => h.employer < 0).length;
+
+    sellerSearch(w, rng, search);
+    jobSearchAll(w, rng);
+    planMonth(w, rng);
+    for (let day = 0; day < DAYS; day++) {
+      buyDay(w, day, rng);
+      produce(w);
+    }
+    endOfMonth(w, rng, end);
+    w.firms.forEach((f, i) => {
+      const m = { wage: f.wage, ...memory[i] };
+      recordMonthEnd(m, vacancies(f));
+      memory[i] = { vacancyLastMonth: m.vacancyLastMonth, fullMonths: m.fullMonths };
+    });
+
+    if (month < opts.burnIn) continue;
+    const planned = sum(w.households.map((h) => h.planned));
+    const bought = sum(w.households.map((h) => h.bought));
+    const salesMoney = sum(w.firms.map((f) => f.sales));
+    const unemployedEnd = w.households.filter((h) => h.employer < 0).length;
+    const mean = sum(w.firms.map((f) => f.price)) / w.firms.length;
+    records.push({
+      unemployedStart,
+      unemployedEnd,
+      vacancies: openVacancies,
+      priceIndex: mean,
+      priceIndexWeighted:
+        salesMoney > 0 ? sum(w.firms.map((f) => f.price * f.sales)) / salesMoney : mean,
+      firmSizes: w.firms.map((f) => f.workers.length),
+      firmDemand: w.firms.map((f) => f.demand),
+      priceChangeShare: w.firms.filter((f, i) => f.price !== priceAtStart[i]).length / w.firms.length,
+      unsatisfiedDemand: planned === 0 ? 0 : (planned - bought) / planned,
+      output: LAMBDA_MILLI * DAYS * (w.households.length - unemployedEnd),
+      householdMoney: sum(w.households.map((h) => h.money)),
+      firmMoney: sum(w.firms.map((f) => f.money)),
+      planned,
+      bought,
+      emergencyCuts: end.cuts,
+      fallbacks: search.fallbacks,
+      salesMoney,
+    });
+  }
+  return records;
+}
