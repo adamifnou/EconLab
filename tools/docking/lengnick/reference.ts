@@ -17,6 +17,8 @@ export type Firm = {
   wage: number;
   dOld: number;
   workers: number[];
+  target: number; // N1: target employment L*
+  fireMarked: number; // N3: worker to release next month, -1 for none
 };
 export type World = { households: Household[]; firms: Firm[] };
 export type Params = { H: number; F: number; links: number };
@@ -123,6 +125,8 @@ export function initialWorld(opts: {
       wage,
       dOld: 60_000 * l,
       workers: workers[i],
+      target: l,
+      fireMarked: -1,
     };
   });
 
@@ -151,4 +155,45 @@ export function decideWage(f: WageState, rng: Rng, p: { gamma?: number } = {}): 
 export function recordMonthEnd(f: WageState, openVacancies: number): void {
   f.vacancyLastMonth = openVacancies > 0;
   f.fullMonths = openVacancies > 0 ? 0 : f.fullMonths + 1;
+}
+
+// Open positions: target minus staff (N1). Unfilled ones carry over.
+export const vacancies = (f: Firm): number => Math.max(0, f.target - f.workers.length);
+
+// Eqs 6-7 with the exact bands of 8.7 (lower 0.25 d_old, upper 1 d_old).
+// At most one decision per month (fn 18).
+export function decideHiring(f: Firm, rng: Rng): "hire" | "fire" | "none" {
+  if (4 * f.inventory < f.dOld) {
+    f.target++;
+    return "hire";
+  }
+  if (f.inventory > f.dOld && f.workers.length > 0) {
+    f.fireMarked = f.workers[rng.below(f.workers.length)];
+    return "fire";
+  }
+  return "none";
+}
+
+// N3: the marked worker leaves at the start of the next month; the target falls then.
+export function releaseMarked(w: World, firmIndex: number): void {
+  const f = w.firms[firmIndex];
+  if (f.fireMarked < 0) return;
+  f.workers = f.workers.filter((h) => h !== f.fireMarked);
+  w.households[f.fireMarked].employer = -1;
+  f.target--;
+  f.fireMarked = -1;
+}
+
+// A quit leaves a vacancy: the target stays.
+export function quit(w: World, household: number): void {
+  const f = w.firms[w.households[household].employer];
+  f.workers = f.workers.filter((h) => h !== household);
+  w.households[household].employer = -1;
+}
+
+export function startOfMonthHiring(w: World, rng: Rng): void {
+  w.firms.forEach((f, i) => {
+    releaseMarked(w, i);
+    decideHiring(f, rng);
+  });
 }
