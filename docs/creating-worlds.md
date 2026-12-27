@@ -546,13 +546,14 @@ Each household buys a share of its period's plan each day, from the sellers it h
 | `household`, `producer` | the two types |
 | `good`, `money`, `link` | the good resource, the money property, and the link type between a household and a seller |
 | `plan`, `plan_period` | the household property holding the period's planned goods, and the period's unit, such as `month` |
-| `plan_scale` | the plan's sub-units per unit of the good resource; 65536 for milli-goods, 1 if absent |
+| `plan_scale` | the plan's sub-units per unit of the good resource, 1 if absent. With a plan from `planned_spending` it is 65536 × `plan_unit` / k when the good resource counts 1/k of a good: 65536 for milli-goods with `plan_unit` = 1000 |
+| `known` | how many sellers each household keeps links to; required, may be per agent |
 | `visits` | the most sellers a household visits each day |
 | `eat` | `true`: households eat what they buy each day, as `consume` events |
 
-Its search options (`known`, `price_search_ppm`, `switch_percent`, `quantity_search_ppm`, `search_weight`, `search_period`, `shortfall`, `shortfall_sum`, `requested`, `replacement`, `uniform_replacement`, `fallbacks`, `stop_percent`) are optional, as in `adjusting_prices`.
+Its search options (`price_search_ppm`, `switch_percent`, `quantity_search_ppm`, `search_weight`, `search_period`, `shortfall`, `shortfall_sum`, `requested`, `replacement`, `uniform_replacement`, `fallbacks`, `stop_percent`) are optional, as in `adjusting_prices`. Without `price_search_ppm` and `quantity_search_ppm` a household only tops up its links; it never switches seller by itself.
 
-For demand and consumption, use `planned_spending` (planning, `at` = start, every month) to write `plan`, then `planned_shopping` with `visits`, `plan_period` = month, `plan_scale` = 65536 and `eat` = true. Do not add `random_need` or `subsistence`, so no `need`, `need_today`, `wanted`, `urgent`, `unmet` or `hours` for demand, and no consumption phase. Unmet demand is the plan / `plan_scale` minus what was consumed.
+For demand and consumption, use `planned_spending` (planning, `at` = start, every month) to write `plan`, then `planned_shopping` with `visits`, `plan_period` = month, `plan_scale` = 65536 (milli-goods, `plan_unit` = 1000) and `eat` = true. Do not add `random_need` or `subsistence`, so no `need`, `need_today`, `wanted`, `urgent`, `unmet` or `hours` for demand, and no consumption phase. Unmet demand is the plan / `plan_scale` minus what was consumed, divided exactly: the daily shares round at random, so one month may be one unit off while the average is exact.
 
 Its search is its own process in the planning phase, so the order of modules within planning matters: a later planning module sees the links it set. Trade is in the allocation phase.
 

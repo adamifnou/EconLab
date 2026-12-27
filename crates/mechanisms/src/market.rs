@@ -1,4 +1,4 @@
-//! One daily market, shared by `posted_prices` and `adjusting_prices`.
+//! One daily market, shared by `posted_prices`, `adjusting_prices` and `planned_shopping`.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -67,7 +67,8 @@ pub(crate) struct Search {
     pub(crate) sum: Option<String>,
     /// Buyers visit one seller at a time, if set.
     pub(crate) sequence: Option<Sequence>,
-    /// The search runs in its own planning process, so the market only reads the links.
+    /// No labour market: the search is its own planning process, the market only reads the
+    /// links, and there is no switch step.
     pub(crate) apart: bool,
 }
 
@@ -779,9 +780,14 @@ pub(crate) fn install(
     let world = setup.world();
     let mut households = vec![&money[..]];
     households.extend(wage);
-    let mut producers = vec![&money[..]];
-    producers.extend(price.filter(|_| matches!(sell, Price::Own(..))));
-    producers.extend(requested.as_deref());
+    let mut used = vec![&money[..]];
+    used.extend(price);
+    used.extend(requested.as_deref());
+    used.extend(hiring.as_deref());
+    // The market moves only the prices it owns.
+    let mut set = vec![&money[..]];
+    set.extend(price.filter(|_| matches!(sell, Price::Own(..))));
+    set.extend(requested.as_deref());
     // Sequential buyers read their plan, not `wanted`.
     let read = match &sequence {
         Some(sequence) => &sequence.plan,
@@ -793,16 +799,7 @@ pub(crate) fn install(
         &[&[read][..], &households].concat(),
         &households,
     )?;
-    let used = [
-        &producers[..],
-        &price
-            .filter(|_| matches!(sell, Price::Read(_)))
-            .into_iter()
-            .collect::<Vec<_>>(),
-        &hiring.iter().map(String::as_str).collect::<Vec<_>>(),
-    ]
-    .concat();
-    check::entity_type(world, &producer, &used, &producers)?;
+    check::entity_type(world, &producer, &used, &set)?;
     for (name, own) in [(&household, wage), (&producer, price)] {
         match (own, &sell) {
             (Some(property), Price::Read(_)) if name == &producer => {
