@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use econlab_experiment::Experiment;
 use econlab_kernel::{EntityId, Value};
 use econlab_mechanisms::catalogue;
 use econlab_model::{Manifest, Model};
@@ -146,11 +147,6 @@ fn ic1_manifest_holds_every_module_of_protocol_section_5_with_table_1_values() {
         ("inventory_pricing", "cut_ppm", Some(int(20_000))),
         ("inventory_pricing", "adopt_ppm", Some(int(750_000))),
         ("inventory_pricing", "output", Some(int(63_000))),
-        (
-            "inventory_pricing",
-            "one_vacancy",
-            Some(Value::Boolean(true)),
-        ),
         ("inventory_pricing", "demand", Some(text("d_old"))),
         // N1 (employment target) and N3 (a fired worker is marked, the link is cut a month later).
         ("inventory_pricing", "target", None),
@@ -218,6 +214,17 @@ fn ic1_manifest_holds_every_module_of_protocol_section_5_with_table_1_values() {
         .map(|(module, parameter, expected)| format!("{module}.{parameter} = {expected:?}"))
         .collect();
     assert!(missing.is_empty(), "missing: {missing:#?}");
+    // N1 (line 186): unfilled vacancies carry over in the main reading, and fn 18's one new
+    // decision a month follows from the monthly target rule. `one_vacancy` (at most one open
+    // vacancy) is sensitivity run S5, so the main manifest leaves it unset or false.
+    assert!(
+        manifest
+            .modules
+            .iter()
+            .flat_map(|m| &m.parameters)
+            .all(|(name, value)| name != "one_vacancy" || *value == Value::Boolean(false)),
+        "one_vacancy is set in the main manifest"
+    );
 
     // Ticket 82 Decision 2 and ticket 43 triage: no per-need demand, no consumption phase, and
     // the modules that clash with `employment` or `planned_shopping` are not listed.
@@ -492,4 +499,206 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
     // Total money is the sum of its parts (not pinned to 106,000 units).
     let total: i64 = households.iter().chain(&firms).map(|id| whole(*id, "money")).sum();
     assert_eq!(total, moneys.iter().sum::<i64>() + 100 * 60 * UNIT);
+}
+
+// ---- Experiment files (ticket 43, protocol 6.2) -------------------------------------------
+
+/// Protocol 6.2: label, number of seeds, and the initial condition's manifest. Seeds per 6.2 are
+/// `hash_text("lengnick-2013/<label>/<i>")`; run counts are 6.2's table and 7.9 (sens: 20 each).
+/// `p7c` has 125 continuations per history; `p8` 50 runs per grid point.
+const LABELS: [(&str, usize, &str); 16] = [
+    ("main", 100, "ic1.json"),
+    ("ic2", 20, "ic2.json"),
+    ("p6", 50, "ic1.json"),
+    ("p7h", 20, "ic1.json"),
+    ("p7c", 125, "ic1.json"),
+    ("p8", 50, "ic1.json"),
+    ("sens-S1", 20, "ic1.json"),
+    ("sens-S2", 20, "ic2.json"), // 7.9: S2 (A6) is IC-2
+    ("sens-S3", 20, "ic1.json"),
+    ("sens-S4", 20, "ic1.json"),
+    ("sens-S5", 20, "ic1.json"),
+    ("sens-S6", 20, "ic1.json"),
+    ("sens-S7", 20, "ic1.json"),
+    ("sens-S8", 20, "ic1.json"),
+    ("sens-S9", 20, "ic1.json"),
+    ("sens-S10", 20, "ic1.json"),
+];
+
+/// Ticket 67's series, as the names the experiment files give their metrics (this test fixes the
+/// names): U_t^start, U_t^end, V_t, the unweighted price index (a distribution of firm prices, its
+/// `.mean` is the index), the sales-weighted index's money and goods flows, firm size by demand
+/// (C5), the N6 price-change count with the firm count, and the N7 planned total.
+const SERIES: [&str; 9] = [
+    "unemployed_start",
+    "unemployed_end",
+    "vacancies",
+    "price_index",
+    "sales_money",
+    "sales_goods",
+    "firm_size",
+    "price_changed",
+    "planned",
+];
+
+#[test]
+fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_ticket_67_series() {
+    use serde_json::{Value as Json, json};
+    let started = std::time::Instant::now();
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let catalogue = catalogue();
+    for (label, runs, initial) in LABELS {
+        let text = std::fs::read_to_string(format!("{dir}/experiments/{label}.json"))
+            .unwrap_or_else(|e| panic!("experiments/{label}.json: {e}"));
+        let mut file: Json = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(
+            econlab_experiment::manifest_path(&text).expect("manifest path"),
+            format!("../{initial}"),
+            "{label}: wrong initial condition"
+        );
+        let manifest = std::fs::read_to_string(format!("{dir}/{initial}")).expect("manifest");
+
+        // Seeded per 6.2, in full: the whole file parses and lists exactly the label's runs.
+        let whole = Experiment::from_text(&text, &manifest, &catalogue)
+            .unwrap_or_else(|e| panic!("{label}: {e}"));
+        let expected: Vec<u64> = (0..runs)
+            .map(|i| econlab_kernel::hash_text(&format!("lengnick-2013/{label}/{i}")))
+            .collect();
+        assert_eq!(whole.seeds(), expected, "{label}: seeds");
+        // Series are monthly (21 days, section 2.3).
+        assert_eq!(whole.every, 21, "{label}: every");
+
+        // The variation is declared (what the engine can check cheaply, nothing more).
+        let scenarios = file["scenarios"].as_array().expect("scenarios");
+        let overrides = |s: &Json| s["overrides"].as_array().map_or(0, Vec::len);
+        let varied = scenarios.iter().any(|s| overrides(s) > 0)
+            || !file["sweeps"].as_array().expect("sweeps").is_empty();
+        // Every (module, parameter, value) the file sets, by a scenario's override or a sweep.
+        let mut declared: Vec<(String, String, Json)> = vec![];
+        for o in scenarios.iter().flat_map(|s| s["overrides"].as_array().expect("overrides")) {
+            declared.push((
+                o["module"].as_str().expect("module").to_string(),
+                o["parameter"].as_str().expect("parameter").to_string(),
+                o["value"].clone(),
+            ));
+        }
+        for sweep in file["sweeps"].as_array().expect("sweeps") {
+            for value in sweep["values"].as_array().expect("values") {
+                declared.push((
+                    sweep["module"].as_str().expect("module").to_string(),
+                    sweep["parameter"].as_str().expect("parameter").to_string(),
+                    value.clone(),
+                ));
+            }
+        }
+        let int = |n: i64| json!({"Integer": n});
+        let yes = || json!({"Boolean": true});
+        // (module, parameter, value; None: any value) the label's variation must set.
+        let pins: Vec<(&str, &str, Option<Json>)> = match label {
+            // 7.9 S1 (A2): d_old from sales only. Which parameter (observed or sum) is the
+            // generator's choice, so only the module is pinned (parameter "*").
+            "sens-S1" => vec![("adaptive_expectations", "*", None)],
+            // S4 (A8): employment `cut` = `period`.
+            "sens-S4" => vec![("employment", "cut", Some(json!({"String": "period"})))],
+            // S5 (N1, line 186): at most one open vacancy per firm.
+            "sens-S5" => vec![("inventory_pricing", "one_vacancy", Some(yes()))],
+            // S6 (N2): the wage-cut counter resets after each cut.
+            "sens-S6" => vec![("vacancy_wage", "reset", Some(yes()))],
+            // S7 (N4): visits with replacement.
+            "sens-S7" => vec![("planned_shopping", "replacement", Some(yes()))],
+            // S8 (N5): weight employees + 1. The property's name is the generator's, so any value.
+            "sens-S8" => vec![("planned_shopping", "search_weight", None)],
+            // S9 (N10): k = 10 with n = 10 (n is `visits`).
+            "sens-S9" => vec![
+                ("planned_shopping", "known", Some(int(10))),
+                ("planned_shopping", "visits", Some(int(10))),
+            ],
+            // S10 (N13): uniform replacement firm in quantity search.
+            "sens-S10" => vec![("planned_shopping", "uniform_replacement", Some(yes()))],
+            // 7.8 grid, the shared baseline (kappa 10%, theta 0.75, k 7) being the base scenario:
+            // P8a kappa in {0, 5, 15, 20, 30, 50}% as `cut_pct`; P8b theta in {0.10, 0.20, 0.30,
+            // 0.50, 1.00} as `adopt_ppm` (0.75 is Table 1's value in ic1); P8c k in {3, 4, 5, 6, 10}.
+            "p8" => [0, 5, 15, 20, 30, 50]
+                .map(|k| ("reservation_wage", "cut_pct", Some(int(k))))
+                .into_iter()
+                .chain(
+                    [100_000, 200_000, 300_000, 500_000, 1_000_000]
+                        .map(|t| ("inventory_pricing", "adopt_ppm", Some(int(t)))),
+                )
+                .chain([3, 4, 5, 6, 10].map(|k| ("planned_shopping", "known", Some(int(k)))))
+                .collect(),
+            _ => vec![],
+        };
+        for (module, parameter, value) in pins {
+            assert!(
+                declared.iter().any(|(m, p, v)| m == module
+                    && (parameter == "*" || p == parameter)
+                    && value.as_ref().is_none_or(|want| v == want)),
+                "{label}: no override {module}.{parameter} = {value:?}"
+            );
+        }
+        match label {
+            // 7.6: a base and a shocked copy; 7.7: base and a 5% drop, same continuation seeds.
+            "p6" | "p7c" => assert!(
+                varied && scenarios.len() >= 2,
+                "{label}: base and shocked scenarios"
+            ),
+            // 7.8: 17 distinct configurations with the shared baseline once.
+            "p8" => assert_eq!(whole.scenarios().len(), 17, "p8 configurations"),
+            // S2 is IC-2 (the manifest above) and S3 reads the series, so neither has an override.
+            _ => {}
+        }
+
+        // A run of two months through the public API, one seed.
+        let series: Vec<&str> = SERIES.iter().copied().chain(["firms"]).collect();
+        let names: Vec<&str> = file["metrics"]
+            .as_array()
+            .expect("metrics")
+            .iter()
+            .filter_map(|m| m["name"].as_str())
+            .collect();
+        for name in &series {
+            assert!(names.contains(name), "{label}: no metric `{name}`");
+        }
+        file["days"] = Json::from(42);
+        file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
+        let short = Experiment::from_text(&file.to_string(), &manifest, &catalogue)
+            .unwrap_or_else(|e| panic!("{label} short: {e}"));
+        let output = if label == "p7c" {
+            // 7.7: continuations branch from a history's state, so branch from a checkpoint.
+            let mut model = Model::start(short.manifest.clone(), &catalogue).expect("starts");
+            assert_eq!(model.step_days(3).1, None);
+            let checkpoint = model.save().expect("saves");
+            econlab_experiment::run_branches(
+                &short,
+                &checkpoint,
+                "lengnick-2013/p7c",
+                1,
+                &catalogue,
+            )
+        } else {
+            econlab_experiment::run(&short, &catalogue)
+        };
+        let output: Json = serde_json::from_str(&output.unwrap_or_else(|e| panic!("{label}: {e}")))
+            .expect("output JSON");
+        let rows = output["rows"].as_array().expect("rows");
+        for name in &series {
+            let ticks: BTreeSet<u64> = rows
+                .iter()
+                .filter(|r| {
+                    let metric = r["metric"].as_str().unwrap_or("");
+                    metric == *name || metric.starts_with(&format!("{name}."))
+                })
+                .map(|r| r["tick"].as_u64().expect("tick"))
+                .collect();
+            assert_eq!(ticks.len(), 2, "{label}: series `{name}` in two months");
+            if label != "p7c" {
+                assert_eq!(ticks, BTreeSet::from([21, 42]), "{label}: `{name}` ticks");
+            }
+        }
+    }
+    eprintln!("experiment files ran in {:?}", started.elapsed());
 }
