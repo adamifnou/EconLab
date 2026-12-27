@@ -85,6 +85,8 @@ pub(crate) struct Sequence {
     pub(crate) stop_percent: i64,
     /// The seller property that records the units asked of the seller this tick.
     pub(crate) requested: Option<String>,
+    /// The seller property that records the units the seller sold this tick.
+    pub(crate) sold: Option<String>,
     /// The link property that records the units asked at that seller and not got this tick.
     pub(crate) shortfall: Option<String>,
     /// Whether each visit is an independent draw, so a seller may be visited twice.
@@ -579,12 +581,19 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
         }
     }
     if let Some(sequence) = search.as_ref().and_then(|s| s.sequence.as_ref())
-        && (sequence.requested.is_some() || sequence.shortfall.is_some())
+        && (sequence.requested.is_some() || sequence.sold.is_some() || sequence.shortfall.is_some())
     {
         let mut tx = tick.begin("request", None, &[], &[])?;
         if let Some(requested) = &sequence.requested {
             for id in &open {
                 set_whole(&mut tx, *id, requested, asked.get(id).copied().unwrap_or(0))?;
+            }
+        }
+        if let Some(property) = &sequence.sold {
+            let units: BTreeMap<EntityId, i64> =
+                sellers.iter().map(|s| s.1).zip(sold.iter().copied()).collect();
+            for id in &open {
+                set_whole(&mut tx, *id, property, units.get(id).copied().unwrap_or(0))?;
             }
         }
         if let (Some(shortfall), Some(known)) = (&sequence.shortfall, &known) {
@@ -709,6 +718,7 @@ pub(crate) fn install(
     }
     let plan = optional_text(setup, "plan");
     let requested = optional_text(setup, "requested");
+    let sold_property = optional_text(setup, "sold");
     let shortfall = optional_text(setup, "shortfall");
     let others = wage
         .into_iter()
@@ -720,10 +730,12 @@ pub(crate) fn install(
             return Err(format!("parameter money names the property {money}").into());
         }
     }
-    if let Some(requested) = &requested {
-        let taken = [Some(&money[..]), price, hiring.as_deref()];
-        if taken.contains(&Some(requested)) {
-            return Err(format!("parameter requested names the property {requested}, which the module uses for something else").into());
+    for (name, property) in [("requested", &requested), ("sold", &sold_property)] {
+        if let Some(property) = property {
+            let taken = [Some(&money[..]), price, hiring.as_deref()];
+            if taken.contains(&Some(property)) {
+                return Err(format!("parameter {name} names the property {property}, which the module uses for something else").into());
+            }
         }
     }
     let sequence = match (&link, setup.parameter("visits")) {
@@ -743,6 +755,7 @@ pub(crate) fn install(
                 ticks,
                 stop_percent: optional_whole(setup, "stop_percent", 100),
                 requested: requested.clone(),
+                sold: sold_property.clone(),
                 shortfall: shortfall.clone(),
                 eat: matches!(setup.parameter("eat"), Some(Value::Boolean(true))),
                 replacement: matches!(setup.parameter("replacement"), Some(Value::Boolean(true))),
@@ -759,6 +772,7 @@ pub(crate) fn install(
         let replaced = matches!(setup.parameter("replacement"), Some(Value::Boolean(true)));
         for (name, set) in [
             ("requested", requested.is_some()),
+            ("sold", sold_property.is_some()),
             ("shortfall", shortfall.is_some()),
             ("replacement", replaced),
             (
@@ -774,7 +788,7 @@ pub(crate) fn install(
     if setup.parameter("eat") == Some(&Value::Boolean(true)) {
         setup.declare_events(&["consume"]);
     }
-    if requested.is_some() || shortfall.is_some() {
+    if requested.is_some() || sold_property.is_some() || shortfall.is_some() {
         setup.declare_events(&["request"]);
     }
     let world = setup.world();
@@ -783,11 +797,13 @@ pub(crate) fn install(
     let mut used = vec![&money[..]];
     used.extend(price);
     used.extend(requested.as_deref());
+    used.extend(sold_property.as_deref());
     used.extend(hiring.as_deref());
     // The market moves only the prices it owns.
     let mut set = vec![&money[..]];
     set.extend(price.filter(|_| matches!(sell, Price::Own(..))));
     set.extend(requested.as_deref());
+    set.extend(sold_property.as_deref());
     // Sequential buyers read their plan, not `wanted`.
     let read = match &sequence {
         Some(sequence) => &sequence.plan,
