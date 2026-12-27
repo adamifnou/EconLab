@@ -665,8 +665,12 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
             "sens-S5" => vec![("inventory_pricing", "one_vacancy", Some(yes()))],
             // S6 (N2): the wage-cut counter resets after each cut.
             "sens-S6" => vec![("vacancy_wage", "reset", Some(yes()))],
-            // S7 (N4): visits with replacement.
-            "sens-S7" => vec![("planned_shopping", "replacement", Some(yes()))],
+            // S7 (N4, protocol 4 and 7.9): the 7 shop visits and the beta = 5 job visits are both
+            // with replacement.
+            "sens-S7" => vec![
+                ("planned_shopping", "replacement", Some(yes())),
+                ("job_search", "replacement", Some(yes())),
+            ],
             // S9 (N10): k = 10 with n = 10 (n is `visits`).
             "sens-S9" => vec![
                 ("planned_shopping", "known", Some(int(10))),
@@ -703,7 +707,18 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         }
 
         // A run of two months through the public API, one seed.
-        let series: Vec<&str> = SERIES.iter().copied().chain(["firms"]).collect();
+        // S3 (A7) needs V and U both at month end: only sens-S3 records `vacancies_end`.
+        let extra: &[&str] = if label == "sens-S3" {
+            &["vacancies_end"]
+        } else {
+            &[]
+        };
+        let series: Vec<&str> = SERIES
+            .iter()
+            .copied()
+            .chain(["firms"])
+            .chain(extra.iter().copied())
+            .collect();
         let names: Vec<&str> = file["metrics"]
             .as_array()
             .expect("metrics")
@@ -712,6 +727,24 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
             .collect();
         for name in &series {
             assert!(names.contains(name), "{label}: no metric `{name}`");
+        }
+        if label == "sens-S3" {
+            let metric = file["metrics"]
+                .as_array()
+                .expect("metrics")
+                .iter()
+                .find(|m| m["name"] == "vacancies_end")
+                .expect("vacancies_end");
+            assert_eq!(
+                metric["total"],
+                json!({"entity_type": "firm", "property": "vacancies", "over": "end"})
+            );
+        } else {
+            // main gains no series, so its fingerprint is unchanged.
+            assert!(
+                !names.contains(&"vacancies_end"),
+                "{label}: has vacancies_end"
+            );
         }
         file["days"] = Json::from(42);
         file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
@@ -896,18 +929,6 @@ fn ic1_firm_stock_output_and_demand_bookkeeping_agree_month_by_month() {
                 d_carry[month - 1][i] = whole(&model, firms[i], "d_carry");
             }
         }
-    }
-    eprintln!("firm 0: month | end stock | produced | sold | sum requested | d_old/100 | d_carry");
-    for m in 1..=3 {
-        eprintln!(
-            "  {m} | {} | {} | {} | {} | {} | {}",
-            end_stock[m][0],
-            produced[m][0],
-            sold[m][0],
-            requested[m][0],
-            d_old[m][0] / 100,
-            d_carry[m][0]
-        );
     }
     for m in 1..=3 {
         for i in 0..n {
