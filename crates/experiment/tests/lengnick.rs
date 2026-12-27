@@ -48,7 +48,9 @@ fn ic1_manifest_loads_at_paper_size_and_starts_in_the_protocol_state() {
         assert_eq!(whole(f, "wage"), 60 * UNIT);
         assert_eq!(whole(f, "price"), 1_000_000);
         assert_eq!(world.stock(f, "good"), Ok(360 * GOOD));
-        assert_eq!(whole(f, "d_old"), 600 * GOOD);
+        // d_old is 600 goods = 600,000 milli-goods, kept by `adaptive_expectations` in hundredths
+        // of the observed unit (docs/creating-worlds.md): 60,000,000.
+        assert_eq!(whole(f, "d_old"), 600 * GOOD * 100);
         assert_eq!(whole(f, "money"), 60 * UNIT);
         assert_eq!(whole(f, "employees"), 10);
     }
@@ -134,8 +136,10 @@ fn ic1_manifest_holds_every_module_of_protocol_section_5_with_table_1_values() {
         // lambda x 21 days = 63,000 milli-goods per worker-month; d_old is the demand.
         ("inventory_pricing", "every", Some(month())),
         ("inventory_pricing", "at", Some(start())),
-        ("inventory_pricing", "lower_band_ppm", Some(int(250_000))),
-        ("inventory_pricing", "upper_band_ppm", Some(int(1_000_000))),
+        // The bands are phi_ = 0.25 and phi-bar = 1 (Table 1) of d_old, which is in hundredths of a
+        // milli-good, so each is divided by 100: 250,000 / 100 and 1,000,000 / 100 ppm.
+        ("inventory_pricing", "lower_band_ppm", Some(int(2_500))),
+        ("inventory_pricing", "upper_band_ppm", Some(int(10_000))),
         ("inventory_pricing", "lower_bound_ppm", Some(int(1_025_000))),
         ("inventory_pricing", "upper_bound_ppm", Some(int(1_150_000))),
         ("inventory_pricing", "raise_ppm", Some(int(20_000))),
@@ -353,4 +357,51 @@ fn ic1_firm_price_and_wage_change_only_on_a_months_first_tick() {
         before = after;
     }
     assert!(changed_at_month_start, "no price or wage changed at any month start");
+}
+
+#[test]
+fn ic1_firm_inside_the_stock_band_keeps_its_target_and_price_in_month_two() {
+    // Lengnick section 2.2 / Table 1: a firm raises its hiring target and price only when stock i
+    // is below phi_ = 0.25 of expected demand d, and lowers them only when i is above phi-bar = 1
+    // of d. In between, nothing changes. Observable: the target L* (`target`, set only by this
+    // decision: the refresh rewrites vacancies, not L*) and the price. Units: i in milli-goods,
+    // d = d_old / 100 milli-goods (adaptive_expectations keeps hundredths), so in band means
+    // 0.25 d <= i <= d, that is 400 i >= d_old and 100 i <= d_old.
+    // Timing: the decision at tick 21 runs in planning, before that tick's allocation and
+    // production, so it sees the stock left by tick 20 (read before) and the d_old that
+    // adaptive_expectations sets in information on tick 21 (read after; only month starts change it).
+    let mut model = Model::start(ic1(), &catalogue()).expect("ic1 starts");
+    let (_, error) = model.step_days(21);
+    assert_eq!(error, None);
+    let read = |model: &Model| -> Vec<(i64, i64, i64, i64)> {
+        let world = model.world();
+        let whole = |id: EntityId, name: &str| match world.property(id, name) {
+            Ok(Value::Integer(n)) => n,
+            other => panic!("{name} of {id:?}: {other:?}"),
+        };
+        world
+            .living("firm")
+            .map(|f| {
+                let stock = world.stock(f, "good").expect("stock");
+                (stock, whole(f, "d_old"), whole(f, "target"), whole(f, "price"))
+            })
+            .collect()
+    };
+    let before = read(&model);
+    let (_, error) = model.step_days(1);
+    assert_eq!(error, None);
+    let after = read(&model);
+    let mut in_band = 0;
+    for (b, a) in before.iter().zip(&after) {
+        let (stock, d_old) = (b.0, a.1);
+        if 400 * stock >= d_old && 100 * stock <= d_old {
+            in_band += 1;
+            assert_eq!(
+                (a.2, a.3),
+                (b.2, b.3),
+                "in band (stock {stock}, d_old {d_old}) but target or price changed"
+            );
+        }
+    }
+    assert!(in_band > 0, "no firm is inside the band, so the test shows nothing");
 }
