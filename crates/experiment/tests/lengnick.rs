@@ -468,10 +468,10 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
     // check: mc = w / 63 goods per worker-day, and the implied price is 1.05 mc (p/mc = 1.05,
     // 60 / 63 x 1.05 = 1.0 unit per good). Prices are nanos per milli-good, so implied =
     // 1.05 w / (63 x 1,000). Bounds, with both sides multiplied out to stay in integers:
-    // 0.9 x 105 w / 63,000 <= p <= 1.1 x 105 w / 63,000.
+    // 0.9 x 1.05 w / 63,000 <= p <= 1.1 x 1.05 w / 63,000, so 9,000 x 105 w <= p x 63,000 x 1,000,000.
     let prices: Vec<i64> = firms.iter().map(|f| whole(*f, "price")).collect();
     for (price, wage) in prices.iter().zip(&wages) {
-        let (p, w) = (i128::from(*price) * 63_000 * 10_000, i128::from(*wage) * 105);
+        let (p, w) = (i128::from(*price) * 63_000 * 1_000_000, i128::from(*wage) * 105);
         assert!(
             9_000 * w <= p && p <= 11_000 * w,
             "price {price} outside 0.9 to 1.1 of the implied price for wage {wage}"
