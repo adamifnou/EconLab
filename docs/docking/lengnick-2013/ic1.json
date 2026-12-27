@@ -1084,6 +1084,21 @@
           "mutable": true
         },
         {
+          "name": "sold",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
           "name": "requested_sum",
           "value_type": {
             "Integer": {
