@@ -32,5 +32,7 @@ Give `mean_price` an optional `phase` parameter (`information` or `planning`, de
 ## Progress
 
 - [x] `mean_price` takes an optional `phase`, `information` (default) or `planning`; any other value refuses install.
+- [x] Month-start order test (Goal list; production before allocation, as the kernel's phases run) and the worked example, prices pinned by a fixture module `pricer` (passed at once after the phase; fail with `information`).
+- [x] Random-draw property: each household's `mean` is the mean of its linked sellers' prices after the real `inventory_pricing` draws, seeds 1–6 (passed at once; fails with `information`).
 
 ## Comments

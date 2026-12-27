@@ -1,9 +1,9 @@
 //! A month's first tick runs the modules in Lengnick's order: firms set prices and the search
 //! runs, then `mean_price` and `planned_spending` plan on them (ticket 83).
 
-use econlab_kernel::Value;
+use econlab_kernel::{EntityType, Property, Value, ValueType};
 use econlab_mechanisms::catalogue;
-use econlab_model::{Category, Manifest, ModuleUse, Model};
+use econlab_model::{Category, EntityGroup, Manifest, ModuleUse, Model};
 
 mod common;
 use common::expectations::whole;
@@ -306,4 +306,101 @@ fn a_household_plans_on_the_mean_of_this_months_prices_and_its_new_seller() {
         (plan as f64 - expected).abs() <= expected * 1e-9 + 1.0,
         "plan {plan}, expected {expected}"
     );
+}
+
+fn reference(name: &str) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type: ValueType::Reference,
+        optional: true,
+        default: Value::Null.into(),
+        unit: None,
+        mutable: true,
+    }
+}
+
+/// Five firms (entities 0 to 4: two short of stock so they raise, two long so they cut, one
+/// inside the band) run the real `inventory_pricing`, with raises up to 20% and cuts up to 10%
+/// drawn at random. Four households (entities 5 to 8), each linked (by link entities) to the
+/// firms in `KNOWN`, run `mean_price` in `phase` at the month's start. Nothing after
+/// `inventory_pricing` changes a price, so the prices after planning are those in the world
+/// after the tick (no snapshot is needed).
+const KNOWN: [&[u64]; 4] = [&[0, 1], &[2, 3, 4], &[0, 2, 4], &[1]];
+const START: [(i64, i64); 5] = [(1, 100), (1, 105), (1_000, 110), (1_000, 104), (100, 100)];
+
+fn priced(seed: u64, phase: &str) -> Manifest {
+    let firms: Vec<_> = START
+        .iter()
+        .map(|(inventory, price)| common::pricing::Firm {
+            inventory: *inventory,
+            price: *price,
+        })
+        .collect();
+    let mut manifest = common::pricing::world_with_workers(&firms, &[0, 2, 3, 1]);
+    manifest.seed = seed;
+    manifest.absent.retain(|c| *c != Category::Information);
+    add_properties(&mut manifest, "worker", &["mean"]);
+    manifest.entity_types.push(EntityType {
+        name: "link".to_string(),
+        version: 1,
+        properties: vec![reference("buyer"), reference("seller")],
+    });
+    for (household, sellers) in KNOWN.iter().enumerate() {
+        for seller in *sellers {
+            manifest.initial.push(EntityGroup {
+                entity_type: "link".to_string(),
+                count: 1,
+                values: vec![
+                    (
+                        "buyer".to_string(),
+                        Value::Reference(id(5 + household as u64)).into(),
+                    ),
+                    ("seller".to_string(), Value::Reference(id(*seller)).into()),
+                ],
+                stocks: vec![],
+            });
+        }
+    }
+    for (name, ppm) in [("raise_ppm", 200_000), ("cut_ppm", 100_000)] {
+        common::set_parameter(&mut manifest, "inventory_pricing", name, Value::Integer(ppm));
+    }
+    let [mut mean, _] = mean_and_spending(phase);
+    mean.parameters.retain(|(name, _)| name != "price" && name != "mean");
+    mean.parameters
+        .extend([text("price", "price"), text("mean", "mean")]);
+    manifest.modules.push(mean);
+    manifest
+}
+
+/// The mean of `prices` to the nearest whole number, ties to the even one.
+fn rounded_mean(prices: &[i64]) -> i64 {
+    let (sum, count) = (prices.iter().sum::<i64>(), prices.len() as i64);
+    let (low, rest) = (sum / count, sum % count);
+    low + i64::from(2 * rest > count || (2 * rest == count && low % 2 == 1))
+}
+
+fn means_after_a_tick(phase: &str) {
+    for seed in 1..=6 {
+        let mut model = Model::start(priced(seed, phase), &catalogue()).unwrap();
+        assert_eq!(model.step_days(1).1, None);
+        let world = model.world();
+        let prices: Vec<i64> = (0..5).map(|f| number(world, id(f), "price")).collect();
+        assert!(
+            prices.iter().zip(START).any(|(now, (_, was))| *now != was),
+            "seed {seed}: no price moved on tick 1"
+        );
+        for (household, sellers) in KNOWN.iter().enumerate() {
+            let known: Vec<i64> = sellers.iter().map(|s| prices[*s as usize]).collect();
+            assert_eq!(
+                number(world, id(5 + household as u64), "mean"),
+                rounded_mean(&known),
+                "seed {seed}, household {household}, prices {prices:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn each_households_mean_is_that_of_its_sellers_prices_after_this_months_pricing_draws() {
+    means_after_a_tick("planning");
 }
