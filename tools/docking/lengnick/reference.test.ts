@@ -24,6 +24,7 @@ import {
   recordMonthEnd,
   releaseMarked,
   sellerSearch,
+  simulate,
   splitProportional,
   startOfMonthHiring,
   totalMoney,
@@ -1458,5 +1459,134 @@ describe("end of month (section 2.4, A8, A9, fn 24, 8.5, 8.7)", () => {
       return w;
     };
     expect(run()).toEqual(run());
+  });
+});
+
+describe("simulate (A10 order, section 7 series)", () => {
+  const small = { H: 20, F: 3 };
+  const tenth = { H: 100, F: 10 }; // 10 workers a firm, the protocol's IC-1 firm exactly
+
+  it("returns one record per measured month with every series, in the right units", () => {
+    const rs = simulate({ start: "ic1", seed: 1, burnIn: 2, months: 3, params: small });
+    expect(rs).toHaveLength(3);
+    for (const r of rs) {
+      expect(Object.keys(r).sort()).toEqual(
+        [
+          "bought",
+          "emergencyCuts",
+          "fallbacks",
+          "firmDemand",
+          "firmMoney",
+          "firmSizes",
+          "householdMoney",
+          "output",
+          "planned",
+          "priceChangeShare",
+          "priceIndex",
+          "priceIndexWeighted",
+          "salesMoney",
+          "unemployedEnd",
+          "unemployedStart",
+          "unsatisfiedDemand",
+          "vacancies",
+        ].sort(),
+      );
+      for (const k of ["unemployedStart", "unemployedEnd", "vacancies", "fallbacks"] as const) {
+        expect(Number.isInteger(r[k]) && r[k] >= 0).toBe(true);
+      }
+      expect(r.unemployedStart).toBeLessThanOrEqual(20);
+      expect(r.unemployedEnd).toBeLessThanOrEqual(20);
+      expect(r.firmSizes).toHaveLength(3);
+      expect(r.firmDemand).toHaveLength(3);
+      expect(r.firmSizes.reduce((a, b) => a + b, 0) + r.unemployedEnd).toBe(20);
+      expect(r.output).toBe(63_000 * (20 - r.unemployedEnd)); // 3 goods x 21 days a worker, milli-goods
+      expect(r.priceChangeShare).toBeGreaterThanOrEqual(0);
+      expect(r.priceChangeShare).toBeLessThanOrEqual(1);
+      expect(r.priceChangeShare * 3).toBeCloseTo(Math.round(r.priceChangeShare * 3), 9);
+      expect(r.unsatisfiedDemand).toBeGreaterThanOrEqual(0);
+      expect(r.unsatisfiedDemand).toBeLessThanOrEqual(1);
+      expect(r.bought).toBeLessThanOrEqual(r.planned);
+      expect(r.unsatisfiedDemand).toBeCloseTo(r.planned === 0 ? 0 : (r.planned - r.bought) / r.planned, 12);
+      expect(r.priceIndex).toBeGreaterThan(0);
+      expect(r.priceIndexWeighted).toBeGreaterThan(0);
+      expect(Number.isFinite(r.priceIndex) && Number.isFinite(r.priceIndexWeighted)).toBe(true);
+      expect(r.salesMoney).toBeGreaterThanOrEqual(0);
+      for (const c of r.emergencyCuts) {
+        expect(c.firm >= 0 && c.firm < 3).toBe(true);
+        expect(c.from).toBeGreaterThan(c.to);
+        expect(c.to).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+
+  it("follows the protocol's IC-1 first month: full employment, no vacancy, no price change", () => {
+    // stock 360 goods sits inside the bands of d_old 600 goods: nobody hires, fires or reprices
+    const [r] = simulate({ start: "ic1", seed: 3, burnIn: 0, months: 1, params: tenth });
+    expect(r).toMatchObject({ unemployedStart: 0, unemployedEnd: 0, vacancies: 0, priceChangeShare: 0 });
+    expect(r.firmSizes).toEqual(Array(10).fill(10));
+    expect(r.output).toBe(63_000 * 100);
+    expect(r.priceIndex).toBeCloseTo(1_000_000, 6);
+    expect(r.planned).toBeGreaterThan(100 * 63_000); // about 63.1 goods each
+    expect(r.planned).toBeLessThan(100 * 63_200);
+    expect(r.bought).toBeGreaterThan(0.95 * r.planned);
+    expect(r.salesMoney).toBeGreaterThan(0);
+  });
+
+  it("follows the protocol's IC-2 first month: the 10% unemployed find no vacancy", () => {
+    const [r] = simulate({ start: "ic2", seed: 3, burnIn: 0, months: 1, params: tenth });
+    expect(r).toMatchObject({ unemployedStart: 10, unemployedEnd: 10, vacancies: 0 });
+  });
+
+  it("leaves burn-in out: the measured months are the tail of one continuous run", () => {
+    const all = simulate({ start: "ic1", seed: 4, burnIn: 0, months: 7, params: small });
+    const tail = simulate({ start: "ic1", seed: 4, burnIn: 5, months: 2, params: small });
+    expect(tail).toHaveLength(2);
+    expect(tail).toEqual(all.slice(5));
+  });
+
+  it("repeats for the same seed and differs for another", () => {
+    const a = simulate({ start: "ic1", seed: 5, burnIn: 0, months: 12, params: tenth });
+    expect(simulate({ start: "ic1", seed: 5, burnIn: 0, months: 12, params: tenth })).toEqual(a);
+    expect(simulate({ start: "ic1", seed: 6, burnIn: 0, months: 12, params: tenth })).not.toEqual(a);
+  });
+
+  it("conserves money exactly every month, from both starts", () => {
+    for (const start of ["ic1", "ic2"] as const) {
+      const params = { H: 60, F: 6 };
+      const total = totalMoney(initialWorld({ start, seed: 8, params }));
+      const rs = simulate({ start, seed: 8, burnIn: 0, months: 36, params });
+      expect(rs).toHaveLength(36);
+      for (const r of rs) {
+        expect(r.householdMoney + r.firmMoney).toBe(total);
+        expect(r.householdMoney).toBeGreaterThanOrEqual(0);
+        expect(r.firmMoney).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
+  it("passes params through: population and firm count set the shapes", () => {
+    const a = simulate({ start: "ic1", seed: 2, burnIn: 0, months: 2, params: { H: 30, F: 5 } });
+    expect(a[0].firmSizes).toHaveLength(5);
+    expect(a[0].firmSizes.reduce((x, y) => x + y, 0) + a[0].unemployedEnd).toBe(30);
+    const b = simulate({ start: "ic1", seed: 2, burnIn: 0, months: 2, params: { H: 40, F: 4 } });
+    expect(b[0].firmSizes).toHaveLength(4);
+    expect(b[0].householdMoney + b[0].firmMoney).toBe(totalMoney(initialWorld({ start: "ic1", seed: 2, params: { H: 40, F: 4 } })));
+  });
+
+  it("runs a tenth-scale economy for ten years without collapsing", () => {
+    const rs = simulate({ start: "ic1", seed: 11, burnIn: 12, months: 120, params: tenth });
+    expect(rs).toHaveLength(120);
+    const mean = (f: (r: (typeof rs)[number]) => number) => rs.reduce((a, r) => a + f(r), 0) / rs.length;
+    expect(mean((r) => r.unemployedEnd)).toBeLessThan(25); // of 100 households
+    expect(mean((r) => r.priceIndex)).toBeGreaterThan(200_000);
+    expect(mean((r) => r.priceIndex)).toBeLessThan(5_000_000);
+    expect(rs.reduce((a, r) => a + r.bought, 0)).toBeGreaterThan(0);
+    for (const r of rs) {
+      for (const v of [r.priceIndex, r.priceIndexWeighted, r.unsatisfiedDemand, r.output, r.salesMoney]) {
+        expect(Number.isFinite(v)).toBe(true);
+      }
+      expect(r.unemployedEnd).toBeLessThanOrEqual(100);
+      expect(r.vacancies).toBeGreaterThanOrEqual(0);
+    }
   });
 });
