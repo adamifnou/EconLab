@@ -197,3 +197,21 @@ export function startOfMonthHiring(w: World, rng: Rng): void {
     decideHiring(f, rng);
   });
 }
+
+export type PriceState = { price: number; wage: number; inventory: number; dOld: number };
+
+const NU_PPM = 20_000;
+const THETA_PCT = 75;
+
+// Eqs 8-10. Considered only outside the inventory bands. Marginal cost is
+// w / 63,000 per milli-good (A1), so bounds are cross-multiplied (8.7):
+// raise while p < 1.15 mc, cut while p > 1.025 mc (A4). The new price is
+// adopted with probability theta (Calvo).
+export function decidePrice(f: PriceState, rng: Rng, p: { thetaPct?: number } = {}): number {
+  const raise = 4 * f.inventory < f.dOld && 20 * 63_000 * f.price < 23 * f.wage;
+  const cut = f.inventory > f.dOld && 40 * 63_000 * f.price > 41 * f.wage;
+  if (!raise && !cut) return f.price;
+  const step = Math.floor((f.price * rng.between(0, NU_PPM)) / 1_000_000);
+  if (rng.between(0, 99) >= (p.thetaPct ?? THETA_PCT)) return f.price;
+  return raise ? f.price + step : f.price - step;
+}

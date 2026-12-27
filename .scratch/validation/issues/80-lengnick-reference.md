@@ -28,6 +28,7 @@ A clean-room TypeScript implementation of Lengnick (2013), written by a fresh `q
 - Generator (xoshiro128** seeded by splitmix32 per seed and stream) and IC-1 / IC-2 initial worlds, scaled by params H, F.
 - Firm wage rule (eq 5, N2): sliding count of vacancy-free month ends; raise wins; step ⌊w·k/10⁶⌋, k ∈ [0, 19000].
 - Hiring and firing (eqs 6–7, N1, N3, fn 18): target employment, strict bands 4i < d and i > d, fire marked at t and released at t+1, quits leave vacancies.
+- Price rule (eqs 8–10, A1, A4): exact §8.7 bounds from the wage, ν step drawn then θ adoption as a whole percent.
 
 ## Comments
 
