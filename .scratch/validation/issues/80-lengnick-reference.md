@@ -75,3 +75,8 @@ A clean-room TypeScript implementation of Lengnick (2013), written by a fresh `q
 - **Before 81's compute:** run the engine's `main/0` for about 150 months and compare zero-employee firms, V, the cut count and the wage minimum. Change the protocol only by dated amendment.
 - **Zombie firms drag the unweighted index (A7) down.** It fell from 0.92 to 0.70 while the weighted index stayed near 1.03, so P2's ΔP_t is driven by firms that sell nothing. Report it next to S3.
 - **Recorded differences from the engine:** IC-1 and IC-2 are drawn per seed here, but fixed by the engine (2026-12-27 amendment). An employed household's one visit can land on its own firm.
+
+**VERIFY (2026-12-27, fresh `qa`): PASS.** Paper-size runs from both starts and 60 small fuzzed worlds held exact money conservation, no negative stock or balance, and safe integers throughout; every run was bit-identical on repeat. Notes for ticket 81:
+- About 1% of recorded emergency cuts have `from == to == 1` nano. Those workers are paid 0, so count fn 24 cuts by size, not by `emergencyCuts.length`.
+- IC-2's start stock and d_old scale with its 9 workers per firm (324 and 540 goods). The bands are unchanged; this is interpretation 4.
+- Literal N1/N3 lets a firm's target fall below its staff now and then (3 firm-months in one run).

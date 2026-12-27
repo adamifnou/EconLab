@@ -308,6 +308,22 @@ describe("firm wage rule (eq 5, N2)", () => {
     }
   });
 
+  it("rounds the step down, not to nearest: a wage of 1001 nanos moves by 9.0095 on average, up and down", () => {
+    // the step is 1001 k / 1e6 with k uniform on 0..19000: mean 9.5095 before rounding, 9.0095 after flooring
+    const r = makeRng(21);
+    const n = 20000;
+    let up = 0;
+    let down = 0;
+    for (let i = 0; i < n; i++) {
+      up += decideWage(firm({ wage: 1001, vacancyLastMonth: true }), r) - 1001;
+      down += 1001 - decideWage(firm({ wage: 1001, fullMonths: 24 }), r);
+    }
+    expect(up / n).toBeGreaterThan(8.9);
+    expect(up / n).toBeLessThan(9.12);
+    expect(down / n).toBeGreaterThan(8.9);
+    expect(down / n).toBeLessThan(9.12);
+  });
+
   it("records month end: an open vacancy resets the full-month count, none adds one", () => {
     const f = firm();
     recordMonthEnd(f, 0);
@@ -521,6 +537,24 @@ describe("firm price rule (eqs 8-10, A1, A4)", () => {
     const mean = ps.reduce((a, p) => a + p / 1_000_000 - 1, 0) / ps.length;
     expect(mean).toBeGreaterThan(0.0095);
     expect(mean).toBeLessThan(0.0105);
+  });
+
+  it("rounds the price step down, not to nearest: a price of 1001 moves by 10.01 less 0.5 on average", () => {
+    // w = 63e6 gives mc = 1000: 1001 is inside the raise range and 1101 inside the cut range
+    // the step is p k / 1e6 with k uniform on 0..20000: mean 10.01 and 11.01 before rounding, half a unit less after flooring
+    const wage = 63_000_000;
+    const r = makeRng(22);
+    const n = 20000;
+    let up = 0;
+    let down = 0;
+    for (let i = 0; i < n; i++) {
+      up += decidePrice({ price: 1001, wage, inventory: 0, dOld: D }, r, { thetaPct: 100 }) - 1001;
+      down += 1101 - decidePrice({ price: 1101, wage, inventory: HIGH, dOld: D }, r, { thetaPct: 100 });
+    }
+    expect(up / n).toBeGreaterThan(9.41);
+    expect(up / n).toBeLessThan(9.61);
+    expect(down / n).toBeGreaterThan(10.41);
+    expect(down / n).toBeLessThan(10.61);
   });
 
   it("rounds the step down in both directions: a price of 1000 moves by at most 20", () => {
@@ -2044,6 +2078,19 @@ describe("simulate: the month loop, one link at a time (A10)", () => {
       expect(short[2]).toBeLessThan(W); // two full months behind it
       expect(wages(undefined)).toEqual([W, W, W]); // the protocol's 24
     });
+  });
+
+  it("reports unsatisfied demand as (planned - bought) / planned: 0.9 when 200 of 2000 milli-goods are bought", () => {
+    // 4 households each plan exactly 500 milli-goods (0.5 good of money at 1.2 per milli-good: c = z);
+    // the one firm holds 200 and makes nothing, so only 200 are ever bought
+    const w0 = build(
+      [{ workers: [], inventory: 200, dOld: 200 }],
+      Array.from({ length: 4 }, () => ({ sellers: [0], money: 500 * 1_200_000 })),
+    );
+    const [r] = go(w0, 1, 30);
+    expect(r.planned).toBe(2000);
+    expect(r.bought).toBe(200);
+    expect(r.unsatisfiedDemand).toBeCloseTo(0.9, 12);
   });
 
   it("records what is in the world at the month's points, month after month", () => {
