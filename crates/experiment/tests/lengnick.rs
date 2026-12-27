@@ -34,14 +34,16 @@ fn ic1_manifest_loads_at_paper_size_and_starts_in_the_protocol_state() {
     assert_eq!(firms.len(), FIRMS);
 
     let mut workers = vec![0; FIRMS];
-    for &h in &households {
+    let mut employer_at = vec![0; HOUSEHOLDS];
+    for (i, &h) in households.iter().enumerate() {
         assert_eq!(whole(h, "money"), 100 * UNIT);
         assert_eq!(whole(h, "reservation_wage"), 60 * UNIT);
         assert_eq!(world.property(h, "jobless"), Ok(Value::Boolean(false)));
         let Ok(Value::Reference(employer)) = world.property(h, "employer") else {
             panic!("{h:?} is not employed");
         };
-        workers[firms.iter().position(|f| *f == employer).expect("a firm")] += 1;
+        employer_at[i] = firms.iter().position(|f| *f == employer).expect("a firm");
+        workers[employer_at[i]] += 1;
     }
     assert_eq!(workers, vec![10; FIRMS]);
 
@@ -78,6 +80,23 @@ fn ic1_manifest_loads_at_paper_size_and_starts_in_the_protocol_state() {
     }
     assert_eq!(links, 7 * HOUSEHOLDS);
     assert!(sellers.iter().all(|s| s.len() == 7));
+    // Protocol 6.1: each household gets 7 distinct random sellers. Links per firm then have mean
+    // 70 and, by hand, sd about sqrt(1000 x 0.07 x 0.93) = 8.07 (a cyclic spread gives exactly 70).
+    let per_firm: Vec<f64> = firms
+        .iter()
+        .map(|f| sellers.iter().filter(|s| s.contains(f)).count() as f64)
+        .collect();
+    let cyclic = employer_at.iter().enumerate().all(|(h, f)| *f == h % FIRMS);
+    let mean = per_firm.iter().sum::<f64>() / FIRMS as f64;
+    let sd = (per_firm.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / FIRMS as f64).sqrt();
+    let own = (0..HOUSEHOLDS)
+        .filter(|h| sellers[*h].contains(&firms[employer_at[*h]]))
+        .count();
+    // Protocol 6.1: workers are assigned by a keyed shuffle, so not household h to firm h mod 100.
+    assert!(
+        sd > 3.0 && own * 5 < HOUSEHOLDS && !cyclic,
+        "links per firm sd {sd} (mean {mean}); {own} of {HOUSEHOLDS} households buy from their employer; cyclic workers: {cyclic}"
+    );
 
     let money: i64 = households
         .iter()
@@ -214,6 +233,18 @@ fn ic1_manifest_holds_every_module_of_protocol_section_5_with_table_1_values() {
         .map(|(module, parameter, expected)| format!("{module}.{parameter} = {expected:?}"))
         .collect();
     assert!(missing.is_empty(), "missing: {missing:#?}");
+    // The bands are Table 1's phi_ = 0.25 and phi-bar = 1 in ppm, scaled down by the 100 of d_old.
+    let band = |name: &str| {
+        manifest
+            .modules
+            .iter()
+            .filter(|m| m.id == "inventory_pricing")
+            .flat_map(|m| &m.parameters)
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.clone())
+    };
+    assert_eq!(band("lower_band_ppm"), Some(int(250_000 / 100)));
+    assert_eq!(band("upper_band_ppm"), Some(int(1_000_000 / 100)));
     // N1 (line 186): unfilled vacancies carry over in the main reading, and fn 18's one new
     // decision a month follows from the monthly target rule. `one_vacancy` (at most one open
     // vacancy) is sensitivity run S5, so the main manifest leaves it unset or false.
