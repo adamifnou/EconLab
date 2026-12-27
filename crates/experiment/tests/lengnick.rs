@@ -409,3 +409,87 @@ fn ic1_firm_inside_the_stock_band_keeps_its_target_and_price_in_month_two() {
     }
     assert!(in_band > 0, "no firm is inside the band, so the test shows nothing");
 }
+
+fn ic2() -> Manifest {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013/ic2.json"
+    );
+    let text = std::fs::read_to_string(path).expect("ic2.json exists");
+    Manifest::from_text(&text).expect("manifest file")
+}
+
+#[test]
+fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
+    // Section 6.1: IC-2 is paper size with the same modules as IC-1; only the start differs.
+    assert_eq!(ic2().modules, ic1().modules);
+    let model = Model::start(ic2(), &catalogue()).expect("ic2 starts");
+    let world = model.world();
+    let whole = |id: EntityId, name: &str| match world.property(id, name) {
+        Ok(Value::Integer(n)) => n,
+        other => panic!("{name} of {id:?}: {other:?}"),
+    };
+    let distinct = |values: &[i64]| values.iter().collect::<BTreeSet<_>>().len();
+    // A constant fill must fail: a drawn quantity takes at least this many different values.
+    const MANY: usize = 20;
+    let in_range = |v: i64, low: i64, high: i64| low <= v && v <= high;
+
+    let households: Vec<EntityId> = world.living("household").collect();
+    let firms: Vec<EntityId> = world.living("firm").collect();
+    assert_eq!((households.len(), firms.len()), (HOUSEHOLDS, FIRMS));
+
+    // Section 6.1 IC-2: 10% of households unemployed (100 of 1,000), the rest employed.
+    let employed = |h: EntityId| matches!(world.property(h, "employer"), Ok(Value::Reference(_)));
+    let jobless = households
+        .iter()
+        .filter(|h| world.property(**h, "jobless") == Ok(Value::Boolean(true)))
+        .count();
+    assert_eq!(jobless, HOUSEHOLDS / 10);
+    assert_eq!(households.iter().filter(|h| employed(**h)).count(), 900);
+    assert!(
+        households
+            .iter()
+            .all(|h| employed(*h) != (world.property(*h, "jobless") == Ok(Value::Boolean(true)))),
+        "a household is both or neither jobless and employed"
+    );
+
+    // IC-2: omega and wages drawn x[0.8, 1.2] of 60 units; money uniform on [50, 150] units.
+    let omegas: Vec<i64> = households.iter().map(|h| whole(*h, "reservation_wage")).collect();
+    assert!(omegas.iter().all(|w| in_range(*w, 48 * UNIT, 72 * UNIT)));
+    assert!(distinct(&omegas) >= MANY, "omega is not drawn");
+    let moneys: Vec<i64> = households.iter().map(|h| whole(*h, "money")).collect();
+    assert!(moneys.iter().all(|m| in_range(*m, 50 * UNIT, 150 * UNIT)));
+    assert!(distinct(&moneys) >= MANY, "household money is not drawn");
+    let wages: Vec<i64> = firms.iter().map(|f| whole(*f, "wage")).collect();
+    assert!(wages.iter().all(|w| in_range(*w, 48 * UNIT, 72 * UNIT)));
+    assert!(distinct(&wages) >= MANY, "wages are not drawn");
+
+    // IC-2: price x[0.9, 1.1] of the firm's wage-implied price. Reading of section 6.1 IC-1's
+    // check: mc = w / 63 goods per worker-day, and the implied price is 1.05 mc (p/mc = 1.05,
+    // 60 / 63 x 1.05 = 1.0 unit per good). Prices are nanos per milli-good, so implied =
+    // 1.05 w / (63 x 1,000). Bounds, with both sides multiplied out to stay in integers:
+    // 0.9 x 105 w / 63,000 <= p <= 1.1 x 105 w / 63,000.
+    let prices: Vec<i64> = firms.iter().map(|f| whole(*f, "price")).collect();
+    for (price, wage) in prices.iter().zip(&wages) {
+        let (p, w) = (i128::from(*price) * 63_000 * 10_000, i128::from(*wage) * 105);
+        assert!(
+            9_000 * w <= p && p <= 11_000 * w,
+            "price {price} outside 0.9 to 1.1 of the implied price for wage {wage}"
+        );
+    }
+    assert!(distinct(&prices) >= MANY, "prices are not drawn");
+
+    // The rest is as IC-1: stock, d_old (hundredths of a milli-good), money, 7 links each.
+    for &f in &firms {
+        assert_eq!(world.stock(f, "good"), Ok(360 * GOOD));
+        assert_eq!(whole(f, "d_old"), 600 * GOOD * 100);
+        assert_eq!(whole(f, "money"), 60 * UNIT);
+    }
+    let employees: i64 = firms.iter().map(|f| whole(*f, "employees")).sum();
+    assert_eq!(employees, 900);
+    assert_eq!(world.living("link").count(), 7 * HOUSEHOLDS);
+
+    // Total money is the sum of its parts (not pinned to 106,000 units).
+    let total: i64 = households.iter().chain(&firms).map(|id| whole(*id, "money")).sum();
+    assert_eq!(total, moneys.iter().sum::<i64>() + 100 * 60 * UNIT);
+}
