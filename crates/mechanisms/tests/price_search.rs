@@ -153,6 +153,61 @@ fn price_search_draws_the_unknown_seller_in_proportion_to_the_search_weight() {
     );
 }
 
+#[test]
+fn price_search_adds_the_search_weight_offset_to_every_weight() {
+    let seller = |at| Value::Reference(common::population::id(at));
+    // Weights 0, 1 and 9 (employees of ticket 86's example) with offset 1 become 1, 2 and 10,
+    // total 13, so the unknown sellers 2, 3 and 4 (all far cheaper than known seller 1, weight
+    // 1,000, never drawn) are drawn with chance 1/13, 2/13 and 10/13. Over 400 seeds that is
+    // 30.8, 61.5 and 307.7 (standard deviations 5.3, 7.2 and 8.4); the bounds are 4 of them.
+    // Without the offset seller 2, of weight 0, is never drawn.
+    let mut drawn = [0; 3];
+    for seed in 0..400 {
+        let mut manifest = comparing(100, &[50, 50, 50], ("price_search_ppm", 1_000_000), seed);
+        manifest
+            .entity_types
+            .iter_mut()
+            .find(|entity| entity.name == "bakery")
+            .unwrap()
+            .properties
+            .push(Property {
+                name: "weight".to_string(),
+                value_type: ValueType::Integer {
+                    min: Some(0),
+                    max: None,
+                },
+                optional: false,
+                default: Value::Integer(0).into(),
+                unit: None,
+                mutable: true,
+            });
+        for (group, weight) in manifest.initial[1..=4].iter_mut().zip([1000, 0, 1, 9]) {
+            group
+                .values
+                .push(("weight".to_string(), Value::Integer(weight).into()));
+        }
+        let used = "adjusting_prices";
+        set_parameter(
+            &mut manifest,
+            used,
+            "search_weight",
+            Value::String("weight".to_string()),
+        );
+        set_parameter(
+            &mut manifest,
+            used,
+            "search_weight_offset",
+            Value::Integer(1),
+        );
+        let found = seller_after_a_day(manifest);
+        let at = (2..=4).position(|id| found == seller(id));
+        drawn[at.unwrap_or_else(|| panic!("seed {seed}: {found:?}"))] += 1;
+    }
+    assert!((10..=52).contains(&drawn[0]), "{drawn:?}");
+    assert!((33..=90).contains(&drawn[1]), "{drawn:?}");
+    assert!((274..=341).contains(&drawn[2]), "{drawn:?}");
+}
+
 /// The seller the one link points to after each of 43 ticks, in a calendar with a 21-tick `month`
 /// and `search_period` set to it.
 fn sellers_by_tick(mut manifest: Manifest) -> Vec<Value> {
