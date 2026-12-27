@@ -493,3 +493,8 @@ Still open, for the user and ticket 43: whether to ask the author for the Java s
 **2026-12-20 (Master, after economist triage of tickets 54–65).**
 - N14: "demand-constrained" in quantity search (p.107) means at least one seller supplied less than the household requested of it, after the affordability cap. Shortfall = requested − supplied at that seller. A plan left unmet only for lack of money does not count, because the paper ties the rule to being restricted by a firm.
 - The section 5 rules with no ticket now have tickets 54–65 (`.scratch/docking-gaps/`). Ticket 56 (lasting employment) covers a gap section 5 missed: labour was a daily spot market. Ticket 64 also covers the price-search fit marked "Check fit".
+
+**2026-12-27 (Master, after the economist's review of ticket 43; approved by the user).**
+- §6.1 starts: IC-1's worker shuffle and seller draw, and IC-2's values and network, are each one fixed keyed draw made by the generator (`tools/docking/lengnick/generate.ts`, keys `lengnick-2013/ic1/init`, `lengnick-2013/ic2/init`, `lengnick-2013/ic2/network`), not draws from the kernel stream `init` per seed. Every `main` seed shares one IC-1 start and every `ic2` seed one IC-2 start. The IC-2 check (§7.1) therefore compares two fixed starts; it samples one point of the IC-2 distribution. Reason: a manifest cannot draw a firm's price from its own drawn wage.
+- §6.1 IC-2: "the firm's own wage-implied price" is 1.05 × w / 63 per good, IC-1's markup over unit cost.
+- §5 d_old (A2): the month's asks are summed over all 21 days, each day's after its market (`adaptive_expectations` `add_phase` = settlement), and the expectation updates at the next month's first tick. Month 1's decisions use IC-1's d_old of 600 goods.
