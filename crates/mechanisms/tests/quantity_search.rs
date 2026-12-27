@@ -335,7 +335,7 @@ fn when_every_unknown_weight_is_0_the_draw_is_uniform_and_counted_in_fallbacks()
 }
 
 #[test]
-fn the_search_weight_offset_is_added_to_each_weight_so_all_0_weights_fall_back_to_nothing() {
+fn the_search_weight_offset_is_added_to_each_weight_so_all_0_weights_never_fall_back() {
     let id = common::population::id;
     let offset = |mut manifest: Manifest| {
         set_parameter(
