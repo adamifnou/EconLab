@@ -114,3 +114,30 @@ fn 24 says cuts are rare: 0.01 of firm-months, 0.006 for a large cut. The engine
 | Idle share does not rise between windows | fails (18.6% → 27.0%) |
 
 Collapse thresholds: idle firm-months reach 25% or more in 450–600 in every seed (25.1%, 26.8%, 29.0%) and on the mean, but not in 150–300. Mean V stays under 1,000 in every seed and window. Five of the six settle tests fail. 150–300 lies between settling and collapse, which counts as a collapse for the gate.
+
+## Verdict (second run)
+
+Not settled (economist, 2026-12-28). Do not go on to 88. Ticket 90 stays needs-info.
+
+The cut for this month only ends the wage trap: no wage falls below 53 nanos. But the economy now runs in large boom-bust cycles. Engine main/0, at months 30, 100, 300, 400, 500 and 600:
+
+- U_end: 1, 250, 5, 113, 10 and 177.
+- V: 1,004, 20, 1,038, 27, 256 and 28.
+
+In months 150–600 of every seed:
+
+- U_end and V move against each other (correlation −0.70 to −0.77).
+- U_end is 16 or less in 29–35% of months, with a mean V of 614–733 in those months.
+- U_end is 100 or more in 36–43% of months.
+
+So the high mean U_end and the lower V are the average of booms and busts, not a new steady state. The reference shows the same pattern (V 512–523, idle 29–49%). The engine and the reference still agree, so the gap from the paper lies in the protocol.
+
+The next suspect is N1's unlimited carry-over of vacancies (N12, S5):
+
+- **The ceiling.** A peak V of about 1,070 with F = 100 means about 10.7 open vacancies per firm. One vacancy per firm caps V at 100, and Fig 5's 20–85 fits that.
+- **The boom.** When U_end is near 0, firms holding carried vacancies raise their wage every month (eq 5). Prices follow slowly (A4, θ), so the posted bill outruns revenue and cuts reach 17–36% of firm-months, against fn 24's 1% (A9).
+- **The bust.** When unemployment returns, firms with stacks of vacancies hire at once. Output overshoots, firms fire, and the bust follows.
+
+Secondary, not the cause: under A3, workers paid below the posted wage still count as satisfied and search with π = 0.1 only, which stretches the busts. The rising idle share should be checked again under S5.
+
+**Next:** rerun this pilot with S5 (one open vacancy per firm) as the primary rule, before 88. The user decides any amendment, dated as before.
