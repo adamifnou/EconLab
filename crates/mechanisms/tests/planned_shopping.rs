@@ -145,3 +145,90 @@ fn employment_and_random_need_refuse_each_other() {
         "employment and random_need installed together"
     );
 }
+
+/// Sets seller B's (entity 3) price to 5 on the first tick, in phase `planning`.
+fn install_pricer(setup: &mut econlab_model::Setup<'_>) -> common::Installed {
+    setup.add_process(common::daily("pricer", "planning", |tick| {
+        if tick.number() == 1 {
+            let mut tx = tick.begin("pricer", None, &[], &[])?;
+            tx.set_property(id(3), "price", Value::Integer(5))?;
+            common::finish(tx)?;
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+/// `world(true)`: household 1 is linked (link 2) to firm 0, price 10; firm 3 asks 20, so a
+/// price search does not move the link, until the `pricer` module (listed before
+/// `planned_shopping`, in `planning`) cuts it to 5 on the first tick. The search is monthly and
+/// finds the one unknown seller at once, moving if the new price is at most the old. With
+/// `observer`, `snapshot` (listed last, in `planning`) copies the link's seller to `seen`.
+fn searching(observer: bool) -> (Manifest, Vec<econlab_model::Module>) {
+    let mut manifest = world(true);
+    let mut seller = manifest.initial[0].clone();
+    seller.stocks.clear();
+    for (name, value) in &mut seller.values {
+        if name == "price" {
+            *value = Value::Integer(20).into();
+        }
+    }
+    manifest.initial.push(seller);
+    let mut seen = manifest.entity_types[2].properties[1].clone();
+    seen.name = "seen".to_string();
+    manifest.entity_types[2].properties.push(seen);
+    let at = manifest
+        .modules
+        .iter()
+        .position(|m| m.id == "planned_shopping")
+        .unwrap();
+    manifest.modules.insert(at, uses("pricer"));
+    let shopping = &mut manifest.modules[at + 1];
+    shopping.parameters.extend([
+        text("search_period", "month"),
+        ("price_search_ppm".to_string(), Value::Integer(1_000_000)),
+        ("switch_percent".to_string(), Value::Integer(0)),
+    ]);
+    if observer {
+        let mut snapshot = uses("snapshot");
+        snapshot.parameters = vec![
+            text("type", "link"),
+            text("from", "seller"),
+            text("to", "seen"),
+            text("every", "month"),
+            text("at", "start"),
+        ];
+        manifest.modules.push(snapshot);
+    }
+    let mut modules = catalogue();
+    modules.push(common::module(
+        "pricer",
+        vec![],
+        vec![],
+        vec![],
+        install_pricer,
+    ));
+    (manifest, modules)
+}
+
+fn seller(model: &Model, property: &str) -> Value {
+    model.world().property(id(2), property).unwrap()
+}
+
+#[test]
+fn a_search_on_the_months_first_tick_sees_prices_set_earlier_in_that_ticks_planning() {
+    let (manifest, modules) = searching(false);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    assert_eq!(model.step_days(1).1, None);
+    // Seller 3's price 20 is not below 10, so only its cut to 5 can move the link.
+    assert_eq!(seller(&model, "seller"), Value::Reference(id(3)));
+}
+
+#[test]
+fn the_search_runs_in_planning_so_a_later_planning_module_sees_its_result_the_same_tick() {
+    let (manifest, modules) = searching(true);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    assert_eq!(model.step_days(1).1, None);
+    assert_eq!(seller(&model, "seller"), Value::Reference(id(3)));
+    assert_eq!(seller(&model, "seen"), Value::Reference(id(3)));
+}
