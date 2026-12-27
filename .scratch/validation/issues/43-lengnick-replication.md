@@ -20,7 +20,7 @@ The clean-room reference is ticket 80. The full runs, comparison and report are 
 - [ ] The monthly price and wage rules compose with `adjusting_prices` (economist's comment on 63): price and wage change only by the monthly rules, never by the daily repricing. Tested.
 - [ ] Experiment files for every label of §6.2 except `p6`, `p7c`, `sens-S1` and `sens-S8`, which move to tickets 84–86 (`main`, `ic2`, `p7h`, `p8`, `sens-S2` … `sens-S7`, `sens-S9`, `sens-S10`), seeded per §6.2 and recording ticket 67's series. A test runs each for a few months and finds the series.
 - [ ] A short run of `main/0` is bit-identical on repeat and conserves money.
-- [ ] `npm run check` compares a committed SHA-256 fingerprint of `main/0` at 1,000 + 6,000 months. It matches on Apple Silicon and on CI's Linux x86_64 runner.
+- [ ] A committed SHA-256 fingerprint of `main/0` at 1,000 + 6,000 months is compared by `npm run check:fingerprint`, run in its own CI job; `npm run check` compares a short (120-month) fingerprint. Both match on Apple Silicon and on CI's Linux x86_64 runner.
 - [ ] The wall time of `main/0` is recorded, with a measured estimate for ticket 81's full design.
 
 ## Decisions
@@ -34,6 +34,7 @@ The clean-room reference is ticket 80. The full runs, comparison and report are 
 6. Split (user, 2026-12-27): 43 is the engine inputs, fingerprint and timing; 80 the clean-room reference; 81 the full runs, comparison and report. The original acceptance criteria moved to 81.
 7. Compute (user, 2026-12-27): measure one paper-size run first; the user then decides ticket 81's schedule.
 8. Split (user, 2026-12-27, at step 6): the four labels the engine cannot express by overrides (`p6`, `p7c`: helicopter drop; `sens-S1`: sales-only demand; `sens-S8`: weight employees + 1) move to tickets 84–86, which block 81.
+9. Fingerprint placement (user, 2026-12-27): one paper-size `main/0` month takes about 0.15 s (release, one core; 18 s per 120 months), so the full run is about 18 minutes. The full fingerprint runs as `npm run check:fingerprint` in its own CI job; `npm run check` compares a 120-month fingerprint.
 
 ## Progress
 
@@ -43,6 +44,7 @@ The clean-room reference is ticket 80. The full runs, comparison and report are 
 - B4: firms compare stock with demand in one unit: `d_old` stays in hundredths (as `adaptive_expectations` writes it) and the bands are scaled by 1/100 (2,500 and 10,000 ppm), exact. IC-1 then stays in band (P1); the B3 test runs 26 months so the gamma = 24 wage cut fires.
 - B5: `ic2.json` (generated) starts in §6.1's IC-2 state. Drawn by a keyed integer generator in `generate.ts`, not the kernel's `init` stream (a manifest cannot draw a price from its firm's drawn wage), so all `ic2` seeds share one start: logged as a deviation, for the economist.
 - B6: 12 experiment files in `experiments/` (generated; SipHash seeds per §6.2; ticket 67's series), each run 2 months in the test. Main lets vacancies carry over (N1); S5 sets `one_vacancy`. Firm size reads `d_old` (deviation, for the economist).
+- B7: `main/0` for 12 months is bit-identical on repeat and conserves money after every month (passed at once; kept).
 - Economist's triage of 82 (2026-12-27): replace `adjusting_prices` with the new `planned_shopping` in the manifest (B2's table rows for `adjusting_prices` move to it); `plan_scale` = 65,536 for milli-goods (the spike's ×1,000 is wrong); list `allocation` before `production` so month-start stock includes day 21's output (§2.3); no `random_need`, `subsistence` or consumption phase (82, Decision 2). The A10 order is ticket 83; list modules in 83's order.
 - Economist's triage of 83: `search_weight` = `employees` is recomputed only by `employment`'s work step, so on a month's first tick a firm that just fired still counts the fired worker (weight l_f, not l_f − 1). Log it as a deviation or raise a ticket for `inventory_pricing`'s refresh to lower `employees`.
 
