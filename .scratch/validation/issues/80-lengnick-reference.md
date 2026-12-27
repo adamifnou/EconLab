@@ -36,6 +36,7 @@ A clean-room TypeScript implementation of Lengnick (2013), written by a fresh `q
 - End of month (§2.4, A8, A9, fn 24): wages, buffer ⌊w·l/10⌋, one profit pool split by money after wages with exact cumulative rounding, emergency cuts recorded with sizes, ω update (κ = 10).
 - `simulate()` (A10 order, §7 series): per month, release marked workers, roll d_old (from month 2) and reset demand and sales, snapshot prices, per firm wage → hire/fire → price, count V and U_start, seller search, job search, plan, 21 × (buy, produce), end of month, wage-rule month-end record. Records the ticket's series plus planned and bought goods, emergency cuts, fallbacks and sales money. Money conserved exactly every month from both starts.
 - Review fix: `simulate` takes an optional start `world` and a `hook` at three points of the month; 12 tests pin each link of the A10 loop (each killed its matching mutation).
+- Review fix: every rule setting (γ, θ, ψ_Price, ψ_Quant, β, π, n, κ, links) is in `Params` with the protocol default and reaches its rule through `simulate`; a household asks min(links, n) sellers a day (N10).
 
 ### Interpretations beyond the protocol
 

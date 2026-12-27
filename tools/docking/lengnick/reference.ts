@@ -32,9 +32,35 @@ export type Firm = {
   sales: number; // nanos received this month
 };
 export type World = { households: Household[]; firms: Firm[] };
-export type Params = { H: number; F: number; links: number };
+// Population, links and every rule parameter of Table 1 that a sweep varies.
+// Percents are whole numbers; the defaults are the protocol's.
+export type Params = {
+  H: number;
+  F: number;
+  links: number; // k, sellers per household
+  gamma: number; // months of full staffing before a wage cut
+  thetaPct: number; // price-change adoption probability
+  psiPricePct: number;
+  psiQuantPct: number;
+  beta: number; // firms an unemployed household visits
+  piPct: number; // monthly job-search probability of a satisfied employee
+  n: number; // most sellers asked in a day
+  kappaPct: number; // omega cut after an unemployed month
+};
 
-export const DEFAULTS: Params = { H: 1000, F: 100, links: 7 };
+export const DEFAULTS: Params = {
+  H: 1000,
+  F: 100,
+  links: 7,
+  gamma: 24,
+  thetaPct: 75,
+  psiPricePct: 25,
+  psiQuantPct: 25,
+  beta: 5,
+  piPct: 10,
+  n: 7,
+  kappaPct: 10,
+};
 
 const UNIT = 1_000_000_000;
 const TWO32 = 4294967296;
@@ -533,6 +559,7 @@ export function simulate(opts: {
     ? structuredClone(opts.world)
     : initialWorld({ start: opts.start, seed: opts.seed, params: opts.params });
   const rng = makeRng(opts.seed, "run");
+  const p = { ...DEFAULTS, ...opts.params };
   const memory = w.firms.map(() => ({ vacancyLastMonth: false, fullMonths: 0 }));
   const records: MonthRecord[] = [];
 
@@ -548,23 +575,23 @@ export function simulate(opts: {
     });
     const priceAtStart = w.firms.map((f) => f.price);
     w.firms.forEach((f, i) => {
-      f.wage = decideWage({ wage: f.wage, ...memory[i] }, rng);
+      f.wage = decideWage({ wage: f.wage, ...memory[i] }, rng, { gamma: p.gamma });
       decideHiring(f, rng);
-      f.price = decidePrice(f, rng);
+      f.price = decidePrice(f, rng, { thetaPct: p.thetaPct });
     });
     const openVacancies = sum(w.firms.map(vacancies));
     const unemployedStart = w.households.filter((h) => h.employer < 0).length;
     opts.hook?.(w, month, "decided");
 
-    sellerSearch(w, rng, search);
-    jobSearchAll(w, rng);
+    sellerSearch(w, rng, search, p);
+    jobSearchAll(w, rng, p);
     planMonth(w, rng);
     opts.hook?.(w, month, "searched");
     for (let day = 0; day < DAYS; day++) {
-      buyDay(w, day, rng);
+      buyDay(w, day, rng, { n: p.n });
       produce(w);
     }
-    endOfMonth(w, rng, end);
+    endOfMonth(w, rng, end, p);
     w.firms.forEach((f, i) => {
       const m = { wage: f.wage, ...memory[i] };
       recordMonthEnd(m, vacancies(f));
