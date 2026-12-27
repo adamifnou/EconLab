@@ -494,3 +494,39 @@ fn planned_shopping_refuses_a_producer_price_that_may_be_zero() {
         "{error}"
     );
 }
+
+#[test]
+fn without_a_search_option_a_household_never_moves_to_a_cheaper_unknown_seller() {
+    let mut manifest = world(true);
+    let mut cheaper = manifest.initial[0].clone();
+    cheaper.stocks = vec![("bread".to_string(), 100)];
+    for (name, value) in &mut cheaper.values {
+        if name == "price" {
+            *value = Value::Integer(5).into();
+        }
+    }
+    manifest.initial.push(cheaper);
+    // The world starts, with the household linked to firm 0 (price 10) and firm 3 (price 5)
+    // unknown; `known` is 1 and no search option is given.
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    assert_eq!(model.step_days(5).1, None);
+    assert_eq!(link_seller(&model), Value::Reference(id(0)));
+}
+
+#[test]
+fn planned_shopping_has_no_switch_ppm_hiring_or_labour_parameter() {
+    for (name, value) in [
+        ("switch_ppm", Value::Integer(0)),
+        ("hiring", Value::String("hiring".into())),
+        ("labour", Value::String("labour".into())),
+    ] {
+        let mut manifest = world(true);
+        set(&mut manifest, name, value);
+        let error = refusal(manifest);
+        assert!(
+            matches!(&error, ManifestError::UnknownParameter { module, parameter }
+                if module == "planned_shopping" && parameter == name),
+            "{name}: {error:?}"
+        );
+    }
+}
