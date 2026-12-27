@@ -1344,20 +1344,40 @@ describe("end of month (section 2.4, A8, A9, fn 24, 8.5, 8.7)", () => {
     expect(s.cuts).toEqual([]);
   });
 
-  it("cuts the wage in an emergency: floor(m / l) each, posted wage follows, the remainder stays, the cut is recorded", () => {
-    const w = ledger([{ money: 151, wage: 100, workers: [0, 1] }], [emp(0), emp(0)]);
+  it("cuts the pay for the month only by default: floor(m / l) each, the posted wage stays, the remainder stays, the cut is recorded", () => {
+    const w = ledger([{ money: 151, wage: 100, workers: [0, 1] }], [emp(0, 80), emp(0, 60)]);
     const s = fresh();
     endOfMonth(w, makeRng(1), s);
+    expect(w.households.map((h) => h.money)).toEqual([75, 75]);
+    expect(w.firms[0]).toMatchObject({ money: 1, wage: 100 });
+    expect(s.cuts).toEqual([{ firm: 0, from: 100, to: 75 }]);
+    expect(totalMoney(w)).toBe(151);
+    expect(w.households.map((h) => h.omega)).toEqual([80, 75]);
+  });
+
+  it("under a lasting cut the posted wage follows the pay, the remainder stays, the cut is recorded", () => {
+    const w = ledger([{ money: 151, wage: 100, workers: [0, 1] }], [emp(0), emp(0)]);
+    const s = fresh();
+    endOfMonth(w, makeRng(1), s, { cut: "lasting" });
     expect(w.households.map((h) => h.money)).toEqual([75, 75]);
     expect(w.firms[0]).toMatchObject({ money: 1, wage: 75 });
     expect(s.cuts).toEqual([{ firm: 0, from: 100, to: 75 }]);
     expect(totalMoney(w)).toBe(151);
   });
 
-  it("pays 0 when even that is nothing, posts a wage of 1 nano, and pays no profit from the crumbs", () => {
+  it("pays 0 for the month but keeps the posted wage at 100 by default, recording a cut to 1 nano", () => {
     const w = ledger([{ money: 1, wage: 100, workers: [0, 1] }], [emp(5), emp(5)]);
     const s = fresh();
     endOfMonth(w, makeRng(1), s);
+    expect(w.households.map((h) => h.money)).toEqual([5, 5]);
+    expect(w.firms[0]).toMatchObject({ money: 1, wage: 100 });
+    expect(s.cuts).toEqual([{ firm: 0, from: 100, to: 1 }]);
+  });
+
+  it("under a lasting cut pays 0 when even that is nothing, posts a wage of 1 nano, and pays no profit from the crumbs", () => {
+    const w = ledger([{ money: 1, wage: 100, workers: [0, 1] }], [emp(5), emp(5)]);
+    const s = fresh();
+    endOfMonth(w, makeRng(1), s, { cut: "lasting" });
     expect(w.households.map((h) => h.money)).toEqual([5, 5]);
     expect(w.firms[0]).toMatchObject({ money: 1, wage: 1 });
     expect(s.cuts).toEqual([{ firm: 0, from: 100, to: 1 }]);
@@ -1863,6 +1883,37 @@ describe("simulate: the month loop, one link at a time (A10)", () => {
     expect(r.emergencyCuts).toEqual([
       { firm: 0, from: 10_000 * UNIT, to: Math.max(Math.floor(r.salesMoney / 3), 1) },
     ]);
+  });
+
+  it("passes params.cut to the end of month: by default the posted wage survives an emergency, under lasting it falls", () => {
+    const wages = (cut?: "lasting") => {
+      const w0 = build(
+        [
+          { workers: [0, 1, 2], inventory: 100_000, dOld: 100_000, money: 0 },
+          { workers: [], inventory: 0, dOld: 100_000, money: 0 },
+        ],
+        Array.from({ length: 6 }, () => ({ sellers: both })),
+      );
+      w0.firms[0].wage = 10_000 * UNIT;
+      const seen: { month: number; searched: number; ended: number }[] = [];
+      let searched = 0;
+      const r = simulate({
+        start: "ic1",
+        seed: 10,
+        burnIn: 0,
+        months: 1,
+        world: w0,
+        params: cut ? { cut } : undefined,
+        hook: (w, month, stage) => {
+          if (stage === "searched") searched = w.firms[0].wage;
+          if (stage === "ended") seen.push({ month, searched, ended: w.firms[0].wage });
+        },
+      });
+      expect(r[0].emergencyCuts).not.toEqual([]);
+      return seen;
+    };
+    for (const s of wages()) expect(s.ended).toBe(s.searched);
+    expect(wages("lasting").some((s) => s.ended < s.searched)).toBe(true);
   });
 
   it("indexes prices by unit value: total sales money over total goods sold, not weighted by sales money", () => {

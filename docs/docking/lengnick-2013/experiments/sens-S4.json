@@ -33,7 +33,7 @@
           "module": "employment",
           "parameter": "cut",
           "value": {
-            "String": "period"
+            "String": "lasting"
           }
         }
       ]

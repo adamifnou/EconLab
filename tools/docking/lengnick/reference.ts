@@ -46,6 +46,7 @@ export type Params = {
   piPct: number; // monthly job-search probability of a satisfied employee
   n: number; // most sellers asked in a day
   kappaPct: number; // omega cut after an unemployed month
+  cut: "period" | "lasting"; // A8: emergency cut for this month's pay only, or kept as the wage
 };
 
 export const DEFAULTS: Params = {
@@ -60,6 +61,7 @@ export const DEFAULTS: Params = {
   piPct: 10,
   n: 7,
   kappaPct: 10,
+  cut: "period",
 };
 
 const UNIT = 1_000_000_000;
@@ -470,9 +472,10 @@ export function splitProportional(wants: number[], pool: number, rng: Rng): numb
   });
 }
 
-// 2.4. Wages (A8 emergency cut when the bill is not covered), buffer and profit
+// 2.4. Wages (A8 emergency cut when the bill is not covered: this month's pay
+// only under "period", also the posted wage under "lasting"), buffer and profit
 // pool (A9), then the reservation-wage update.
-export function endOfMonth(w: World, rng: Rng, stats: EndStats, p: { kappaPct?: number } = {}): void {
+export function endOfMonth(w: World, rng: Rng, stats: EndStats, p: { kappaPct?: number; cut?: Params["cut"] } = {}): void {
   const income = w.households.map(() => 0);
   const profit = w.firms.map(() => 0);
   w.firms.forEach((f, i) => {
@@ -482,7 +485,7 @@ export function endOfMonth(w: World, rng: Rng, stats: EndStats, p: { kappaPct?: 
       pay = Math.floor(f.money / l);
       const posted = Math.max(pay, 1);
       stats.cuts.push({ firm: i, from: f.wage, to: posted });
-      f.wage = posted;
+      if (p.cut === "lasting") f.wage = posted;
     } else {
       profit[i] = Math.max(0, f.money - f.wage * l - Math.floor((f.wage * l) / 10));
     }

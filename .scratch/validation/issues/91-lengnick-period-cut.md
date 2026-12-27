@@ -1,6 +1,6 @@
 # 91: Emergency cut for this month only as the primary rule, and the pilot rerun
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (money: wage payment in the reference)
 **Blocked by:** 87 (resolved)
 **SRS:** 17.3
@@ -30,3 +30,11 @@ Carry out the protocol's 2026-12-28 amendment (`docs/docking/lengnick-2013.md`, 
 - Order: `vacancy_wage` runs on the month's first tick and the cut never changes the wage, so their order does not matter. Prices (mc = w / 63) keep the posted wage.
 - "Settles" thresholds are 87's, unchanged; `wage.min` ≥ 53 is nearly automatic under `period` (only `vacancy_wage` moves the wage) but stays. Collapse: idle ≥ 25% or V ≥ 1,000.
 - The 7,000-month fingerprint needs a 7,000-month run: heavy, run alone, apart from the pilot.
+
+## Progress
+
+- [x] Reference `endOfMonth`: `cut` = `period` (default) pays ⌊m/l⌋ for the month and keeps the posted wage; `lasting` kept for S4 (`Params.cut`).
+- [x] `generate.ts`: shared employment `cut` = `period`, `sens-S4` = `lasting`; ic1.json, ic2.json, sens-S4.json regenerated.
+- [x] `main/0` fingerprints updated once each: 120 months, 7,000 months (16 min 44 s).
+- [x] Pilot rerun under `period` (3 seeds, 600 months, 261 s) and the reference rerun (IC-1, seed 1, 600 months, 15 s). Reported in `pilot.md`'s second section.
+- [x] Economist's verdict (2026-12-28): not settled. Boom-bust cycles replace the wage trap. Next suspect is N1's vacancy carry-over (N12, S5). The user decides any amendment.

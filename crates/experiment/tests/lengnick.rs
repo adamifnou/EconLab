@@ -181,6 +181,8 @@ fn ic1_manifest_holds_every_module_of_protocol_section_5_with_table_1_values() {
         ("vacancy_wage", "gamma", Some(int(24))),
         // Section 2.4: monthly pay, emergency wage cut (A8).
         ("employment", "every", Some(month())),
+        // Protocol amendment 2026-12-28 (A8): the emergency cut lasts the month only; the posted wage stays.
+        ("employment", "cut", Some(text("period"))),
         // Table 1: beta = 5 visits, accept the first acceptable wage; pi = 0.1 (A3, section 2.2).
         ("job_search", "every", Some(month())),
         ("job_search", "at", Some(start())),
@@ -670,8 +672,8 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
                     Some(json!({"String": "sold"})),
                 ),
             ],
-            // S4 (A8): employment `cut` = `period`.
-            "sens-S4" => vec![("employment", "cut", Some(json!({"String": "period"})))],
+            // S4 (A8, amendment 2026-12-28): the base is `period`; S4 restores the original `lasting` cut.
+            "sens-S4" => vec![("employment", "cut", Some(json!({"String": "lasting"})))],
             // S5 (N1, line 186): at most one open vacancy per firm.
             "sens-S5" => vec![("inventory_pricing", "one_vacancy", Some(yes()))],
             // S6 (N2): the wage-cut counter resets after each cut.

@@ -565,6 +565,12 @@
           {
             "String": "month"
           }
+        ],
+        [
+          "cut",
+          {
+            "String": "period"
+          }
         ]
       ]
     },
