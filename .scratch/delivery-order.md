@@ -6,7 +6,7 @@ Revised 2026-12-28: 87 resolved, the engine collapsed like the reference, and th
 
 | # | Ticket | Stream | Why here |
 |---|---|---|---|
-| 1 | 91 Emergency cut for this month only, pilot rerun | | The 2026-12-28 amendment after 87's pilot collapsed (user's decision). Needs the economist's triage first. Its pilot rerun is the new gate for 88–90 and 81. |
+| 1 | 91 Emergency cut for this month only, pilot rerun | | The 2026-12-28 amendment after 87's pilot collapsed (user's decision). Its pilot rerun is the new gate for 88–90 and 81. |
 | 2 | 88 Missing metrics | | Cut sizes (`employment` `cut_size`), money by type, idle firms; without them 81 runs twice. |
 | 3 | 89 P8c k sweep | | Bug: k = 3–6 run as k = 7. `known` drops surplus links. Critical. |
 | 4 | 90 Profiling | | needs-info until 91's pilot says "settles". After 88 (the bit-identity guard covers the new columns) and 89 (profiling includes low k). Target ≥ 3×. |
