@@ -61,7 +61,7 @@ A clean-room TypeScript implementation of Lengnick (2013), written by a fresh `q
 20. "Unemployed during the month" means no employer at month end; profit shares are not labour income for ω.
 21. Month 1 keeps the initial d_old; d_old is the previous month's summed requests, no day shift.
 22. Wage-rule memory records the vacancies after the month's job search.
-23. Weighted price index weights by sales money, unweighted when nothing sold. Output = 63,000 milli-goods × employed at month end.
+23. Weighted price index is the unit value, sales money / goods sold (Σpq/Σq), unweighted when nothing sold (changed in review from sales-money weights). Output = 63,000 milli-goods × employed at month end.
 24. The small-world sanity test's thresholds are the `qa`'s own guards, not protocol values.
 
 ## Comments

@@ -493,7 +493,7 @@ export type MonthRecord = {
   unemployedEnd: number;
   vacancies: number; // open positions after the hiring decisions, before household search
   priceIndex: number; // unweighted mean posted price at month end, nanos per milli-good
-  priceIndexWeighted: number; // weighted by each firm's sales money
+  priceIndexWeighted: number; // unit value: sales money over goods sold; the mean if none sold
   firmSizes: number[]; // employees at month end
   firmDemand: number[]; // milli-goods requested
   priceChangeShare: number; // share of firms whose price differs from the month's start (N6)
@@ -578,13 +578,15 @@ export function simulate(opts: {
     const salesMoney = sum(w.firms.map((f) => f.sales));
     const unemployedEnd = w.households.filter((h) => h.employer < 0).length;
     const mean = sum(w.firms.map((f) => f.price)) / w.firms.length;
+    // Unit value: total sales money over goods sold. A firm's sales are exact
+    // multiples of its price, which is fixed within the month.
+    const goodsSold = sum(w.firms.map((f) => f.sales / f.price));
     records.push({
       unemployedStart,
       unemployedEnd,
       vacancies: openVacancies,
       priceIndex: mean,
-      priceIndexWeighted:
-        salesMoney > 0 ? sum(w.firms.map((f) => f.price * f.sales)) / salesMoney : mean,
+      priceIndexWeighted: goodsSold > 0 ? salesMoney / goodsSold : mean,
       firmSizes: w.firms.map((f) => f.workers.length),
       firmDemand: w.firms.map((f) => f.demand),
       priceChangeShare: w.firms.filter((f, i) => f.price !== priceAtStart[i]).length / w.firms.length,
