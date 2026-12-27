@@ -6,6 +6,8 @@ import {
   decidePrice,
   decideWage,
   initialWorld,
+  jobSearch,
+  jobSearchAll,
   makeRng,
   pickWeighted,
   priceSearch,
@@ -783,6 +785,198 @@ describe("household seller search (section 2.2, 8.6, N5, N13, N14)", () => {
         if (h.sellers.join() !== base.households[i].sellers.join()) moved++;
       });
       expect(moved).toBeGreaterThan(30);
+    });
+  });
+});
+
+describe("household job search (section 2.2, A3, N4)", () => {
+  // Households are {employer, omega}; firm i pays wages[i] and has open[i] vacancies.
+  const jobs = (wages: number[], open: number[], hh: { employer: number; omega: number }[]): World => {
+    const firms = wages.map((wage, i) => {
+      const workers = hh.flatMap((h, k) => (h.employer === i ? [k] : []));
+      return {
+        money: 0,
+        inventory: 0,
+        price: 1_000_000,
+        wage,
+        dOld: 0,
+        workers,
+        target: workers.length + open[i],
+        fireMarked: -1,
+      };
+    });
+    return {
+      households: hh.map((h) => ({ money: 0, omega: h.omega, employer: h.employer, sellers: [0], shortfalls: {} })),
+      firms,
+    };
+  };
+  const out = (omega: number) => ({ employer: -1, omega });
+  const at = (employer: number, omega: number) => ({ employer, omega });
+
+  it("hires an unemployed household into a vacancy paying at least its reservation wage", () => {
+    const w = jobs([60 * UNIT], [1], [out(60 * UNIT)]); // wage = omega is enough
+    expect(jobSearch(w, 0, makeRng(1))).toBe(true);
+    expect(w.households[0].employer).toBe(0);
+    expect(w.firms[0].workers).toEqual([0]);
+    expect(vacancies(w.firms[0])).toBe(0);
+  });
+
+  it("refuses a wage below omega and a firm without a vacancy", () => {
+    const low = jobs([60 * UNIT - 1], [1], [out(60 * UNIT)]);
+    expect(jobSearch(low, 0, makeRng(1))).toBe(false);
+    expect(low.households[0].employer).toBe(-1);
+    const full = jobs([90 * UNIT], [0], [out(60 * UNIT)]);
+    expect(jobSearch(full, 0, makeRng(1))).toBe(false);
+    expect(full.firms[0].workers).toEqual([]);
+  });
+
+  it("stops after the first job taken", () => {
+    const w = jobs([70 * UNIT, 70 * UNIT, 70 * UNIT], [1, 1, 1], [out(60 * UNIT)]);
+    expect(jobSearch(w, 0, makeRng(1))).toBe(true);
+    expect(w.firms.reduce((a, f) => a + f.workers.length, 0)).toBe(1);
+    expect(w.firms.reduce((a, f) => a + vacancies(f), 0)).toBe(2);
+  });
+
+  it("takes the first acceptable vacancy it visits, not the best", () => {
+    let low = 0;
+    const n = 2000;
+    for (let seed = 0; seed < n; seed++) {
+      const w = jobs([61 * UNIT, 99 * UNIT], [1, 1], [out(60 * UNIT)]);
+      jobSearch(w, 0, makeRng(seed));
+      if (w.households[0].employer === 0) low++;
+    }
+    expect(low / n).toBeGreaterThan(0.46);
+    expect(low / n).toBeLessThan(0.54);
+  });
+
+  it("visits 5 firms without replacement: with 10 firms and one vacancy it finds it half the time", () => {
+    const wages = Array(10).fill(70 * UNIT);
+    const open = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let found = 0;
+    const n = 4000;
+    for (let seed = 0; seed < n; seed++) {
+      const w = jobs(wages, open, [out(60 * UNIT)]);
+      if (jobSearch(w, 0, makeRng(seed))) found++;
+    }
+    expect(found / n).toBeGreaterThan(0.46); // with replacement it would be 0.41
+    expect(found / n).toBeLessThan(0.54);
+  });
+
+  it("reads beta from params and visits each firm once when beta exceeds the firm count", () => {
+    const wages = Array(10).fill(70 * UNIT);
+    const open = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+    for (let seed = 0; seed < 100; seed++) {
+      const all = jobs(wages, open, [out(60 * UNIT)]);
+      expect(jobSearch(all, 0, makeRng(seed), { beta: 10 })).toBe(true);
+      const none = jobs(wages, open, [out(60 * UNIT)]);
+      expect(jobSearch(none, 0, makeRng(seed), { beta: 0 })).toBe(false);
+    }
+    for (let seed = 0; seed < 100; seed++) {
+      const few = jobs([70 * UNIT, 70 * UNIT, 70 * UNIT], [0, 0, 1], [out(60 * UNIT)]);
+      expect(jobSearch(few, 0, makeRng(seed))).toBe(true); // beta 5 > 3 firms
+    }
+  });
+
+  it("lets a satisfied employee look with probability 0.1, at one random firm, and take only a strictly higher wage", () => {
+    // household at firm 0 (wage 60, omega 50: satisfied); firm 1 pays 61 and has a vacancy
+    const n = 8000;
+    let moved = 0;
+    for (let seed = 0; seed < n; seed++) {
+      const w = jobs([60 * UNIT, 61 * UNIT], [0, 1], [at(0, 50 * UNIT)]);
+      if (jobSearch(w, 0, makeRng(seed))) moved++;
+    }
+    // 0.1 to search, then one of the 2 firms (own firm included) at random
+    expect(moved / n).toBeGreaterThan(0.04);
+    expect(moved / n).toBeLessThan(0.06);
+
+    let always = 0;
+    for (let seed = 0; seed < 2000; seed++) {
+      const w = jobs([60 * UNIT, 61 * UNIT], [0, 1], [at(0, 50 * UNIT)]);
+      if (jobSearch(w, 0, makeRng(seed), { piPct: 100 })) always++;
+    }
+    expect(always / 2000).toBeGreaterThan(0.46);
+    expect(always / 2000).toBeLessThan(0.54);
+  });
+
+  it("does not move a satisfied employee for an equal wage", () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const w = jobs([60 * UNIT, 60 * UNIT], [0, 1], [at(0, 50 * UNIT)]);
+      expect(jobSearch(w, 0, makeRng(seed), { piPct: 100 })).toBe(false);
+    }
+  });
+
+  it("moves a job-changer by a quit that leaves a vacancy and a hire that fills one", () => {
+    const w = jobs([60 * UNIT, 70 * UNIT], [0, 1], [at(0, 50 * UNIT), at(0, 50 * UNIT)]);
+    for (let seed = 0; !jobSearch(w, 0, makeRng(seed), { piPct: 100 }); seed++);
+    expect(w.households[0].employer).toBe(1);
+    expect(w.firms[0].workers).toEqual([1]);
+    expect(w.firms[0].target).toBe(2);
+    expect(vacancies(w.firms[0])).toBe(1);
+    expect(w.firms[1].workers).toEqual([0]);
+    expect(vacancies(w.firms[1])).toBe(0);
+  });
+
+  it("makes an unsatisfied employee (wage below omega) search every month and accept w >= omega only", () => {
+    // at firm 0 earning 40 with omega 50; firm 1 vacancy pays 50 (accepted), 49 (above current, below omega)
+    let hit = 0;
+    const n = 2000;
+    for (let seed = 0; seed < n; seed++) {
+      const w = jobs([40 * UNIT, 50 * UNIT], [0, 1], [at(0, 50 * UNIT)]);
+      if (jobSearch(w, 0, makeRng(seed))) hit++;
+    }
+    expect(hit / n).toBeGreaterThan(0.46); // probability 1 to search, half the visits hit firm 1
+    expect(hit / n).toBeLessThan(0.54);
+    for (let seed = 0; seed < 300; seed++) {
+      const w = jobs([40 * UNIT, 50 * UNIT - 1], [0, 1], [at(0, 50 * UNIT)]);
+      expect(jobSearch(w, 0, makeRng(seed))).toBe(false);
+    }
+  });
+
+  it("lets a worker marked for firing move away: the new job stays, the old firm still lowers its target at month start", () => {
+    // firm 0 marked worker 1 last decision (target 2, two workers); firm 1 has a better vacancy
+    const w = jobs([60 * UNIT, 70 * UNIT], [0, 1], [at(0, 50 * UNIT), at(0, 50 * UNIT)]);
+    w.firms[0].fireMarked = 1;
+    for (let seed = 0; !jobSearch(w, 1, makeRng(seed), { piPct: 100 }); seed++);
+    expect(w.households[1].employer).toBe(1);
+    expect(vacancies(w.firms[0])).toBe(1); // the quit left a vacancy, as for any quit
+    releaseMarked(w, 0);
+    expect(w.households[1].employer).toBe(1); // the new job is not cancelled
+    expect(w.firms[1].workers).toEqual([1]);
+    expect(w.firms[0].workers).toEqual([0]);
+    expect(w.firms[0].target).toBe(1); // the fire decision stands
+    expect(w.firms[0].fireMarked).toBe(-1);
+    expect(vacancies(w.firms[0])).toBe(0);
+  });
+
+  describe("jobSearchAll", () => {
+    it("serves households in random order: one vacancy goes to each of 10 unemployed about equally", () => {
+      let first = 0;
+      const n = 3000;
+      for (let seed = 0; seed < n; seed++) {
+        const w = jobs([70 * UNIT], [1], Array.from({ length: 10 }, () => out(60 * UNIT)));
+        jobSearchAll(w, makeRng(seed));
+        expect(w.firms[0].workers).toHaveLength(1);
+        if (w.firms[0].workers[0] === 0) first++;
+      }
+      expect(first / n).toBeGreaterThan(0.075);
+      expect(first / n).toBeLessThan(0.125);
+    });
+
+    it("keeps links consistent and fills no more than the vacancies, repeatably", () => {
+      const base = initialWorld({ start: "ic2", seed: 5, params: { H: 100, F: 10 } });
+      for (const f of base.firms) f.target += 2;
+      const before = base.households.filter((h) => h.employer >= 0).length;
+      const a = structuredClone(base);
+      const b = structuredClone(base);
+      jobSearchAll(a, makeRng(7));
+      jobSearchAll(b, makeRng(7));
+      expect(a).toEqual(b);
+      const listed = a.firms.flatMap((f, i) => f.workers.map((h) => [h, i]));
+      expect(new Set(listed.map(([h]) => h)).size).toBe(listed.length);
+      for (const [h, i] of listed) expect(a.households[h].employer).toBe(i);
+      expect(a.households.filter((h) => h.employer >= 0).length).toBe(listed.length);
+      expect(listed.length).toBeGreaterThanOrEqual(before);
+      for (const f of a.firms) expect(f.workers.length).toBeLessThanOrEqual(f.target);
     });
   });
 });
