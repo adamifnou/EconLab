@@ -6,7 +6,7 @@ Inputs for the docking run of ticket 43, built from `docs/docking/lengnick-2013.
 |---|---|
 | `ic1.json` | Initial condition IC-1 at paper size (protocol 6.1, units of 8.1). Modules of protocol 5 with Table 1 values (p.110) in the month-start order of ticket 83 (A10, Fig 3 p.108); `planned_shopping` replaces `adjusting_prices` (ticket 82). |
 | `ic2.json` | Initial condition IC-2 at paper size (protocol 6.1): same modules as IC-1, 10% of households jobless, omega and wages x[0.8, 1.2] of 60, prices x[0.9, 1.1] of the wage-implied price, household money in [50, 150] units. |
-| `experiments/<label>.json` | One experiment file for each protocol 6.2 label that overrides alone can express (13 of 16): seeds `hash_text("lengnick-2013/<label>/<i>")`, monthly series of ticket 67. Missing: `p6`, `p7c`, `sens-S8` (see Deviations). |
+| `experiments/<label>.json` | One experiment file for each protocol 6.2 label that overrides alone can express (14 of 16): seeds `hash_text("lengnick-2013/<label>/<i>")`, monthly series of ticket 67. Missing: `p6`, `p7c` (see Deviations). |
 
 Units: `d_old` is in hundredths of a milli-good (what `adaptive_expectations` writes), so IC-1 starts it at 600 x 1,000 x 100 and the inventory bands are Table 1's 0.25 and 1 divided by 100 (`lower_band_ppm` 2,500, `upper_band_ppm` 10,000). The comparison with stock in milli-goods is exact, so this is not a deviation.
 
@@ -33,7 +33,7 @@ Units: `d_old` is in hundredths of a milli-good (what `adaptive_expectations` wr
 - Unsatisfied demand (protocol 4 N7, 7.1c): the series are `planned` (plan in 65,536 sub-units per milli-good) and `sales_goods` (milli-goods). Unsatisfied = 1 - sales_goods x 65,536 / planned, and it counts what the 95% stop leaves unbought. Both are month totals from the runner, not the ratio.
 - Missing, protocol 7.6 and 7.7 (p6, p7c, A12, p.113): a helicopter drop in proportion to balances needs `issued_money` with `scale_ppm` and `once`, which conflicts with `fixed_money` (listed in IC-1, pinned by the table test) and needs an issuer entity. An override cannot swap a module or add an entity, so `p6` and `p7c` have no file.
 - `sens-S1` (protocol 7.9 S1, A2, ticket 85): d_old from sales. Each firm has a `sold` property, which `planned_shopping` fills with the units sold that tick (`requested` stays the asks, for the base runs); the file overrides `planned_shopping.sold` and `adaptive_expectations.observed` to `sold`. Under S1 d_old adds each day's sales, and `requested_sum` (hence the `firm_size` series) holds month sales, not asks (harmless: S1 reports P1-P3 only).
-- Missing, protocol 7.9 S8 (N5): weight employees + 1 needs a firm property that holds employees + 1; no module keeps one. No `sens-S8` file.
+- S8 (protocol 7.9 S8, N5): `planned_shopping.search_weight_offset` = 1 gives each firm weight employees + 1 in the size-proportional draw. N5 (price search) and N13 (quantity search) share that draw, so `sens-S8` covers both. The l_f lag above stays.
 - IC-2 firms copy IC-1's money of 60 units, stock of 360 goods and d_old of 600 goods while employing 9 workers (protocol 6.1 is silent on them; ticket 80 must copy this).
 
 ## Timing
