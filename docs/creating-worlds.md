@@ -1247,7 +1247,7 @@ The agent type needs these properties, all required whole numbers from 0 (`sum`,
 | `observed` | what the agent saw; you or another module set it |
 | `expected`, `carry` | set by the module at each update, so they must be mutable and have **no maximum**, even though `carry` always stays within 0 to 99 |
 
-The module runs in the `information` phase, once per `every` period (each tick by default), so it reads `observed` as the previous tick's later phases left it. With `sum` it also logs an `add observation` event each tick, adding `observed` to the sum before the update at `end` and after it at `start`. With `λ` the speed as a share, the expectation follows e_t = e_{t-1} + λ(x_{t-1} − e_{t-1}), where x is the observed value. The phases must include `information`, as the standard phases do.
+The module runs in the `information` phase (or in `add_phase`, for the add and for an update at `end`), once per `every` period (each tick by default), so it reads `observed` as the previous tick's later phases left it. With `sum` it also logs an `add observation` event each tick, adding `observed` to the sum before the update at `end` and after it at `start`. With `λ` the speed as a share, the expectation follows e_t = e_{t-1} + λ(x_{t-1} − e_{t-1}), where x is the observed value. The phases must include `information`, as the standard phases do.
 
 Only one instance is allowed. Listing it twice is refused with `module adaptive_expectations is listed more than once`.
 

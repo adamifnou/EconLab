@@ -4,7 +4,7 @@
 //! division stored in `carry` (0 to 99), so nothing is lost to rounding. All three live in the
 //! agent's own properties, so checkpoints carry them.
 //!
-//! The update runs in the information phase, and x is whatever `observed` holds then. A value
+//! The update runs in the information phase (or in `add_phase` for an update at the period's end), and x is whatever `observed` holds then. A value
 //! written by the previous tick's later phases gives e_t = e_{t-1} + λ(x_{t-1} − e_{t-1}). The
 //! `expected` and `carry` must be mutable whole numbers from 0 with no maximum, even though carry
 //! always stays within 0..99: a maximum makes install fail. A starting carry outside 0..99 affects
@@ -56,7 +56,7 @@ pub(crate) fn module() -> Module {
         description: Description {
             inputs: "Each agent's observed value, current expectation, carry and speed, and optionally a sum property.".to_string(),
             outputs: "A new expectation and carry for each agent each period (each tick by default).".to_string(),
-            constraints: "Speed is a percentage from 0 to 100. `every` is a unit or period of the calendar (default day); `at` is `start`, `end` or null (the default, end); `add_phase` is a phase of the manifest (default `information`) and needs `sum` to matter. The expected and carry properties, and the sum property if given, must be mutable whole numbers from 0 with no maximum, even though carry always stays within 0 to 99. With `at` = `start` there is no update on tick 1, because no period has finished. The expectation is in hundredths of the observed unit and nothing is lost to rounding.".to_string(),
+            constraints: "Speed is a percentage from 0 to 100. `every` is a unit or period of the calendar (default day); `at` is `start`, `end` or null (the default, end); `add_phase` is a phase of the manifest (default `information`); the module runs in `information`, or in `add_phase` for the add and for an update at `end`. The expected and carry properties, and the sum property if given, must be mutable whole numbers from 0 with no maximum, even though carry always stays within 0 to 99. With `at` = `start` there is no update on tick 1, because no period has finished. The expectation is in hundredths of the observed unit and nothing is lost to rounding.".to_string(),
             information: "Each agent sees only the value it observed and its own earlier expectation.".to_string(),
             randomness: "It uses no random streams.".to_string(),
             failure: "Refuses to install if the agent type, a property or the speed is missing or invalid, or `every` or `at` is not usable, or `add_phase` is not one of the manifest's phases. Stops the run with an error if an amount or the sum overflows.".to_string(),

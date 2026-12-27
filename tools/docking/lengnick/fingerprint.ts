@@ -53,9 +53,9 @@ function run(months: number): { rows: unknown[] } {
     mkdirSync(join(dir, "experiments"));
     copyFileSync(`${DOCS}ic1.json`, join(dir, "ic1.json"));
     writeFileSync(join(dir, "experiments", "main.json"), cut);
-    if (!existsSync(BINARY)) execFileSync("cargo", ["build", "--release", "--locked", "-p", "econlab-experiment"], { cwd: ROOT, stdio: "inherit" });
+    execFileSync("cargo", ["build", "--release", "--locked", "-p", "econlab-experiment"], { cwd: ROOT, stdio: "inherit" });
     const r = spawnSync(BINARY, [join(dir, "experiments", "main.json")], { maxBuffer: 2 ** 31 - 1 });
-    if (r.status !== 0) throw new Error(`main/0 failed: ${r.stderr}`);
+    if (r.status !== 0) throw new Error(`main/0 failed: ${r.error?.message ?? ""} signal ${r.signal} status ${r.status}: ${r.stderr}`);
     return JSON.parse(r.stdout.toString());
   } finally {
     rmSync(dir, { recursive: true, force: true });

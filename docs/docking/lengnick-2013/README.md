@@ -16,7 +16,7 @@ Units: `d_old` is in hundredths of a milli-good (what `adaptive_expectations` wr
 
 - `npm run check:lengnick` runs 120 months (about 18 s) and is part of `npm run check`.
 - `npm run check:fingerprint` runs 7,000 months (1,000 burn-in and 6,000 measured, about 18 minutes) in its own CI job, not in `npm run check`.
-- To update after an intended change: `node tools/docking/lengnick/fingerprint.ts <months> --update`, for 120 and for 7000, and commit `fingerprint.txt` with the reason. The script builds `target/release/econlab-experiment` if it is missing; rebuild it first after an engine change.
+- To update after an intended change: `node tools/docking/lengnick/fingerprint.ts <months> --update`, for 120 and for 7000, and commit `fingerprint.txt` with the reason. The script always runs `cargo build --release --locked -p econlab-experiment` first, so a stale binary cannot give an old hash.
 
 ## Deviations
 
@@ -30,13 +30,16 @@ Units: `d_old` is in hundredths of a milli-good (what `adaptive_expectations` wr
 - Experiment files (protocol 6.2, 7.1-7.9): the runs are `main` and `ic2` 7,000 months (1,000 burn-in and 6,000 measured), `p7h` 1,600, `p8` and `sens-*` 2,000, all with a row every 21 days. Burn-in is cut in the analysis, not in the file. `p8` is the base scenario plus three sweeps (kappa 6, theta 5, k 5 values: 17 configurations). A `sens-*` file has one scenario, its change.
 - `inventory_pricing.one_vacancy` is not set in IC-1 or IC-2 (protocol 4 N1: unfilled vacancies carry over, fn 18 one new decision a month). `sens-S5` sets it true.
 - Demand (protocol 2.2, A2, p.107): `adaptive_expectations` runs at the month's start (information phase, before `inventory_pricing`) and adds each day's asks in `settlement` (`add_phase`), after that day's market, so d_old is the sum over all 21 days of last month. Month 1's decision uses IC-1's d_old of 600 goods, as there is no earlier month. Firm size (protocol 7.4, C5, p.112) reads `requested_sum` at the month-end row, in milli-goods: it holds the whole month until the next month's first tick resets it.
-- Unsatisfied demand (protocol 4 N7, 7.1c): the series are `planned` (plan in 65,536 sub-units per good) and `sales_goods` (milli-goods). Unsatisfied = 1 - sales_goods x 65,536 / planned, and it counts what the 95% stop leaves unbought. Both are month totals from the runner, not the ratio.
+- Unsatisfied demand (protocol 4 N7, 7.1c): the series are `planned` (plan in 65,536 sub-units per milli-good) and `sales_goods` (milli-goods). Unsatisfied = 1 - sales_goods x 65,536 / planned, and it counts what the 95% stop leaves unbought. Both are month totals from the runner, not the ratio.
 - Missing, protocol 7.6 and 7.7 (p6, p7c, A12, p.113): a helicopter drop in proportion to balances needs `issued_money` with `scale_ppm` and `once`, which conflicts with `fixed_money` (listed in IC-1, pinned by the table test) and needs an issuer entity. An override cannot swap a module or add an entity, so `p6` and `p7c` have no file.
 - Missing, protocol 7.9 S1 (A2): d_old from sales only needs a per-firm property of the units sold; `planned_shopping` writes only `requested` (asks) and `shortfall`, so no `observed` override can express it. No `sens-S1` file.
 - Missing, protocol 7.9 S8 (N5): weight employees + 1 needs a firm property that holds employees + 1; no module keeps one. No `sens-S8` file.
+- IC-2 firms copy IC-1's money of 60 units, stock of 360 goods and d_old of 600 goods while employing 9 workers (protocol 6.1 is silent on them; ticket 80 must copy this).
 
 ## Timing
 
 Measured 2026-12-27 on Apple Silicon (M-series, release build, one core, nothing else running): `main/0` at full length (1,000 + 6,000 months, 147,000 days) took 987 s of wall time, 0.141 s a month. The 120-month check takes about 17.5 s.
 
 Ticket 81's design (protocol §7.11, about 3.7 million months, plus about 50,000 more for P6 run from tick 0) at that rate is about 530,000 s: roughly 147 core-hours, or 6.1 days run one at a time on this machine. P1–P5 alone (700,000 months) are about 27 hours. The runs are independent per seed, so they spread over cores; the economist recommends a profiling ticket and running off this machine before trimming any part of the design.
+
+Caveats: P7 (protocol 7.7) assumes ticket 84's checkpoint branching; without it every continuation reruns its history, about 16 million more months. Low-theta and low-k P8 runs (protocol 7.8) may cost more per month than the baseline measured here.
