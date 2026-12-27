@@ -87,7 +87,7 @@ export function ic1() {
     modules: modules(),
     absent: ABSENT,
     entity_types: [
-      { name: "household", version: 1, properties: [...["money", "reservation_wage", "income", "hours", "worked", "plan", "unpriced", "mean", "fallbacks"].map((n) => whole(n)), whole("wage", 1), flag("jobless"), reference("employer"), reference("employer_start")] },
+      { name: "household", version: 1, properties: [...["money", "reservation_wage", "income", "worked", "plan", "unpriced", "mean", "fallbacks"].map((n) => whole(n)), whole("wage", 1), whole("hours", 1), flag("jobless"), reference("employer"), reference("employer_start")] },
       { name: "firm", version: 1, properties: [...["money", "price_start", "d_old", "d_carry", "employees", "vacancies", "vacancies_start", "target", "requested", "requested_sum", "full_periods"].map((n) => whole(n)), whole("wage", 1), whole("price", 1), reference("marked")] },
       { name: "link", version: 1, properties: [reference("buyer"), reference("seller"), whole("shortfall"), whole("shortfall_sum")] },
     ],

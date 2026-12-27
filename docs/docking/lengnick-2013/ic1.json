@@ -806,21 +806,6 @@
           "mutable": true
         },
         {
-          "name": "hours",
-          "value_type": {
-            "Integer": {
-              "min": 0,
-              "max": null
-            }
-          },
-          "optional": false,
-          "default": {
-            "Integer": 0
-          },
-          "unit": null,
-          "mutable": true
-        },
-        {
           "name": "worked",
           "value_type": {
             "Integer": {
@@ -897,6 +882,21 @@
         },
         {
           "name": "wage",
+          "value_type": {
+            "Integer": {
+              "min": 1,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 1
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "hours",
           "value_type": {
             "Integer": {
               "min": 1,
