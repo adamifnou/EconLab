@@ -31,4 +31,6 @@ Give `mean_price` an optional `phase` parameter (`information` or `planning`, de
 
 ## Progress
 
+- [x] `mean_price` takes an optional `phase`, `information` (default) or `planning`; any other value refuses install.
+
 ## Comments

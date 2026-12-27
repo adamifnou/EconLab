@@ -26,15 +26,16 @@ pub(crate) fn module() -> Module {
             text_parameter("every"),
             optional_text_parameter("at"),
             optional_text_parameter("link"),
+            optional_text_parameter("phase"),
         ],
         description: Description {
-            inputs: "The names of the agent and seller types, the seller property `price`, the agent property `mean`, the period `every`, and optionally `at` (`start` or `end`, default `end`) and `link`, a link type with Reference properties `buyer` and `seller`.".to_string(),
+            inputs: "The names of the agent and seller types, the seller property `price`, the agent property `mean`, the period `every`, and optionally `at` (`start` or `end`, default `end`) `phase` (`information` or `planning`, default `information`) and `link`, a link type with Reference properties `buyer` and `seller`.".to_string(),
             outputs: "Each active agent's `mean`, set once each period.".to_string(),
             constraints: "The price must be a whole number from 0 and the mean a mutable whole number from 0 with no maximum. The mean is a whole number of the price's unit.".to_string(),
             information: "Without `link`, full information: every agent sees the price of every active seller. With `link`, an agent sees only the active sellers that a living link with it as `buyer` names as `seller`.".to_string(),
             randomness: "Uses no random streams.".to_string(),
-            failure: "Refuses to install if a type or property (including the `link` type's `buyer` and `seller`) is missing or invalid, `every` is omitted or not a unit or period of the calendar, or `at` is not valid. Stops the run with an error if an amount overflows.".to_string(),
-            rule: "Each period, over all active sellers (with `link`, over each agent's known active sellers), the mean is the sum of their prices divided by their number, rounded to the nearest whole unit with ties going to the even number. Every active agent takes its mean. With no such sellers an agent keeps its value.".to_string(),
+            failure: "Refuses to install if a type or property (including the `link` type's `buyer` and `seller`) is missing or invalid, `every` is omitted or not a unit or period of the calendar, `at` is not valid, or `phase` is not `information` or `planning`. Stops the run with an error if an amount overflows.".to_string(),
+            rule: "Each period, over all active sellers (with `link`, over each agent's known active sellers), the mean is the sum of their prices divided by their number, rounded to the nearest whole unit with ties going to the even number. Every active agent takes its mean. With `phase` = `planning` it runs in the planning phase, after this month's prices and search, so the mean is not one period stale. With no such sellers an agent keeps its value.".to_string(),
             source: "Lengnick, M. (2013), \"Agent-based macroeconomics: A baseline model\", Journal of Economic Behavior & Organization 86, p.108, eq 11 (the mean over the household's known sellers, with `link`); the full-information mode and the whole-number round-half-to-even rounding, in both modes, are EconLab design.".to_string(),
             concepts: vec![
                 (Concept::Interaction, "Every agent's information comes from the sellers: all of them, or with `link` the ones it knows.".to_string()),
@@ -49,6 +50,13 @@ pub(crate) fn module() -> Module {
             let (agent, seller) = (text(setup, "agent")?, text(setup, "seller")?);
             let (price, mean) = (text(setup, "price")?, text(setup, "mean")?);
             let link = optional_text(setup, "link");
+            let phase = match optional_text(setup, "phase").as_deref() {
+                None | Some("information") => "information",
+                Some("planning") => "planning",
+                Some(other) => {
+                    return Err(format!("phase must be information or planning, not {other:?}").into());
+                }
+            };
             let world = setup.world();
             if let Some(link) = &link {
                 check::reference(world, link, "buyer")?;
@@ -62,7 +70,7 @@ pub(crate) fn module() -> Module {
                 .ok_or_else(|| format!("{every} is not a unit or period of the calendar"))?;
             setup.add_process(Process {
                 name: "mean_price".to_string(),
-                phase: "information".to_string(),
+                phase: phase.to_string(),
                 every,
                 offset,
                 run: Box::new(move |tick| {
