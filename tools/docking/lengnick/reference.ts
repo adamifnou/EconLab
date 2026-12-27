@@ -515,14 +515,23 @@ const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
 // A10: firms decide (release, wage, hire or fire, price), households search
 // (sellers, then work) and plan, 21 days of buying then production, then the
 // end of month. Burn-in months run but are not recorded.
+export type Stage = "decided" | "searched" | "ended";
+
+// Test seams: `world` replaces the initial world (cloned, never mutated) and
+// `hook` sees the live world after the firms' decisions, after household search
+// and planning, and after the end of month (burn-in months included).
 export function simulate(opts: {
   start: "ic1" | "ic2";
   seed: number;
   burnIn: number;
   months: number;
   params?: Partial<Params>;
+  world?: World;
+  hook?: (w: World, month: number, stage: Stage) => void;
 }): MonthRecord[] {
-  const w = initialWorld({ start: opts.start, seed: opts.seed, params: opts.params });
+  const w = opts.world
+    ? structuredClone(opts.world)
+    : initialWorld({ start: opts.start, seed: opts.seed, params: opts.params });
   const rng = makeRng(opts.seed, "run");
   const memory = w.firms.map(() => ({ vacancyLastMonth: false, fullMonths: 0 }));
   const records: MonthRecord[] = [];
@@ -545,10 +554,12 @@ export function simulate(opts: {
     });
     const openVacancies = sum(w.firms.map(vacancies));
     const unemployedStart = w.households.filter((h) => h.employer < 0).length;
+    opts.hook?.(w, month, "decided");
 
     sellerSearch(w, rng, search);
     jobSearchAll(w, rng);
     planMonth(w, rng);
+    opts.hook?.(w, month, "searched");
     for (let day = 0; day < DAYS; day++) {
       buyDay(w, day, rng);
       produce(w);
@@ -560,6 +571,7 @@ export function simulate(opts: {
       memory[i] = { vacancyLastMonth: m.vacancyLastMonth, fullMonths: m.fullMonths };
     });
 
+    opts.hook?.(w, month, "ended");
     if (month < opts.burnIn) continue;
     const planned = sum(w.households.map((h) => h.planned));
     const bought = sum(w.households.map((h) => h.bought));
