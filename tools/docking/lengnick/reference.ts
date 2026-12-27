@@ -531,14 +531,17 @@ const DAYS = 21;
 
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
 
+export type Stage = "decided" | "searched" | "ended";
+
 // A10: firms decide (release, wage, hire or fire, price), households search
 // (sellers, then work) and plan, 21 days of buying then production, then the
 // end of month. Burn-in months run but are not recorded.
-export type Stage = "decided" | "searched" | "ended";
-
-// Test seams: `world` replaces the initial world (cloned, never mutated) and
-// `hook` sees the live world after the firms' decisions, after household search
-// and planning, and after the end of month (burn-in months included).
+//
+// Test seams: `world` replaces the initial world (cloned, never mutated); when
+// given, `start` and the H, F and links of `params` are not used, since the
+// world fixes them (the other params still apply). `hook` sees the live world
+// after the firms' decisions, after household search and planning, and after
+// the end of month (burn-in months included).
 export function simulate(opts: {
   start: "ic1" | "ic2";
   seed: number;
