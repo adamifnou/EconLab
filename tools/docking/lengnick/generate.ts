@@ -1,7 +1,7 @@
 // Writes the Lengnick (2013) engine inputs in docs/docking/lengnick-2013/ (protocol section 6.1).
 // Run: node tools/docking/lengnick/generate.ts
 
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const UNIT = 1_000_000_000; // money: nanos
@@ -60,7 +60,7 @@ function modules() {
     mod("snapshot", [["type", str("firm")], ["from", str("price")], ["to", str("price_start")], ["every", month], ["at", start]]),
     mod("inventory_pricing", [
       ["worker", str("household")], ["firm", str("firm")], ["good", str("good")], ["demand", str("d_old")], ["every", month], ["at", start],
-      ["target", str("target")], ["marked", str("marked")], ["one_vacancy", { Boolean: true }],
+      ["target", str("target")], ["marked", str("marked")],
       ["lower_band_ppm", int(2_500)], ["upper_band_ppm", int(10_000)], ["lower_bound_ppm", int(1_025_000)], ["upper_bound_ppm", int(1_150_000)],
       ["raise_ppm", int(20_000)], ["cut_ppm", int(20_000)], ["adopt_ppm", int(750_000)], ["output", int(21 * 3 * GOOD)],
     ]),
@@ -170,8 +170,100 @@ export function ic2() {
   return manifest("lengnick 2013 ic2", firms, households);
 }
 
+/** SipHash-2-4 of the text's UTF-8 bytes under the key (0, 0): the kernel's `hash_text` (ADR 0004). */
+export function hashText(text: string): bigint {
+  const M = (1n << 64n) - 1n;
+  const rotl = (x: bigint, b: bigint) => ((x << b) | (x >> (64n - b))) & M;
+  const v = [0x736f6d6570736575n, 0x646f72616e646f6dn, 0x6c7967656e657261n, 0x7465646279746573n];
+  const round = () => {
+    v[0] = (v[0] + v[1]) & M; v[1] = rotl(v[1], 13n) ^ v[0]; v[0] = rotl(v[0], 32n);
+    v[2] = (v[2] + v[3]) & M; v[3] = rotl(v[3], 16n) ^ v[2];
+    v[0] = (v[0] + v[3]) & M; v[3] = rotl(v[3], 21n) ^ v[0];
+    v[2] = (v[2] + v[1]) & M; v[1] = rotl(v[1], 17n) ^ v[2]; v[2] = rotl(v[2], 32n);
+  };
+  const bytes = new TextEncoder().encode(text);
+  const word = (from: number, to: number) => {
+    let m = 0n;
+    for (let i = to - 1; i >= from; i--) m = (m << 8n) | BigInt(bytes[i]);
+    return m;
+  };
+  const whole = bytes.length - (bytes.length % 8);
+  for (let i = 0; i < whole; i += 8) {
+    const m = word(i, i + 8);
+    v[3] ^= m; round(); round(); v[0] ^= m;
+  }
+  const last = word(whole, bytes.length) | (BigInt(bytes.length & 0xff) << 56n);
+  v[3] ^= last; round(); round(); v[0] ^= last;
+  v[2] ^= 0xffn;
+  round(); round(); round(); round();
+  return v[0] ^ v[1] ^ v[2] ^ v[3];
+}
+
+const yes = { Boolean: true };
+const override = (module: string, parameter: string, value: unknown) => ({ module, parameter, value });
+
+/**
+ * Ticket 67's series as runner metrics (its Decision 4), monthly. Firm size by demand (C5) reads `d_old`:
+ * `adaptive_expectations` resets `requested_sum` on the month's last tick, so at the row it is 0, while
+ * `d_old` has just taken the month's total (speed 100%, in hundredths; skewness does not depend on the scale).
+ */
+function metrics() {
+  const own = (entity_type: string, property: string) => ({ entity_type, property });
+  return [
+    { name: "unemployed_start", count: "household", where: { property: "employer_start", null: true } },
+    { name: "unemployed_end", count: "household", where: { property: "employer", null: true } },
+    { name: "vacancies", total: { ...own("firm", "vacancies_start"), over: "end" } },
+    { name: "price_index", distribution: own("firm", "price") },
+    { name: "sales_money", flow: { change: "increase", property: "money", entity_type: "firm" } },
+    { name: "sales_goods", flow: { change: "transferred", resource: "good", entity_type: "household" } },
+    { name: "firm_size", values: own("firm", "d_old") },
+    { name: "price_changed", count: "firm", where: { property: "price", differs_from: "price_start" } },
+    { name: "firms", count: "firm" },
+    { name: "planned", total: { ...own("household", "plan"), over: "end" } },
+  ];
+}
+
+/** One experiment file of protocol 6.2: `runs` seeds hash_text("lengnick-2013/<label>/<i>"), `months` of 21 days. */
+function experiment(label: string, initial: string, runs: number, months: number, scenarios: { name: string; overrides: unknown[] }[], sweeps: unknown[] = []) {
+  const seeds = Array.from({ length: runs }, (_, i) => `@@${hashText(`lengnick-2013/${label}/${i}`)}@@`);
+  return { manifest: `../${initial}`, days: months * 21, every: 21, seeds, baseline: scenarios[0].name, scenarios, sweeps, metrics: metrics(), events: [] };
+}
+
+/**
+ * The experiment files that can be built from overrides of ic1 and ic2. Missing, for want of an engine
+ * feature: p6 and p7c (a proportional helicopter drop), sens-S1 (a sales property) and sens-S8 (employees + 1).
+ */
+export function experiments() {
+  const base = [{ name: "base", overrides: [] }];
+  const sens = (label: string, overrides: unknown[], initial = "ic1.json") => [label, experiment(label, initial, 20, 2_000, [{ name: label, overrides }])] as const;
+  const sweep = (name: string, module: string, parameter: string, values: number[]) => ({ name, module, parameter, values: values.map(int) });
+  return Object.fromEntries([
+    ["main", experiment("main", "ic1.json", 100, 7_000, base)],
+    ["ic2", experiment("ic2", "ic2.json", 20, 7_000, base)],
+    ["p7h", experiment("p7h", "ic1.json", 20, 1_600, base)],
+    ["p8", experiment("p8", "ic1.json", 50, 2_000, base, [
+      sweep("kappa", "reservation_wage", "cut_pct", [0, 5, 15, 20, 30, 50]),
+      sweep("theta", "inventory_pricing", "adopt_ppm", [100_000, 200_000, 300_000, 500_000, 1_000_000]),
+      sweep("k", "planned_shopping", "known", [3, 4, 5, 6, 10]),
+    ])],
+    sens("sens-S2", [], "ic2.json"),
+    sens("sens-S3", []),
+    sens("sens-S4", [override("employment", "cut", str("period"))]),
+    sens("sens-S5", [override("inventory_pricing", "one_vacancy", yes)]),
+    sens("sens-S6", [override("vacancy_wage", "reset", yes)]),
+    sens("sens-S7", [override("planned_shopping", "replacement", yes)]),
+    sens("sens-S9", [override("planned_shopping", "known", int(10)), override("planned_shopping", "visits", int(10))]),
+    sens("sens-S10", [override("planned_shopping", "uniform_replacement", yes)]),
+  ]);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = fileURLToPath(new URL("../../../docs/docking/lengnick-2013/", import.meta.url));
   writeFileSync(`${dir}ic1.json`, JSON.stringify(ic1(), null, 2) + "\n");
   writeFileSync(`${dir}ic2.json`, JSON.stringify(ic2(), null, 2) + "\n");
+  mkdirSync(`${dir}experiments`, { recursive: true });
+  for (const [label, file] of Object.entries(experiments())) {
+    // Seeds are 64-bit, beyond a JS number: written as marked text, then as bare digits.
+    writeFileSync(`${dir}experiments/${label}.json`, JSON.stringify(file, null, 2).replace(/"@@(\d+)@@"/g, "$1") + "\n");
+  }
 }

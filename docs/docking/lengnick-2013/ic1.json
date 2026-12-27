@@ -225,12 +225,6 @@
           }
         ],
         [
-          "one_vacancy",
-          {
-            "Boolean": true
-          }
-        ],
-        [
           "lower_band_ppm",
           {
             "Integer": 2500
