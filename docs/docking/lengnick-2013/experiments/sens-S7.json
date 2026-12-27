@@ -35,6 +35,13 @@
           "value": {
             "Boolean": true
           }
+        },
+        {
+          "module": "job_search",
+          "parameter": "replacement",
+          "value": {
+            "Boolean": true
+          }
         }
       ]
     }

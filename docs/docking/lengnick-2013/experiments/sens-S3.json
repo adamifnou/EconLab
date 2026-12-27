@@ -106,6 +106,14 @@
         "property": "plan",
         "over": "end"
       }
+    },
+    {
+      "name": "vacancies_end",
+      "total": {
+        "entity_type": "firm",
+        "property": "vacancies",
+        "over": "end"
+      }
     }
   ],
   "events": []

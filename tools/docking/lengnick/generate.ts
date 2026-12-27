@@ -146,7 +146,7 @@ function drawer(text: string) {
   let hash = 0xcbf29ce484222325n;
   for (const byte of new TextEncoder().encode(text)) hash = ((hash ^ BigInt(byte)) * 0x100000001b3n) & M;
   let state = hash;
-  /** Uniform whole number from low to high, both included (modulo bias below 2^-40). */
+  /** Uniform whole number from low to high, both included (modulo bias at worst about 2^-27.5, for the money draw). */
   return (low: number, high: number) => {
     state = (state + 0x9e3779b97f4a7c15n) & M;
     let z = state;
@@ -239,9 +239,9 @@ function metrics() {
 }
 
 /** One experiment file of protocol 6.2: `runs` seeds hash_text("lengnick-2013/<label>/<i>"), `months` of 21 days. */
-function experiment(label: string, initial: string, runs: number, months: number, scenarios: { name: string; overrides: unknown[] }[], sweeps: unknown[] = []) {
+function experiment(label: string, initial: string, runs: number, months: number, scenarios: { name: string; overrides: unknown[] }[], sweeps: unknown[] = [], extra: unknown[] = []) {
   const seeds = Array.from({ length: runs }, (_, i) => `@@${hashText(`lengnick-2013/${label}/${i}`)}@@`);
-  return { manifest: `../${initial}`, days: months * 21, every: 21, seeds, baseline: scenarios[0].name, scenarios, sweeps, metrics: metrics(), events: [] };
+  return { manifest: `../${initial}`, days: months * 21, every: 21, seeds, baseline: scenarios[0].name, scenarios, sweeps, metrics: [...metrics(), ...extra], events: [] };
 }
 
 /**
@@ -250,7 +250,7 @@ function experiment(label: string, initial: string, runs: number, months: number
  */
 export function experiments() {
   const base = [{ name: "base", overrides: [] }];
-  const sens = (label: string, overrides: unknown[], initial = "ic1.json") => [label, experiment(label, initial, 20, 2_000, [{ name: label, overrides }])] as const;
+  const sens = (label: string, overrides: unknown[], initial = "ic1.json", extra: unknown[] = []) => [label, experiment(label, initial, 20, 2_000, [{ name: label, overrides }], [], extra)] as const;
   const sweep = (name: string, module: string, parameter: string, values: number[]) => ({ name, module, parameter, values: values.map(int) });
   return Object.fromEntries([
     ["main", experiment("main", "ic1.json", 100, 7_000, base)],
@@ -262,11 +262,12 @@ export function experiments() {
       sweep("k", "planned_shopping", "known", [3, 4, 5, 6, 10]),
     ])],
     sens("sens-S2", [], "ic2.json"),
-    sens("sens-S3", []),
+    // S3 (A7): V and U both at month end, so this label also records V at the end of the month.
+    sens("sens-S3", [], "ic1.json", [{ name: "vacancies_end", total: { entity_type: "firm", property: "vacancies", over: "end" } }]),
     sens("sens-S4", [override("employment", "cut", str("period"))]),
     sens("sens-S5", [override("inventory_pricing", "one_vacancy", yes)]),
     sens("sens-S6", [override("vacancy_wage", "reset", yes)]),
-    sens("sens-S7", [override("planned_shopping", "replacement", yes)]),
+    sens("sens-S7", [override("planned_shopping", "replacement", yes), override("job_search", "replacement", yes)]),
     sens("sens-S9", [override("planned_shopping", "known", int(10)), override("planned_shopping", "visits", int(10))]),
     sens("sens-S10", [override("planned_shopping", "uniform_replacement", yes)]),
   ]);
