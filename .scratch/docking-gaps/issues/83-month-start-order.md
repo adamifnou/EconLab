@@ -1,6 +1,6 @@
 # 83: Order within a month: plan after this month's prices and search
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 82
 **SRS:** 7.3, 9.2
@@ -36,3 +36,5 @@ Give `mean_price` an optional `phase` parameter (`information` or `planning`, de
 - [x] Random-draw property: each household's `mean` is the mean of its linked sellers' prices after the real `inventory_pricing` draws, seeds 1–6 (passed at once; fails with `information`).
 
 ## Comments
+
+- Economist review (2026-12-27), outside this ticket: the kernel runs `production` before `allocation`, while Lengnick's day is goods market, then production. End-of-day stock is the same, but buyers here can buy today's output today, so rationing and the shortfall-driven seller switch happen less often than in Lengnick. The order test pins the kernel's order. Candidate docking gap.
