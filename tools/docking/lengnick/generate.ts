@@ -55,7 +55,7 @@ function modules() {
   return [
     mod("fixed_money", [["property", str("money")]]),
     mod("recipe", [["producer", str("firm")], ["labour", str("labour")], ["good", str("good")], ["labour_per_batch", int(1)], ["good_per_batch", int(3 * GOOD)]]),
-    mod("adaptive_expectations", [["agent", str("firm")], ["observed", str("requested")], ["expected", str("d_old")], ["carry", str("d_carry")], ["speed", int(100)], ["every", month], ["sum", str("requested_sum")]]),
+    mod("adaptive_expectations", [["agent", str("firm")], ["observed", str("requested")], ["expected", str("d_old")], ["carry", str("d_carry")], ["speed", int(100)], ["every", month], ["at", start], ["sum", str("requested_sum")], ["add_phase", str("settlement")]]),
     mod("vacancy_wage", [["firm", str("firm")], ["every", month], ["at", start], ["delta_ppm", int(19_000)], ["gamma", int(24)]]),
     mod("snapshot", [["type", str("firm")], ["from", str("price")], ["to", str("price_start")], ["every", month], ["at", start]]),
     mod("inventory_pricing", [
@@ -203,9 +203,9 @@ const yes = { Boolean: true };
 const override = (module: string, parameter: string, value: unknown) => ({ module, parameter, value });
 
 /**
- * Ticket 67's series as runner metrics (its Decision 4), monthly. Firm size by demand (C5) reads `d_old`:
- * `adaptive_expectations` resets `requested_sum` on the month's last tick, so at the row it is 0, while
- * `d_old` has just taken the month's total (speed 100%, in hundredths; skewness does not depend on the scale).
+ * Ticket 67's series as runner metrics (its Decision 4), monthly. Firm size by demand (C5) reads `requested_sum`:
+ * the day's asks are added in settlement, and the update that resets the sum runs on the next month's first
+ * tick (information), so at the month-end row the sum holds all 21 days.
  */
 function metrics() {
   const own = (entity_type: string, property: string) => ({ entity_type, property });
@@ -216,7 +216,7 @@ function metrics() {
     { name: "price_index", distribution: own("firm", "price") },
     { name: "sales_money", flow: { change: "increase", property: "money", entity_type: "firm" } },
     { name: "sales_goods", flow: { change: "transferred", resource: "good", entity_type: "household" } },
-    { name: "firm_size", values: own("firm", "d_old") },
+    { name: "firm_size", values: own("firm", "requested_sum") },
     { name: "price_changed", count: "firm", where: { property: "price", differs_from: "price_start" } },
     { name: "firms", count: "firm" },
     { name: "planned", total: { ...own("household", "plan"), over: "end" } },

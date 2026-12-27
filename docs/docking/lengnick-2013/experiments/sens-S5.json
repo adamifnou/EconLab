@@ -92,7 +92,7 @@
       "name": "firm_size",
       "values": {
         "entity_type": "firm",
-        "property": "d_old"
+        "property": "requested_sum"
       }
     },
     {
