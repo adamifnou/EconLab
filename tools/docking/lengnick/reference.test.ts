@@ -2,6 +2,8 @@
 // docs/docking/lengnick-2013.md alone. Money is in nanos, goods in milli-goods.
 import { describe, expect, it } from "vitest";
 import {
+  buyDay,
+  dailyAmounts,
   decideHiring,
   decidePrice,
   decideWage,
@@ -9,7 +11,11 @@ import {
   jobSearch,
   jobSearchAll,
   makeRng,
+  meanPrice,
   pickWeighted,
+  planMonth,
+  plannedConsumption,
+  produce,
   priceSearch,
   quantitySearch,
   randomOrder,
@@ -978,5 +984,261 @@ describe("household job search (section 2.2, A3, N4)", () => {
       expect(listed.length).toBeGreaterThanOrEqual(before);
       for (const f of a.firms) expect(f.workers.length).toBeLessThanOrEqual(f.target);
     });
+  });
+});
+
+describe("consumption plan (eqs 11-12, 8.2, 8.3, 8.7)", () => {
+  const Q16 = 65536;
+
+  it("rounds the mean seller price to nearest, ties to even", () => {
+    expect(meanPrice([1_000_000, 1_000_000, 1_000_000])).toBe(1_000_000);
+    expect(meanPrice([1, 2])).toBe(2); // 1.5 -> 2
+    expect(meanPrice([2, 3])).toBe(2); // 2.5 -> 2
+    expect(meanPrice([1, 1, 2])).toBe(1); // 1.33
+    expect(meanPrice([1, 2, 2])).toBe(2); // 1.67
+    expect(meanPrice([3, 4])).toBe(4); // 3.5 -> 4
+    expect(meanPrice([5])).toBe(5);
+  });
+
+  it("plans everything it can afford when it holds under one good (z < 1)", () => {
+    // 500 milli-goods = 0.5 good at 1e6 nanos per milli-good
+    expect(plannedConsumption(500_000_000, 1_000_000)).toBe(500 * Q16);
+    expect(plannedConsumption(0, 1_000_000)).toBe(0);
+  });
+
+  it("plans z^0.9 goods otherwise, in Q16 milli-goods, within 1e-9 plus one unit of powf", () => {
+    const check = (money: number, price: number) => {
+      const goods = money / price / 1000;
+      const expected = Math.pow(goods, 0.9) * 1000 * Q16;
+      const got = plannedConsumption(money, price);
+      expect(Math.abs(got - expected)).toBeLessThanOrEqual(1e-9 * expected + 1);
+    };
+    check(100 * UNIT, 1_000_000); // z = 100 goods, c = 63.0957
+    check(1000 * UNIT, 1_000_000);
+    check(87_654_321_012, 1_234_567);
+    check(1_000_000_000, 1_000_000); // z = 1 good exactly
+    for (let e = 0; e <= 20; e += 0.5) check(Math.round(2 ** e * 1000 * 1_000_000), 1_000_000);
+  });
+
+  it("returns an error outside the domain, above 2^20 goods", () => {
+    expect(() => plannedConsumption(2 ** 21 * 1000 * 1_000_000, 1_000_000)).toThrow();
+  });
+
+  it("splits c over 21 days by cumulative rounding with one phase draw u (8.3)", () => {
+    const top = 21 * Q16 - 1;
+    const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+    // 10 milli-goods exactly: always 10 in total, never more than 1 a day
+    for (const u of [0, 12345, top]) {
+      const a = dailyAmounts(10 * Q16, u);
+      expect(a).toHaveLength(21);
+      expect(sum(a)).toBe(10);
+      expect(a.every((x) => x === 0 || x === 1)).toBe(true);
+    }
+    // 10.5 milli-goods: 10 for a low phase, 11 for a high one
+    expect(sum(dailyAmounts(10 * Q16 + Q16 / 2, 0))).toBe(10);
+    expect(sum(dailyAmounts(10 * Q16 + Q16 / 2, top))).toBe(11);
+    expect(dailyAmounts(21 * Q16, 777)).toEqual(Array(21).fill(1));
+    expect(dailyAmounts(0, 5)).toEqual(Array(21).fill(0));
+  });
+
+  describe("planMonth", () => {
+    const one = (money: number, prices: number[]): World => ({
+      households: [{ money, omega: 0, employer: -1, sellers: prices.map((_, i) => i), shortfalls: { 3: 5 }, plan: [], planned: 0, bought: 9 }],
+      firms: prices.map((price) => ({
+        money: 0, inventory: 0, price, wage: UNIT, dOld: 0, workers: [], target: 0, fireMarked: -1, demand: 0, sales: 0,
+      })),
+    });
+
+    it("plans from money and the mean seller price: 21 daily amounts that sum to planned, with unbiased rounding", () => {
+      let high = 0;
+      const n = 2000;
+      for (let seed = 0; seed < n; seed++) {
+        const w = one(100 * UNIT, [1_000_000, 1_000_000]);
+        planMonth(w, makeRng(seed));
+        const h = w.households[0];
+        expect(h.plan).toHaveLength(21);
+        expect(h.plan.reduce((a, b) => a + b, 0)).toBe(h.planned);
+        expect([63095, 63096]).toContain(h.planned); // c = 63095.7344 milli-goods
+        if (h.planned === 63096) high++;
+        expect(h.bought).toBe(0);
+        expect(h.shortfalls).toEqual({});
+      }
+      expect(high / n).toBeGreaterThan(0.69); // expected 0.7344
+      expect(high / n).toBeLessThan(0.78);
+    });
+
+    it("uses the rounded mean of the seller prices", () => {
+      const a = one(100 * UNIT, [900_000, 1_100_000]);
+      const b = one(100 * UNIT, [1_000_000, 1_000_000]);
+      planMonth(a, makeRng(1));
+      planMonth(b, makeRng(1));
+      expect(a.households[0].plan).toEqual(b.households[0].plan);
+    });
+
+    it("plans nothing without money", () => {
+      const w = one(0, [1_000_000]);
+      planMonth(w, makeRng(1));
+      expect(w.households[0].planned).toBe(0);
+      expect(w.households[0].plan).toEqual(Array(21).fill(0));
+    });
+  });
+
+  it("starts households and firms with empty plans, counters and sales", () => {
+    const w = initialWorld({ start: "ic1", seed: 1, params: { H: 20, F: 3 } });
+    for (const h of w.households) expect(h).toMatchObject({ plan: [], planned: 0, bought: 0 });
+    for (const f of w.firms) expect(f).toMatchObject({ demand: 0, sales: 0 });
+  });
+});
+
+describe("daily buying and production (section 2.3, A2, N7, N14)", () => {
+  const P = 1_000_000; // nanos per milli-good
+  type Buyer = { money: number; sellers: number[]; day?: number; want?: number };
+  const shop = (stocks: number[], buyers: Buyer[], price = P): World => ({
+    households: buyers.map((b) => {
+      const plan = Array(21).fill(0);
+      plan[b.day ?? 0] = b.want ?? 100;
+      return { money: b.money, omega: 0, employer: -1, sellers: b.sellers, shortfalls: {}, plan, planned: 0, bought: 0 };
+    }),
+    firms: stocks.map((inventory) => ({
+      money: 0, inventory, price, wage: UNIT, dOld: 0, workers: [], target: 0, fireMarked: -1, demand: 0, sales: 0,
+    })),
+  });
+
+  it("buys the planned amount at the price: money moves, stock falls, sales and demand are recorded", () => {
+    const w = shop([1000], [{ money: 10 * UNIT, sellers: [0] }]);
+    buyDay(w, 0, makeRng(1));
+    expect(w.households[0].money).toBe(10 * UNIT - 100 * P);
+    expect(w.firms[0]).toMatchObject({ money: 100 * P, inventory: 900, sales: 100 * P, demand: 100 });
+    expect(w.households[0]).toMatchObject({ bought: 100, shortfalls: {} });
+  });
+
+  it("reads the plan of the day asked for, and ignores a day with no plan", () => {
+    const w = shop([1000], [{ money: 10 * UNIT, sellers: [0], day: 3, want: 40 }]);
+    buyDay(w, 0, makeRng(1));
+    expect(w.households[0].bought).toBe(0);
+    expect(w.firms[0]).toMatchObject({ inventory: 1000, demand: 0, sales: 0 });
+    buyDay(w, 3, makeRng(1));
+    expect(w.households[0].bought).toBe(40);
+    expect(w.firms[0].inventory).toBe(960);
+  });
+
+  it("caps demand at what the household can afford, floor(m/p): the request is the capped amount, no shortfall", () => {
+    const w = shop([1000], [{ money: 50 * P + 999_999, sellers: [0] }]);
+    buyDay(w, 0, makeRng(1));
+    expect(w.households[0].money).toBe(999_999);
+    expect(w.households[0]).toMatchObject({ bought: 50, shortfalls: {} });
+    expect(w.firms[0]).toMatchObject({ demand: 50, sales: 50 * P, inventory: 950 });
+  });
+
+  it("sells all it has in a stock-out, never negative, recording the request and the shortfall", () => {
+    const w = shop([30], [{ money: 10 * UNIT, sellers: [0] }]);
+    buyDay(w, 0, makeRng(1));
+    expect(w.firms[0]).toMatchObject({ inventory: 0, demand: 100, sales: 30 * P });
+    expect(w.households[0]).toMatchObject({ bought: 30, shortfalls: { 0: 70 } });
+  });
+
+  it("accumulates requests and shortfalls over days", () => {
+    const w = shop([10], [{ money: 10 * UNIT, sellers: [0] }]);
+    w.households[0].plan[1] = 100;
+    buyDay(w, 0, makeRng(1));
+    buyDay(w, 1, makeRng(2));
+    expect(w.households[0]).toMatchObject({ bought: 10, shortfalls: { 0: 190 } });
+    expect(w.firms[0]).toMatchObject({ demand: 200, sales: 10 * P });
+  });
+
+  it("asks another firm for the rest, visiting sellers in random order without replacement", () => {
+    let firstZero = 0;
+    const n = 2000;
+    for (let seed = 0; seed < n; seed++) {
+      const w = shop([30, 1000], [{ money: 10 * UNIT, sellers: [0, 1] }]);
+      buyDay(w, 0, makeRng(seed));
+      expect(w.households[0].bought).toBe(100);
+      expect(w.firms[0].money + w.firms[1].money + w.households[0].money).toBe(10 * UNIT);
+      if (w.firms[0].demand > 0) {
+        firstZero++; // visited the short firm first: asked 100, got 30, then 70 at firm 1
+        expect(w.firms[0]).toMatchObject({ demand: 100, inventory: 0 });
+        expect(w.firms[1]).toMatchObject({ demand: 70, inventory: 930 });
+        expect(w.households[0].shortfalls).toEqual({ 0: 70 });
+      } else {
+        expect(w.firms[1]).toMatchObject({ demand: 100, inventory: 900 });
+      }
+    }
+    expect(firstZero / n).toBeGreaterThan(0.46);
+    expect(firstZero / n).toBeLessThan(0.54);
+  });
+
+  it("stops once 95% of the plan is met (100 bought >= 95 wanted), and not at 94%", () => {
+    for (let seed = 0; seed < 200; seed++) {
+      const w = shop([95, 1000], [{ money: 10 * UNIT, sellers: [0, 1] }]);
+      buyDay(w, 0, makeRng(seed));
+      expect(w.firms[0].demand > 0 && w.firms[1].demand > 0).toBe(false);
+    }
+    let both = 0;
+    for (let seed = 0; seed < 200; seed++) {
+      const w = shop([94, 1000], [{ money: 10 * UNIT, sellers: [0, 1] }]);
+      buyDay(w, 0, makeRng(seed));
+      expect(w.households[0].bought).toBe(100);
+      if (w.firms[0].demand > 0) {
+        both++;
+        expect(w.firms[1].demand).toBe(6);
+      }
+    }
+    expect(both).toBeGreaterThan(60);
+  });
+
+  it("asks at most n = 7 firms a day, and reads n from params", () => {
+    const w = shop(Array(10).fill(1), [{ money: 10 * UNIT, sellers: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }]);
+    buyDay(w, 0, makeRng(1));
+    expect(w.households[0].bought).toBe(7);
+    const x = shop(Array(10).fill(1), [{ money: 10 * UNIT, sellers: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }]);
+    buyDay(x, 0, makeRng(1), { n: 3 });
+    expect(x.households[0].bought).toBe(3);
+  });
+
+  it("serves households in random order: with stock for one, each wins about half the time", () => {
+    let first = 0;
+    const n = 2000;
+    for (let seed = 0; seed < n; seed++) {
+      const w = shop([100], [{ money: 10 * UNIT, sellers: [0] }, { money: 10 * UNIT, sellers: [0] }]);
+      buyDay(w, 0, makeRng(seed));
+      expect(w.households[0].bought + w.households[1].bought).toBe(100);
+      if (w.households[0].bought === 100) first++;
+    }
+    expect(first / n).toBeGreaterThan(0.46);
+    expect(first / n).toBeLessThan(0.54);
+  });
+
+  it("produces 3 goods (3000 milli-goods) per worker per day", () => {
+    const w = shop([10, 0], []);
+    w.firms[0].workers = [0, 1, 2, 3];
+    w.firms[1].workers = [];
+    produce(w);
+    expect(w.firms[0].inventory).toBe(10 + 4 * 3000);
+    expect(w.firms[1].inventory).toBe(0);
+  });
+
+  it("conserves money and goods over a whole month of days", () => {
+    const w = initialWorld({ start: "ic1", seed: 4, params: { H: 40, F: 10 } });
+    const rng = makeRng(5);
+    const money = totalMoney(w);
+    const stock0 = w.firms.reduce((a, f) => a + f.inventory, 0);
+    const staff = w.firms.reduce((a, f) => a + f.workers.length, 0);
+    const hh0 = w.households.reduce((a, h) => a + h.money, 0);
+    planMonth(w, rng);
+    for (let d = 0; d < 21; d++) {
+      buyDay(w, d, rng);
+      produce(w);
+      expect(totalMoney(w)).toBe(money);
+      for (const f of w.firms) expect(f.inventory).toBeGreaterThanOrEqual(0);
+      for (const h of w.households) expect(h.money).toBeGreaterThanOrEqual(0);
+    }
+    const bought = w.households.reduce((a, h) => a + h.bought, 0);
+    const stock1 = w.firms.reduce((a, f) => a + f.inventory, 0);
+    expect(stock1).toBe(stock0 + 21 * 3000 * staff - bought);
+    expect(bought).toBeGreaterThan(0);
+    const spent = hh0 - w.households.reduce((a, h) => a + h.money, 0);
+    expect(w.firms.reduce((a, f) => a + f.sales, 0)).toBe(spent);
+    expect(w.firms.reduce((a, f) => a + f.demand, 0)).toBeGreaterThanOrEqual(bought);
+    for (const h of w.households) expect(h.bought).toBeLessThanOrEqual(h.planned);
   });
 });
