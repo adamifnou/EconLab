@@ -51,15 +51,16 @@ pub(crate) fn module() -> Module {
             },
             optional_text_parameter("at"),
             optional_text_parameter("sum"),
+            optional_text_parameter("add_phase"),
         ],
         description: Description {
             inputs: "Each agent's observed value, current expectation, carry and speed, and optionally a sum property.".to_string(),
             outputs: "A new expectation and carry for each agent each period (each tick by default).".to_string(),
-            constraints: "Speed is a percentage from 0 to 100. `every` is a unit or period of the calendar (default day); `at` is `start`, `end` or null (the default, end). The expected and carry properties, and the sum property if given, must be mutable whole numbers from 0 with no maximum, even though carry always stays within 0 to 99. With `at` = `start` there is no update on tick 1, because no period has finished. The expectation is in hundredths of the observed unit and nothing is lost to rounding.".to_string(),
+            constraints: "Speed is a percentage from 0 to 100. `every` is a unit or period of the calendar (default day); `at` is `start`, `end` or null (the default, end); `add_phase` is a phase of the manifest (default `information`) and needs `sum` to matter. The expected and carry properties, and the sum property if given, must be mutable whole numbers from 0 with no maximum, even though carry always stays within 0 to 99. With `at` = `start` there is no update on tick 1, because no period has finished. The expectation is in hundredths of the observed unit and nothing is lost to rounding.".to_string(),
             information: "Each agent sees only the value it observed and its own earlier expectation.".to_string(),
             randomness: "It uses no random streams.".to_string(),
-            failure: "Refuses to install if the agent type, a property or the speed is missing or invalid, or `every` or `at` is not usable. Stops the run with an error if an amount or the sum overflows.".to_string(),
-            rule: "Each period an agent moves its expectation a share, its speed, of the way from its old expectation to what it observed: new = old + speed x (observed - old), with the rounding remainder kept in carry. It updates once per `every` period, on its last tick, or its first if `at` is `start`. With `sum`, each tick logs an \"add observation\" event that adds the observed value to the sum property, and the update uses the sum in place of observed, then resets it to 0; at `end` the tick's observation is added before the update, at `start` after it.".to_string(),
+            failure: "Refuses to install if the agent type, a property or the speed is missing or invalid, or `every` or `at` is not usable, or `add_phase` is not one of the manifest's phases. Stops the run with an error if an amount or the sum overflows.".to_string(),
+            rule: "Each period an agent moves its expectation a share, its speed, of the way from its old expectation to what it observed: new = old + speed x (observed - old), with the rounding remainder kept in carry. It updates once per `every` period, on its last tick, or its first if `at` is `start`. With `sum`, each tick logs an \"add observation\" event that adds the observed value to the sum property, and the update uses the sum in place of observed, then resets it to 0; at `end` the tick's observation is added before the update, at `start` after it. With `add_phase`, the daily add runs in that phase instead of `information` (so a value another module writes earlier in the tick is counted that tick); the update stays in `information` at `start`, and at `end` runs in `add_phase` right after the add.".to_string(),
             source: "Adaptive expectations, Cagan 1956 (The Monetary Dynamics of Hyperinflation) and Nerlove 1958 (Adaptive Expectations and Cobweb Phenomena).".to_string(),
             concepts: vec![
                 (Concept::Prediction, "Each agent forms an expectation of the value it observes, moved toward each new observation.".to_string()),
@@ -76,6 +77,7 @@ pub(crate) fn module() -> Module {
             let every = text(setup, "every")?;
             let offset = period_offset(setup)?;
             let sum = optional_text(setup, "sum");
+            let add_phase = optional_text(setup, "add_phase");
             let mut used = vec![&*observed, &*expected, &*carry];
             let mut mutable = vec![&*expected, &*carry];
             if let Some(sum) = &sum {
@@ -84,10 +86,13 @@ pub(crate) fn module() -> Module {
             }
             check::entity_type(setup.world(), &agent, &used, &mutable)?;
             let speed = setting(setup, "speed", &agent)?;
+            let add_in = add_phase.clone().unwrap_or_else(|| "information".to_string());
+            // At the period's end with `add_phase`, the update follows the add in that phase.
+            let update_in = if offset == 0 { add_in.clone() } else { "information".to_string() };
             let add = sum.clone().map(|sum| {
                 setup.declare_events(&["add observation"]);
                 let (agent, observed) = (agent.clone(), observed.clone());
-                daily("add", "information", move |tick| {
+                daily("add", &add_in, move |tick| {
                     let mut tx = tick.begin("add observation", None, &[], &[])?;
                     for id in active(&tx, &agent) {
                         let total = integer(&tx, id, &sum)?
@@ -100,7 +105,7 @@ pub(crate) fn module() -> Module {
             });
             let update = Process {
                 name: "update".to_string(),
-                phase: "information".to_string(),
+                phase: update_in,
                 every,
                 offset,
                 run: Box::new(move |tick| {

@@ -1238,6 +1238,7 @@ Each agent keeps an expectation of a value it observes, and moves it a share of 
 | `every` | optional: the period between updates, the calendar's unit or one of its periods. Left out it is `day`. |
 | `at` | optional: `start` for the first tick of each period, `end` for the last. Left out, or null, it is `end`. A period of one tick ignores it. With `start` there is no update on tick 1, because no period has finished. |
 | `sum` | optional: a property that adds up `observed` over the period. The update then uses the total in place of `observed` and resets it to 0. Null means no sum. |
+| `add_phase` | optional: the phase in which the daily add of `observed` to `sum` runs, one of the manifest's phases. Left out it is `information`. With `at` = `start` the update stays in `information`, before that tick's add; with `at` = `end` the update runs in `add_phase` right after that tick's add. Use it when `observed` is written later in the tick (for example in `allocation`), so the period's last day counts in the period. An unknown phase is refused. |
 
 The agent type needs these properties, all required whole numbers from 0 (`sum`, if used, is one more, mutable with no maximum):
 
