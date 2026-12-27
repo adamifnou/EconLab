@@ -1590,3 +1590,343 @@ describe("simulate (A10 order, section 7 series)", () => {
     }
   });
 });
+
+describe("simulate: the month loop, one link at a time (A10)", () => {
+  // Hand-built worlds start a run through the `world` seam; the `hook` seam shows the live
+  // world at "decided" (after the firms' decisions), "searched" (after household search and
+  // planning) and "ended" (after the end of month). Nobody ever accepts a job (omega is far
+  // above every wage) unless a test says so, and prices sit above 1.15 mc so they only move
+  // when a test lets them.
+  const W = 63 * UNIT; // mc = 1,000,000 nanos per milli-good
+  type Firm0 = { workers: number[]; inventory: number; dOld: number; price?: number; money?: number };
+  type House0 = { sellers: number[]; money?: number; omega?: number; shortfalls?: Record<number, number> };
+  const build = (firms: Firm0[], hh: House0[]): World => ({
+    households: hh.map((h, i) => ({
+      money: h.money ?? 100 * UNIT,
+      omega: h.omega ?? 10 * W,
+      employer: firms.findIndex((f) => f.workers.includes(i)),
+      sellers: h.sellers.slice(),
+      shortfalls: { ...(h.shortfalls ?? {}) },
+      plan: [],
+      planned: 0,
+      bought: 0,
+    })),
+    firms: firms.map((f) => ({
+      money: f.money ?? 10_000 * UNIT,
+      inventory: f.inventory,
+      price: f.price ?? 1_200_000,
+      wage: W,
+      dOld: f.dOld,
+      workers: f.workers,
+      target: f.workers.length,
+      fireMarked: -1,
+      demand: 0,
+      sales: 0,
+    })),
+  });
+  const HUGE = 1_000_000_000_000; // a d_old that puts every stock below the lower band
+  const both = [0, 1];
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const go = (
+    world: World,
+    months: number,
+    seed: number,
+    hook?: Parameters<typeof simulate>[0]["hook"],
+  ) => simulate({ start: "ic1", seed, burnIn: 0, months, world, hook });
+
+  // 2 firms with 2 workers each (households 0-3), 6 further households without a job.
+  const pair = (inventory: number, dOld: number, money = 100 * UNIT) =>
+    build(
+      [
+        { workers: [0, 1], inventory, dOld },
+        { workers: [2, 3], inventory, dOld },
+      ],
+      Array.from({ length: 10 }, () => ({ sellers: both, money })),
+    );
+
+  it("rolls the month's requests into d_old, not what was sold", () => {
+    // 6,000 milli-goods on day 0 and 6,000 more a day cannot meet ten households' demand
+    let demand: number[] = [];
+    let sold: number[] = [];
+    let dOld: number[] = [];
+    go(pair(6000, HUGE), 2, 1, (w, month, stage) => {
+      if (stage === "ended" && month === 0) {
+        demand = w.firms.map((f) => f.demand);
+        sold = w.firms.map((f) => f.sales / f.price);
+      }
+      if (stage === "decided" && month === 1) dOld = w.firms.map((f) => f.dOld);
+    });
+    expect(dOld).toEqual(demand);
+    expect(demand.every((d, i) => d > sold[i] && sold[i] > 0)).toBe(true);
+  });
+
+  it("decides hiring on the rolled d_old: month 1 hires on the initial one, month 2 on month 1's requests", () => {
+    // tiny households: demand is far below stock, so month 2 no longer wants workers
+    let demand: number[] = [];
+    let stock: number[] = [];
+    let endV = 0;
+    const rs = go(pair(6000, HUGE, 5 * UNIT), 2, 2, (w, month, stage) => {
+      if (stage === "ended" && month === 0) {
+        demand = w.firms.map((f) => f.demand);
+        stock = w.firms.map((f) => f.inventory);
+        endV = sum(w.firms.map((f) => Math.max(0, f.target - f.workers.length)));
+      }
+    });
+    expect(rs[0].vacancies).toBe(2); // 4 x 6000 < 1e12 in both firms
+    const hires = stock.filter((s, i) => 4 * s < demand[i]).length;
+    expect(hires).toBe(0); // on month 1's requests nobody lacks stock
+    expect(rs[1].vacancies).toBe(endV + hires); // the two open vacancies carry over, no new one
+  });
+
+  it("marks a worker for firing, pays him this month, and releases him at the start of the next", () => {
+    const w0 = build(
+      [
+        { workers: [0, 1, 2, 3], inventory: 1_000_000_000, dOld: 1000 },
+        { workers: [4, 5, 6, 7], inventory: 50_000, dOld: 100_000 },
+      ],
+      Array.from({ length: 8 }, () => ({ sellers: both })),
+    );
+    let marked = -1;
+    let employerAt1 = 0;
+    let targetAt1 = 0;
+    const rs = go(w0, 2, 3, (w, month, stage) => {
+      if (stage === "decided" && month === 0) marked = w.firms[0].fireMarked;
+      if (stage === "decided" && month === 1) {
+        employerAt1 = w.households[marked].employer;
+        targetAt1 = w.firms[0].target;
+      }
+    });
+    expect(marked).toBeGreaterThanOrEqual(0);
+    expect(rs[0]).toMatchObject({ unemployedStart: 0, unemployedEnd: 0, firmSizes: [4, 4] });
+    expect(employerAt1).toBe(-1);
+    expect(targetAt1).toBe(3);
+    expect(rs[1].unemployedStart).toBe(1);
+    expect(rs[1].firmSizes[0]).toBe(3);
+  });
+
+  it("raises the wage of a firm that ended the month with a vacancy, and only that firm's", () => {
+    const w0 = build(
+      [
+        { workers: [0, 1], inventory: 0, dOld: HUGE }, // hires, nobody takes the job
+        { workers: [2, 3], inventory: 50_000, dOld: 100_000 }, // inside the bands
+      ],
+      Array.from({ length: 4 }, () => ({ sellers: both })),
+    );
+    const wages: number[][] = [];
+    go(w0, 2, 4, (w, month, stage) => {
+      if (stage === "decided") wages[month] = w.firms.map((f) => f.wage);
+    });
+    expect(wages[0]).toEqual([W, W]);
+    expect(wages[1][0]).toBeGreaterThan(W);
+    expect(wages[1][0]).toBeLessThanOrEqual(Math.floor((W * 1_019_000) / 1_000_000));
+    expect(wages[1][1]).toBe(W);
+  });
+
+  it("counts a price that moved during the month, against its month-start value", () => {
+    // firm 0 has no stock and a price below 1.15 mc: it may raise; firm 1 sits inside the bands
+    let moved = 0;
+    let none = 0;
+    const seeds = 40;
+    for (let seed = 0; seed < seeds; seed++) {
+      const w0 = build(
+        [
+          { workers: [0, 1], inventory: 0, dOld: 100_000, price: 1_000_000 },
+          { workers: [2, 3], inventory: 50_000, dOld: 100_000, price: 1_000_000 },
+        ],
+        Array.from({ length: 4 }, () => ({ sellers: both })),
+      );
+      let end: number[] = [];
+      const [r] = go(w0, 1, seed, (w, _m, stage) => {
+        if (stage === "ended") end = w.firms.map((f) => f.price);
+      });
+      expect(r.priceChangeShare).toBe(end.filter((p) => p !== 1_000_000).length / 2);
+      if (r.priceChangeShare === 0.5) moved++;
+      else none++;
+    }
+    expect(moved + none).toBe(seeds);
+    expect(moved / seeds).toBeGreaterThan(0.55); // theta = 0.75
+    expect(moved / seeds).toBeLessThan(0.95);
+  });
+
+  it("lets last month's shortfall drive the quantity search at the start of this one", () => {
+    // 40 households, every one linked to firms 0 and 1; half carry a shortfall at firm 0.
+    // Prices are equal, so only quantity search can move a link, and it can only reach firm 2.
+    const firms: Firm0[] = [
+      { workers: [0, 1], inventory: 1000, dOld: HUGE },
+      { workers: [2, 3], inventory: 1000, dOld: HUGE },
+      { workers: [4, 5], inventory: 1000, dOld: HUGE },
+    ];
+    const w0 = build(
+      firms,
+      Array.from({ length: 40 }, (_, i) => ({ sellers: both, shortfalls: i < 20 ? { 0: 100 } : {} })),
+    );
+    let seen: number[][] = [];
+    go(w0, 1, 5, (w, _m, stage) => {
+      if (stage === "searched") seen = w.households.map((h) => h.sellers);
+    });
+    const changed = seen.map((s, i) => (s.join() === "0,1" ? -1 : i)).filter((i) => i >= 0);
+    expect(changed.length).toBeGreaterThanOrEqual(1);
+    expect(changed.length).toBeLessThanOrEqual(12); // about a quarter of 20
+    for (const i of changed) {
+      expect(i).toBeLessThan(20);
+      expect(seen[i]).toEqual([2, 1]);
+    }
+  });
+
+  it("carries the shortfalls of the month's buying into the next month's quantity search", () => {
+    const firms: Firm0[] = [
+      { workers: [0, 1], inventory: 1000, dOld: HUGE },
+      { workers: [2, 3], inventory: 5_000_000, dOld: HUGE },
+      { workers: [4, 5], inventory: 5_000_000, dOld: HUGE },
+    ];
+    const w0 = build(
+      firms,
+      Array.from({ length: 40 }, () => ({ sellers: both })),
+    );
+    let short: Record<number, number>[] = [];
+    let before: number[][] = [];
+    let after: number[][] = [];
+    let prices: number[] = [];
+    go(w0, 2, 6, (w, month, stage) => {
+      if (stage === "ended" && month === 0) {
+        short = w.households.map((h) => ({ ...h.shortfalls }));
+        before = w.households.map((h) => h.sellers.slice());
+      }
+      if (stage === "searched" && month === 1) {
+        after = w.households.map((h) => h.sellers.slice());
+        prices = w.firms.map((f) => f.price);
+      }
+    });
+    let byShortfall = 0;
+    after.forEach((s, i) => {
+      s.forEach((f, slot) => {
+        const was = before[i][slot];
+        if (f === was) return;
+        const quantity = (short[i][was] ?? 0) > 0;
+        const price = 100 * prices[f] <= 99 * prices[was];
+        expect(quantity || price).toBe(true); // nothing else moves a link
+        if (quantity) byShortfall++;
+      });
+    });
+    expect(byShortfall).toBeGreaterThanOrEqual(3);
+  });
+
+  it("hires the unemployed into the vacancies the firms just opened, in that order", () => {
+    // both firms are out of stock: each opens a vacancy; households 4-6 have no job
+    const w0 = build(
+      [
+        { workers: [0, 1], inventory: 0, dOld: HUGE },
+        { workers: [2, 3], inventory: 0, dOld: HUGE },
+      ],
+      Array.from({ length: 7 }, (_, i) => ({ sellers: both, omega: 0 })),
+    );
+    const [r] = go(w0, 1, 7);
+    expect(r).toMatchObject({ unemployedStart: 3, vacancies: 2, unemployedEnd: 1, firmSizes: [3, 3] });
+  });
+
+  it("makes goods only after the day's buying: stock of day 0 is what the firm held, nothing more", () => {
+    // 2 workers in all, empty stock, far more demand than supply, no band decisions (d_old 0)
+    const w0 = build(
+      [
+        { workers: [0], inventory: 0, dOld: 0 },
+        { workers: [1], inventory: 0, dOld: 0 },
+      ],
+      Array.from({ length: 20 }, () => ({ sellers: both })),
+    );
+    const [r] = go(w0, 1, 8);
+    expect(r.bought).toBe(20 * 3000 * 2); // days 1..20 sell the previous day's output
+    expect(sum(r.firmDemand)).toBeGreaterThan(r.bought); // unmet requests count as demand
+    expect(r.output).toBe(63_000 * 2);
+  });
+
+  it("reports the month's weighted-draw fallbacks", () => {
+    // households link to firms 0 and 1; firm 2 has no employees, so price search draws it with weight 0
+    const make = (workers2: number[]) =>
+      build(
+        [
+          { workers: [0, 1], inventory: 1000, dOld: HUGE },
+          { workers: [2, 3], inventory: 1000, dOld: HUGE },
+          { workers: workers2, inventory: 1000, dOld: HUGE },
+        ],
+        Array.from({ length: 40 + workers2.length }, () => ({ sellers: both })),
+      );
+    const [r] = go(make([]), 1, 9);
+    expect(r.fallbacks).toBeGreaterThanOrEqual(1);
+    expect(r.fallbacks).toBeLessThanOrEqual(25); // about a quarter of 40 households
+    const [c] = go(make([40, 41]), 1, 9);
+    expect(c.fallbacks).toBe(0);
+  });
+
+  it("reports each emergency wage cut with the posted wage before and after", () => {
+    // a wage of 10,000 units cannot be paid from a month of small sales; firm 1 has no workers
+    const w0 = build(
+      [
+        { workers: [0, 1, 2], inventory: 100_000, dOld: 100_000, money: 0 },
+        { workers: [], inventory: 0, dOld: 100_000, money: 0 },
+      ],
+      Array.from({ length: 6 }, () => ({ sellers: both })),
+    );
+    w0.firms[0].wage = 10_000 * UNIT;
+    const [r] = go(w0, 1, 10);
+    expect(r.salesMoney).toBeGreaterThan(0);
+    expect(r.emergencyCuts).toEqual([
+      { firm: 0, from: 10_000 * UNIT, to: Math.max(Math.floor(r.salesMoney / 3), 1) },
+    ]);
+  });
+
+  it("records what is in the world at the month's points, month after month", () => {
+    const params = { H: 100, F: 10 };
+    const starts: number[] = [];
+    const opens: number[] = [];
+    const ends: ReturnType<typeof snapshot>[] = [];
+    function snapshot(w: World) {
+      return {
+        unemployed: w.households.filter((h) => h.employer < 0).length,
+        prices: w.firms.map((f) => f.price),
+        sizes: w.firms.map((f) => f.workers.length),
+        demand: w.firms.map((f) => f.demand),
+        hhMoney: sum(w.households.map((h) => h.money)),
+        firmMoney: sum(w.firms.map((f) => f.money)),
+        planned: sum(w.households.map((h) => h.planned)),
+        bought: sum(w.households.map((h) => h.bought)),
+        sales: sum(w.firms.map((f) => f.sales)),
+      };
+    }
+    const start = initialWorld({ start: "ic2", seed: 12, params });
+    const initialPrices = start.firms.map((f) => f.price);
+    const rs = simulate({
+      start: "ic2",
+      seed: 12,
+      burnIn: 0,
+      months: 10,
+      params,
+      hook: (w, month, stage) => {
+        if (stage === "decided") {
+          starts[month] = w.households.filter((h) => h.employer < 0).length;
+          opens[month] = sum(w.firms.map((f) => Math.max(0, f.target - f.workers.length)));
+        }
+        if (stage === "ended") ends[month] = snapshot(w);
+      },
+    });
+    expect(rs).toHaveLength(10);
+    rs.forEach((r, m) => {
+      const e = ends[m];
+      const before = m === 0 ? initialPrices : ends[m - 1].prices;
+      expect(r.unemployedStart).toBe(starts[m]);
+      expect(r.vacancies).toBe(opens[m]);
+      expect(r.unemployedEnd).toBe(e.unemployed);
+      expect(r.priceIndex).toBe(sum(e.prices) / 10);
+      expect(r.firmSizes).toEqual(e.sizes);
+      expect(r.firmDemand).toEqual(e.demand);
+      expect(r.priceChangeShare).toBe(e.prices.filter((p, i) => p !== before[i]).length / 10);
+      expect(r.householdMoney).toBe(e.hhMoney);
+      expect(r.firmMoney).toBe(e.firmMoney);
+      expect(r.planned).toBe(e.planned);
+      expect(r.bought).toBe(e.bought);
+      expect(r.salesMoney).toBe(e.sales);
+      expect(r.output).toBe(63_000 * (100 - e.unemployed));
+      expect(r.unsatisfiedDemand).toBeCloseTo((e.planned - e.bought) / e.planned, 12);
+    });
+    expect(rs.some((r) => r.firmDemand.some((d) => d > 0))).toBe(true);
+  });
+});
