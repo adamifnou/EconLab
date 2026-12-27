@@ -315,3 +315,42 @@ fn ic1_runs_three_months_without_error_and_keeps_total_money() {
         "no firm's stock moved in 63 ticks"
     );
 }
+
+#[test]
+fn ic1_firm_price_and_wage_change_only_on_a_months_first_tick() {
+    // Ticket 43 acceptance: price and wage change only by the monthly rules (section 2.2, A10),
+    // never by daily repricing. A month is 21 ticks (section 2.3), so its first ticks are 0, 21, 42.
+    let mut model = Model::start(ic1(), &catalogue()).expect("ic1 starts");
+    let read = |model: &Model| -> Vec<(i64, i64)> {
+        let world = model.world();
+        let whole = |id: EntityId, name: &str| match world.property(id, name) {
+            Ok(Value::Integer(n)) => n,
+            other => panic!("{name} of {id:?}: {other:?}"),
+        };
+        world
+            .living("firm")
+            .map(|f| (whole(f, "price"), whole(f, "wage")))
+            .collect()
+    };
+    let mut before = read(&model);
+    let mut changed_at_month_start = false;
+    for tick in 0..63 {
+        let (summaries, error) = model.step_days(1);
+        assert_eq!((summaries.len(), error), (1, None), "tick {tick}");
+        let after = read(&model);
+        let prices = |v: &[(i64, i64)]| v.iter().map(|p| p.0).collect::<Vec<_>>();
+        let wages = |v: &[(i64, i64)]| v.iter().map(|p| p.1).collect::<Vec<_>>();
+        // Price: only the monthly pricing at a month's first tick. Wage: that tick's vacancy_wage,
+        // or the emergency cut when the month's wages are paid on its last tick (A8, section 2.4).
+        if tick % 21 == 0 {
+            changed_at_month_start |= after != before;
+        } else {
+            assert_eq!(prices(&after), prices(&before), "a price changed on tick {tick}");
+            if tick % 21 != 20 {
+                assert_eq!(wages(&after), wages(&before), "a wage changed on tick {tick}");
+            }
+        }
+        before = after;
+    }
+    assert!(changed_at_month_start, "no price or wage changed at any month start");
+}
