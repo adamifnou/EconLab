@@ -1885,6 +1885,37 @@ describe("simulate: the month loop, one link at a time (A10)", () => {
     ]);
   });
 
+  it("passes params.cut to the end of month: by default the posted wage survives an emergency, under lasting it falls", () => {
+    const wages = (cut?: "lasting") => {
+      const w0 = build(
+        [
+          { workers: [0, 1, 2], inventory: 100_000, dOld: 100_000, money: 0 },
+          { workers: [], inventory: 0, dOld: 100_000, money: 0 },
+        ],
+        Array.from({ length: 6 }, () => ({ sellers: both })),
+      );
+      w0.firms[0].wage = 10_000 * UNIT;
+      const seen: { month: number; searched: number; ended: number }[] = [];
+      let searched = 0;
+      const r = simulate({
+        start: "ic1",
+        seed: 10,
+        burnIn: 0,
+        months: 1,
+        world: w0,
+        params: cut ? { cut } : undefined,
+        hook: (w, month, stage) => {
+          if (stage === "searched") searched = w.firms[0].wage;
+          if (stage === "ended") seen.push({ month, searched, ended: w.firms[0].wage });
+        },
+      });
+      expect(r[0].emergencyCuts).not.toEqual([]);
+      return seen;
+    };
+    for (const s of wages()) expect(s.ended).toBe(s.searched);
+    expect(wages("lasting").some((s) => s.ended < s.searched)).toBe(true);
+  });
+
   it("indexes prices by unit value: total sales money over total goods sold, not weighted by sales money", () => {
     // no workers, so no production; stock is sold out within the month
     const shop = (stock0: number, stock1: number) =>
