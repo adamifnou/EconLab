@@ -741,6 +741,9 @@ pub(crate) fn install(
             }
         }
     }
+    if sold_property.is_some() && sold_property == requested {
+        return Err("parameter sold names the same property as requested".into());
+    }
     let sequence = match (&link, setup.parameter("visits")) {
         (Some(_), Some(Value::Integer(visits))) => {
             let visits = usize::try_from(*visits)?;
