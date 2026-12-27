@@ -3,17 +3,14 @@
 
 use econlab_kernel::{EntityType, Property, Value, ValueType};
 use econlab_mechanisms::catalogue;
-use econlab_model::{Category, EntityGroup, Manifest, ModuleUse, Model};
+use econlab_model::{Category, EntityGroup, Manifest, Model, ModuleUse};
 
 mod common;
 use common::expectations::whole;
 use common::planned_shopping::world;
 use common::population::id;
+use common::wages::text;
 use common::{number, uses};
-
-fn text(name: &str, value: &str) -> (String, Value) {
-    (name.to_string(), Value::String(value.to_string()))
-}
 
 fn with(id: &str, parameters: Vec<(String, Value)>) -> ModuleUse {
     let mut module = uses(id);
@@ -74,15 +71,21 @@ fn mean_and_spending(phase: &str) -> [ModuleUse; 2] {
     [with("mean_price", mean), with("planned_spending", spending)]
 }
 
-/// The order Lengnick plans in, as the ticket's Goal lists it, with these `mean_price` phase and
-/// `planned_shopping` (taken from `world(true)`) as the search and the goods market.
-fn goal_order(phase: &str) -> Manifest {
+/// The order Lengnick plans in, as the ticket's Goal lists it, with `mean_price` in `planning`
+/// and `planned_shopping` (taken from `world(true)`) as the search and the goods market.
+fn goal_order() -> Manifest {
     let mut manifest = world(true);
     manifest.absent.retain(|c| *c != Category::Information);
     add_properties(
         &mut manifest,
         "firm",
-        &["demand", "target", "full_periods", "old_price", "old_vacancies"],
+        &[
+            "demand",
+            "target",
+            "full_periods",
+            "old_price",
+            "old_vacancies",
+        ],
     );
     add_properties(
         &mut manifest,
@@ -96,12 +99,20 @@ fn goal_order(phase: &str) -> Manifest {
             "unpriced",
         ],
     );
-    manifest.entity_types[1]
+    let worker = manifest
+        .entity_types
+        .iter_mut()
+        .find(|kind| kind.name == "worker")
+        .unwrap();
+    worker.properties.push(whole("speed", Some(100)));
+    let mut old_employer = worker
         .properties
-        .push(whole("speed", Some(100)));
-    let mut old_employer = manifest.entity_types[1].properties[4].clone();
+        .iter()
+        .find(|property| property.name == "employer")
+        .unwrap()
+        .clone();
     old_employer.name = "old_employer".to_string();
-    manifest.entity_types[1].properties.push(old_employer);
+    worker.properties.push(old_employer);
     let take = |manifest: &mut Manifest, id: &str| {
         let at = manifest.modules.iter().position(|m| m.id == id).unwrap();
         manifest.modules.remove(at)
@@ -167,7 +178,7 @@ fn goal_order(phase: &str) -> Manifest {
             ("sample".to_string(), Value::Integer(1)),
         ],
     );
-    let [mean, spending] = mean_and_spending(phase);
+    let [mean, spending] = mean_and_spending("planning");
     manifest.modules = vec![
         fixed,
         expectations,
@@ -186,15 +197,14 @@ fn goal_order(phase: &str) -> Manifest {
     manifest
 }
 
-fn order(manifest: Manifest) -> Vec<(String, String)> {
-    Model::start(manifest, &catalogue()).unwrap().processes()
-}
-
 /// The kernel runs phases first, so `production` (recipe) comes before `allocation` (the goods
 /// market), whatever the manifest order; the rest is the Goal's list.
 #[test]
 fn processes_are_reported_in_the_order_of_the_goals_list_with_mean_price_in_planning() {
-    let shown: Vec<String> = order(goal_order("planning"))
+    let mut model = Model::start(goal_order(), &catalogue()).unwrap();
+    assert_eq!(model.step_days(1).1, None);
+    let shown: Vec<String> = model
+        .processes()
         .into_iter()
         .map(|(phase, name)| format!("{phase}/{name}"))
         .collect();
@@ -298,14 +308,18 @@ fn run_worked_example(phase: &str) -> (i64, i64) {
 
 #[test]
 fn a_household_plans_on_the_mean_of_this_months_prices_and_its_new_seller() {
+    let near = |plan: i64, goods: f64| {
+        let expected = goods.powf(0.9) * 65_536.0;
+        (plan as f64 - expected).abs() <= expected * 1e-9 + 1.0
+    };
     let (mean, plan) = run_worked_example("planning");
     // B asks 98, so z = 9,800 / 98 = 100 goods and the plan is 100^0.9 goods at scale 65,536.
     assert_eq!(mean, 98);
-    let expected = 100f64.powf(0.9) * 65_536.0;
-    assert!(
-        (plan as f64 - expected).abs() <= expected * 1e-9 + 1.0,
-        "plan {plan}, expected {expected}"
-    );
+    assert!(near(plan, 100.0), "plan {plan}");
+    // In `information` the household plans on last month's price: mean 100, z = 98.
+    let (mean, plan) = run_worked_example("information");
+    assert_eq!(mean, 100);
+    assert!(near(plan, 98.0), "plan {plan}");
 }
 
 fn reference(name: &str) -> Property {
@@ -362,12 +376,14 @@ fn priced(seed: u64, phase: &str) -> Manifest {
         }
     }
     for (name, ppm) in [("raise_ppm", 200_000), ("cut_ppm", 100_000)] {
-        common::set_parameter(&mut manifest, "inventory_pricing", name, Value::Integer(ppm));
+        common::set_parameter(
+            &mut manifest,
+            "inventory_pricing",
+            name,
+            Value::Integer(ppm),
+        );
     }
-    let [mut mean, _] = mean_and_spending(phase);
-    mean.parameters.retain(|(name, _)| name != "price" && name != "mean");
-    mean.parameters
-        .extend([text("price", "price"), text("mean", "mean")]);
+    let [mean, _] = mean_and_spending(phase);
     manifest.modules.push(mean);
     manifest
 }
@@ -379,7 +395,9 @@ fn rounded_mean(prices: &[i64]) -> i64 {
     low + i64::from(2 * rest > count || (2 * rest == count && low % 2 == 1))
 }
 
-fn means_after_a_tick(phase: &str) {
+/// Whether, for every seed, each household's mean is that of its sellers' prices after the tick.
+fn means_after_a_tick(phase: &str) -> bool {
+    let mut all_match = true;
     for seed in 1..=6 {
         let mut model = Model::start(priced(seed, phase), &catalogue()).unwrap();
         assert_eq!(model.step_days(1).1, None);
@@ -391,16 +409,15 @@ fn means_after_a_tick(phase: &str) {
         );
         for (household, sellers) in KNOWN.iter().enumerate() {
             let known: Vec<i64> = sellers.iter().map(|s| prices[*s as usize]).collect();
-            assert_eq!(
-                number(world, id(5 + household as u64), "mean"),
-                rounded_mean(&known),
-                "seed {seed}, household {household}, prices {prices:?}"
-            );
+            all_match &= number(world, id(5 + household as u64), "mean") == rounded_mean(&known);
         }
     }
+    all_match
 }
 
 #[test]
 fn each_households_mean_is_that_of_its_sellers_prices_after_this_months_pricing_draws() {
-    means_after_a_tick("planning");
+    assert!(means_after_a_tick("planning"));
+    // Planned in `information`, the means are those of the prices before this month's draws.
+    assert!(!means_after_a_tick("information"));
 }

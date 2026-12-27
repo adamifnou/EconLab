@@ -90,12 +90,18 @@ fn with_snapshot_before(phase: Option<&str>) -> Manifest {
         .properties
         .push(common::expectations::whole("seen", None));
     let mut snapshot = common::uses("snapshot");
-    snapshot.parameters = ["type=household", "from=mean", "to=seen", "every=day", "at=start"]
-        .map(|pair| {
-            let (name, value) = pair.split_once('=').unwrap();
-            (name.to_string(), Value::String(value.into()))
-        })
-        .to_vec();
+    snapshot.parameters = [
+        "type=household",
+        "from=mean",
+        "to=seen",
+        "every=day",
+        "at=start",
+    ]
+    .map(|pair| {
+        let (name, value) = pair.split_once('=').unwrap();
+        (name.to_string(), Value::String(value.into()))
+    })
+    .to_vec();
     manifest.modules.insert(0, snapshot);
     if let Some(phase) = phase {
         text(&mut manifest, "phase", phase);
@@ -109,7 +115,10 @@ fn mean_price_phase(manifest: Manifest) -> (String, bool) {
     let processes = model.processes();
     let at = |name: &str| processes.iter().position(|(_, n)| n == name).unwrap();
     let snapshot = at("snapshot/household_seen");
-    (processes[at("mean_price/mean_price")].0.clone(), at("mean_price/mean_price") > snapshot)
+    (
+        processes[at("mean_price/mean_price")].0.clone(),
+        at("mean_price/mean_price") > snapshot,
+    )
 }
 
 #[test]
