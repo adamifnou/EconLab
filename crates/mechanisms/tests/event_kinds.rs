@@ -237,6 +237,11 @@ fn each_catalogue_module_declares_exactly_the_kinds_of_its_row_and_trade_village
                 &real,
                 &["planned_spending"],
             ),
+            "planned_shopping" => (
+                common::planned_shopping::world(true),
+                &real,
+                &["search", "sell"],
+            ),
             "snapshot" => (common::search::snapshot_world(), &real, &["snapshot"]),
             other => panic!("no case for {other}"),
         };

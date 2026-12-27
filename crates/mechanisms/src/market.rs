@@ -1,6 +1,9 @@
-//! One daily market, shared by `posted_prices` and `adjusting_prices`.
+//! One daily market, shared by `posted_prices`, `adjusting_prices` and `planned_shopping`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
 
 use econlab_kernel::{EntityId, Random, Status, Tick, Value};
 use econlab_model::Setup;
@@ -19,6 +22,8 @@ pub(crate) enum Price {
     Posted(i64),
     /// The named property of each seller, which moves after the market by this percentage, which may be the seller's own.
     Own(&'static str, Setting),
+    /// The named property of each seller, which the market only reads.
+    Read(&'static str),
 }
 
 /// What one of the two daily markets trades, and at what price.
@@ -62,6 +67,9 @@ pub(crate) struct Search {
     pub(crate) sum: Option<String>,
     /// Buyers visit one seller at a time, if set.
     pub(crate) sequence: Option<Sequence>,
+    /// No labour market: the search is its own planning process, the market only reads the
+    /// links, and there is no switch step.
+    pub(crate) apart: bool,
 }
 
 /// Buyers who shop around in person, at most `visits` sellers a day, for a share of a plan.
@@ -179,6 +187,33 @@ fn commit_search(
     commit(tx)
 }
 
+/// For each buyer, its links as (link entity, seller).
+fn links_of(tick: &Tick<'_>, link: &str) -> BTreeMap<EntityId, Vec<(EntityId, EntityId)>> {
+    let end = |id, name| match tick.property(id, name) {
+        Ok(Value::Reference(to)) => Some(to),
+        _ => None,
+    };
+    let mut linked: BTreeMap<EntityId, Vec<(EntityId, EntityId)>> = BTreeMap::new();
+    for id in tick.living(link) {
+        if let (Some(buyer), Some(seller)) = (end(id, "buyer"), end(id, "seller")) {
+            linked.entry(buyer).or_default().push((id, seller));
+        }
+    }
+    linked
+}
+
+/// The search of an `apart` market, run in planning: tops up and moves the buyers' links.
+pub(crate) fn search_links(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure> {
+    if let (Some(search), Price::Own(property, _) | Price::Read(property)) =
+        (&market.search, &market.price)
+    {
+        let buyers = active(tick, &market.buyers);
+        let sellers = active(tick, &market.sellers);
+        find_sellers(tick, search, property, &buyers, &sellers)?;
+    }
+    Ok(())
+}
+
 /// Gives each buyer with fewer than `known` links to active sellers new links to sellers it does
 /// not know, drawn by a shuffle keyed to the buyer, until it has that many or knows them all.
 /// Then each buyer draws one unknown active seller and one known seller, and moves that link to
@@ -201,19 +236,10 @@ fn find_sellers(
         uniform,
         period,
         sum,
+        apart,
         ..
     } = search;
-    let end = |id, name| match tick.property(id, name) {
-        Ok(Value::Reference(to)) => Some(to),
-        _ => None,
-    };
-    // For each buyer, its links as (link entity, seller).
-    let mut linked: BTreeMap<EntityId, Vec<(EntityId, EntityId)>> = BTreeMap::new();
-    for id in tick.living(link) {
-        if let (Some(buyer), Some(seller)) = (end(id, "buyer"), end(id, "seller")) {
-            linked.entry(buyer).or_default().push((id, seller));
-        }
-    }
+    let mut linked = links_of(tick, link);
     // What each link fell short by, read before any link is rewritten.
     let mut short = BTreeMap::new();
     if let Some((_, name)) = quantity {
@@ -276,7 +302,8 @@ fn find_sellers(
     let mut switches = vec![];
     let mut fell: Vec<&EntityId> = vec![];
     let mut rewritten = BTreeSet::new();
-    for buyer in buyers {
+    // An apart market has no switch step, only the price search.
+    for buyer in buyers.iter().filter(|_| !*apart || searching.is_some()) {
         let mine = &linked[buyer];
         let unknown: Vec<_> = sellers
             .iter()
@@ -404,13 +431,14 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
         if offer > 0 {
             let price = match price {
                 Price::Posted(price) => *price,
-                Price::Own(property, _) => integer(tick, id, property)?,
+                Price::Own(property, _) | Price::Read(property) => integer(tick, id, property)?,
             };
             sellers.push((price, id, offer));
         }
     }
     let known = match (search, price) {
-        (Some(search), Price::Own(property, _)) => {
+        (Some(search), _) if search.apart => Some(links_of(tick, &search.link)),
+        (Some(search), Price::Own(property, _) | Price::Read(property)) => {
             Some(find_sellers(tick, search, property, &buyers, &open)?)
         }
         _ => None,
@@ -458,7 +486,9 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
                     let price = match (at, price) {
                         (Some(at), _) => sellers[at].0,
                         (None, Price::Posted(price)) => *price,
-                        (None, Price::Own(property, _)) => integer(tick, id, property)?,
+                        (None, Price::Own(property, _) | Price::Read(property)) => {
+                            integer(tick, id, property)?
+                        }
                     };
                     route.push((id, price, at));
                 }
@@ -634,23 +664,33 @@ impl Price {
     fn own(&self) -> Option<&'static str> {
         match self {
             Price::Posted(_) => None,
-            Price::Own(property, _) => Some(property),
+            Price::Own(property, _) | Price::Read(property) => Some(property),
         }
     }
 }
 
 /// Installs the two daily markets, `labour` in planning and `goods` in allocation, with the
-/// prices `hire` and `sell`. Own prices live in the `wage` of households and the `price` of
-/// producers, which must be required, mutable whole numbers with a minimum of exactly 1.
-pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result<(), Failure> {
-    setup.declare_events(&["hire", "sell", "reprice"]);
+/// prices `hire` and `sell`; without `hire`, only the goods market, whose sellers' prices are
+/// read, never moved. Own prices live in the `wage` of households and the `price` of
+/// producers, which must be required, mutable whole numbers with a minimum of exactly 1; read
+/// prices need a minimum of at least 1 and no more.
+pub(crate) fn install(
+    setup: &mut Setup<'_>,
+    hire: Option<Price>,
+    sell: Price,
+) -> Result<(), Failure> {
+    setup.declare_events(if hire.is_some() {
+        &["hire", "sell", "reprice"][..]
+    } else {
+        &["sell"]
+    });
     let household = text(setup, "household")?;
     let producer = text(setup, "producer")?;
-    let labour = text(setup, "labour")?;
+    let labour = hire.as_ref().map(|_| text(setup, "labour")).transpose()?;
     let good = text(setup, "good")?;
     let money = text(setup, "money")?;
-    let (wage, price) = (hire.own(), sell.own());
-    let hiring = optional_text(setup, "hiring");
+    let (wage, price) = (hire.as_ref().and_then(Price::own), sell.own());
+    let hiring = hire.as_ref().and_then(|_| optional_text(setup, "hiring"));
     let link = optional_text(setup, "link");
     if link.is_some() {
         setup.declare_events(&["search"]);
@@ -740,9 +780,14 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
     let world = setup.world();
     let mut households = vec![&money[..]];
     households.extend(wage);
-    let mut producers = vec![&money[..]];
-    producers.extend(price);
-    producers.extend(requested.as_deref());
+    let mut used = vec![&money[..]];
+    used.extend(price);
+    used.extend(requested.as_deref());
+    used.extend(hiring.as_deref());
+    // The market moves only the prices it owns.
+    let mut set = vec![&money[..]];
+    set.extend(price.filter(|_| matches!(sell, Price::Own(..))));
+    set.extend(requested.as_deref());
     // Sequential buyers read their plan, not `wanted`.
     let read = match &sequence {
         Some(sequence) => &sequence.plan,
@@ -754,15 +799,14 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         &[&[read][..], &households].concat(),
         &households,
     )?;
-    let used = [
-        &producers[..],
-        &hiring.iter().map(String::as_str).collect::<Vec<_>>(),
-    ]
-    .concat();
-    check::entity_type(world, &producer, &used, &producers)?;
+    check::entity_type(world, &producer, &used, &set)?;
     for (name, own) in [(&household, wage), (&producer, price)] {
-        if let Some(property) = own {
-            check::minimum(world, name, property, 1)?;
+        match (own, &sell) {
+            (Some(property), Price::Read(_)) if name == &producer => {
+                check::at_least(world, name, property, 1)?;
+            }
+            (Some(property), _) => check::minimum(world, name, property, 1)?,
+            _ => {}
         }
     }
     if let Some(link) = &link {
@@ -771,20 +815,27 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         let set: Vec<&str> = shortfall.as_deref().into_iter().collect();
         check::entity_type(world, link, &set, &set)?;
     }
-    check::transferable(world, &labour)?;
     check::transferable(world, &good)?;
     check::different("type", ("household", &household), ("producer", &producer))?;
-    check::different("resource", ("labour", &labour), ("good", &good))?;
-    let hire = Market {
-        buyers: producer.clone(),
-        sellers: household.clone(),
-        resource: labour,
-        money: money.clone(),
-        price: hire,
-        wanted: hiring,
-        kind: "hire",
-        search: None,
+    let hire = match (hire, labour) {
+        (Some(price), Some(labour)) => {
+            check::transferable(world, &labour)?;
+            check::different("resource", ("labour", &labour), ("good", &good))?;
+            Some(Market {
+                buyers: producer.clone(),
+                sellers: household.clone(),
+                resource: labour,
+                money: money.clone(),
+                price,
+                wanted: hiring,
+                kind: "hire",
+                search: None,
+            })
+        }
+        _ => None,
     };
+    // Without a labour market, the search has a planning process of its own.
+    let apart = hire.is_none();
     let quantity = match setup.parameter("quantity_search_ppm") {
         Some(Value::Integer(ppm)) => Some((
             *ppm,
@@ -886,6 +937,7 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
             period,
             sum,
             sequence,
+            apart,
         }),
         None => None,
     };
@@ -900,7 +952,16 @@ pub(crate) fn install(setup: &mut Setup<'_>, hire: Price, sell: Price) -> Result
         kind: "sell",
         search,
     };
-    setup.add_process(daily("labour", "planning", move |tick| market(tick, &hire)));
+    if let Some(hire) = hire {
+        setup.add_process(daily("labour", "planning", move |tick| market(tick, &hire)));
+    }
+    let sell = Rc::new(sell);
+    if apart {
+        let sell = Rc::clone(&sell);
+        setup.add_process(daily("search", "planning", move |tick| {
+            search_links(tick, &sell)
+        }));
+    }
     setup.add_process(daily("goods", "allocation", move |tick| {
         market(tick, &sell)
     }));

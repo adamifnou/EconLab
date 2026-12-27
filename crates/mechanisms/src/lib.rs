@@ -16,6 +16,7 @@ mod market;
 mod materials_recipe;
 mod mean_price;
 mod payout;
+mod planned_shopping;
 mod planned_spending;
 mod population;
 mod posted_prices;
@@ -68,6 +69,7 @@ pub fn catalogue() -> Vec<Module> {
         mean_price::module(),
         snapshot::module(),
         planned_spending::module(),
+        planned_shopping::module(),
     ]
 }
 

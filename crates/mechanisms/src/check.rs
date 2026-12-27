@@ -50,6 +50,19 @@ pub(crate) fn minimum(world: &World, name: &str, property: &str, want: i64) -> R
     }
 }
 
+/// The property, already a whole number, has a minimum of `want` or more.
+pub(crate) fn at_least(
+    world: &World,
+    name: &str,
+    property: &str,
+    want: i64,
+) -> Result<(), Failure> {
+    match found(world, name, property)?.value_type {
+        ValueType::Integer { min: Some(min), .. } if min >= want => Ok(()),
+        _ => Err(format!("property {property} of type {name} has a minimum below {want}").into()),
+    }
+}
+
 /// The property, already a whole number, has a maximum of at most `limit`.
 pub(crate) fn maximum(
     world: &World,
