@@ -131,3 +131,24 @@ export function initialWorld(opts: {
   for (const h of households) h.sellers = rng.shuffle(ids).slice(0, k);
   return { households, firms };
 }
+
+// Eq 5 and N2. `fullMonths` counts consecutive month ends with no open vacancy.
+export type WageState = { wage: number; vacancyLastMonth: boolean; fullMonths: number };
+
+const GAMMA = 24;
+const DELTA_PPM = 19_000;
+
+// New wage for the month. A raise takes precedence over a cut. The step is
+// floor(w * k / 1e6) with k ~ U{0..19000}, rounded down in both directions (8.4).
+export function decideWage(f: WageState, rng: Rng, p: { gamma?: number } = {}): number {
+  const raise = f.vacancyLastMonth;
+  const cut = !raise && f.fullMonths >= (p.gamma ?? GAMMA);
+  if (!raise && !cut) return f.wage;
+  const step = Math.floor((f.wage * rng.between(0, DELTA_PPM)) / 1_000_000);
+  return raise ? f.wage + step : f.wage - step;
+}
+
+export function recordMonthEnd(f: WageState, openVacancies: number): void {
+  f.vacancyLastMonth = openVacancies > 0;
+  f.fullMonths = openVacancies > 0 ? 0 : f.fullMonths + 1;
+}
