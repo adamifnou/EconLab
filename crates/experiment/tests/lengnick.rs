@@ -109,22 +109,26 @@ fn ic1_manifest_holds_every_module_of_protocol_section_5_with_table_1_values() {
         ("recipe", "good_per_batch", Some(int(3_000))),
         // Table 1: psi_Price = psi_Quant = 0.25, xi = 1% (switch at most 1% below), n = 7 visits,
         // 95% stop (section 2.3), 7 links (p.105). Section 5: searches monthly (ticket 78), the
-        // draw of the new seller proportional to employees (section 2.2, N13).
-        ("adjusting_prices", "price_search_ppm", Some(int(250_000))),
-        (
-            "adjusting_prices",
-            "quantity_search_ppm",
-            Some(int(250_000)),
-        ),
-        ("adjusting_prices", "switch_percent", Some(int(1))),
-        ("adjusting_prices", "known", Some(int(7))),
-        ("adjusting_prices", "visits", Some(int(7))),
-        ("adjusting_prices", "stop_percent", Some(int(95))),
-        ("adjusting_prices", "search_period", Some(month())),
-        ("adjusting_prices", "search_weight", Some(text("employees"))),
-        // Ticket 43: price and wage change only by the monthly rules, so daily repricing is frozen.
-        ("adjusting_prices", "price_change", Some(int(0))),
-        ("adjusting_prices", "wage_change", Some(int(0))),
+        // draw of the new seller proportional to employees (section 2.2, N13). Ticket 82 and
+        // the triage in ticket 43: `planned_shopping` replaces `adjusting_prices` (no labour
+        // market, no price writes); the quantity search needs the shortfall properties (named only).
+        ("planned_shopping", "price_search_ppm", Some(int(250_000))),
+        ("planned_shopping", "quantity_search_ppm", Some(int(250_000))),
+        ("planned_shopping", "switch_percent", Some(int(1))),
+        ("planned_shopping", "known", Some(int(7))),
+        ("planned_shopping", "visits", Some(int(7))),
+        ("planned_shopping", "stop_percent", Some(int(95))),
+        ("planned_shopping", "search_period", Some(month())),
+        ("planned_shopping", "search_weight", Some(text("employees"))),
+        ("planned_shopping", "shortfall", None),
+        ("planned_shopping", "shortfall_sum", None),
+        // Ticket 82, Decision 2: the plan is planned_spending's, covers a month, and is in
+        // sub-units of 65,536 per good: 65,536 x plan_unit 1,000 / 1,000 milli-goods per good (section 8.1).
+        ("planned_shopping", "plan", None),
+        ("planned_shopping", "plan_period", Some(month())),
+        ("planned_shopping", "plan_scale", Some(int(65_536))),
+        // Ticket 82, Decision 2: households eat what they buy (consume events), no consumption phase.
+        ("planned_shopping", "eat", Some(Value::Boolean(true))),
         // Table 1: phi_ = 0.25, phi-bar = 1, price bounds 1.025 and 1.15 times mc, vartheta = 0.02,
         // theta = 0.75; section 2.2: monthly at the month's start; fn 18 and N1: one vacancy;
         // lambda x 21 days = 63,000 milli-goods per worker-month; d_old is the demand.
@@ -163,7 +167,8 @@ fn ic1_manifest_holds_every_module_of_protocol_section_5_with_table_1_values() {
         // Table 1: omega cut 10% per month of unemployment (section 2.4).
         ("reservation_wage", "every", Some(month())),
         ("reservation_wage", "cut_pct", Some(int(10))),
-        // Table 1: alpha = 0.9, planned monthly (section 2.2) in milli-goods.
+        // Table 1: alpha = 0.9, planned monthly (section 2.2) in milli-goods (section 8.1: 1 good =
+        // 1,000; price in nanos per milli-good, so price_unit 1,000 per good).
         ("planned_spending", "every", Some(month())),
         ("planned_spending", "at", Some(start())),
         ("planned_spending", "alpha_num", Some(int(9))),
@@ -174,6 +179,8 @@ fn ic1_manifest_holds_every_module_of_protocol_section_5_with_table_1_values() {
         ("mean_price", "every", Some(month())),
         ("mean_price", "at", Some(start())),
         ("mean_price", "link", None),
+        // Ticket 83: households plan after this month's prices and search (A10), so planning phase.
+        ("mean_price", "phase", Some(text("planning"))),
         // Table 1: chi = 0.1 buffer, monthly profit pool pro rata to money (section 2.4).
         ("payout", "every", Some(month())),
         ("payout", "buffer_ppm", Some(int(100_000))),
@@ -207,6 +214,77 @@ fn ic1_manifest_holds_every_module_of_protocol_section_5_with_table_1_values() {
         .map(|(module, parameter, expected)| format!("{module}.{parameter} = {expected:?}"))
         .collect();
     assert!(missing.is_empty(), "missing: {missing:#?}");
+
+    // Ticket 82 Decision 2 and ticket 43 triage: no per-need demand, no consumption phase, and
+    // the modules that clash with `employment` or `planned_shopping` are not listed.
+    let listed: Vec<&str> = manifest.modules.iter().map(|m| m.id.as_str()).collect();
+    for banned in [
+        "random_need",
+        "subsistence",
+        "adjusting_prices",
+        "posted_prices",
+        "administrative_allocation",
+    ] {
+        assert!(!listed.contains(&banned), "{banned} must not be listed");
+    }
+    assert!(
+        !manifest.phases.iter().any(|p| p.contains("consum")),
+        "no consumption phase: {:?}",
+        manifest.phases
+    );
+}
+
+#[test]
+fn ic1_manifest_lists_modules_in_ticket_83_month_start_order() {
+    // Ticket 83 Goal, items 1 to 11. Within a phase the kernel runs modules in manifest order, so
+    // the manifest lists, in this order: adaptive_expectations (d_old, information); then the
+    // planning modules vacancy_wage, snapshot of price, inventory_pricing (hire and price),
+    // snapshot of vacancies and employer, planned_shopping (search), job_search, employment,
+    // mean_price (phase planning), planned_spending. inventory_pricing's refresh (item 2) is the
+    // same use, in information after adaptive_expectations. Allocation and production (item 11)
+    // are phases, not positions.
+    let manifest = ic1();
+    let uses = &manifest.modules;
+    let has = |m: &econlab_model::ModuleUse, name: &str, value: &str| {
+        m.parameters
+            .iter()
+            .any(|(n, v)| n == name && *v == Value::String(value.to_string()))
+    };
+    // (module, optional (parameter, text value) telling one use of it from another)
+    let order: [(&str, Option<(&str, &str)>); 10] = [
+        ("adaptive_expectations", None),
+        ("vacancy_wage", None),
+        ("snapshot", Some(("from", "price"))),
+        ("inventory_pricing", None),
+        ("snapshot", Some(("from", "vacancies"))),
+        ("planned_shopping", None),
+        ("job_search", None),
+        ("employment", None),
+        ("mean_price", Some(("phase", "planning"))),
+        ("planned_spending", None),
+    ];
+    let mut next = 0;
+    for (module, tell) in order {
+        let found = uses[next..].iter().position(|m| {
+            m.id == module && tell.is_none_or(|(name, value)| has(m, name, value))
+        });
+        let Some(found) = found else {
+            panic!("{module} {tell:?} not listed after position {next} in {uses:?}");
+        };
+        next += found + 1;
+    }
+    // The employer snapshot sits with the vacancies one (item 6), after inventory_pricing and
+    // before planned_shopping.
+    let at = |module: &str, from: &str| {
+        uses.iter()
+            .position(|m| m.id == module && (from.is_empty() || has(m, "from", from)))
+    };
+    let (pricing, shopping) = (at("inventory_pricing", ""), at("planned_shopping", ""));
+    let employer = at("snapshot", "employer");
+    assert!(
+        employer > pricing && employer < shopping,
+        "employer snapshot {employer:?} not between {pricing:?} and {shopping:?}"
+    );
 }
 
 #[test]
