@@ -590,8 +590,11 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
             }
         }
         if let Some(property) = &sequence.sold {
-            let units: BTreeMap<EntityId, i64> =
-                sellers.iter().map(|s| s.1).zip(sold.iter().copied()).collect();
+            let units: BTreeMap<EntityId, i64> = sellers
+                .iter()
+                .map(|s| s.1)
+                .zip(sold.iter().copied())
+                .collect();
             for id in &open {
                 set_whole(&mut tx, *id, property, units.get(id).copied().unwrap_or(0))?;
             }
