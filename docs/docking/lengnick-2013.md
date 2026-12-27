@@ -505,13 +505,15 @@ Still open, for the user and ticket 43: whether to ask the author for the Java s
 - Before ticket 88, the pilot is rerun under the new rule (ticket 91). If V stays above 1,000, the next suspect is N1's unlimited carry-over of vacancies (N12, S5); any further change is again by dated amendment.
 
 **2026-12-28, second (Master, after ticket 91's pilot rerun and the economist's recommendation; decided by the user).** Written before any run with S5.
-- Ticket 91's rerun does not settle (`docs/docking/lengnick-2013/pilot.md`, second run). The wage trap is gone, but U_end and V swing in boom-bust cycles. V peaks at about 1,070, about 10.7 open vacancies per firm, in the engine and the reference alike.
+- Ticket 91's rerun does not settle (`docs/docking/lengnick-2013/pilot.md`, second run). The wage trap is gone, but U_end and V swing in boom-bust cycles. In the engine V peaks at about 1,070, about 10.7 open vacancies per firm. The reference shows the same pattern (mean V 512–523 in both windows).
 - Candidate rule: S5, at most one open vacancy per firm (N1, N12). The reason comes from the paper's text, not from our numbers. fn 18 allows one hiring decision a month. Fig 5 shows 20–85 open positions with 100 firms, which is possible only if vacancies do not pile up.
 - Test: ticket 92 reruns the pilot (`experiments/pilot.json`'s seeds, IC-1, 600 months) with S5 and nothing else changed, the cut staying `period`. The reference gets the same option and is rerun beside it (IC-1, seed 1, 600 months). The thresholds are ticket 87's, unchanged, judged on the engine's mean of the three seeds in both windows (150–300 and 450–600):
   - The **settle tests**: mean U_end 4–16; mean V ≤ 170; median price changers ≤ 0.18; idle firm-months ≤ 5%; `wage.min` ≥ 53 nanos throughout; the idle share does not rise between the windows.
+  - The reference's run (IC-1, seed 1) is judged by the same six tests.
+- Nothing else changes: the base manifests, the `main/0` fingerprints and every other label stay as they are.
 - Outcome, fixed now:
   - **All six hold:** S5 becomes the primary rule and N1's unlimited carry-over becomes sensitivity run S5. A ticket then swaps them as ticket 91 did, updating the fingerprints, and 88 follows.
   - **Any test fails** (between settling and collapse counts as failing): the rules change no further. A8 (`period`) and N1 as written are final. 88 onward proceed under them, and the main result reports that the paper is not reproduced under its stated rules, with the sensitivity runs (S4, S5 and the others) showing which rules drive the gap.
-  - **The engine and the reference disagree on settle or fail:** that is a docking discrepancy, not a rule question. Stop, and the user decides.
+  - **The engine and the reference disagree on settle or fail,** that is, the two overall verdicts differ (all six hold for one, any test fails for the other). That is a docking discrepancy, not a rule question. Stop, and the user decides.
 - Reported either way, not graded: the emergency-cut rate per firm-month against fn 24's 0.01 (ticket 91: 17–36% in the engine, 11–17% in the reference).
 - One change at a time: S5 is not paired with any other change.
