@@ -235,6 +235,7 @@ fn find_sellers(
         uniform,
         period,
         sum,
+        apart,
         ..
     } = search;
     let mut linked = links_of(tick, link);
@@ -300,7 +301,8 @@ fn find_sellers(
     let mut switches = vec![];
     let mut fell: Vec<&EntityId> = vec![];
     let mut rewritten = BTreeSet::new();
-    for buyer in buyers {
+    // An apart market has no switch step, only the price search.
+    for buyer in buyers.iter().filter(|_| !*apart || searching.is_some()) {
         let mine = &linked[buyer];
         let unknown: Vec<_> = sellers
             .iter()
