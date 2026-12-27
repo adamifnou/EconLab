@@ -1,17 +1,17 @@
 # Delivery order
 
-Revised 2026-12-27 after the economist's audit of the Lengnick docking (tickets 85 and 86 resolved; 87–90 raised), approved by the user. It replaces the order of 2026-12-24. One ticket per session, delivered with `/deliver`. When a ticket is resolved, take the next one whose blockers are all resolved. Resolved tickets are no longer listed.
+Revised 2026-12-27 after the economist's audit of the Lengnick docking (tickets 85 and 86 resolved; 87–90 raised and triaged), approved by the user. It replaces the order of 2026-12-24. One ticket per session, delivered with `/deliver`. When a ticket is resolved, take the next one whose blockers are all resolved. Resolved tickets are no longer listed.
 
 ## The order
 
 | # | Ticket | Stream | Why here |
 |---|---|---|---|
-| 1 | 87 Lengnick pilot | | The gate: the reference (80) collapsed at paper size and the engine shares its rules. Under a minute of compute; decides whether 81's runs are worth doing. Needs triage. |
-| 2 | 88 Missing metrics | | Cuts, money by type, zero-employee firms; without them 81 runs twice. After 87. Needs triage. |
-| 3 | 89 P8c k sweep | | Bug: k = 3–6 run as k = 7. Critical. Needs triage. |
-| 4 | 84 Helicopter runs (p6, p7c) | | needs-info. Moves p7h onto the helicopter start. |
-| 5 | 90 Profiling | | After 87; 3–5× expected before about 147 core-hours of runs. Needs triage. |
-| 6 | 81 Lengnick runs, comparison and report | | After 84, 87–90. Pre-register the test against 80 (user approves) before any comparison. main, ic2, sens-* and the p8 κ and θ sweeps may run once 87 and 88 are done. |
+| 1 | 87 Lengnick pilot | | The gate: the reference (80) collapsed at paper size and the engine shares its rules. Three seeds, 600 months, about 4 minutes; the economist's thresholds decide whether 81's runs are worth doing. |
+| 2 | 88 Missing metrics | | Cut sizes (`employment` `cut_size`), money by type, idle firms; without them 81 runs twice. |
+| 3 | 89 P8c k sweep | | Bug: k = 3–6 run as k = 7. `known` drops surplus links. Critical. |
+| 4 | 90 Profiling | | needs-info until 87 says "settles". After 88 (the bit-identity guard covers the new columns) and 89 (profiling includes low k). Target ≥ 3×. |
+| 5 | 84 Helicopter runs (p6, p7c) | | needs-info. Holds back only p6, p7c and p7h, so it can follow 90. |
+| 6 | 81 Lengnick runs, comparison and report | | After 84, 87–90. Pre-register the test against 80 (user approves) before any comparison. main, ic2, sens-* and all of p8 may run once 87–90 are done. |
 | 7 | 42 Pattern report | | Not on the docking path. |
 | 8 | 52 Runner outflows and inputs | C | |
 | 9 | 51 Runner overrides | C | After 42, as its own note says. |
