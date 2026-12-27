@@ -1,0 +1,212 @@
+{
+  "manifest": "../ic1.json",
+  "days": 42000,
+  "every": 21,
+  "seeds": [
+    10561119343973444325,
+    13681340570813963201,
+    17466103668717715936,
+    14854284457266247613,
+    920592993454105947,
+    10908319022131954720,
+    16045966831514514116,
+    2495028380858306958,
+    2963712153668295406,
+    2542142969830052507,
+    1437683830204729128,
+    14340729425624775958,
+    8668505843935869251,
+    9041393344684787059,
+    2518960227167490794,
+    12043952226557320370,
+    15776975559550016286,
+    6404185110210879726,
+    4472951886447693167,
+    8529126798100592992,
+    11867075260919272557,
+    324100590750348422,
+    1952233521896905054,
+    14443039175317051123,
+    4831921620279391720,
+    16406460799698186193,
+    674185921180067998,
+    17269697741599708708,
+    6501806050229696153,
+    177264410293758619,
+    1535127828526831079,
+    13792978462064363999,
+    17514270811627223991,
+    15178154026420816184,
+    12284114008233552712,
+    3068146725721230371,
+    14564446008898667637,
+    3578893241178864635,
+    7838512744887877252,
+    8372414940699384372,
+    1062591438853142712,
+    12459088873157985325,
+    17654815200421509767,
+    3659777658332466375,
+    2148822759680255039,
+    2905838280615908784,
+    13582535076744591443,
+    9821590225862086302,
+    10851872342954487579,
+    18359178097061199139
+  ],
+  "baseline": "base",
+  "scenarios": [
+    {
+      "name": "base",
+      "overrides": []
+    }
+  ],
+  "sweeps": [
+    {
+      "name": "kappa",
+      "module": "reservation_wage",
+      "parameter": "cut_pct",
+      "values": [
+        {
+          "Integer": 0
+        },
+        {
+          "Integer": 5
+        },
+        {
+          "Integer": 15
+        },
+        {
+          "Integer": 20
+        },
+        {
+          "Integer": 30
+        },
+        {
+          "Integer": 50
+        }
+      ]
+    },
+    {
+      "name": "theta",
+      "module": "inventory_pricing",
+      "parameter": "adopt_ppm",
+      "values": [
+        {
+          "Integer": 100000
+        },
+        {
+          "Integer": 200000
+        },
+        {
+          "Integer": 300000
+        },
+        {
+          "Integer": 500000
+        },
+        {
+          "Integer": 1000000
+        }
+      ]
+    },
+    {
+      "name": "k",
+      "module": "planned_shopping",
+      "parameter": "known",
+      "values": [
+        {
+          "Integer": 3
+        },
+        {
+          "Integer": 4
+        },
+        {
+          "Integer": 5
+        },
+        {
+          "Integer": 6
+        },
+        {
+          "Integer": 10
+        }
+      ]
+    }
+  ],
+  "metrics": [
+    {
+      "name": "unemployed_start",
+      "count": "household",
+      "where": {
+        "property": "employer_start",
+        "null": true
+      }
+    },
+    {
+      "name": "unemployed_end",
+      "count": "household",
+      "where": {
+        "property": "employer",
+        "null": true
+      }
+    },
+    {
+      "name": "vacancies",
+      "total": {
+        "entity_type": "firm",
+        "property": "vacancies_start",
+        "over": "end"
+      }
+    },
+    {
+      "name": "price_index",
+      "distribution": {
+        "entity_type": "firm",
+        "property": "price"
+      }
+    },
+    {
+      "name": "sales_money",
+      "flow": {
+        "change": "increase",
+        "property": "money",
+        "entity_type": "firm"
+      }
+    },
+    {
+      "name": "sales_goods",
+      "flow": {
+        "change": "transferred",
+        "resource": "good",
+        "entity_type": "household"
+      }
+    },
+    {
+      "name": "firm_size",
+      "values": {
+        "entity_type": "firm",
+        "property": "requested_sum"
+      }
+    },
+    {
+      "name": "price_changed",
+      "count": "firm",
+      "where": {
+        "property": "price",
+        "differs_from": "price_start"
+      }
+    },
+    {
+      "name": "firms",
+      "count": "firm"
+    },
+    {
+      "name": "planned",
+      "total": {
+        "entity_type": "household",
+        "property": "plan",
+        "over": "end"
+      }
+    }
+  ],
+  "events": []
+}

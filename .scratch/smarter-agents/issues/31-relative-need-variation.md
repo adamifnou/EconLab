@@ -1,6 +1,6 @@
 # 31: Need that varies by a percentage, keeping the average exact
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
 **Deferred:** to Phase 5, or the first experiment ticket that needs a pure-risk sweep (economist on the user's delegation, 2026-12-18)
 **Blocked by:** none
@@ -45,3 +45,7 @@ Triage by the economist on the user's delegation (2026-12-18):
 - [ ] The guide explains when to use which setting.
 
 ## Progress
+
+## Comments
+
+**Economist triage (2026-12-27, on the user's request):** Status ready-for-agent, Standard, no blockers; keep the Deferred line. Hand checks hold (need 1, p 100: 0..2, mean 1, variance 0.5025; need 3, p 33: variance 0.4975; SE over 100k draws 0.00224, so ±0.007 is 3 SE; `variation` 3 mean 1.4286). Add: the mean is exact (E⌊(X+R)/100⌋ = X/100), shown by an exhaustive loop over R = 0..99 for a few X. Correct: "p 0 matches subsistence" must say p 0 makes no draw, or compare needs only. Test command: `CARGO_BUILD_JOBS=4 cargo test -p econlab-mechanisms --test random_need`.

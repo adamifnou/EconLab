@@ -1,0 +1,112 @@
+{
+  "manifest": "../ic2.json",
+  "days": 42000,
+  "every": 21,
+  "seeds": [
+    3343339606194695444,
+    11219224875655006816,
+    8710998637682838523,
+    3259320063140888027,
+    6549882438441835801,
+    6470925925575274908,
+    9380194368671172394,
+    14546534488017340050,
+    11500769340143864935,
+    2645716360431161759,
+    18038999555612124205,
+    15223119394567504777,
+    4123132345519298094,
+    13000503023584653665,
+    376133547164187813,
+    13760168493291677069,
+    4584787710681496969,
+    14766870870206579278,
+    3391537052276098028,
+    15261357551244017555
+  ],
+  "baseline": "sens-S2",
+  "scenarios": [
+    {
+      "name": "sens-S2",
+      "overrides": []
+    }
+  ],
+  "sweeps": [],
+  "metrics": [
+    {
+      "name": "unemployed_start",
+      "count": "household",
+      "where": {
+        "property": "employer_start",
+        "null": true
+      }
+    },
+    {
+      "name": "unemployed_end",
+      "count": "household",
+      "where": {
+        "property": "employer",
+        "null": true
+      }
+    },
+    {
+      "name": "vacancies",
+      "total": {
+        "entity_type": "firm",
+        "property": "vacancies_start",
+        "over": "end"
+      }
+    },
+    {
+      "name": "price_index",
+      "distribution": {
+        "entity_type": "firm",
+        "property": "price"
+      }
+    },
+    {
+      "name": "sales_money",
+      "flow": {
+        "change": "increase",
+        "property": "money",
+        "entity_type": "firm"
+      }
+    },
+    {
+      "name": "sales_goods",
+      "flow": {
+        "change": "transferred",
+        "resource": "good",
+        "entity_type": "household"
+      }
+    },
+    {
+      "name": "firm_size",
+      "values": {
+        "entity_type": "firm",
+        "property": "requested_sum"
+      }
+    },
+    {
+      "name": "price_changed",
+      "count": "firm",
+      "where": {
+        "property": "price",
+        "differs_from": "price_start"
+      }
+    },
+    {
+      "name": "firms",
+      "count": "firm"
+    },
+    {
+      "name": "planned",
+      "total": {
+        "entity_type": "household",
+        "property": "plan",
+        "over": "end"
+      }
+    }
+  ],
+  "events": []
+}

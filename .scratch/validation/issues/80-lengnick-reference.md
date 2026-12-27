@@ -1,6 +1,6 @@
 # 80: Lengnick clean-room reference
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** 37
 **SRS:** 17.1, 17.3
@@ -26,3 +26,5 @@ A clean-room TypeScript implementation of Lengnick (2013), written by a fresh `q
 ## Progress
 
 ## Comments
+
+**Economist triage (2026-12-27, on the user's request):** Status ready-for-agent, Critical, no blockers (37 resolved); must not wait on or see 43. Implement the protocol, not 43's deviations: keyed random sellers, search weight after the fire (l_f − 1), d_old = the month's asks without the one-day shift, IC-2 drawn per seed; the comparison then measures what the deviations cost. f64 for x^0.9 is acceptable; thresholds use §8.7's integer cross-multiplication. Also record planned and bought goods (N7), emergency cuts and sizes (fn 24), weighted-draw fallbacks (N5), sales money (S3). Keep the `vitest.config.ts` seam; `npm run test:lengnick` while iterating, `npm run check` once.

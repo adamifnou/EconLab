@@ -1,0 +1,958 @@
+//! The Lengnick (2013) docking inputs: `docs/docking/lengnick-2013/ic1.json` starts at paper
+//! size in the state protocol section 6.1 (IC-1) gives, in the scales of section 8.1.
+
+use std::collections::BTreeSet;
+
+use econlab_experiment::Experiment;
+use econlab_kernel::{EntityId, Value};
+use econlab_mechanisms::catalogue;
+use econlab_model::{Manifest, Model};
+
+const UNIT: i64 = 1_000_000_000;
+const GOOD: i64 = 1_000;
+const HOUSEHOLDS: usize = 1_000;
+const FIRMS: usize = 100;
+
+#[test]
+fn ic1_manifest_loads_at_paper_size_and_starts_in_the_protocol_state() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013/ic1.json"
+    );
+    let text = std::fs::read_to_string(path).expect("ic1.json exists");
+    let manifest = Manifest::from_text(&text).expect("manifest file");
+    let model = Model::start(manifest, &catalogue()).expect("ic1 starts");
+    let world = model.world();
+    let whole = |id: EntityId, name: &str| match world.property(id, name) {
+        Ok(Value::Integer(n)) => n,
+        other => panic!("{name} of {id:?}: {other:?}"),
+    };
+
+    let households: Vec<EntityId> = world.living("household").collect();
+    let firms: Vec<EntityId> = world.living("firm").collect();
+    assert_eq!(households.len(), HOUSEHOLDS);
+    assert_eq!(firms.len(), FIRMS);
+
+    let mut workers = vec![0; FIRMS];
+    let mut employer_at = vec![0; HOUSEHOLDS];
+    for (i, &h) in households.iter().enumerate() {
+        assert_eq!(whole(h, "money"), 100 * UNIT);
+        assert_eq!(whole(h, "reservation_wage"), 60 * UNIT);
+        assert_eq!(world.property(h, "jobless"), Ok(Value::Boolean(false)));
+        let Ok(Value::Reference(employer)) = world.property(h, "employer") else {
+            panic!("{h:?} is not employed");
+        };
+        employer_at[i] = firms.iter().position(|f| *f == employer).expect("a firm");
+        workers[employer_at[i]] += 1;
+    }
+    assert_eq!(workers, vec![10; FIRMS]);
+
+    for &f in &firms {
+        assert_eq!(whole(f, "wage"), 60 * UNIT);
+        assert_eq!(whole(f, "price"), 1_000_000);
+        assert_eq!(world.stock(f, "good"), Ok(360 * GOOD));
+        // d_old is 600 goods = 600,000 milli-goods, kept by `adaptive_expectations` in hundredths
+        // of the observed unit (docs/creating-worlds.md): 60,000,000.
+        assert_eq!(whole(f, "d_old"), 600 * GOOD * 100);
+        assert_eq!(whole(f, "money"), 60 * UNIT);
+        assert_eq!(whole(f, "employees"), 10);
+    }
+
+    let mut sellers: Vec<BTreeSet<EntityId>> = vec![BTreeSet::new(); HOUSEHOLDS];
+    let mut links = 0;
+    for link in world.living("link") {
+        let (Ok(Value::Reference(buyer)), Ok(Value::Reference(seller))) = (
+            world.property(link, "buyer"),
+            world.property(link, "seller"),
+        ) else {
+            panic!("{link:?} lacks a buyer or a seller");
+        };
+        assert!(firms.contains(&seller), "{link:?} sells to a non-firm");
+        let at = households
+            .iter()
+            .position(|h| *h == buyer)
+            .expect("household");
+        assert!(
+            sellers[at].insert(seller),
+            "{buyer:?} links {seller:?} twice"
+        );
+        links += 1;
+    }
+    assert_eq!(links, 7 * HOUSEHOLDS);
+    assert!(sellers.iter().all(|s| s.len() == 7));
+    // Protocol 6.1: each household gets 7 distinct random sellers. Links per firm then have mean
+    // 70 and, by hand, sd about sqrt(1000 x 0.07 x 0.93) = 8.07 (a cyclic spread gives exactly 70).
+    let per_firm: Vec<f64> = firms
+        .iter()
+        .map(|f| sellers.iter().filter(|s| s.contains(f)).count() as f64)
+        .collect();
+    let cyclic = employer_at.iter().enumerate().all(|(h, f)| *f == h % FIRMS);
+    let mean = per_firm.iter().sum::<f64>() / FIRMS as f64;
+    let sd = (per_firm.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / FIRMS as f64).sqrt();
+    let own = (0..HOUSEHOLDS)
+        .filter(|h| sellers[*h].contains(&firms[employer_at[*h]]))
+        .count();
+    // Protocol 6.1: workers are assigned by a keyed shuffle, so not household h to firm h mod 100.
+    assert!(
+        sd > 3.0 && own * 5 < HOUSEHOLDS && !cyclic,
+        "links per firm sd {sd} (mean {mean}); {own} of {HOUSEHOLDS} households buy from their employer; cyclic workers: {cyclic}"
+    );
+
+    let money: i64 = households
+        .iter()
+        .chain(&firms)
+        .map(|id| whole(*id, "money"))
+        .sum();
+    assert_eq!(money, 106_000 * UNIT);
+}
+
+fn ic1() -> Manifest {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013/ic1.json"
+    );
+    let text = std::fs::read_to_string(path).expect("ic1.json exists");
+    Manifest::from_text(&text).expect("manifest file")
+}
+
+#[test]
+fn ic1_manifest_holds_every_module_of_protocol_section_5_with_table_1_values() {
+    let int = Value::Integer;
+    let text = |s: &str| Value::String(s.to_string());
+    let month = || text("month");
+    let start = || text("start");
+    // (module, parameter, expected). A row holds when some use of the module sets the parameter
+    // to the value. `None` means the parameter is only named, with any text value.
+    let table: Vec<(&str, &str, Option<Value>)> = vec![
+        // Section 2.1 and 5: money is a fixed stock.
+        ("fixed_money", "property", Some(text("money"))),
+        // Section 5: production lambda = 3 goods per worker-day = 3,000 milli-goods, one worker-day a batch.
+        ("recipe", "labour_per_batch", Some(int(1))),
+        ("recipe", "good_per_batch", Some(int(3_000))),
+        // Table 1: psi_Price = psi_Quant = 0.25, xi = 1% (switch at most 1% below), n = 7 visits,
+        // 95% stop (section 2.3), 7 links (p.105). Section 5: searches monthly (ticket 78), the
+        // draw of the new seller proportional to employees (section 2.2, N13). Ticket 82 and
+        // the triage in ticket 43: `planned_shopping` replaces `adjusting_prices` (no labour
+        // market, no price writes); the quantity search needs the shortfall properties (named only).
+        ("planned_shopping", "price_search_ppm", Some(int(250_000))),
+        (
+            "planned_shopping",
+            "quantity_search_ppm",
+            Some(int(250_000)),
+        ),
+        ("planned_shopping", "switch_percent", Some(int(1))),
+        ("planned_shopping", "known", Some(int(7))),
+        ("planned_shopping", "visits", Some(int(7))),
+        ("planned_shopping", "stop_percent", Some(int(95))),
+        ("planned_shopping", "search_period", Some(month())),
+        ("planned_shopping", "search_weight", Some(text("employees"))),
+        ("planned_shopping", "shortfall", None),
+        ("planned_shopping", "shortfall_sum", None),
+        // Ticket 82, Decision 2: the plan is planned_spending's, covers a month, and is in
+        // sub-units of 65,536 per good: 65,536 x plan_unit 1,000 / 1,000 milli-goods per good (section 8.1).
+        ("planned_shopping", "plan", None),
+        ("planned_shopping", "plan_period", Some(month())),
+        ("planned_shopping", "plan_scale", Some(int(65_536))),
+        // Ticket 82, Decision 2: households eat what they buy (consume events), no consumption phase.
+        ("planned_shopping", "eat", Some(Value::Boolean(true))),
+        // Table 1: phi_ = 0.25, phi-bar = 1, price bounds 1.025 and 1.15 times mc, vartheta = 0.02,
+        // theta = 0.75; section 2.2: monthly at the month's start; fn 18 and N1: one vacancy;
+        // lambda x 21 days = 63,000 milli-goods per worker-month; d_old is the demand.
+        ("inventory_pricing", "every", Some(month())),
+        ("inventory_pricing", "at", Some(start())),
+        // The bands are phi_ = 0.25 and phi-bar = 1 (Table 1) of d_old, which is in hundredths of a
+        // milli-good, so each is divided by 100: 250,000 / 100 and 1,000,000 / 100 ppm.
+        ("inventory_pricing", "lower_band_ppm", Some(int(2_500))),
+        ("inventory_pricing", "upper_band_ppm", Some(int(10_000))),
+        ("inventory_pricing", "lower_bound_ppm", Some(int(1_025_000))),
+        ("inventory_pricing", "upper_bound_ppm", Some(int(1_150_000))),
+        ("inventory_pricing", "raise_ppm", Some(int(20_000))),
+        ("inventory_pricing", "cut_ppm", Some(int(20_000))),
+        ("inventory_pricing", "adopt_ppm", Some(int(750_000))),
+        ("inventory_pricing", "output", Some(int(63_000))),
+        ("inventory_pricing", "demand", Some(text("d_old"))),
+        // N1 (employment target) and N3 (a fired worker is marked, the link is cut a month later).
+        ("inventory_pricing", "target", None),
+        ("inventory_pricing", "marked", None),
+        // Table 1: delta = 0.019, gamma = 24; N2: the window slides (no reset).
+        ("vacancy_wage", "every", Some(month())),
+        ("vacancy_wage", "at", Some(start())),
+        ("vacancy_wage", "delta_ppm", Some(int(19_000))),
+        ("vacancy_wage", "gamma", Some(int(24))),
+        // Section 2.4: monthly pay, emergency wage cut (A8).
+        ("employment", "every", Some(month())),
+        // Table 1: beta = 5 visits, accept the first acceptable wage; pi = 0.1 (A3, section 2.2).
+        ("job_search", "every", Some(month())),
+        ("job_search", "at", Some(start())),
+        ("job_search", "accept", Some(text("first"))),
+        ("job_search", "sample", Some(int(5))),
+        ("job_search", "on_the_job_ppm", Some(int(100_000))),
+        // Table 1: omega cut 10% per month of unemployment (section 2.4).
+        ("reservation_wage", "every", Some(month())),
+        ("reservation_wage", "cut_pct", Some(int(10))),
+        // Table 1: alpha = 0.9, planned monthly (section 2.2) in milli-goods (section 8.1: 1 good =
+        // 1,000; price in nanos per milli-good, so price_unit 1,000 per good).
+        ("planned_spending", "every", Some(month())),
+        ("planned_spending", "at", Some(start())),
+        ("planned_spending", "alpha_num", Some(int(9))),
+        ("planned_spending", "alpha_den", Some(int(10))),
+        ("planned_spending", "price_unit", Some(int(1_000))),
+        ("planned_spending", "plan_unit", Some(int(1_000))),
+        // Section 2.2: P_h is the mean price of the household's own sellers.
+        ("mean_price", "every", Some(month())),
+        ("mean_price", "at", Some(start())),
+        ("mean_price", "link", None),
+        // Ticket 83: households plan after this month's prices and search (A10), so planning phase.
+        ("mean_price", "phase", Some(text("planning"))),
+        // Table 1: chi = 0.1 buffer, monthly profit pool pro rata to money (section 2.4).
+        ("payout", "every", Some(month())),
+        ("payout", "buffer_ppm", Some(int(100_000))),
+        // A10: the start-of-month snapshots of price, vacancies and employer.
+        ("snapshot", "from", Some(text("price"))),
+        ("snapshot", "from", Some(text("vacancies"))),
+        ("snapshot", "from", Some(text("employer"))),
+        // Section 5: d_old follows last month's demand with speed 100%, summed over the month.
+        ("adaptive_expectations", "every", Some(month())),
+        ("adaptive_expectations", "speed", Some(int(100))),
+        ("adaptive_expectations", "sum", None),
+    ];
+    let manifest = ic1();
+    let missing: Vec<String> = table
+        .iter()
+        .filter(|(module, parameter, expected)| {
+            !manifest
+                .modules
+                .iter()
+                .filter(|used| used.id == *module)
+                .any(|used| {
+                    used.parameters.iter().any(|(name, value)| {
+                        name == parameter
+                            && match expected {
+                                Some(expected) => value == expected,
+                                None => matches!(value, Value::String(_)),
+                            }
+                    })
+                })
+        })
+        .map(|(module, parameter, expected)| format!("{module}.{parameter} = {expected:?}"))
+        .collect();
+    assert!(missing.is_empty(), "missing: {missing:#?}");
+    // The bands are Table 1's phi_ = 0.25 and phi-bar = 1 in ppm, scaled down by the 100 of d_old.
+    let band = |name: &str| {
+        manifest
+            .modules
+            .iter()
+            .filter(|m| m.id == "inventory_pricing")
+            .flat_map(|m| &m.parameters)
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.clone())
+    };
+    assert_eq!(band("lower_band_ppm"), Some(int(250_000 / 100)));
+    assert_eq!(band("upper_band_ppm"), Some(int(1_000_000 / 100)));
+    // N1 (line 186): unfilled vacancies carry over in the main reading, and fn 18's one new
+    // decision a month follows from the monthly target rule. `one_vacancy` (at most one open
+    // vacancy) is sensitivity run S5, so the main manifest leaves it unset or false.
+    assert!(
+        manifest
+            .modules
+            .iter()
+            .flat_map(|m| &m.parameters)
+            .all(|(name, value)| name != "one_vacancy" || *value == Value::Boolean(false)),
+        "one_vacancy is set in the main manifest"
+    );
+
+    // Ticket 82 Decision 2 and ticket 43 triage: no per-need demand, no consumption phase, and
+    // the modules that clash with `employment` or `planned_shopping` are not listed.
+    let listed: Vec<&str> = manifest.modules.iter().map(|m| m.id.as_str()).collect();
+    for banned in [
+        "random_need",
+        "subsistence",
+        "adjusting_prices",
+        "posted_prices",
+        "administrative_allocation",
+    ] {
+        assert!(!listed.contains(&banned), "{banned} must not be listed");
+    }
+    assert!(
+        !manifest.phases.iter().any(|p| p.contains("consum")),
+        "no consumption phase: {:?}",
+        manifest.phases
+    );
+}
+
+#[test]
+fn ic1_manifest_lists_modules_in_ticket_83_month_start_order() {
+    // Ticket 83 Goal, items 1 to 11. Within a phase the kernel runs modules in manifest order, so
+    // the manifest lists, in this order: adaptive_expectations (d_old, information); then the
+    // planning modules vacancy_wage, snapshot of price, inventory_pricing (hire and price),
+    // snapshot of vacancies and employer, planned_shopping (search), job_search, employment,
+    // mean_price (phase planning), planned_spending. inventory_pricing's refresh (item 2) is the
+    // same use, in information after adaptive_expectations. Allocation and production (item 11)
+    // are phases, not positions.
+    let manifest = ic1();
+    let uses = &manifest.modules;
+    let has = |m: &econlab_model::ModuleUse, name: &str, value: &str| {
+        m.parameters
+            .iter()
+            .any(|(n, v)| n == name && *v == Value::String(value.to_string()))
+    };
+    // (module, optional (parameter, text value) telling one use of it from another)
+    let order: [(&str, Option<(&str, &str)>); 10] = [
+        ("adaptive_expectations", None),
+        ("vacancy_wage", None),
+        ("snapshot", Some(("from", "price"))),
+        ("inventory_pricing", None),
+        ("snapshot", Some(("from", "vacancies"))),
+        ("planned_shopping", None),
+        ("job_search", None),
+        ("employment", None),
+        ("mean_price", Some(("phase", "planning"))),
+        ("planned_spending", None),
+    ];
+    let mut next = 0;
+    for (module, tell) in order {
+        let found = uses[next..]
+            .iter()
+            .position(|m| m.id == module && tell.is_none_or(|(name, value)| has(m, name, value)));
+        let Some(found) = found else {
+            panic!("{module} {tell:?} not listed after position {next} in {uses:?}");
+        };
+        next += found + 1;
+    }
+    // The employer snapshot sits with the vacancies one (item 6), after inventory_pricing and
+    // before planned_shopping.
+    let at = |module: &str, from: &str| {
+        uses.iter()
+            .position(|m| m.id == module && (from.is_empty() || has(m, "from", from)))
+    };
+    let (pricing, shopping) = (at("inventory_pricing", ""), at("planned_shopping", ""));
+    let employer = at("snapshot", "employer");
+    assert!(
+        employer > pricing && employer < shopping,
+        "employer snapshot {employer:?} not between {pricing:?} and {shopping:?}"
+    );
+}
+
+#[test]
+fn ic1_runs_three_months_without_error_and_keeps_total_money() {
+    let mut model = Model::start(ic1(), &catalogue()).expect("ic1 starts");
+    let total = |model: &Model| -> i64 {
+        let world = model.world();
+        ["household", "firm"]
+            .iter()
+            .flat_map(|kind| world.living(kind))
+            .map(|id| match world.property(id, "money") {
+                Ok(Value::Integer(n)) => n,
+                other => panic!("money of {id:?}: {other:?}"),
+            })
+            .sum()
+    };
+    let before = total(&model);
+    assert_eq!(before, 106_000 * UNIT);
+    let (summaries, error) = model.step_days(63);
+    assert_eq!((summaries.len(), error), (63, None));
+    assert_eq!(total(&model), before);
+    // The model did something: production and trade moved some firm's stock off its start.
+    let world = model.world();
+    assert!(
+        world
+            .living("firm")
+            .any(|f| world.stock(f, "good") != Ok(360 * GOOD)),
+        "no firm's stock moved in 63 ticks"
+    );
+}
+
+#[test]
+fn ic1_firm_price_and_wage_change_only_on_a_months_first_tick() {
+    // Ticket 43 acceptance: price and wage change only by the monthly rules (section 2.2, A10),
+    // never by daily repricing. A month is 21 ticks (section 2.3), so its first ticks are 0, 21, 42, ...
+    let mut model = Model::start(ic1(), &catalogue()).expect("ic1 starts");
+    let read = |model: &Model| -> Vec<(i64, i64)> {
+        let world = model.world();
+        let whole = |id: EntityId, name: &str| match world.property(id, name) {
+            Ok(Value::Integer(n)) => n,
+            other => panic!("{name} of {id:?}: {other:?}"),
+        };
+        world
+            .living("firm")
+            .map(|f| (whole(f, "price"), whole(f, "wage")))
+            .collect()
+    };
+    let mut before = read(&model);
+    let mut changed_at_month_start = false;
+    // Table 1: gamma = 24. Firms inside the stock band neither hire nor reprice, so the first
+    // change at a month start is vacancy_wage's wage cut once full_periods reaches 24: nothing
+    // happens in period 0, and one more full period counts at each later start, so at tick
+    // 21 x 24 = 504. 26 months (546 ticks) cover it.
+    for tick in 0..546 {
+        let (summaries, error) = model.step_days(1);
+        assert_eq!((summaries.len(), error), (1, None), "tick {tick}");
+        let after = read(&model);
+        let prices = |v: &[(i64, i64)]| v.iter().map(|p| p.0).collect::<Vec<_>>();
+        let wages = |v: &[(i64, i64)]| v.iter().map(|p| p.1).collect::<Vec<_>>();
+        // Price: only the monthly pricing at a month's first tick. Wage: that tick's vacancy_wage,
+        // or the emergency cut when the month's wages are paid on its last tick (A8, section 2.4).
+        if tick % 21 == 0 {
+            changed_at_month_start |= after != before;
+        } else {
+            assert_eq!(
+                prices(&after),
+                prices(&before),
+                "a price changed on tick {tick}"
+            );
+            if tick % 21 != 20 {
+                assert_eq!(
+                    wages(&after),
+                    wages(&before),
+                    "a wage changed on tick {tick}"
+                );
+            }
+        }
+        before = after;
+    }
+    assert!(
+        changed_at_month_start,
+        "no price or wage changed at any month start"
+    );
+}
+
+#[test]
+fn ic1_firm_inside_the_stock_band_keeps_its_target_and_price_in_month_two() {
+    // Lengnick section 2.2 / Table 1: a firm raises its hiring target and price only when stock i
+    // is below phi_ = 0.25 of expected demand d, and lowers them only when i is above phi-bar = 1
+    // of d. In between, nothing changes. Observable: the target L* (`target`, set only by this
+    // decision: the refresh rewrites vacancies, not L*) and the price. Units: i in milli-goods,
+    // d = d_old / 100 milli-goods (adaptive_expectations keeps hundredths), so in band means
+    // 0.25 d <= i <= d, that is 400 i >= d_old and 100 i <= d_old.
+    // Timing: the decision at tick 21 runs in planning, before that tick's allocation and
+    // production, so it sees the stock left by tick 20 (read before) and the d_old that
+    // adaptive_expectations sets in information on tick 21 (read after; only month starts change it).
+    let mut model = Model::start(ic1(), &catalogue()).expect("ic1 starts");
+    let (_, error) = model.step_days(21);
+    assert_eq!(error, None);
+    let read = |model: &Model| -> Vec<(i64, i64, i64, i64)> {
+        let world = model.world();
+        let whole = |id: EntityId, name: &str| match world.property(id, name) {
+            Ok(Value::Integer(n)) => n,
+            other => panic!("{name} of {id:?}: {other:?}"),
+        };
+        world
+            .living("firm")
+            .map(|f| {
+                let stock = world.stock(f, "good").expect("stock");
+                (
+                    stock,
+                    whole(f, "d_old"),
+                    whole(f, "target"),
+                    whole(f, "price"),
+                )
+            })
+            .collect()
+    };
+    let before = read(&model);
+    let (_, error) = model.step_days(1);
+    assert_eq!(error, None);
+    let after = read(&model);
+    let mut in_band = 0;
+    for (b, a) in before.iter().zip(&after) {
+        let (stock, d_old) = (b.0, a.1);
+        if 400 * stock >= d_old && 100 * stock <= d_old {
+            in_band += 1;
+            assert_eq!(
+                (a.2, a.3),
+                (b.2, b.3),
+                "in band (stock {stock}, d_old {d_old}) but target or price changed"
+            );
+        }
+    }
+    assert!(
+        in_band > 0,
+        "no firm is inside the band, so the test shows nothing"
+    );
+}
+
+fn ic2() -> Manifest {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013/ic2.json"
+    );
+    let text = std::fs::read_to_string(path).expect("ic2.json exists");
+    Manifest::from_text(&text).expect("manifest file")
+}
+
+#[test]
+fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
+    // Section 6.1: IC-2 is paper size with the same modules as IC-1; only the start differs.
+    assert_eq!(ic2().modules, ic1().modules);
+    let model = Model::start(ic2(), &catalogue()).expect("ic2 starts");
+    let world = model.world();
+    let whole = |id: EntityId, name: &str| match world.property(id, name) {
+        Ok(Value::Integer(n)) => n,
+        other => panic!("{name} of {id:?}: {other:?}"),
+    };
+    let distinct = |values: &[i64]| values.iter().collect::<BTreeSet<_>>().len();
+    // A constant fill must fail: a drawn quantity takes at least this many different values.
+    const MANY: usize = 20;
+    let in_range = |v: i64, low: i64, high: i64| low <= v && v <= high;
+
+    let households: Vec<EntityId> = world.living("household").collect();
+    let firms: Vec<EntityId> = world.living("firm").collect();
+    assert_eq!((households.len(), firms.len()), (HOUSEHOLDS, FIRMS));
+
+    // Section 6.1 IC-2: 10% of households unemployed (100 of 1,000), the rest employed.
+    let employed = |h: EntityId| matches!(world.property(h, "employer"), Ok(Value::Reference(_)));
+    let jobless = households
+        .iter()
+        .filter(|h| world.property(**h, "jobless") == Ok(Value::Boolean(true)))
+        .count();
+    assert_eq!(jobless, HOUSEHOLDS / 10);
+    assert_eq!(households.iter().filter(|h| employed(**h)).count(), 900);
+    assert!(
+        households
+            .iter()
+            .all(|h| employed(*h) != (world.property(*h, "jobless") == Ok(Value::Boolean(true)))),
+        "a household is both or neither jobless and employed"
+    );
+
+    // IC-2: omega and wages drawn x[0.8, 1.2] of 60 units; money uniform on [50, 150] units.
+    let omegas: Vec<i64> = households
+        .iter()
+        .map(|h| whole(*h, "reservation_wage"))
+        .collect();
+    assert!(omegas.iter().all(|w| in_range(*w, 48 * UNIT, 72 * UNIT)));
+    assert!(distinct(&omegas) >= MANY, "omega is not drawn");
+    let moneys: Vec<i64> = households.iter().map(|h| whole(*h, "money")).collect();
+    assert!(moneys.iter().all(|m| in_range(*m, 50 * UNIT, 150 * UNIT)));
+    assert!(distinct(&moneys) >= MANY, "household money is not drawn");
+    let wages: Vec<i64> = firms.iter().map(|f| whole(*f, "wage")).collect();
+    assert!(wages.iter().all(|w| in_range(*w, 48 * UNIT, 72 * UNIT)));
+    assert!(distinct(&wages) >= MANY, "wages are not drawn");
+
+    // IC-2: price x[0.9, 1.1] of the firm's wage-implied price. Reading of section 6.1 IC-1's
+    // check: mc = w / 63 goods per worker-day, and the implied price is 1.05 mc (p/mc = 1.05,
+    // 60 / 63 x 1.05 = 1.0 unit per good). Prices are nanos per milli-good, so implied =
+    // 1.05 w / (63 x 1,000). Bounds, with both sides multiplied out to stay in integers:
+    // 0.9 x 1.05 w / 63,000 <= p <= 1.1 x 1.05 w / 63,000, so 9,000 x 105 w <= p x 63,000 x 1,000,000.
+    let prices: Vec<i64> = firms.iter().map(|f| whole(*f, "price")).collect();
+    for (price, wage) in prices.iter().zip(&wages) {
+        let (p, w) = (
+            i128::from(*price) * 63_000 * 1_000_000,
+            i128::from(*wage) * 105,
+        );
+        assert!(
+            9_000 * w <= p && p <= 11_000 * w,
+            "price {price} outside 0.9 to 1.1 of the implied price for wage {wage}"
+        );
+    }
+    assert!(distinct(&prices) >= MANY, "prices are not drawn");
+
+    // The rest is as IC-1: stock, d_old (hundredths of a milli-good), money, 7 links each.
+    for &f in &firms {
+        assert_eq!(world.stock(f, "good"), Ok(360 * GOOD));
+        assert_eq!(whole(f, "d_old"), 600 * GOOD * 100);
+        assert_eq!(whole(f, "money"), 60 * UNIT);
+    }
+    let employees: i64 = firms.iter().map(|f| whole(*f, "employees")).sum();
+    assert_eq!(employees, 900);
+    assert_eq!(world.living("link").count(), 7 * HOUSEHOLDS);
+
+    // Total money is the sum of its parts (not pinned to 106,000 units).
+    let total: i64 = households
+        .iter()
+        .chain(&firms)
+        .map(|id| whole(*id, "money"))
+        .sum();
+    assert_eq!(total, moneys.iter().sum::<i64>() + 100 * 60 * UNIT);
+}
+
+// ---- Experiment files (ticket 43, protocol 6.2) -------------------------------------------
+
+/// Protocol 6.2: label, number of seeds, and the initial condition's manifest. Seeds per 6.2 are
+/// `hash_text("lengnick-2013/<label>/<i>")`; run counts are 6.2's table and 7.9 (sens: 20 each).
+/// `p8` has 50 runs per grid point.
+// Left out until tickets 84 to 86: p6, p7c, sens-S1 and sens-S8 (a money drop, and per-firm sales
+/// and employees + 1 weights, which module overrides cannot express).
+const LABELS: [(&str, usize, &str); 12] = [
+    ("main", 100, "ic1.json"),
+    ("ic2", 20, "ic2.json"),
+    ("p7h", 20, "ic1.json"),
+    ("p8", 50, "ic1.json"),
+    ("sens-S2", 20, "ic2.json"), // 7.9: S2 (A6) is IC-2
+    ("sens-S3", 20, "ic1.json"),
+    ("sens-S4", 20, "ic1.json"),
+    ("sens-S5", 20, "ic1.json"),
+    ("sens-S6", 20, "ic1.json"),
+    ("sens-S7", 20, "ic1.json"),
+    ("sens-S9", 20, "ic1.json"),
+    ("sens-S10", 20, "ic1.json"),
+];
+
+/// Ticket 67's series, as the names the experiment files give their metrics (this test fixes the
+/// names): U_t^start, U_t^end, V_t, the unweighted price index (a distribution of firm prices, its
+/// `.mean` is the index), the sales-weighted index's money and goods flows, firm size by demand
+/// (C5), the N6 price-change count with the firm count, and the N7 planned total.
+const SERIES: [&str; 9] = [
+    "unemployed_start",
+    "unemployed_end",
+    "vacancies",
+    "price_index",
+    "sales_money",
+    "sales_goods",
+    "firm_size",
+    "price_changed",
+    "planned",
+];
+
+#[test]
+fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_ticket_67_series() {
+    use serde_json::{Value as Json, json};
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let catalogue = catalogue();
+    for (label, runs, initial) in LABELS {
+        let text = std::fs::read_to_string(format!("{dir}/experiments/{label}.json"))
+            .unwrap_or_else(|e| panic!("experiments/{label}.json: {e}"));
+        let mut file: Json = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(
+            econlab_experiment::manifest_path(&text).expect("manifest path"),
+            format!("../{initial}"),
+            "{label}: wrong initial condition"
+        );
+        let manifest = std::fs::read_to_string(format!("{dir}/{initial}")).expect("manifest");
+
+        // Seeded per 6.2, in full: the whole file parses and lists exactly the label's runs.
+        let whole = Experiment::from_text(&text, &manifest, &catalogue)
+            .unwrap_or_else(|e| panic!("{label}: {e}"));
+        let expected: Vec<u64> = (0..runs)
+            .map(|i| econlab_kernel::hash_text(&format!("lengnick-2013/{label}/{i}")))
+            .collect();
+        assert_eq!(whole.seeds(), expected, "{label}: seeds");
+        // Series are monthly (21 days, section 2.3).
+        assert_eq!(whole.every, 21, "{label}: every");
+
+        // The variation is declared (what the engine can check cheaply, nothing more).
+        let scenarios = file["scenarios"].as_array().expect("scenarios");
+        // Every (module, parameter, value) the file sets, by a scenario's override or a sweep.
+        let mut declared: Vec<(String, String, Json)> = vec![];
+        for o in scenarios
+            .iter()
+            .flat_map(|s| s["overrides"].as_array().expect("overrides"))
+        {
+            declared.push((
+                o["module"].as_str().expect("module").to_string(),
+                o["parameter"].as_str().expect("parameter").to_string(),
+                o["value"].clone(),
+            ));
+        }
+        for sweep in file["sweeps"].as_array().expect("sweeps") {
+            for value in sweep["values"].as_array().expect("values") {
+                declared.push((
+                    sweep["module"].as_str().expect("module").to_string(),
+                    sweep["parameter"].as_str().expect("parameter").to_string(),
+                    value.clone(),
+                ));
+            }
+        }
+        let int = |n: i64| json!({"Integer": n});
+        let yes = || json!({"Boolean": true});
+        // (module, parameter, value; None: any value) the label's variation must set.
+        let pins: Vec<(&str, &str, Option<Json>)> = match label {
+            // S4 (A8): employment `cut` = `period`.
+            "sens-S4" => vec![("employment", "cut", Some(json!({"String": "period"})))],
+            // S5 (N1, line 186): at most one open vacancy per firm.
+            "sens-S5" => vec![("inventory_pricing", "one_vacancy", Some(yes()))],
+            // S6 (N2): the wage-cut counter resets after each cut.
+            "sens-S6" => vec![("vacancy_wage", "reset", Some(yes()))],
+            // S7 (N4, protocol 4 and 7.9): the 7 shop visits and the beta = 5 job visits are both
+            // with replacement.
+            "sens-S7" => vec![
+                ("planned_shopping", "replacement", Some(yes())),
+                ("job_search", "replacement", Some(yes())),
+            ],
+            // S9 (N10): k = 10 with n = 10 (n is `visits`).
+            "sens-S9" => vec![
+                ("planned_shopping", "known", Some(int(10))),
+                ("planned_shopping", "visits", Some(int(10))),
+            ],
+            // S10 (N13): uniform replacement firm in quantity search.
+            "sens-S10" => vec![("planned_shopping", "uniform_replacement", Some(yes()))],
+            // 7.8 grid, the shared baseline (kappa 10%, theta 0.75, k 7) being the base scenario:
+            // P8a kappa in {0, 5, 15, 20, 30, 50}% as `cut_pct`; P8b theta in {0.10, 0.20, 0.30,
+            // 0.50, 1.00} as `adopt_ppm` (0.75 is Table 1's value in ic1); P8c k in {3, 4, 5, 6, 10}.
+            "p8" => [0, 5, 15, 20, 30, 50]
+                .map(|k| ("reservation_wage", "cut_pct", Some(int(k))))
+                .into_iter()
+                .chain(
+                    [100_000, 200_000, 300_000, 500_000, 1_000_000]
+                        .map(|t| ("inventory_pricing", "adopt_ppm", Some(int(t)))),
+                )
+                .chain([3, 4, 5, 6, 10].map(|k| ("planned_shopping", "known", Some(int(k)))))
+                .collect(),
+            _ => vec![],
+        };
+        for (module, parameter, value) in pins {
+            assert!(
+                declared.iter().any(|(m, p, v)| m == module
+                    && (parameter == "*" || p == parameter)
+                    && value.as_ref().is_none_or(|want| v == want)),
+                "{label}: no override {module}.{parameter} = {value:?}"
+            );
+        }
+        // 7.8: 17 distinct configurations with the shared baseline once. S2 is IC-2 (the manifest
+        // above) and S3 reads the series, so neither has an override.
+        if label == "p8" {
+            assert_eq!(whole.scenarios().len(), 17, "p8 configurations");
+        }
+
+        // A run of two months through the public API, one seed.
+        // S3 (A7) needs V and U both at month end: only sens-S3 records `vacancies_end`.
+        let extra: &[&str] = if label == "sens-S3" {
+            &["vacancies_end"]
+        } else {
+            &[]
+        };
+        let series: Vec<&str> = SERIES
+            .iter()
+            .copied()
+            .chain(["firms"])
+            .chain(extra.iter().copied())
+            .collect();
+        let names: Vec<&str> = file["metrics"]
+            .as_array()
+            .expect("metrics")
+            .iter()
+            .filter_map(|m| m["name"].as_str())
+            .collect();
+        for name in &series {
+            assert!(names.contains(name), "{label}: no metric `{name}`");
+        }
+        if label == "sens-S3" {
+            let metric = file["metrics"]
+                .as_array()
+                .expect("metrics")
+                .iter()
+                .find(|m| m["name"] == "vacancies_end")
+                .expect("vacancies_end");
+            assert_eq!(
+                metric["total"],
+                json!({"entity_type": "firm", "property": "vacancies", "over": "end"})
+            );
+        } else {
+            // main gains no series, so its fingerprint is unchanged.
+            assert!(
+                !names.contains(&"vacancies_end"),
+                "{label}: has vacancies_end"
+            );
+        }
+        file["days"] = Json::from(42);
+        file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
+        let short = Experiment::from_text(&file.to_string(), &manifest, &catalogue)
+            .unwrap_or_else(|e| panic!("{label} short: {e}"));
+        let output = econlab_experiment::run(&short, &catalogue);
+        let output: Json = serde_json::from_str(&output.unwrap_or_else(|e| panic!("{label}: {e}")))
+            .expect("output JSON");
+        let rows = output["rows"].as_array().expect("rows");
+        for name in &series {
+            let ticks: BTreeSet<u64> = rows
+                .iter()
+                .filter(|r| {
+                    let metric = r["metric"].as_str().unwrap_or("");
+                    metric == *name || metric.starts_with(&format!("{name}."))
+                })
+                .map(|r| r["tick"].as_u64().expect("tick"))
+                .collect();
+            assert_eq!(ticks.len(), 2, "{label}: series `{name}` in two months");
+            assert_eq!(ticks, BTreeSet::from([21, 42]), "{label}: `{name}` ticks");
+        }
+    }
+}
+
+#[test]
+fn main_seed_0_for_twelve_months_is_bit_identical_on_repeat_and_conserves_money() {
+    use serde_json::{Value as Json, json};
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let text = std::fs::read_to_string(format!("{dir}/experiments/main.json")).expect("main");
+    let manifest = std::fs::read_to_string(format!("{dir}/ic1.json")).expect("ic1");
+    let mut file: Json = serde_json::from_str(&text).expect("JSON");
+    // 12 months of 21 days; seed i = 0 only; two extra metrics read each month's money.
+    file["days"] = Json::from(252);
+    file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
+    for kind in ["household", "firm"] {
+        file["metrics"]
+            .as_array_mut()
+            .expect("metrics")
+            .push(json!({
+                "name": format!("money_{kind}"),
+                "total": {"entity_type": kind, "property": "money", "over": "end"},
+            }));
+    }
+    let catalogue = catalogue();
+    let experiment =
+        Experiment::from_text(&file.to_string(), &manifest, &catalogue).expect("valid");
+
+    // The recorded outputs match byte for byte.
+    let first = econlab_experiment::run(&experiment, &catalogue).expect("runs");
+    let second = econlab_experiment::run(&experiment, &catalogue).expect("runs again");
+    assert_eq!(first, second, "two runs of main/0 differ");
+
+    // Money (section 2.1, 5: a fixed stock) is 106,000 units after every month.
+    let output: Json = serde_json::from_str(&first).expect("output JSON");
+    let rows = output["rows"].as_array().expect("rows");
+    let total = |tick: u64| -> i64 {
+        ["money_household", "money_firm"]
+            .iter()
+            .map(|name| {
+                let row = rows
+                    .iter()
+                    .find(|r| r["metric"] == *name && r["tick"] == tick)
+                    .unwrap_or_else(|| panic!("no {name} at tick {tick}"));
+                row["value"].as_i64().expect("whole number")
+            })
+            .sum()
+    };
+    for month in 1..=12 {
+        assert_eq!(
+            total(21 * month),
+            106_000 * UNIT,
+            "money after month {month}"
+        );
+    }
+
+    // The final world is identical too: the checkpoint text holds the whole state.
+    let end = |seed: u64| {
+        let mut start = experiment.manifest.clone();
+        start.seed = seed;
+        let mut model = Model::start(start, &catalogue).expect("starts");
+        assert_eq!(model.step_days(252).1, None);
+        model.save().expect("saves")
+    };
+    let seed = experiment.seeds()[0];
+    assert_eq!(end(seed), end(seed), "final world differs on repeat");
+}
+
+#[test]
+fn ic1_firm_stock_output_and_demand_bookkeeping_agree_month_by_month() {
+    use econlab_kernel::Change;
+    // Three months of IC-1, one tick at a time. Per firm and tick the stock change must equal
+    // produced minus sold (read from the tick's events: `produce` adds or transforms into the
+    // good, `sell` transfers the good from the firm). Then, per month:
+    //  2. month 1 output is 10 workers x 3,000 milli-goods x 21 days = 630,000 (protocol 2.3, 5);
+    //  3. d_old, once the month-end update has run (adaptive_expectations, information phase of
+    //     the next month's first tick), is 100 x the sum of `requested` over the month's 21 ticks
+    //     (speed 100%, hundredths of a milli-good; ticket 67 note on the one-day lag included).
+    let mut model = Model::start(ic1(), &catalogue()).expect("ic1 starts");
+    let firms: Vec<EntityId> = model.world().living("firm").collect();
+    let n = firms.len();
+    let whole = |model: &Model, id: EntityId, name: &str| match model.world().property(id, name) {
+        Ok(Value::Integer(v)) => v,
+        other => panic!("{name} of {id:?}: {other:?}"),
+    };
+    let stocks = |model: &Model| -> Vec<i64> {
+        firms
+            .iter()
+            .map(|f| model.world().stock(*f, "good").expect("stock"))
+            .collect()
+    };
+    let at = |f: EntityId| firms.iter().position(|x| *x == f);
+    let mut problems: Vec<String> = vec![];
+    let mut end_stock = vec![stocks(&model)]; // end_stock[m] at the end of month m
+    let (mut produced, mut sold) = (vec![vec![0_i64; n]; 4], vec![vec![0_i64; n]; 4]);
+    let mut requested = vec![vec![0_i64; n]; 4]; // sum over month m's ticks
+    let mut d_old = vec![vec![0_i64; n]; 4]; // after month m's end-of-month update
+    let mut d_carry = vec![vec![0_i64; n]; 4];
+    for tick in 0..63_usize {
+        let month = tick / 21 + 1;
+        let before = stocks(&model);
+        model.step().expect("steps");
+        let (mut made, mut gone) = (vec![0_i64; n], vec![0_i64; n]);
+        for event in model.take_events() {
+            for change in &event.changes {
+                match change {
+                    Change::Added {
+                        entity,
+                        resource,
+                        amount,
+                    } if resource == "good" && event.info.kind == "produce" => {
+                        if let Some(i) = at(*entity) {
+                            made[i] += amount
+                        }
+                    }
+                    Change::Transformed {
+                        entity, outputs, ..
+                    } => {
+                        if let Some(i) = at(*entity) {
+                            made[i] += outputs
+                                .iter()
+                                .filter(|o| o.0 == "good")
+                                .map(|o| o.1)
+                                .sum::<i64>()
+                        }
+                    }
+                    Change::Transferred {
+                        from,
+                        resource,
+                        amount,
+                        ..
+                    } if resource == "good" => {
+                        if let Some(i) = at(*from) {
+                            gone[i] += amount
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let after = stocks(&model);
+        for i in 0..n {
+            if after[i] - before[i] != made[i] - gone[i] && problems.len() < 5 {
+                problems.push(format!(
+                    "tick {tick} firm {i}: stock {} -> {}, but produced {} sold {}",
+                    before[i], after[i], made[i], gone[i]
+                ));
+            }
+            produced[month][i] += made[i];
+            sold[month][i] += gone[i];
+            requested[month][i] += whole(&model, firms[i], "requested");
+        }
+        if tick % 21 == 20 {
+            end_stock.push(after);
+        }
+        // The month-end update runs on the next month's first tick, so month m-1's d_old is read now.
+        if tick % 21 == 0 && tick > 0 {
+            for i in 0..n {
+                d_old[month - 1][i] = whole(&model, firms[i], "d_old");
+                d_carry[month - 1][i] = whole(&model, firms[i], "d_carry");
+            }
+        }
+    }
+    for m in 1..=3 {
+        for i in 0..n {
+            if end_stock[m][i] != end_stock[m - 1][i] + produced[m][i] - sold[m][i]
+                && problems.len() < 10
+            {
+                problems.push(format!("month {m} firm {i}: stock flow does not close"));
+            }
+        }
+    }
+    for (i, made) in produced[1].iter().enumerate() {
+        if *made != 10 * 3_000 * 21 && problems.len() < 15 {
+            problems.push(format!("month 1 firm {i}: produced {made} not 630,000"));
+        }
+    }
+    for m in 1..=2 {
+        for i in 0..n {
+            if d_old[m][i] != 100 * requested[m][i] && problems.len() < 20 {
+                problems.push(format!(
+                    "month {m} firm {i}: d_old {} is not 100 x sum requested {}",
+                    d_old[m][i], requested[m][i]
+                ));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+}
