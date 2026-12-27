@@ -1,8 +1,8 @@
 # 90: Profile and speed up a Lengnick run
 
-**Status:** needs-info (until 87 says "settles")
+**Status:** needs-info (until 91's pilot says "settles")
 **Level:** Standard (Critical if the kernel's transaction or event path changes)
-**Blocked by:** 87, 88, 89
+**Blocked by:** 88, 89, 91
 **SRS:** 17.3
 **Test seams:** the fingerprint of `main/0` (`tools/docking/lengnick/fingerprint.ts`, `npm run check:lengnick` and `npm run check:fingerprint`) must stay bit-identical; existing tests stay green
 **Test command:** `npm run check`
