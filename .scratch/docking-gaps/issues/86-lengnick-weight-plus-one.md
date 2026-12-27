@@ -1,6 +1,6 @@
 # 86: Search weight employees + 1 for Lengnick sensitivity run S8
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** 43
 **SRS:** 17.3
@@ -11,8 +11,8 @@ Found at ticket 43's step 6 (2026-12-27). Protocol §4 N5 and §7.9 S8: the size
 
 ## Acceptance criteria
 
-- [ ] An option that gives each firm weight employees + 1 in the draw (an offset on `search_weight`, or a property kept by `employment`).
-- [ ] `sens-S8` sets it. Generated; covered by ticket 43's experiment-file test.
+- [x] An option that gives each firm weight employees + 1 in the draw (an offset on `search_weight`, or a property kept by `employment`).
+- [x] `sens-S8` sets it. Generated; covered by ticket 43's experiment-file test.
 
 ## Comments
 
