@@ -590,3 +590,48 @@ fn planned_shopping_writes_the_units_each_producer_sold_this_tick_and_zero_when_
     // The unlinked firm 3 is not visited.
     assert_eq!(number(world, id(3), "sold"), 0);
 }
+
+#[test]
+fn planned_shopping_refuses_a_sold_property_that_is_requested_or_the_price() {
+    let sold_world = |sold: &str| {
+        let mut manifest = short_of_goods();
+        manifest.entity_types[0]
+            .properties
+            .push(common::expectations::whole("asked", None));
+        set(&mut manifest, "requested", Value::String("asked".into()));
+        set(&mut manifest, "sold", Value::String(sold.into()));
+        manifest
+    };
+    // A distinct property starts (the world is otherwise valid).
+    let mut valid = sold_world("asked");
+    valid.entity_types[0]
+        .properties
+        .push(common::expectations::whole("sold", None));
+    set(&mut valid, "sold", Value::String("sold".into()));
+    assert!(Model::start(valid, &catalogue()).is_ok());
+    for name in ["asked", "price"] {
+        let error = format!("{:?}", refusal(sold_world(name)));
+        assert!(error.contains("sold"), "{name}: {error}");
+    }
+}
+
+#[test]
+fn a_producer_that_sold_yesterday_and_is_not_bought_from_today_reads_zero_sold() {
+    let mut manifest = short_of_goods();
+    manifest.entity_types[0]
+        .properties
+        .push(common::expectations::whole("sold", None));
+    set(&mut manifest, "sold", Value::String("sold".into()));
+    // The household's 80 money buys 8 goods on day 1 and nothing after.
+    manifest.initial[1]
+        .values
+        .retain(|(name, _)| name != "money");
+    manifest.initial[1]
+        .values
+        .push(("money".to_string(), Value::Integer(80).into()));
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    assert_eq!(model.step_days(1).1, None);
+    assert_eq!(number(model.world(), id(0), "sold"), 8);
+    assert_eq!(model.step_days(1).1, None);
+    assert_eq!(number(model.world(), id(0), "sold"), 0);
+}

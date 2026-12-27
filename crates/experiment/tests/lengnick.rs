@@ -570,7 +570,7 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
 /// Protocol 6.2: label, number of seeds, and the initial condition's manifest. Seeds per 6.2 are
 /// `hash_text("lengnick-2013/<label>/<i>")`; run counts are 6.2's table and 7.9 (sens: 20 each).
 /// `p8` has 50 runs per grid point.
-// Left out until tickets 84 to 86: p6, p7c and sens-S8 (a money drop, and employees + 1 weights,
+/// Left out until tickets 84 to 86: p6, p7c and sens-S8 (a money drop, and employees + 1 weights,
 /// which module overrides cannot express).
 const LABELS: [(&str, usize, &str); 13] = [
     ("main", 100, "ic1.json"),
