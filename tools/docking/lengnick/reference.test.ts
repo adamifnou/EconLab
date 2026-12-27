@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   buyDay,
   dailyAmounts,
+  endOfMonth,
   decideHiring,
   decidePrice,
   decideWage,
@@ -23,9 +24,11 @@ import {
   recordMonthEnd,
   releaseMarked,
   sellerSearch,
+  splitProportional,
   startOfMonthHiring,
   totalMoney,
   vacancies,
+  type EndStats,
   type PriceState,
   type SearchStats,
   type WageState,
@@ -1240,5 +1243,220 @@ describe("daily buying and production (section 2.3, A2, N7, N14)", () => {
     expect(w.firms.reduce((a, f) => a + f.sales, 0)).toBe(spent);
     expect(w.firms.reduce((a, f) => a + f.demand, 0)).toBeGreaterThanOrEqual(bought);
     for (const h of w.households) expect(h.bought).toBeLessThanOrEqual(h.planned);
+  });
+});
+
+describe("end of month (section 2.4, A8, A9, fn 24, 8.5, 8.7)", () => {
+  type F = { money: number; wage: number; workers: number[]; fireMarked?: number };
+  type H = { money: number; omega: number; employer: number };
+  const ledger = (firms: F[], hh: H[]): World => ({
+    households: hh.map((h) => ({ ...h, sellers: [0], shortfalls: {}, plan: [], planned: 0, bought: 0 })),
+    firms: firms.map((f) => ({
+      money: f.money,
+      inventory: 0,
+      price: 1_000_000,
+      wage: f.wage,
+      dOld: 0,
+      workers: f.workers,
+      target: f.workers.length,
+      fireMarked: f.fireMarked ?? -1,
+      demand: 0,
+      sales: 0,
+    })),
+  });
+  const fresh = (): EndStats => ({ cuts: [] });
+  const emp = (money: number, omega = 0, employer = 0): H => ({ money, omega, employer });
+  const idle = (money: number, omega = 0): H => ({ money, omega, employer: -1 });
+
+  describe("splitProportional (8.5)", () => {
+    it("gives exact shares when they are whole numbers", () => {
+      expect(splitProportional([1, 1, 2], 8, makeRng(1))).toEqual([2, 2, 4]);
+      expect(splitProportional([5, 0, 5], 10, makeRng(2))).toEqual([5, 0, 5]);
+    });
+
+    it("always sums to the pool and rounds each share up or down, unbiased", () => {
+      // shares 2.5 and 7.5 of a pool of 10
+      let up = 0;
+      const n = 2000;
+      for (let seed = 0; seed < n; seed++) {
+        const s = splitProportional([100, 300], 10, makeRng(seed));
+        expect(s[0] + s[1]).toBe(10);
+        expect([2, 3]).toContain(s[0]);
+        if (s[0] === 3) up++;
+      }
+      expect(up / n).toBeGreaterThan(0.46);
+      expect(up / n).toBeLessThan(0.54);
+    });
+
+    it("keeps the sum exact at full scale, where products pass 2^53", () => {
+      const wants = Array.from({ length: 1000 }, (_, i) => 90 * UNIT + i * 12_345_678);
+      const pool = 987_654_321_987;
+      const s = splitProportional(wants, pool, makeRng(3));
+      expect(s.reduce((a, b) => a + b, 0)).toBe(pool);
+      const total = wants.reduce((a, b) => a + b, 0);
+      s.forEach((x, i) => expect(Math.abs(x - (pool * wants[i]) / total)).toBeLessThan(1.0001));
+    });
+
+    it("pays nothing when nobody holds money", () => {
+      expect(splitProportional([0, 0], 50, makeRng(1))).toEqual([0, 0]);
+    });
+  });
+
+  it("pays every worker the posted wage, keeps a tenth of the wage bill, and shares the rest by money held after wages", () => {
+    // firm: 1000, wage 100, workers 0 and 1 -> bill 200, buffer 20, profit 780
+    const w = ledger([{ money: 1000, wage: 100, workers: [0, 1] }], [emp(0), emp(0), idle(0)]);
+    endOfMonth(w, makeRng(1), fresh());
+    expect(w.households.map((h) => h.money)).toEqual([490, 490, 0]); // 100 wage + 390 profit each
+    expect(w.firms[0].money).toBe(20);
+    expect(totalMoney(w)).toBe(1000);
+  });
+
+  it("splits profit in proportion to money held after wages (A9), not before", () => {
+    // household 2 holds 200 before; workers 0, 1 hold 0 and get 100 each: shares 100:100:200 of profit 780-ish
+    const w = ledger([{ money: 1000, wage: 100, workers: [0, 1] }], [emp(0), emp(0), idle(200)]);
+    endOfMonth(w, makeRng(1), fresh());
+    expect(w.households[0].money).toBe(100 + 195);
+    expect(w.households[1].money).toBe(100 + 195);
+    expect(w.households[2].money).toBe(200 + 390);
+    expect(totalMoney(w)).toBe(1200);
+  });
+
+  it("pays a marked worker like any other, since the link is cut only next month", () => {
+    const w = ledger([{ money: 1000, wage: 100, workers: [0, 1], fireMarked: 1 }], [emp(0), emp(0)]);
+    endOfMonth(w, makeRng(1), fresh());
+    expect(w.households[1].money).toBeGreaterThanOrEqual(100);
+    expect(w.households[0].money).toBe(w.households[1].money);
+  });
+
+  it("pays no profit at or below the buffer: a loss runs the buffer down", () => {
+    const exact = ledger([{ money: 220, wage: 100, workers: [0, 1] }], [emp(0), emp(0)]); // 220 - 200 = 20 = buffer
+    endOfMonth(exact, makeRng(1), fresh());
+    expect(exact.firms[0].money).toBe(20);
+    expect(exact.households.map((h) => h.money)).toEqual([100, 100]);
+
+    const loss = ledger([{ money: 210, wage: 100, workers: [0, 1] }], [emp(0), emp(0)]);
+    const s = fresh();
+    endOfMonth(loss, makeRng(1), s);
+    expect(loss.firms[0].money).toBe(10);
+    expect(loss.households.map((h) => h.money)).toEqual([100, 100]);
+    expect(loss.firms[0].wage).toBe(100);
+    expect(s.cuts).toEqual([]);
+  });
+
+  it("covers a wage bill exactly without an emergency", () => {
+    const w = ledger([{ money: 200, wage: 100, workers: [0, 1] }], [emp(0), emp(0)]);
+    const s = fresh();
+    endOfMonth(w, makeRng(1), s);
+    expect(w.households.map((h) => h.money)).toEqual([100, 100]);
+    expect(w.firms[0]).toMatchObject({ money: 0, wage: 100 });
+    expect(s.cuts).toEqual([]);
+  });
+
+  it("cuts the wage in an emergency: floor(m / l) each, posted wage follows, the remainder stays, the cut is recorded", () => {
+    const w = ledger([{ money: 151, wage: 100, workers: [0, 1] }], [emp(0), emp(0)]);
+    const s = fresh();
+    endOfMonth(w, makeRng(1), s);
+    expect(w.households.map((h) => h.money)).toEqual([75, 75]);
+    expect(w.firms[0]).toMatchObject({ money: 1, wage: 75 });
+    expect(s.cuts).toEqual([{ firm: 0, from: 100, to: 75 }]);
+    expect(totalMoney(w)).toBe(151);
+  });
+
+  it("pays 0 when even that is nothing, posts a wage of 1 nano, and pays no profit from the crumbs", () => {
+    const w = ledger([{ money: 1, wage: 100, workers: [0, 1] }], [emp(5), emp(5)]);
+    const s = fresh();
+    endOfMonth(w, makeRng(1), s);
+    expect(w.households.map((h) => h.money)).toEqual([5, 5]);
+    expect(w.firms[0]).toMatchObject({ money: 1, wage: 1 });
+    expect(s.cuts).toEqual([{ firm: 0, from: 100, to: 1 }]);
+  });
+
+  it("records every cut in firm order", () => {
+    const w = ledger(
+      [
+        { money: 150, wage: 100, workers: [0, 1] },
+        { money: 5000, wage: 100, workers: [2] },
+        { money: 30, wage: 60, workers: [3] },
+      ],
+      [emp(0), emp(0), emp(0, 0, 1), emp(0, 0, 2)],
+    );
+    const s = fresh();
+    endOfMonth(w, makeRng(1), s);
+    expect(s.cuts).toEqual([
+      { firm: 0, from: 100, to: 75 },
+      { firm: 2, from: 60, to: 30 },
+    ]);
+  });
+
+  it("pays out a firm without workers entirely, its buffer being zero", () => {
+    const w = ledger([{ money: 500, wage: 100, workers: [] }], [idle(100), idle(100)]);
+    endOfMonth(w, makeRng(1), fresh());
+    expect(w.households.map((h) => h.money)).toEqual([350, 350]);
+    expect(w.firms[0].money).toBe(0);
+  });
+
+  it("keeps profit in the firms when no household holds money", () => {
+    const w = ledger([{ money: 1000, wage: 100, workers: [] }], [idle(0), idle(0)]);
+    endOfMonth(w, makeRng(1), fresh());
+    expect(w.firms[0].money).toBe(1000);
+    expect(w.households.map((h) => h.money)).toEqual([0, 0]);
+  });
+
+  it("raises omega to this month's income when income exceeds it, and otherwise leaves it", () => {
+    const w = ledger(
+      [{ money: 10_000, wage: 100, workers: [0, 1, 2] }],
+      [emp(0, 60), emp(0, 100), emp(0, 140)],
+    );
+    endOfMonth(w, makeRng(1), fresh());
+    expect(w.households.map((h) => h.omega)).toEqual([100, 100, 140]);
+  });
+
+  it("cuts omega by 10% for a household that was unemployed this month, rounding down", () => {
+    const w = ledger([{ money: 0, wage: 100, workers: [] }], [idle(0, 100), idle(0, 1001), idle(0, 1)]);
+    endOfMonth(w, makeRng(1), fresh());
+    expect(w.households.map((h) => h.omega)).toEqual([90, 900, 0]);
+  });
+
+  it("reads the cut from params (kappa)", () => {
+    const w = ledger([{ money: 0, wage: 100, workers: [] }], [idle(0, 100)]);
+    endOfMonth(w, makeRng(1), fresh(), { kappaPct: 20 });
+    expect(w.households[0].omega).toBe(80);
+  });
+
+  it("counts a household hired at the month's first search as employed: its omega is not cut", () => {
+    const w = ledger([{ money: 10_000, wage: 100, workers: [0] }], [emp(0, 500)]);
+    endOfMonth(w, makeRng(1), fresh());
+    expect(w.households[0].omega).toBe(500);
+  });
+
+  it("does not raise omega on an emergency wage below it", () => {
+    const w = ledger([{ money: 40, wage: 100, workers: [0, 1] }], [emp(0, 60), emp(0, 10)]);
+    endOfMonth(w, makeRng(1), fresh());
+    expect(w.households.map((h) => h.omega)).toEqual([60, 20]); // pay 20 each: second household's omega 10 rises to 20
+  });
+
+  it("conserves money exactly over a simulated month, repeatably, leaving firms at or below their buffer", () => {
+    const run = () => {
+      const w = initialWorld({ start: "ic1", seed: 6, params: { H: 40, F: 10 } });
+      const rng = makeRng(7);
+      const money = totalMoney(w);
+      planMonth(w, rng);
+      for (let d = 0; d < 21; d++) {
+        buyDay(w, d, rng);
+        produce(w);
+      }
+      const s = fresh();
+      endOfMonth(w, rng, s);
+      expect(totalMoney(w)).toBe(money);
+      for (const h of w.households) expect(h.money).toBeGreaterThanOrEqual(0);
+      w.firms.forEach((f, i) => {
+        expect(f.money).toBeGreaterThanOrEqual(0);
+        if (!s.cuts.some((c) => c.firm === i)) {
+          expect(f.money).toBeLessThanOrEqual(Math.floor((f.wage * f.workers.length) / 10));
+        }
+      });
+      return w;
+    };
+    expect(run()).toEqual(run());
   });
 });
