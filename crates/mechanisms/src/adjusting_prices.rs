@@ -144,7 +144,7 @@ pub(crate) fn module() -> Module {
             let price_change = setting(setup, "price_change", &producer)?;
             install(
                 setup,
-                Price::Own("wage", wage_change),
+                Some(Price::Own("wage", wage_change)),
                 Price::Own("price", price_change),
             )
         },

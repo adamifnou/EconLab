@@ -320,7 +320,7 @@ People work, decide how much they want, and eat.
 | `household` | the type that works and eats |
 | `labour`, `good` | the resources they supply and eat |
 | `reserve` | how much they try to keep in store beyond a day's need; 0 by default. May be `{"String": "<property>"}` to read each household's own value from that property. |
-| `plan`, `fixed_plan`, `plan_period`, `plan_scale` | optional. `plan` names a required whole-number household property holding the period's planned goods (for example the one `planned_spending` writes); `fixed_plan` (required with `plan`) names a mutable whole-number household property that keeps the plan fixed for the period; `plan_period` is the unit or period of the calendar it covers and is required with `plan`; `plan_scale` (1 or more, 1 if absent) is the plan's sub-units per good (65536 times `plan_unit` when the plan comes from `planned_spending`). |
+| `plan`, `fixed_plan`, `plan_period`, `plan_scale` | optional. `plan` names a required whole-number household property holding the period's planned goods (for example the one `planned_spending` writes); `fixed_plan` (required with `plan`) names a mutable whole-number household property that keeps the plan fixed for the period; `plan_period` is the unit or period of the calendar it covers and is required with `plan`; `plan_scale` (1 or more, 1 if absent) is the plan's sub-units per unit of the good resource (65536 times `plan_unit` when the plan comes from `planned_spending`). |
 
 The household type needs these properties, all whole numbers from 0:
 
@@ -536,6 +536,28 @@ day 10: bread costs 123
 ```
 
 On day 1 every household sold all its hours, so every wage rose from 75 to 78. The bakery kept 10 of its 40 loaves, so its price fell from 150 to 143. Over a year both drift down towards 1, because these people want less bread than they can make.
+
+### `planned_shopping` (version 1, category Allocation)
+
+Each household buys a share of its period's plan each day, from the sellers it has links to. It reads each seller's `price` and never changes it. It moves no labour, so it works beside `employment`.
+
+| Setting | Meaning |
+|---|---|
+| `household`, `producer` | the two types |
+| `good`, `money`, `link` | the good resource, the money property, and the link type between a household and a seller |
+| `plan`, `plan_period` | the household property holding the period's planned goods, and the period's unit, such as `month` |
+| `plan_scale` | the plan's sub-units per unit of the good resource, 1 if absent. With a plan from `planned_spending` it is 65536 × `plan_unit` / k when the good resource counts 1/k of a good: 65536 for milli-goods with `plan_unit` = 1000 |
+| `known` | how many sellers each household keeps links to; required, may be per agent |
+| `visits` | the most sellers a household visits each day |
+| `eat` | `true`: households eat what they buy each day, as `consume` events |
+
+Its search options (`price_search_ppm`, `switch_percent`, `quantity_search_ppm`, `search_weight`, `search_period`, `shortfall`, `shortfall_sum`, `requested`, `replacement`, `uniform_replacement`, `fallbacks`, `stop_percent`) are optional, as in `adjusting_prices`. Without `price_search_ppm` and `quantity_search_ppm` a household only tops up its links; it never switches seller by itself.
+
+For demand and consumption, use `planned_spending` (planning, `at` = start, every month) to write `plan`, then `planned_shopping` with `visits`, `plan_period` = month, `plan_scale` = 65536 (milli-goods, `plan_unit` = 1000) and `eat` = true. Do not add `random_need` or `subsistence`, so no `need`, `need_today`, `wanted`, `urgent`, `unmet` or `hours` for demand, and no consumption phase. Unmet demand is the plan / `plan_scale` minus what was consumed, divided exactly: the daily shares round at random, so one month may be one unit off while the average is exact.
+
+Its search is its own process in the planning phase, so the order of modules within planning matters: a later planning module sees the links it set. Trade is in the allocation phase.
+
+Use it instead of `adjusting_prices`, `posted_prices` or `administrative_allocation`; it can't be listed with any of them.
 
 ### `fixed_money` (version 1, category Finance)
 
