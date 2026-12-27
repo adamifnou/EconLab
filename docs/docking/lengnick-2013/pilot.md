@@ -59,3 +59,58 @@ The trap is in the protocol: A8's emergency cut is lasting and can take the wage
 The user decides, by dated amendment to the protocol, whether this is accepted as P1's result or the protocol changes before any result exists. The economist recommends changing it now (no main result exists, so the change is still pre-registered), on the paper's text rather than these numbers: fn 24 says cuts are rare and only "sufficient to keep the firm operating". Candidates: S4 (the cut lasts the month only) as the primary rule, or a raise step of at least 1 nano; the current rules kept as a sensitivity run. Then rerun this pilot before 88; if V stays above 1,000, the next suspect is N1's unlimited carry-over of vacancies (N12, tested by S5).
 
 **Decision (user, 2026-12-28):** change the protocol: the emergency cut for this month only (S4) becomes the primary rule, and the lasting cut becomes S4. Recorded as the 2026-12-28 amendment in `docs/docking/lengnick-2013.md`. The pilot is rerun under the new rule in ticket 91.
+
+# Second run: emergency cut for this month only (ticket 91)
+
+**Run (2026-12-28).** Same `experiments/pilot.json`, seeds and windows as above. The manifests now set employment `cut` = `period`, under the protocol's 2026-12-28 amendment (A8). One process, 261 s. Figures were computed by a throwaway script, with the definitions above. The reference column is the clean-room reference (`tools/docking/lengnick/reference.ts`) rerun under `cut: "period"`: IC-1, seed 1, 600 months, 15 s. It replaces ticket 80's column, which used the lasting cut.
+
+## Results
+
+Mean of the three seeds.
+
+| Figure | Paper | Reference 150–300 | Reference 450–600 | Engine 150–300 | Engine 450–600 |
+|---|---|---|---|---|---|
+| Mean U_end | about 8 | 57.1 | 62.8 | 80.1 | 47.8 |
+| Mean V | 20–85 (Fig 5) | 512 | 523 | 297 | 284 |
+| Median share of firms changing price | 0.09 | 0.29 | 0.38 | 0.28 | 0.31 |
+| Idle firm-months | | 28.7% | 49.2% | 18.6% | 27.0% |
+| Cut share (firm-months with a `wage_cut`) | 0.01 (fn 24) | 10.8% | 17.2% | 16.9% | 36.1% |
+| Lowest posted wage (nanos) | | 1.2 × 10¹⁰ | 6.5 × 10⁸ | 1.5 × 10¹⁰ | 1.0 × 10⁹ |
+
+Per seed:
+
+| Seed | Window | U_end | V | Price changers | Idle | Cuts | Lowest wage |
+|---|---|---|---|---|---|---|---|
+| main/0 | 150–300 | 87.2 | 283 | 0.27 | 16.6% | 16.1% | 1.5 × 10¹⁰ |
+| main/1 | 150–300 | 77.5 | 299 | 0.28 | 18.9% | 17.8% | 2.3 × 10¹⁰ |
+| main/2 | 150–300 | 75.7 | 310 | 0.28 | 20.2% | 16.9% | 1.9 × 10¹⁰ |
+| main/0 | 450–600 | 43.2 | 377 | 0.27 | 25.1% | 36.3% | 1.0 × 10⁹ |
+| main/1 | 450–600 | 62.8 | 218 | 0.32 | 26.8% | 41.2% | 1.2 × 10⁹ |
+| main/2 | 450–600 | 37.3 | 257 | 0.34 | 29.0% | 30.9% | 1.1 × 10⁹ |
+
+The wage trap is gone. No seed's lowest wage falls below 53 nanos. The median posted wage rises from about 5.3 × 10¹⁰ to 6.2 × 10¹⁰ nanos between the windows. Idle firms first reach 25 in months 82, 121 and 235 (main/0, 1, 2). At months 300 and 600 they number 23 → 16, 30 → 19 and 31 → 30, and the most at any month is 34, 37 and 45. V first passes 1,000 in month 29 or 30 in every seed, then falls below it. At month 600 V is 28, 32 and 58, and U_end is 177, 126 and 53.
+
+## Also reported, not graded
+
+fn 24 says cuts are rare: 0.01 of firm-months, 0.006 for a large cut. The engine's output carries no per-firm cut data and no cut sizes: under `period`, a `wage_cut` event's two wage changes net to zero, and cut sizes come with ticket 88. So only the reference gives the per-cut, per-firm and underpaid figures.
+
+| Figure | Reference 150–300 | Reference 450–600 | Engine 150–300 | Engine 450–600 |
+|---|---|---|---|---|
+| Cuts per firm-month | 0.108 | 0.172 | 0.169 | 0.361 |
+| Cuts of 5% or more: per cut, per firm-month | 0.90, 0.097 | 0.93, 0.159 | n/a | n/a |
+| Cuts of 10% or more: per cut, per firm-month | 0.82, 0.089 | 0.83, 0.143 | n/a | n/a |
+| Share of firms cutting in at least half the window's months | 0 | 0 | n/a | n/a |
+| Mean share of employed workers paid below the posted wage | 6.8% | 24.6% | n/a | n/a |
+
+## Against the triage thresholds
+
+| Test (settles if) | Result |
+|---|---|
+| Mean U_end 4–16 | fails (80.1, 47.8) |
+| Mean V ≤ 170 | fails (297, 284) |
+| Median price changers ≤ 0.18 | fails (0.28, 0.31) |
+| Idle firm-months ≤ 5% | fails (18.6%, 27.0%) |
+| `wage.min` ≥ 53 throughout | passes (lowest 1.0 × 10⁹) |
+| Idle share does not rise between windows | fails (18.6% → 27.0%) |
+
+Collapse thresholds: idle firm-months reach 25% or more in 450–600 in every seed (25.1%, 26.8%, 29.0%) and on the mean, but not in 150–300. Mean V stays under 1,000 in every seed and window. Five of the six settle tests fail. 150–300 lies between settling and collapse, which counts as a collapse for the gate.
