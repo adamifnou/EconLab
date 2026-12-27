@@ -567,3 +567,26 @@ fn planned_shopping_runs_with_weighted_replacement_requests_and_fallbacks() {
     assert_eq!(model.step_days(4).1, None);
     assert_eq!(total(&model), before);
 }
+
+#[test]
+fn planned_shopping_writes_the_units_each_producer_sold_this_tick_and_zero_when_unvisited() {
+    let mut manifest = short_of_goods();
+    for name in ["asked", "sold"] {
+        manifest.entity_types[0]
+            .properties
+            .push(common::expectations::whole(name, None));
+    }
+    set(&mut manifest, "requested", Value::String("asked".into()));
+    set(&mut manifest, "sold", Value::String("sold".into()));
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let money_before = number(model.world(), id(1), "money");
+    assert_eq!(model.step_days(1).1, None);
+    let world = model.world();
+    // Plan 210 a 21-day month is 10 goods a day, all asked of the linked firm 0. It holds
+    // 5 goods and makes 3 hours' worth, so it can sell 8 of the 10, at price 10.
+    assert_eq!(number(world, id(0), "asked"), 10);
+    assert_eq!(number(world, id(0), "sold"), 8);
+    assert_eq!(money_before - number(world, id(1), "money"), 80);
+    // The unlinked firm 3 is not visited.
+    assert_eq!(number(world, id(3), "sold"), 0);
+}
