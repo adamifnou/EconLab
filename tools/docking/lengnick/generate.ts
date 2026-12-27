@@ -239,8 +239,8 @@ function metrics() {
 }
 
 /** One experiment file of protocol 6.2: `runs` seeds hash_text("lengnick-2013/<label>/<i>"), `months` of 21 days. */
-function experiment(label: string, initial: string, runs: number, months: number, scenarios: { name: string; overrides: unknown[] }[], sweeps: unknown[] = [], extra: unknown[] = []) {
-  const seeds = Array.from({ length: runs }, (_, i) => `@@${hashText(`lengnick-2013/${label}/${i}`)}@@`);
+function experiment(label: string, initial: string, runs: number, months: number, scenarios: { name: string; overrides: unknown[] }[], sweeps: unknown[] = [], extra: unknown[] = [], seedLabel = label) {
+  const seeds = Array.from({ length: runs }, (_, i) => `@@${hashText(`lengnick-2013/${seedLabel}/${i}`)}@@`);
   return { manifest: `../${initial}`, days: months * 21, every: 21, seeds, baseline: scenarios[0].name, scenarios, sweeps, metrics: [...metrics(), ...extra], events: [] };
 }
 
@@ -254,6 +254,12 @@ export function experiments() {
   const sweep = (name: string, module: string, parameter: string, values: number[]) => ({ name, module, parameter, values: values.map(int) });
   return Object.fromEntries([
     ["main", experiment("main", "ic1.json", 100, 7_000, base)],
+    // Ticket 87's pilot, not a 6.2 label: main's first 3 seeds, 600 months.
+    ["pilot", experiment("pilot", "ic1.json", 3, 600, base, [], [
+      { name: "idle_firms", count: "firm", where: { property: "employees", at_most: 0 } },
+      { name: "wage_cuts", flow: { change: "events", event: "wage_cut" } },
+      { name: "wage", distribution: { entity_type: "firm", property: "wage" } },
+    ], "main")],
     ["ic2", experiment("ic2", "ic2.json", 20, 7_000, base)],
     ["p7h", experiment("p7h", "ic1.json", 20, 1_600, base)],
     ["p8", experiment("p8", "ic1.json", 50, 2_000, base, [
