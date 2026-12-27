@@ -42,6 +42,9 @@ function linkGroups() {
   return groups;
 }
 
+// d_old is kept by adaptive_expectations in hundredths of a milli-good, while inventory_pricing compares
+// stock in milli-goods: 600 goods is 600 x 1,000 x 100 hundredths, and the bands (Table 1: 0.25 and 1)
+// are divided by 100 to 2,500 and 10,000 ppm, so the comparison is exact.
 /**
  * In manifest order, which is the order within a phase on a month's first tick (ticket 83): d_old
  * and last month's fire in information; then in planning the wage, the price snapshot, the hire
@@ -58,7 +61,7 @@ function modules() {
     mod("inventory_pricing", [
       ["worker", str("household")], ["firm", str("firm")], ["good", str("good")], ["demand", str("d_old")], ["every", month], ["at", start],
       ["target", str("target")], ["marked", str("marked")], ["one_vacancy", { Boolean: true }],
-      ["lower_band_ppm", int(250_000)], ["upper_band_ppm", int(1_000_000)], ["lower_bound_ppm", int(1_025_000)], ["upper_bound_ppm", int(1_150_000)],
+      ["lower_band_ppm", int(2_500)], ["upper_band_ppm", int(10_000)], ["lower_bound_ppm", int(1_025_000)], ["upper_bound_ppm", int(1_150_000)],
       ["raise_ppm", int(20_000)], ["cut_ppm", int(20_000)], ["adopt_ppm", int(750_000)], ["output", int(21 * 3 * GOOD)],
     ]),
     mod("snapshot", [["type", str("firm")], ["from", str("vacancies")], ["to", str("vacancies_start")], ["every", month], ["at", start]]),
@@ -99,7 +102,7 @@ export function ic1() {
       {
         entity_type: "firm",
         count: F,
-        values: [["money", int(60 * UNIT)], ["wage", int(60 * UNIT)], ["price", int(1_000_000)], ["d_old", int(600 * GOOD)], ["employees", int(H / F)]],
+        values: [["money", int(60 * UNIT)], ["wage", int(60 * UNIT)], ["price", int(1_000_000)], ["d_old", int(600 * GOOD * 100)], ["employees", int(H / F)]],
         stocks: [["good", 360 * GOOD]],
       },
       {

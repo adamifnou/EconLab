@@ -233,13 +233,13 @@
         [
           "lower_band_ppm",
           {
-            "Integer": 250000
+            "Integer": 2500
           }
         ],
         [
           "upper_band_ppm",
           {
-            "Integer": 1000000
+            "Integer": 10000
           }
         ],
         [
@@ -1246,7 +1246,7 @@
         [
           "d_old",
           {
-            "Integer": 600000
+            "Integer": 60000000
           }
         ],
         [

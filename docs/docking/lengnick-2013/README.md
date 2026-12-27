@@ -6,6 +6,8 @@ Inputs for the docking run of ticket 43, built from `docs/docking/lengnick-2013.
 |---|---|
 | `ic1.json` | Initial condition IC-1 at paper size (protocol 6.1, units of 8.1). Modules of protocol 5 with Table 1 values (p.110) in the month-start order of ticket 83 (A10, Fig 3 p.108); `planned_shopping` replaces `adjusting_prices` (ticket 82). |
 
+Units: `d_old` is in hundredths of a milli-good (what `adaptive_expectations` writes), so IC-1 starts it at 600 x 1,000 x 100 and the inventory bands are Table 1's 0.25 and 1 divided by 100 (`lower_band_ppm` 2,500, `upper_band_ppm` 10,000). The comparison with stock in milli-goods is exact, so this is not a deviation.
+
 ## Deviations
 
 - IC-1 workers and sellers are cyclic spreads, not the keyed shuffle of protocol 6.1 (a spread cannot shuffle): household h works at firm h mod 100 and links to firms (h - s) mod 100 for s = 0 to 6, so every household has 7 distinct sellers and every firm 10 workers and 70 links.
