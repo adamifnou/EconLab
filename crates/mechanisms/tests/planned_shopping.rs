@@ -477,6 +477,42 @@ fn planned_shopping_refuses_a_shortfall_sum_without_a_search_period() {
 }
 
 #[test]
+fn planned_shopping_refuses_a_search_weight_offset_that_is_negative_or_lacks_a_search_weight() {
+    let offset_world = |offset: i64, weighted: bool| {
+        let mut manifest = short_of_goods();
+        manifest.entity_types[0]
+            .properties
+            .push(common::expectations::whole("weight", None));
+        if weighted {
+            set(
+                &mut manifest,
+                "search_weight",
+                Value::String("weight".into()),
+            );
+        }
+        set(
+            &mut manifest,
+            "search_weight_offset",
+            Value::Integer(offset),
+        );
+        manifest
+    };
+    // The same world with an offset of 0 or more and a `search_weight` starts.
+    for offset in [0, 1] {
+        assert!(Model::start(offset_world(offset, true), &catalogue()).is_ok());
+    }
+
+    let error = format!("{:?}", refusal(offset_world(1, false)));
+    assert!(
+        error.contains("search_weight_offset")
+            && error.contains("needs the parameter search_weight"),
+        "{error}"
+    );
+    let error = format!("{:?}", refusal(offset_world(-1, true)));
+    assert!(error.contains("search_weight_offset"), "{error}");
+}
+
+#[test]
 fn planned_shopping_refuses_a_producer_price_that_may_be_zero() {
     let mut manifest = world(true);
     let price = manifest.entity_types[0]

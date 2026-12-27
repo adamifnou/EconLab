@@ -570,9 +570,9 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
 /// Protocol 6.2: label, number of seeds, and the initial condition's manifest. Seeds per 6.2 are
 /// `hash_text("lengnick-2013/<label>/<i>")`; run counts are 6.2's table and 7.9 (sens: 20 each).
 /// `p8` has 50 runs per grid point.
-/// Left out until tickets 84 to 86: p6, p7c and sens-S8 (a money drop, and employees + 1 weights,
-/// which module overrides cannot express).
-const LABELS: [(&str, usize, &str); 13] = [
+/// Left out until tickets 84 to 86: p6 and p7c (a money drop, which module overrides cannot
+/// express).
+const LABELS: [(&str, usize, &str); 14] = [
     ("main", 100, "ic1.json"),
     ("ic2", 20, "ic2.json"),
     ("p7h", 20, "ic1.json"),
@@ -584,6 +584,7 @@ const LABELS: [(&str, usize, &str); 13] = [
     ("sens-S5", 20, "ic1.json"),
     ("sens-S6", 20, "ic1.json"),
     ("sens-S7", 20, "ic1.json"),
+    ("sens-S8", 20, "ic1.json"),
     ("sens-S9", 20, "ic1.json"),
     ("sens-S10", 20, "ic1.json"),
 ];
@@ -681,6 +682,10 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
                 ("planned_shopping", "replacement", Some(yes())),
                 ("job_search", "replacement", Some(yes())),
             ],
+            // S8 (N5 and N13, protocol 4 and 7.9): the size-proportional draw weighs each firm by
+            // employees + 1. The price and quantity searches share that draw, so one offset of 1
+            // on `search_weight` covers both.
+            "sens-S8" => vec![("planned_shopping", "search_weight_offset", Some(int(1)))],
             // S9 (N10): k = 10 with n = 10 (n is `visits`).
             "sens-S9" => vec![
                 ("planned_shopping", "known", Some(int(10))),

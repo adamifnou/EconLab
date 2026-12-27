@@ -57,6 +57,8 @@ pub(crate) struct Search {
     pub(crate) quantity: Option<(i64, String)>,
     /// The seller property weighting the replacement draw, if any.
     pub(crate) weight: Option<String>,
+    /// Added to every weight in the replacement draw.
+    pub(crate) weight_offset: i64,
     /// The household property counting draws that fell back to uniform because every weight was 0.
     pub(crate) fallbacks: Option<String>,
     /// The replacement is uniform even with `weight`.
@@ -136,13 +138,18 @@ fn replacement(
     draw: &mut Random,
     unknown: &[&EntityId],
     weight: Option<&String>,
+    offset: i64,
 ) -> Result<(EntityId, bool), Failure> {
     let weighted = match weight {
         Some(name) => {
             let by_weight = unknown
                 .iter()
-                .map(|s| integer(tick, **s, name))
-                .collect::<Result<Vec<_>, _>>()?;
+                .map(|s| {
+                    integer(tick, **s, name)?
+                        .checked_add(offset)
+                        .ok_or(OVERFLOW.into())
+                })
+                .collect::<Result<Vec<_>, Failure>>()?;
             walk(draw, &by_weight)?
         }
         None => None,
@@ -234,6 +241,7 @@ fn find_sellers(
         price: searching,
         quantity,
         weight,
+        weight_offset,
         fallbacks,
         uniform,
         period,
@@ -328,6 +336,7 @@ fn find_sellers(
             &mut draw,
             &unknown,
             weight.as_ref().filter(|_| searching.is_some()),
+            *weight_offset,
         )?;
         let fall = fall.then_some(buyer);
         let (old_link, old) = mine[draw.between(0, mine.len() as i64 - 1)? as usize];
@@ -383,7 +392,7 @@ fn find_sellers(
             if !chance(&mut draw, *ppm, 1_000_000)? {
                 continue;
             }
-            let (new, fall) = replacement(tick, &mut draw, &unknown, weight)?;
+            let (new, fall) = replacement(tick, &mut draw, &unknown, weight, *weight_offset)?;
             fell.extend(fall.then_some(buyer));
             moves.push((buyer, mine[picked].0, new));
         }
@@ -892,6 +901,15 @@ pub(crate) fn install(
         }
         check::entity_type(setup.world(), &producer, &[name], &[])?;
     }
+    let weight_offset = optional_whole(setup, "search_weight_offset", 0);
+    if weight.is_none()
+        && matches!(
+            setup.parameter("search_weight_offset"),
+            Some(Value::Integer(_))
+        )
+    {
+        return Err("parameter search_weight_offset needs the parameter search_weight".into());
+    }
     let fallbacks = optional_text(setup, "fallbacks");
     if let Some(name) = &fallbacks {
         if weight.is_none() {
@@ -954,6 +972,7 @@ pub(crate) fn install(
             },
             quantity,
             weight,
+            weight_offset,
             fallbacks,
             uniform,
             period,

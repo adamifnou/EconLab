@@ -246,7 +246,7 @@ function experiment(label: string, initial: string, runs: number, months: number
 
 /**
  * The experiment files that can be built from overrides of ic1 and ic2. Missing, for want of an engine
- * feature: p6 and p7c (a proportional helicopter drop) and sens-S8 (employees + 1).
+ * feature: p6 and p7c (a proportional helicopter drop).
  */
 export function experiments() {
   const base = [{ name: "base", overrides: [] }];
@@ -269,6 +269,7 @@ export function experiments() {
     sens("sens-S5", [override("inventory_pricing", "one_vacancy", yes)]),
     sens("sens-S6", [override("vacancy_wage", "reset", yes)]),
     sens("sens-S7", [override("planned_shopping", "replacement", yes), override("job_search", "replacement", yes)]),
+    sens("sens-S8", [override("planned_shopping", "search_weight_offset", int(1))]),
     sens("sens-S9", [override("planned_shopping", "known", int(10)), override("planned_shopping", "visits", int(10))]),
     sens("sens-S10", [override("planned_shopping", "uniform_replacement", yes)]),
   ]);
