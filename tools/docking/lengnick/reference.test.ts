@@ -1909,6 +1909,186 @@ describe("simulate: the month loop, one link at a time (A10)", () => {
     expect(r.priceIndex).toBe(2_000_000);
   });
 
+  describe("params reach every rule through simulate", () => {
+    const withParams = (
+      world: World,
+      months: number,
+      seed: number,
+      params: Parameters<typeof simulate>[0]["params"],
+      hook?: Parameters<typeof simulate>[0]["hook"],
+    ) => simulate({ start: "ic1", seed, burnIn: 0, months, world, params, hook });
+
+    it("links sets how many sellers each household has, in initialWorld and in simulate", () => {
+      for (const links of [3, 4, 10]) {
+        const w = initialWorld({ start: "ic1", seed: 1, params: { H: 30, F: 12, links } });
+        for (const h of w.households) {
+          expect(h.sellers).toHaveLength(links);
+          expect(new Set(h.sellers).size).toBe(links);
+        }
+      }
+      let seen: number[] = [];
+      simulate({
+        start: "ic2",
+        seed: 2,
+        burnIn: 0,
+        months: 1,
+        params: { H: 30, F: 12, links: 4 },
+        hook: (w, _m, stage) => {
+          if (stage === "decided") seen = w.households.map((h) => h.sellers.length);
+        },
+      });
+      expect(seen).toEqual(Array(30).fill(4));
+    });
+
+    it("thetaPct 0 stops every price change, thetaPct 100 adopts every one", () => {
+      const raise = () =>
+        build(
+          [
+            { workers: [0, 1], inventory: 0, dOld: 100_000, price: 1_000_000 },
+            { workers: [2, 3], inventory: 50_000, dOld: 100_000, price: 1_000_000 },
+          ],
+          Array.from({ length: 4 }, () => ({ sellers: both })),
+        );
+      for (let seed = 0; seed < 10; seed++) {
+        for (const r of withParams(raise(), 3, seed, { thetaPct: 0 })) expect(r.priceChangeShare).toBe(0);
+        expect(withParams(raise(), 1, seed, { thetaPct: 100 })[0].priceChangeShare).toBe(0.5);
+      }
+    });
+
+    it("psiPricePct and psiQuantPct each switch their own search off and on", () => {
+      const firms: Firm0[] = [
+        { workers: [0, 1], inventory: 1000, dOld: HUGE, price: 1_200_000 },
+        { workers: [2, 3], inventory: 1000, dOld: HUGE, price: 1_200_000 },
+        { workers: [4, 5], inventory: 1000, dOld: HUGE, price: 1_000_000 },
+      ];
+      // 40 households linked to firms 0 and 1; the first 20 carry a shortfall at firm 0
+      const world = (equalPrices: boolean) => {
+        const w = build(
+          firms,
+          Array.from({ length: 40 }, (_, i) => ({ sellers: [0, 1], shortfalls: i < 20 ? { 0: 100 } : {} })),
+        );
+        if (equalPrices) w.firms[2].price = 1_200_000;
+        return w;
+      };
+      const links = (w: World, params: Parameters<typeof simulate>[0]["params"]) => {
+        let seen: number[][] = [];
+        withParams(w, 1, 3, { thetaPct: 0, ...params }, (x, _m, stage) => {
+          if (stage === "searched") seen = x.households.map((h) => h.sellers.slice());
+        });
+        return seen;
+      };
+      // both off: nothing moves, whatever the prices and shortfalls
+      expect(links(world(false), { psiPricePct: 0, psiQuantPct: 0 })).toEqual(
+        Array.from({ length: 40 }, () => [0, 1]),
+      );
+      // quantity search alone, equal prices: every household with a shortfall drops firm 0 for firm 2
+      const q = links(world(true), { psiPricePct: 0, psiQuantPct: 100 });
+      q.forEach((s, i) => expect(s).toEqual(i < 20 ? [2, 1] : [0, 1]));
+      // price search alone, firm 2 is cheaper: every household swaps one link for firm 2
+      const p = links(world(false), { psiPricePct: 100, psiQuantPct: 0 });
+      for (const s of p) {
+        expect(s).toContain(2);
+        expect(s.filter((f) => f === 2)).toHaveLength(1);
+      }
+    });
+
+    it("piPct 0 stops satisfied employees from looking, but not unsatisfied ones", () => {
+      // households 0-4 earn 1.0 and want 1.5 (unsatisfied), 5-9 want nothing; firms 1-5 pay 2.0 and each opens a vacancy
+      const world = () => {
+        const w = build(
+          [
+            { workers: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], inventory: 50_000, dOld: 100_000 },
+            ...Array.from({ length: 5 }, () => ({ workers: [], inventory: 0, dOld: HUGE })),
+          ],
+          Array.from({ length: 10 }, (_, i) => ({ sellers: [0, 1], omega: i < 5 ? 1.5 * W : 0 })),
+        );
+        w.firms.slice(1).forEach((f) => (f.wage = 2 * W));
+        return w;
+      };
+      const movers = (seed: number, piPct: number) => {
+        let after: number[] = [];
+        withParams(world(), 1, seed, { piPct }, (x, _m, stage) => {
+          if (stage === "searched") after = x.households.map((h) => h.employer);
+        });
+        return after.map((e, i) => (e !== 0 ? i : -1)).filter((i) => i >= 0);
+      };
+      let satisfiedMoved = 0;
+      for (let seed = 0; seed < 10; seed++) {
+        const off = movers(seed, 0);
+        expect(off.length).toBeGreaterThanOrEqual(2);
+        expect(off.every((i) => i < 5)).toBe(true);
+        if (movers(seed, 100).some((i) => i >= 5)) satisfiedMoved++;
+      }
+      expect(satisfiedMoved).toBeGreaterThanOrEqual(8);
+    });
+
+    it("beta 0 sends the unemployed to no firm", () => {
+      const world = () =>
+        build(
+          [
+            { workers: [0, 1], inventory: 0, dOld: HUGE },
+            { workers: [2, 3], inventory: 0, dOld: HUGE },
+          ],
+          Array.from({ length: 7 }, () => ({ sellers: both, omega: 0 })),
+        );
+      expect(withParams(world(), 1, 7, { beta: 0 })[0]).toMatchObject({ unemployedStart: 3, unemployedEnd: 3, firmSizes: [2, 2] });
+      expect(withParams(world(), 1, 7, { beta: 5 })[0]).toMatchObject({ unemployedEnd: 1, firmSizes: [3, 3] });
+    });
+
+    it("kappaPct sets the cut of omega after an unemployed month", () => {
+      const omegas = (kappaPct: number) => {
+        const seen: number[][] = [];
+        withParams(pair(50_000, 100_000), 3, 4, { kappaPct }, (w, month, stage) => {
+          if (stage === "ended") seen[month] = w.households.filter((h) => h.employer < 0).map((h) => h.omega);
+        });
+        return seen;
+      };
+      expect(omegas(0).flat().every((o) => o === 10 * W)).toBe(true);
+      const half = omegas(50);
+      expect(half[0].every((o) => o === 5 * W)).toBe(true);
+      expect(half[1].every((o) => o === 2.5 * W)).toBe(true);
+    });
+
+    it("n limits how many sellers a household asks a day", () => {
+      // firm 0 holds nothing, firm 1 holds plenty; with n = 1 half the days are lost on firm 0
+      const world = () =>
+        build(
+          [
+            { workers: [], inventory: 0, dOld: 0 },
+            { workers: [], inventory: 1_000_000_000, dOld: 1_000_000_000 },
+          ],
+          [{ sellers: both }],
+        );
+      for (let seed = 0; seed < 5; seed++) {
+        const [all] = withParams(world(), 1, seed, {});
+        expect(all.bought).toBeGreaterThanOrEqual(0.95 * all.planned);
+        const [one] = withParams(world(), 1, seed, { n: 1 });
+        expect(one.bought).toBeLessThan(0.8 * one.planned);
+        expect(one.bought).toBeGreaterThan(0);
+      }
+    });
+
+    it("gamma sets the months of full staffing before a wage cut", () => {
+      const world = () =>
+        build(
+          [{ workers: [0, 1, 2], inventory: 50_000, dOld: 100_000 }],
+          Array.from({ length: 3 }, () => ({ sellers: [0] })),
+        );
+      const wages = (gamma: number | undefined) => {
+        const seen: number[] = [];
+        withParams(world(), 3, 5, gamma === undefined ? {} : { gamma }, (w, month, stage) => {
+          if (stage === "decided") seen[month] = w.firms[0].wage;
+        });
+        return seen;
+      };
+      const short = wages(2);
+      expect(short[0]).toBe(W);
+      expect(short[1]).toBe(W);
+      expect(short[2]).toBeLessThan(W); // two full months behind it
+      expect(wages(undefined)).toEqual([W, W, W]); // the protocol's 24
+    });
+  });
+
   it("records what is in the world at the month's points, month after month", () => {
     const params = { H: 100, F: 10 };
     const starts: number[] = [];
