@@ -671,3 +671,139 @@ fn a_producer_that_sold_yesterday_and_is_not_bought_from_today_reads_zero_sold()
     assert_eq!(model.step_days(1).1, None);
     assert_eq!(number(model.world(), id(0), "sold"), 0);
 }
+
+/// `world(true)` with `known` 2 and household 1 linked to three firms: 0 (link 2), 3 (link 5)
+/// and 4 (link 6).
+fn three_links_known_two() -> Manifest {
+    let mut manifest = world(true);
+    for _ in 0..2 {
+        let firm = manifest.initial[0].clone();
+        manifest.initial.push(firm);
+    }
+    for firm in [3, 4] {
+        manifest.initial.push(econlab_model::EntityGroup {
+            entity_type: "link".to_string(),
+            count: 1,
+            values: vec![
+                ("buyer".to_string(), Value::Reference(id(1)).into()),
+                ("seller".to_string(), Value::Reference(id(firm)).into()),
+            ],
+            stocks: vec![],
+        });
+    }
+    set(&mut manifest, "known", Value::Integer(2));
+    manifest
+}
+
+#[test]
+fn a_household_with_more_links_than_known_ends_the_surplus_and_keeps_known_of_its_sellers() {
+    let mut model = Model::start(three_links_known_two(), &catalogue()).unwrap();
+    let links = [id(2), id(5), id(6)];
+    let sellers: Vec<_> = links
+        .iter()
+        .map(|l| model.world().property(*l, "seller").unwrap())
+        .collect();
+    assert_eq!(
+        sellers,
+        [id(0), id(3), id(4)].map(Value::Reference),
+        "setup: three links to three firms"
+    );
+    assert_eq!(model.step_days(1).1, None);
+    let world = model.world();
+    let kept: Vec<_> = links
+        .iter()
+        .filter(|l| world.status(**l) == Ok(econlab_kernel::Status::Active))
+        .collect();
+    assert_eq!(kept.len(), 2, "the household keeps exactly `known` links");
+    for link in kept {
+        let seller = world.property(*link, "seller").unwrap();
+        assert!(
+            sellers.contains(&seller),
+            "a kept link is to a seller it knew"
+        );
+    }
+}
+
+/// Firms 0 to 2 and `households` unemployed households (ids 3 onwards), each linked to the
+/// first `links` firms, with `known` as given.
+fn crowd(households: u64, links: u64, known: i64) -> Manifest {
+    let mut manifest = world(true);
+    let mut household = manifest.initial[1].clone();
+    household.values.retain(|(name, _)| name != "employer");
+    household.count = u32::try_from(households).unwrap();
+    let firm = manifest.initial[0].clone();
+    manifest.initial = vec![econlab_model::EntityGroup { count: 3, ..firm }, household];
+    for buyer in 3..3 + households {
+        for firm in 0..links {
+            manifest.initial.push(econlab_model::EntityGroup {
+                entity_type: "link".to_string(),
+                count: 1,
+                values: vec![
+                    ("buyer".to_string(), Value::Reference(id(buyer)).into()),
+                    ("seller".to_string(), Value::Reference(id(firm)).into()),
+                ],
+                stocks: vec![],
+            });
+        }
+    }
+    set(&mut manifest, "known", Value::Integer(known));
+    manifest
+}
+
+/// The (buyer, seller) of every active link after one day.
+fn links_after_a_day(manifest: Manifest) -> Vec<(Value, Value)> {
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    assert_eq!(model.step_days(1).1, None);
+    let world = model.world();
+    world
+        .living("link")
+        .filter(|l| world.status(*l) == Ok(econlab_kernel::Status::Active))
+        .map(|l| {
+            (
+                world.property(l, "buyer").unwrap(),
+                world.property(l, "seller").unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn over_300_households_with_three_links_and_known_two_each_seller_is_kept_about_200_times() {
+    let kept = links_after_a_day(crowd(300, 3, 2));
+    assert_eq!(kept.len(), 600);
+    for firm in 0..3 {
+        let times = kept
+            .iter()
+            .filter(|(_, seller)| *seller == Value::Reference(id(firm)))
+            .count();
+        assert!(
+            times.abs_diff(200) <= 30,
+            "seller {firm} kept {times} times"
+        );
+    }
+}
+
+#[test]
+fn the_seller_kept_under_known_one_is_among_those_kept_under_known_two_on_the_same_seed() {
+    let one = links_after_a_day(crowd(300, 3, 1));
+    let two = links_after_a_day(crowd(300, 3, 2));
+    assert_eq!((one.len(), two.len()), (300, 600));
+    for link in &one {
+        assert!(
+            two.contains(link),
+            "{link:?} kept at known 1 but not at known 2"
+        );
+    }
+}
+
+#[test]
+fn a_household_with_exactly_known_links_gives_no_search_event() {
+    let searched = |links| {
+        let mut model = Model::start(crowd(1, links, 2), &catalogue()).unwrap();
+        model.step().unwrap();
+        model.take_events().iter().any(|e| e.info.kind == "search")
+    };
+    // The control: a surplus link is ended by a `search` transaction.
+    assert!(searched(3));
+    assert!(!searched(2));
+}

@@ -1129,3 +1129,70 @@ fn pilot_s5_file_is_the_pilot_with_exactly_the_sens_s5_override() {
     );
     assert_eq!(read("pilot-S5"), expected);
 }
+
+/// Ticket 89: the `p8` file's k sweep takes effect. Every household has exactly k links to
+/// active firms after tick 1 and after tick 21 (k = 7 in the base), with no `visits` override.
+#[test]
+fn p8_runs_at_k_3_4_5_6_10_and_the_base_with_exactly_k_links_per_household() {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let text = std::fs::read_to_string(format!("{dir}/experiments/p8.json")).expect("p8.json");
+    let initial = std::fs::read_to_string(format!("{dir}/ic1.json")).expect("ic1");
+    let experiment = Experiment::from_text(&text, &initial, &catalogue()).expect("p8");
+    let mut checked = vec![];
+    for scenario in experiment.definitions() {
+        let known = scenario
+            .overrides
+            .iter()
+            .find(|o| o.module == "planned_shopping" && o.parameter == "known");
+        let k = match known {
+            Some(over) => match over.value {
+                Value::Integer(k) => k as usize,
+                ref other => panic!("{}: known is {other:?}", scenario.name),
+            },
+            None if scenario.name == "base" => 7,
+            None => continue,
+        };
+        assert!(
+            scenario.overrides.iter().all(|o| o.parameter != "visits"),
+            "{}: no visits override",
+            scenario.name
+        );
+        let manifest = experiment
+            .manifest_for(&scenario.name, experiment.seeds()[0])
+            .expect("overrides");
+        let mut model = Model::start(manifest, &catalogue()).expect("p8 starts");
+        for (day, ticks) in [(1, 1), (21, 20)] {
+            let (_, error) = model.step_days(ticks);
+            assert_eq!(error, None, "{} day {day}", scenario.name);
+            let world = model.world();
+            let mut links: std::collections::BTreeMap<EntityId, usize> =
+                world.living("household").map(|h| (h, 0)).collect();
+            for link in world.living("link") {
+                let (Ok(Value::Reference(buyer)), Ok(Value::Reference(seller))) = (
+                    world.property(link, "buyer"),
+                    world.property(link, "seller"),
+                ) else {
+                    continue;
+                };
+                if world.status(link) == Ok(econlab_kernel::Status::Active)
+                    && world.status(seller) == Ok(econlab_kernel::Status::Active)
+                {
+                    *links.entry(buyer).or_default() += 1;
+                }
+            }
+            assert_eq!(links.len(), HOUSEHOLDS);
+            let off: Vec<_> = links.iter().filter(|(_, n)| **n != k).take(3).collect();
+            assert!(
+                off.is_empty(),
+                "{} day {day}: want {k} links, got {off:?}",
+                scenario.name
+            );
+        }
+        checked.push(k);
+    }
+    checked.sort();
+    assert_eq!(checked, [3, 4, 5, 6, 7, 10]);
+}
