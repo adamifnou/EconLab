@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buyDay,
+  DEFAULTS,
   dailyAmounts,
   endOfMonth,
   decideHiring,
@@ -2001,6 +2002,26 @@ describe("simulate: the month loop, one link at a time (A10)", () => {
       params: Parameters<typeof simulate>[0]["params"],
       hook?: Parameters<typeof simulate>[0]["hook"],
     ) => simulate({ start: "ic1", seed, burnIn: 0, months, world, params, hook });
+
+    it("oneVacancy defaults to false and, when on, leaves every firm at most one open vacancy at decided", () => {
+      expect(DEFAULTS.oneVacancy).toBe(false);
+      const peak = (oneVacancy?: boolean) => {
+        let most = 0;
+        simulate({
+          start: "ic1",
+          seed: 1,
+          burnIn: 0,
+          months: 60,
+          params: { H: 200, F: 20, ...(oneVacancy === undefined ? {} : { oneVacancy }) },
+          hook: (w, _m, stage) => {
+            if (stage === "decided") for (const f of w.firms) most = Math.max(most, vacancies(f));
+          },
+        });
+        return most;
+      };
+      expect(peak()).toBeGreaterThan(1); // the option is what matters
+      expect(peak(true)).toBeLessThanOrEqual(1);
+    });
 
     it("links sets how many sellers each household has, in initialWorld and in simulate", () => {
       for (const links of [3, 4, 10]) {
