@@ -571,6 +571,12 @@
           {
             "String": "period"
           }
+        ],
+        [
+          "cut_size",
+          {
+            "String": "wage_cut_ppm"
+          }
         ]
       ]
     },
@@ -1160,6 +1166,21 @@
           "optional": false,
           "default": {
             "Integer": 1
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "wage_cut_ppm",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
           },
           "unit": null,
           "mutable": true

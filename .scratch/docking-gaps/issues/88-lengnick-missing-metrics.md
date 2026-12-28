@@ -30,3 +30,5 @@ Raised by the economist's audit (2026-12-27). The protocol asks for figures the 
 
 - `employment` `cut_size`: each pay writes the cut in ppm to every active firm (0 if none), before the period undo.
 - `cut_size` refused at install unless it names a writable whole-number firm property.
+- Every 6.2 experiment file records `money_households`, `money_firms`, `idle_firms`, `wage_cuts`, `cuts_5pct`, `cuts_10pct` and `wage`; ic1 and ic2 declare `wage_cut_ppm` and set `cut_size`.
+- Fingerprint: main/0 rows without the seven new metrics still hash to the live entries (120: `dc9011ad…`, 7,000: `14ea87c3…`; ticket 91 had replaced the `6f2c14cb…` named above). New entries: 120 `4cd02b74…`, 7,000 `ac6bf064…`.
