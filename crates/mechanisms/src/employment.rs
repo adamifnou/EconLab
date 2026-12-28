@@ -210,7 +210,9 @@ fn pay(tick: &mut Tick<'_>, names: &Names, ticks: u64) -> Result<(), Failure> {
                 *due = scale(*due)?;
             }
             let new = scale(wage)?.max(1);
-            ppm = i64::try_from(i128::from(wage.checked_sub(new).ok_or(OVERFLOW)?) * 1_000_000 / i128::from(wage))?;
+            ppm = i64::try_from(
+                i128::from(wage.checked_sub(new).ok_or(OVERFLOW)?) * 1_000_000 / i128::from(wage),
+            )?;
             cuts.push((firm, wage, new));
         }
         if let Some(name) = &names.cut_size {
