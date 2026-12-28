@@ -290,6 +290,9 @@ fn find_sellers(
             .filter(|s| mine.iter().any(|l| l.1 == **s))
             .count();
         let want = usize::try_from(known.of(tick, *buyer)?)?.saturating_sub(have);
+        if want == 0 {
+            continue; // for_entity is a fresh stream per call, so skipping the shuffle changes no draw
+        }
         let mut unknown: Vec<_> = sellers
             .iter()
             .filter(|s| !mine.iter().any(|l| l.1 == **s))
