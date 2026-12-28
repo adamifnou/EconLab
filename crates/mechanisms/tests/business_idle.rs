@@ -230,9 +230,12 @@ fn idle_days_above_0_refuses_when_worker_wage_or_idle_is_missing_naming_each() {
     }
 }
 
+/// A refusal case: what is wrong, the word the refusal must contain, and the change.
+type Case = (&'static str, &'static str, Box<dyn Fn(&mut Manifest)>);
+
 #[test]
 fn idle_days_above_0_refuses_an_idle_or_wage_property_that_is_missing_or_wrong() {
-    let cases: Vec<(&str, &str, Box<dyn Fn(&mut Manifest)>)> = vec![
+    let cases: Vec<Case> = vec![
         (
             "idle missing from the producer",
             "idle",
