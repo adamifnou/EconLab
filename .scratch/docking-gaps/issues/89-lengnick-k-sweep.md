@@ -1,6 +1,6 @@
 # 89: P8c sweep over k never takes effect below 7
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (adds draws)
 **Blocked by:** none
 **SRS:** 17.3
@@ -13,9 +13,9 @@ Found by the economist's audit (2026-12-27). The top-up of links in `crates/mech
 
 ## Acceptance criteria
 
-- [ ] In a `p8` run with k = 3, every household has exactly 3 links to active sellers after the first tick, with no `visits` override in the k sweep; likewise for 4, 5 and 6. Tested by effect, not by declaration.
-- [ ] `known` drops surplus links, as the triage below says (route, stream and tests).
-- [ ] k = 7 (the base) and k = 10 runs are unchanged; the fingerprint of `main/0` is unchanged.
+- [x] In a `p8` run with k = 3, every household has exactly 3 links to active sellers after the first tick, with no `visits` override in the k sweep; likewise for 4, 5 and 6. Tested by effect, not by declaration.
+- [x] `known` drops surplus links, as the triage below says (route, stream and tests).
+- [x] k = 7 (the base) and k = 10 runs are unchanged; the fingerprint of `main/0` is unchanged.
 
 ## Comments
 
@@ -24,3 +24,4 @@ Found by the economist's audit (2026-12-27). The top-up of links in `crates/mech
 ## Progress
 
 - [x] A household with more than `known` links to active sellers ends the surplus and keeps `known` of its sellers (split 4 of `search`).
+- [x] Unbiased (300 households, 200 ± 30), nested across k, silent when no surplus; `p8` keeps exactly k links at k = 3, 4, 5, 6, 10 and the base after days 1 and 21. Module descriptions declare the drop and split 4. Fingerprint unchanged.
