@@ -1,7 +1,7 @@
 # 90: Profile and speed up a Lengnick run
 
 **Status:** ready-for-agent (rules final after 92; the `main/0` fingerprint is unchanged)
-**Level:** Standard (Critical if the kernel's transaction or event path changes)
+**Level:** Critical (raised 2026-12-28 with the user: the kernel's property lookup changes)
 **Blocked by:** 88, 89
 **SRS:** 17.3
 **Test seams:** the fingerprint of `main/0` (`tools/docking/lengnick/fingerprint.ts`, `npm run check:lengnick` and `npm run check:fingerprint`) must stay bit-identical; existing tests stay green
@@ -36,6 +36,16 @@ Recommended in ticket 81's triage, raised by the economist's audit (2026-12-27).
 - `filter` + `mine.iter().any` and `sellers.contains` scans in the buyer loops: about 5%.
 - Allocation (`malloc`, `realloc`, `free`): about 8% across all of the above.
 - Event and change handling in the runner (`observe`): about 3%.
+
+**Mechanism-only steps** (main/0, 300 months, median of 3; fingerprint at 120 months unchanged after each):
+
+| Step | Change | s | Speed-up |
+|---|---|---|---|
+| 1 | skip the discarded shuffle when a buyer wants no new link | 33.78 | 1.29× |
+| 2 | sorted lookups in place of linear seller and link scans | 28.44 | 1.54× |
+| 3 | plan stream once a tick; link lists sized once | 24.59 | 1.78× |
+
+After step 3: kernel property lookup by name (`column_of`, `memcmp`, `Table::get`, `property`) about 21% of samples, allocation about 22%. The 3× target needs the kernel; the user chose Critical and to start with the property lookup.
 
 ## Comments
 
