@@ -517,3 +517,9 @@ Still open, for the user and ticket 43: whether to ask the author for the Java s
   - **The engine and the reference disagree on settle or fail,** that is, the two overall verdicts differ (all six hold for one, any test fails for the other). That is a docking discrepancy, not a rule question. Stop, and the user decides.
 - Reported either way, not graded: the emergency-cut rate per firm-month against fn 24's 0.01 (ticket 91: 17–36% in the engine, 11–17% in the reference).
 - One change at a time: S5 is not paired with any other change.
+
+**2026-12-28, third: note, not a rule change (Master, after the economist's review of third-party code).**
+- §4 names no absorbing idle state, but N5 and N13 together allow one. A firm with no workers sells nothing, so quantity search drops it from its customers' links. Its d_old falls to 0, so both inventory bands are 0 and it never posts a vacancy. With weight = employees it is never drawn as a new seller. It stays idle for good.
+- The pilot's third run fits this account. Idle firm-months rise between the windows, from 16.6% to 34.0%. With no vacancy, N2 cuts an idle firm's wage every month, by δ/2 = 0.95% on average: 0.9905^300 ≈ 1/17.5 over 300 months, against the 17.3-fold fall in `wage.min` the pilot measured. Idle firms with stock keep cutting price as marginal cost falls, which accounts for most of the excess price changers.
+- No rule changes: A8 (`period`) and N1 stay final under the second 2026-12-28 amendment. S8 (weight = employees + 1) is the pre-registered test of this trap and is reported beside S10. Exploratory runs that are not pre-registered are in ticket 93.
+- The paper says the original Java is available on request (fn 10, p.104), and the sim4edu port (Nardin and Wagner, 2018) describes it as about 2,100 lines. A rule change can only come from the paper's text or the author's code or word.
