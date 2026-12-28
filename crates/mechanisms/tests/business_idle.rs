@@ -2,7 +2,7 @@
 //! `idle_days` days in a row (ticket 47).
 
 use econlab_kernel::{EntityType, Property, Status, Value, ValueType};
-use econlab_model::{EntityGroup, Manifest, Model};
+use econlab_model::{EntityGroup, Manifest, ManifestError, Model};
 
 mod common;
 use common::business::{Bakery, Plan, business_manifest};
@@ -198,4 +198,105 @@ fn no_worker_holding_labour_keeps_idle_at_0_and_the_business_open() {
     manifest.modules.retain(|used| used.id != "unsold_labour");
     let days = idle_after_each_day(manifest, 4);
     assert_eq!(days, vec![(0, Status::Active); 4]);
+}
+
+/// Asserts that `business` refuses `manifest` with a message containing every word.
+fn assert_refused_naming(manifest: Manifest, case: &str, words: &[&str]) {
+    match Model::start(manifest, &modules()) {
+        Err(ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "business", "{case}: {reason}");
+            for word in words {
+                assert!(reason.contains(word), "{case}: {reason:?} lacks {word:?}");
+            }
+        }
+        Err(other) => panic!("{case}: expected an install refusal, got {other:?}"),
+        Ok(_) => panic!("{case}: installed"),
+    }
+}
+
+#[test]
+fn idle_days_above_0_refuses_when_worker_wage_or_idle_is_missing_naming_each() {
+    for missing in [
+        &["worker"][..],
+        &["wage"],
+        &["idle"],
+        &["worker", "wage", "idle"],
+    ] {
+        let mut manifest = world();
+        for name in missing {
+            set_parameter(&mut manifest, "business", name, Value::Null);
+        }
+        assert_refused_naming(manifest, &missing.join("+"), missing);
+    }
+}
+
+#[test]
+fn idle_days_above_0_refuses_an_idle_or_wage_property_that_is_missing_or_wrong() {
+    let cases: Vec<(&str, &str, Box<dyn Fn(&mut Manifest)>)> = vec![
+        (
+            "idle missing from the producer",
+            "idle",
+            Box::new(|m| m.entity_types[1].properties.retain(|p| p.name != "idle")),
+        ),
+        (
+            "idle with minimum 1",
+            "idle",
+            Box::new(|m| {
+                m.entity_types[1].properties.retain(|p| p.name != "idle");
+                m.entity_types[1]
+                    .properties
+                    .push(whole_property("idle", 1, 1));
+            }),
+        ),
+        (
+            "idle with no minimum",
+            "idle",
+            Box::new(|m| {
+                let idle = m.entity_types[1]
+                    .properties
+                    .iter_mut()
+                    .find(|p| p.name == "idle")
+                    .unwrap();
+                idle.value_type = ValueType::Integer {
+                    min: None,
+                    max: None,
+                };
+            }),
+        ),
+        (
+            "idle not a whole number",
+            "idle",
+            Box::new(|m| {
+                let idle = m.entity_types[1]
+                    .properties
+                    .iter_mut()
+                    .find(|p| p.name == "idle")
+                    .unwrap();
+                idle.value_type = ValueType::String;
+                idle.default = Value::String(String::new()).into();
+            }),
+        ),
+        (
+            "wage missing from the worker type",
+            "wage",
+            Box::new(|m| m.entity_types[3].properties.clear()),
+        ),
+        (
+            "worker type unknown",
+            "nowhere",
+            Box::new(|m| {
+                set_parameter(
+                    m,
+                    "business",
+                    "worker",
+                    Value::String("nowhere".to_string()),
+                )
+            }),
+        ),
+    ];
+    for (case, word, change) in cases {
+        let mut manifest = world();
+        change(&mut manifest);
+        assert_refused_naming(manifest, case, &[word]);
+    }
 }
