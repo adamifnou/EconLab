@@ -64,3 +64,46 @@ fn cut_size_writes_the_cut_in_parts_per_million_to_each_firm_and_zero_when_it_di
         assert_eq!(after_the_pay(wage, held), (ppm, wage), "wage {wage}, held {held}");
     }
 }
+
+#[test]
+fn cut_size_is_refused_at_install_unless_it_names_a_writable_whole_number_firm_property() {
+    let whole = ValueType::Integer {
+        min: Some(0),
+        max: None,
+    };
+    let declared = |value_type: ValueType, mutable: bool| Property {
+        name: "wage_cut_ppm".to_string(),
+        default: match value_type {
+            ValueType::Boolean => Value::Boolean(false),
+            _ => Value::Integer(0),
+        }
+        .into(),
+        value_type,
+        optional: false,
+        unit: None,
+        mutable,
+    };
+    let cases = [
+        ("missing", None),
+        ("immutable", Some(declared(whole.clone(), false))),
+        ("not a number", Some(declared(ValueType::Boolean, true))),
+    ];
+    for (case, property) in cases {
+        let mut manifest = employment_manifest(60, 1_000, &[]);
+        common::set_parameter(
+            &mut manifest,
+            "employment",
+            "cut_size",
+            Value::String("wage_cut_ppm".to_string()),
+        );
+        if let Some(property) = property {
+            manifest.entity_types[0].properties.push(property);
+        }
+        match Model::start(manifest, &catalogue()).map(|_| ()) {
+            Err(econlab_model::ManifestError::Install { reason, .. }) => {
+                assert!(reason.contains("cut_size"), "{case}: {reason}");
+            }
+            other => panic!("{case}: expected an install refusal, got {other:?}"),
+        }
+    }
+}
