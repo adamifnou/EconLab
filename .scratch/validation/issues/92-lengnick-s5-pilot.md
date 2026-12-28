@@ -1,6 +1,6 @@
 # 92: Pilot with one open vacancy per firm (S5), under the pre-registered rule
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (the gate for 88, and the reference's hiring rule)
 **Blocked by:** 91 (resolved)
 **SRS:** 17.3
@@ -13,11 +13,11 @@ Carry out the test fixed by the protocol's second 2026-12-28 amendment (`docs/do
 
 ## Acceptance criteria
 
-- [ ] The reference (`reference.ts`) gains the S5 option, `Params.oneVacancy`, default false, matching the engine's `inventory_pricing` `one_vacancy` by the rule in the triage comment. Tests use the triage's hand examples, show at most one open vacancy per firm at `decided` in every month with the option on, and today's behaviour with it off.
-- [ ] `generate.ts` writes a pilot file with S5: the pilot's seeds, months and metrics, plus the `sens-S5` override. Regenerated files are committed, and only the intended ones change. The base manifests, the `main/0` fingerprints and every other label stay unchanged.
-- [ ] The S5 pilot is run once (3 seeds, 600 months, heavy, alone). The reference is run once with S5 (IC-1, seed 1, 600 months).
-- [ ] `pilot.md` gains a third section with the same tables, the six threshold tests and the not-graded figures, each of the six tests also applied to the reference. Sanity line: engine V ≤ 100 in every month (S5 caps it at F); if it fails, that is a bug, not a verdict. Not graded: the cut rate per firm-month against fn 24's 0.01, the correlation of U and V, the share of months with U_end ≤ 16 and with U_end ≥ 100, and peak V.
-- [ ] The economist applies the amendment's outcome rule as written, with no new judgement on the thresholds:
+- [x] The reference (`reference.ts`) gains the S5 option, `Params.oneVacancy`, default false, matching the engine's `inventory_pricing` `one_vacancy` by the rule in the triage comment. Tests use the triage's hand examples, show at most one open vacancy per firm at `decided` in every month with the option on, and today's behaviour with it off.
+- [x] `generate.ts` writes a pilot file with S5: the pilot's seeds, months and metrics, plus the `sens-S5` override. Regenerated files are committed, and only the intended ones change. The base manifests, the `main/0` fingerprints and every other label stay unchanged.
+- [x] The S5 pilot is run once (3 seeds, 600 months, heavy, alone). The reference is run once with S5 (IC-1, seed 1, 600 months).
+- [x] `pilot.md` gains a third section with the same tables, the six threshold tests and the not-graded figures, each of the six tests also applied to the reference. Sanity line: engine V ≤ 100 in every month (S5 caps it at F); if it fails, that is a bug, not a verdict. Not graded: the cut rate per firm-month against fn 24's 0.01, the correlation of U and V, the share of months with U_end ≤ 16 and with U_end ≥ 100, and peak V.
+- [x] The economist applies the amendment's outcome rule as written, with no new judgement on the thresholds:
   - **All six hold:** the Master raises the ticket that swaps S5 and N1, as 91 did.
   - **Any test fails:** the rules are final. `delivery-order.md` moves on to 88, and ticket 90 leaves needs-info.
   - **The engine and the reference disagree:** stop and ask the user.
