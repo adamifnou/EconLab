@@ -305,3 +305,53 @@ fn idle_days_above_0_refuses_an_idle_or_wage_property_that_is_missing_or_wrong()
         assert_refused_naming(manifest, case, &[word]);
     }
 }
+
+/// Each day's events and observed state for `days` days, and the final save.
+fn run_days(model: &mut Model, days: usize) -> (Vec<(String, Vec<String>)>, Vec<u8>) {
+    let seen = (0..days)
+        .map(|_| {
+            model.step().unwrap();
+            (format!("{:?}", model.take_events()), common::observe(model))
+        })
+        .collect();
+    (seen, model.save().unwrap().into())
+}
+
+#[test]
+fn money_and_capital_are_conserved_through_the_window_and_the_close() {
+    let mut model = Model::start(world(), &modules()).unwrap();
+    for day in 1..=5 {
+        model.step().unwrap();
+        let world = model.world();
+        let capital: i64 = world
+            .entity_ids()
+            .map(|id| world.stock(id, "capital").unwrap())
+            .sum();
+        assert_eq!(
+            common::everyones_money(world).iter().sum::<i64>(),
+            8,
+            "day {day}"
+        );
+        assert_eq!(capital, 10, "day {day}");
+    }
+}
+
+#[test]
+fn two_runs_of_a_closing_window_give_the_same_events_and_save() {
+    let first = run_days(&mut Model::start(world(), &modules()).unwrap(), 5);
+    let second = run_days(&mut Model::start(world(), &modules()).unwrap(), 5);
+    assert_eq!(first, second);
+}
+
+#[test]
+fn a_checkpoint_saved_in_the_middle_of_a_window_matches_an_uninterrupted_run() {
+    let whole = run_days(&mut Model::start(world(), &modules()).unwrap(), 5);
+    for saved_after in [1, 2] {
+        let mut model = Model::start(world(), &modules()).unwrap();
+        let (mut seen, _) = run_days(&mut model, saved_after);
+        let mut loaded = Model::load(&model.save().unwrap(), &modules()).unwrap();
+        let (rest, save) = run_days(&mut loaded, 5 - saved_after);
+        seen.extend(rest);
+        assert_eq!((seen, save), whole, "saved after day {saved_after}");
+    }
+}
