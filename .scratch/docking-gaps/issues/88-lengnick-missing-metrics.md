@@ -1,6 +1,6 @@
 # 88: Lengnick experiment files record cuts, money by type and idle firms
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** none (87 needs these whatever its result; still second in the order)
 **SRS:** 17.3
@@ -17,10 +17,10 @@ Raised by the economist's audit (2026-12-27). The protocol asks for figures the 
 
 ## Acceptance criteria
 
-- [ ] Every 6.2 experiment file records the three, under names the test fixes.
-- [ ] If the engine cannot express one of them (for example, no event or property carries a cut's size), the triage picks the route and this ticket includes it.
-- [ ] Generated; ticket 43's experiment-file test checks the names and a short run.
-- [ ] `main/0`'s 120-month rows with the new keys removed still hash to the current fingerprint (`6f2c14cb…`); then both fingerprint entries are updated (the 7,000-month run takes about 18 minutes: its own heavy slot).
+- [x] Every 6.2 experiment file records the three, under names the test fixes.
+- [x] If the engine cannot express one of them (for example, no event or property carries a cut's size), the triage picks the route and this ticket includes it.
+- [x] Generated; ticket 43's experiment-file test checks the names and a short run.
+- [x] `main/0`'s 120-month rows with the new keys removed still hash to the current fingerprint (`6f2c14cb…`, since ticket 91 `dc9011ad…`); then both fingerprint entries are updated (the 7,000-month run takes about 18 minutes: its own heavy slot).
 
 ## Comments
 
