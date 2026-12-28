@@ -196,6 +196,13 @@ fn commit_search(
     commit(tx)
 }
 
+/// The sellers of one buyer's links, sorted for `binary_search`.
+fn sellers_of(mine: &[(EntityId, EntityId)]) -> Vec<EntityId> {
+    let mut known: Vec<_> = mine.iter().map(|l| l.1).collect();
+    known.sort_unstable();
+    known
+}
+
 /// For each buyer, its links as (link entity, seller).
 fn links_of(tick: &Tick<'_>, link: &str) -> BTreeMap<EntityId, Vec<(EntityId, EntityId)>> {
     let end = |id, name| match tick.property(id, name) {
@@ -252,14 +259,17 @@ fn find_sellers(
         ..
     } = search;
     let mut linked = links_of(tick, link);
-    // What each link fell short by, read before any link is rewritten.
-    let mut short = BTreeMap::new();
+    let mut open = sellers.to_vec();
+    open.sort_unstable();
+    // What each link fell short by, read before any link is rewritten; sorted by link.
+    let mut short = vec![];
     if let Some((_, name)) = quantity {
         for (id, seller) in linked.values().flatten() {
-            if sellers.contains(seller) {
-                short.insert(*id, integer(tick, *id, sum.as_ref().unwrap_or(name))?);
+            if open.binary_search(seller).is_ok() {
+                short.push((*id, integer(tick, *id, sum.as_ref().unwrap_or(name))?));
             }
         }
+        short.sort_unstable_by_key(|s| s.0);
     }
     let stream = tick.random("search");
     // A buyer over `known` links to active sellers keeps a random `known` of them, ends the rest.
@@ -267,7 +277,10 @@ fn find_sellers(
     for buyer in buyers {
         let keep = usize::try_from(known.of(tick, *buyer)?)?;
         let mine = linked.entry(*buyer).or_default();
-        let mut active: Vec<_> = mine.iter().filter(|l| sellers.contains(&l.1)).collect();
+        let mut active: Vec<_> = mine
+            .iter()
+            .filter(|l| open.binary_search(&l.1).is_ok())
+            .collect();
         if active.len() > keep {
             active.sort_by_key(|l| (l.1, l.0));
             stream.for_entity(*buyer).split(4).shuffle(&mut active);
@@ -285,9 +298,10 @@ fn find_sellers(
     let mut new = vec![];
     for buyer in buyers {
         let mine = linked.entry(*buyer).or_default();
+        let known_to = sellers_of(mine);
         let have = sellers
             .iter()
-            .filter(|s| mine.iter().any(|l| l.1 == **s))
+            .filter(|s| known_to.binary_search(s).is_ok())
             .count();
         let want = usize::try_from(known.of(tick, *buyer)?)?.saturating_sub(have);
         if want == 0 {
@@ -295,11 +309,14 @@ fn find_sellers(
         }
         let mut unknown: Vec<_> = sellers
             .iter()
-            .filter(|s| !mine.iter().any(|l| l.1 == **s))
+            .filter(|s| known_to.binary_search(s).is_err())
             .collect();
         stream.for_entity(*buyer).shuffle(&mut unknown);
         // Dead links, whose seller has closed, are reused before new ones are created.
-        let mut dead = mine.iter().filter(|l| !sellers.contains(&l.1)).map(|l| l.0);
+        let mut dead = mine
+            .iter()
+            .filter(|l| open.binary_search(&l.1).is_err())
+            .map(|l| l.0);
         new.extend(
             unknown
                 .into_iter()
@@ -340,9 +357,10 @@ fn find_sellers(
     // An apart market has no switch step, only the price search.
     for buyer in buyers.iter().filter(|_| !*apart || searching.is_some()) {
         let mine = &linked[buyer];
+        let known_to = sellers_of(mine);
         let unknown: Vec<_> = sellers
             .iter()
-            .filter(|s| !mine.iter().any(|l| l.1 == **s))
+            .filter(|s| known_to.binary_search(s).is_err())
             .collect();
         if unknown.is_empty() || mine.is_empty() {
             continue;
@@ -395,12 +413,15 @@ fn find_sellers(
                 .iter()
                 .map(|l| match rewritten.contains(&l.0) {
                     true => 0,
-                    false => short.get(&l.0).copied().unwrap_or(0),
+                    false => short
+                        .binary_search_by_key(&l.0, |s| s.0)
+                        .map_or(0, |at| short[at].1),
                 })
                 .collect();
+            let known_to = sellers_of(mine);
             let unknown: Vec<_> = sellers
                 .iter()
-                .filter(|s| !mine.iter().any(|l| l.1 == **s))
+                .filter(|s| known_to.binary_search(s).is_err())
                 .collect();
             if unknown.is_empty() {
                 continue;
@@ -473,6 +494,8 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
             sellers.push((price, id, offer));
         }
     }
+    let mut open_sorted = open.clone();
+    open_sorted.sort_unstable();
     let known = match (search, price) {
         (Some(search), _) if search.apart => Some(links_of(tick, &search.link)),
         (Some(search), Price::Own(property, _) | Price::Read(property)) => {
@@ -482,6 +505,19 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
     };
     // Stable, so equal prices stay in identifier order.
     sellers.sort_by_key(|seller| seller.0);
+    // Each seller's place in `sellers`, sorted by seller for `binary_search`.
+    let mut place: Vec<(EntityId, usize)> = sellers
+        .iter()
+        .enumerate()
+        .map(|(at, s)| (s.1, at))
+        .collect();
+    place.sort_unstable();
+    let place_of = |id: EntityId| {
+        place
+            .binary_search_by_key(&id, |p| p.0)
+            .ok()
+            .map(|i| place[i].1)
+    };
 
     let mut rationing = tick.random("rationing");
     let mut income = vec![0i64; sellers.len()];
@@ -506,8 +542,11 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
             if let Some(sequence) = sequence {
                 // Each known active seller once, in a fresh shuffle: a seller with nothing
                 // still takes up a visit.
-                let mut visited: Vec<EntityId> =
-                    mine.iter().copied().filter(|s| open.contains(s)).collect();
+                let mut visited: Vec<EntityId> = mine
+                    .iter()
+                    .copied()
+                    .filter(|s| open_sorted.binary_search(s).is_ok())
+                    .collect();
                 let mut draw = visiting.for_entity(buyers[b]);
                 if sequence.replacement {
                     let from = std::mem::take(&mut visited);
@@ -519,7 +558,7 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
                     visited.truncate(sequence.visits);
                 }
                 for id in visited {
-                    let at = sellers.iter().position(|s| s.1 == id);
+                    let at = place_of(id);
                     let price = match (at, price) {
                         (Some(at), _) => sellers[at].0,
                         (None, Price::Posted(price)) => *price,
@@ -533,9 +572,11 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
                 left[b] = day;
             } else {
                 // Cheapest first.
+                let mut ats: Vec<usize> = mine.iter().filter_map(|s| place_of(*s)).collect();
+                ats.sort_unstable();
+                ats.dedup();
                 route.extend(
-                    (0..sellers.len())
-                        .filter(|at| mine.contains(&sellers[*at].1))
+                    ats.into_iter()
                         .map(|at| (sellers[at].1, sellers[at].0, Some(at))),
                 );
             }
