@@ -223,7 +223,8 @@ pub(crate) fn search_links(tick: &mut Tick<'_>, market: &Market) -> Result<(), F
     Ok(())
 }
 
-/// Gives each buyer with fewer than `known` links to active sellers new links to sellers it does
+/// Ends the surplus of each buyer with more than `known` links to active sellers, keeping a random
+/// `known` of them (a shuffle keyed to the buyer). Gives each buyer with fewer than `known` links to active sellers new links to sellers it does
 /// not know, drawn by a shuffle keyed to the buyer, until it has that many or knows them all.
 /// Then each buyer draws one unknown active seller and one known seller, and moves that link to
 /// the new seller if its `price` is low enough. Returns the links of each buyer, as (link entity, seller).
@@ -260,6 +261,26 @@ fn find_sellers(
         }
     }
     let stream = tick.random("search");
+    // A buyer over `known` links to active sellers keeps a random `known` of them, ended the rest.
+    let mut surplus = vec![];
+    for buyer in buyers {
+        let keep = usize::try_from(known.of(tick, *buyer)?)?;
+        let mine = linked.entry(*buyer).or_default();
+        let mut active: Vec<_> = mine.iter().filter(|l| sellers.contains(&l.1)).collect();
+        if active.len() > keep {
+            active.sort_by_key(|l| (l.1, l.0));
+            stream.for_entity(*buyer).split(4).shuffle(&mut active);
+            surplus.extend(active.split_off(keep).into_iter().map(|l| (*buyer, l.0)));
+        }
+    }
+    if !surplus.is_empty() {
+        let mut tx = tick.begin("search", None, &[], &[])?;
+        for (buyer, id) in surplus {
+            tx.set_status(id, Status::Ended)?;
+            linked.entry(buyer).or_default().retain(|l| l.0 != id);
+        }
+        commit(tx)?;
+    }
     let mut new = vec![];
     for buyer in buyers {
         let mine = linked.entry(*buyer).or_default();
