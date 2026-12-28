@@ -40,3 +40,7 @@ Carry out the test fixed by the protocol's second 2026-12-28 amendment (`docs/do
   - l=3, target=6, one marked worker released: l=2, target 5, capped to 3, vacancies 1.
   - A `simulate` hook test: with the option on, every firm has at most 1 vacancy at `decided` in every month.
 - **Run and report:** the engine with S5 (3 seeds, 600 months, heavy, alone) and the reference with S5 (IC-1, seed 1, 600 months). pilot.md's third section gets the same tables per seed and the six tests, each also applied to the reference, plus the sanity line and the not-graded figures in the acceptance criteria. The economist then applies the amendment's outcome rule as written, with no new judgement.
+
+## Progress
+
+- [x] Reference rule (a): `releaseMarked` caps the target at staff + 1 with `oneVacancy` (hand example 3).

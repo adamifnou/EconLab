@@ -220,16 +220,19 @@ export function decideHiring(f: Firm, rng: Rng): "hire" | "fire" | "none" {
 }
 
 // N3: the marked worker leaves at the start of the next month; the target falls then.
-export function releaseMarked(w: World, firmIndex: number): void {
+// S5 (oneVacancy): after the release, the target is capped at staff + 1.
+export function releaseMarked(w: World, firmIndex: number, p: { oneVacancy?: boolean } = {}): void {
   const f = w.firms[firmIndex];
-  if (f.fireMarked < 0) return;
-  // A marked worker who already moved on keeps the new job; the decision still stands.
-  if (w.households[f.fireMarked].employer === firmIndex) {
-    f.workers = f.workers.filter((h) => h !== f.fireMarked);
-    w.households[f.fireMarked].employer = -1;
+  if (f.fireMarked >= 0) {
+    // A marked worker who already moved on keeps the new job; the decision still stands.
+    if (w.households[f.fireMarked].employer === firmIndex) {
+      f.workers = f.workers.filter((h) => h !== f.fireMarked);
+      w.households[f.fireMarked].employer = -1;
+    }
+    f.target--;
+    f.fireMarked = -1;
   }
-  f.target--;
-  f.fireMarked = -1;
+  if (p.oneVacancy) f.target = Math.min(f.target, f.workers.length + 1);
 }
 
 // A quit leaves a vacancy: the target stays.
