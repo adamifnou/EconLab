@@ -1041,6 +1041,11 @@ fn pilot_s5_file_is_the_pilot_with_exactly_the_sens_s5_override() {
     let (pilot, s5) = (read("pilot"), read("sens-S5"));
     let mut expected = pilot.clone();
     expected["scenarios"][0]["overrides"] = s5["scenarios"][0]["overrides"].clone();
-    assert_eq!(expected["scenarios"][0]["overrides"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        expected["scenarios"][0]["overrides"]
+            .as_array()
+            .map(Vec::len),
+        Some(1)
+    );
     assert_eq!(read("pilot-S5"), expected);
 }
