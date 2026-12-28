@@ -39,3 +39,4 @@ Design, settled:
 
 - [x] An unable business counts `idle` up and closes at `idle_days`, passing money to the owner and capital to the recipient (`business_idle`).
 - [x] A sale above the lowest wage, holding a loaf, or no worker holding labour resets `idle` (tests passed on arrival; the sale test fails if the reset is removed).
+- [x] With `idle_days` > 0, install refuses a missing `worker`, `wage` or `idle` (naming each), an unknown worker type, and unusable `wage` or `idle` properties.

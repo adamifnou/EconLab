@@ -180,12 +180,36 @@ fn refuse_unusable(setup: &mut Setup<'_>, config: &Run, every: &str) -> Result<(
     if starts_with.is_some_and(|property| property.default != Value::Integer(0).into()) {
         return Err(format!("property {money} of type {producer} must default to 0").into());
     }
+    if config.idle_days > 0 {
+        refuse_unusable_idle(world, config)?;
+    }
     let recipients = active(world, recipient);
     if recipients.len() != 1 {
         let found = recipients.len();
         return Err(format!("need one active {recipient}, found {found}").into());
     }
     Ok(())
+}
+
+/// With `idle_days` above 0, refuses a missing `worker`, `wage` or `idle`, or a property that
+/// cannot hold what the module reads or writes.
+fn refuse_unusable_idle(world: &World, config: &Run) -> Result<(), Failure> {
+    let missing: Vec<_> = [
+        ("worker", &config.worker),
+        ("wage", &config.wage),
+        ("idle", &config.idle),
+    ]
+    .into_iter()
+    .filter(|(_, value)| value.is_none())
+    .map(|(name, _)| name)
+    .collect();
+    let (Some(worker), Some(wage), Some(idle)) = (&config.worker, &config.wage, &config.idle)
+    else {
+        return Err(format!("idle_days needs {}", missing.join(", ")).into());
+    };
+    check::entity_type(world, worker, &[wage], &[])?;
+    check::entity_type(world, &config.producer, &[idle], &[idle])?;
+    check::minimum(world, &config.producer, idle, 0)
 }
 
 /// The hours of labour the capital of a business employs each day.
