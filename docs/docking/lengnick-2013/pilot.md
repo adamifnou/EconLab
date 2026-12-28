@@ -141,3 +141,72 @@ The next suspect is N1's unlimited carry-over of vacancies (N12, S5):
 Secondary, not the cause: under A3, workers paid below the posted wage still count as satisfied and search with π = 0.1 only, which stretches the busts. The rising idle share should be checked again under S5.
 
 **Next:** rerun this pilot with S5 (one open vacancy per firm) as the primary rule, before 88. The user decides any amendment, dated as before.
+
+# Third run: at most one open vacancy per firm, S5 (ticket 92)
+
+**Run (2026-12-28).** `experiments/pilot-S5.json`: `experiments/pilot.json` plus exactly `sens-S5`'s override (`inventory_pricing` `one_vacancy` = true), under the protocol's second 2026-12-28 amendment. Same seeds, windows and definitions as above; the cut stays `period`. One process, 261 s. The reference column is `tools/docking/lengnick/reference.ts` with `oneVacancy: true`: IC-1, seed 1, 600 months, 14 s. Figures were computed by a throwaway script.
+
+**Sanity.** Engine V ≤ 100 in every month of every seed (peak 70, 73 and 74, in months 13–14). In the reference, no firm has more than one vacancy at the hiring decision in any month (peak V 71).
+
+## Results
+
+Engine: mean of the three seeds; reference: seed 1.
+
+| Figure | Paper | Reference 150–300 | Reference 450–600 | Engine 150–300 | Engine 450–600 |
+|---|---|---|---|---|---|
+| Mean U_end | about 8 | 27.8 | 27.4 | 35.6 | 38.5 |
+| Mean V | 20–85 (Fig 5) | 29.9 | 20.5 | 32.9 | 25.8 |
+| Median share of firms changing price | 0.09 | 0.39 | 0.52 | 0.39 | 0.47 |
+| Idle firm-months | | 22.6% | 46.7% | 16.6% | 34.0% |
+| Cut share (firm-months with a `wage_cut`) | 0.01 (fn 24) | 18.5% | 9.9% | 23.4% | 18.7% |
+| Lowest posted wage (nanos) | | 1.3 × 10¹⁰ | 7.4 × 10⁸ | 1.4 × 10¹⁰ | 8.1 × 10⁸ |
+
+Per seed:
+
+| Seed | Window | U_end | V | Price changers | Idle | Cuts | Lowest wage |
+|---|---|---|---|---|---|---|---|
+| main/0 | 150–300 | 35.1 | 33.1 | 0.39 | 17.4% | 24.1% | 1.6 × 10¹⁰ |
+| main/1 | 150–300 | 33.1 | 33.2 | 0.39 | 14.9% | 23.9% | 1.4 × 10¹⁰ |
+| main/2 | 150–300 | 38.6 | 32.4 | 0.40 | 17.6% | 22.2% | 1.4 × 10¹⁰ |
+| main/0 | 450–600 | 38.2 | 25.6 | 0.47 | 34.5% | 18.9% | 8.1 × 10⁸ |
+| main/1 | 450–600 | 37.4 | 27.4 | 0.46 | 29.7% | 20.0% | 8.1 × 10⁸ |
+| main/2 | 450–600 | 39.8 | 24.4 | 0.47 | 37.9% | 17.2% | 9.1 × 10⁸ |
+
+The boom-bust cycle is gone: from month 30 on U_end stays between 11 and 113 and V between 14 and 50, and in months 150–600 U_end never reaches 100. But unemployment settles at about 35–40, idle firms keep rising (idle firms first reach 25 in months 273, 425 and 252; at months 300 and 600 they number 24 → 35, 15 → 36 and 27 → 40), and the median posted wage stays near 6 × 10¹⁰ nanos.
+
+## Also reported, not graded
+
+| Figure | Reference 150–300 | Reference 450–600 | Engine 150–300 | Engine 450–600 |
+|---|---|---|---|---|
+| Cuts per firm-month (fn 24: 0.01) | 0.185 | 0.099 | 0.234 | 0.187 |
+| Cuts of 5% or more: per cut, per firm-month | 0.78, 0.144 | 0.72, 0.071 | n/a | n/a |
+| Cuts of 10% or more: per cut, per firm-month | 0.61, 0.112 | 0.48, 0.047 | n/a | n/a |
+| Share of firms cutting in at least half the window's months | 0 | 0 | n/a | n/a |
+| Mean share of employed workers paid below the posted wage | 15.0% | 14.5% | n/a | n/a |
+| Correlation of U_end and V | −0.68 | −0.63 | −0.54, −0.51, −0.34 | −0.54, −0.55, −0.53 |
+| Months with U_end ≤ 16 | 9.3% | 5.3% | 1.3%, 5.3%, 0% | 0%, 0.7%, 1.3% |
+| Months with U_end ≥ 100 | 0% | 0% | 0% in every seed | 0% in every seed |
+| Peak V | 43 | 32 | 48, 45, 46 | 37, 38, 37 |
+
+Engine figures per seed are main/0, 1, 2.
+
+## Against the triage thresholds
+
+| Test (settles if) | Engine | Reference |
+|---|---|---|
+| Mean U_end 4–16 | fails (35.6, 38.5) | fails (27.8, 27.4) |
+| Mean V ≤ 170 | passes (32.9, 25.8) | passes (29.9, 20.5) |
+| Median price changers ≤ 0.18 | fails (0.39, 0.47) | fails (0.39, 0.52) |
+| Idle firm-months ≤ 5% | fails (16.6%, 34.0%) | fails (22.6%, 46.7%) |
+| `wage.min` ≥ 53 throughout | passes (lowest 8.1 × 10⁸) | passes (lowest 7.4 × 10⁸) |
+| Idle share does not rise between windows | fails (16.6% → 34.0%) | fails (22.6% → 46.7%) |
+
+Four of the six settle tests fail, in the engine and in the reference alike. Collapse thresholds: idle firm-months reach 25% or more in 450–600 in every seed (34.5%, 29.7%, 37.9%), on the engine's mean and in the reference, but not in 150–300 (engine 16.6%, reference 22.6%), which lies between settling and collapse; V stays far below 1,000.
+
+## Verdict (third run)
+
+Not settled (economist, 2026-12-28). S5 ends the boom-bust cycle: V stays at 20–35 on average, inside Fig 5's 20–85, and U_end never reaches 100 after month 150. It does not settle the model. Unemployment sits at 35–40 (paper about 8), 0.39–0.47 of firms change price each month (paper 0.09), and idle firm-months rise from 16.6% to 34.0% between the windows. Four of the six tests fail in the engine (mean U_end, price changers, idle share, idle rise); the same four fail in the reference, so the engine and the reference agree.
+
+Under the second 2026-12-28 amendment the outcome is "any test fails": the rules change no further. A8 (`period`) and N1 as written are final, and S5 stays a sensitivity run. 88 onward proceed under them. The main result will report that the paper is not reproduced under its stated rules, with S4, S5 and the other sensitivity runs showing which rules drive the gap. The cut rate (19–23% of firm-months in the engine, 10–18% in the reference, against fn 24's 0.01) is reported, not graded.
+
+Not graded, for ticket 81: `wage.min` falls about 17-fold between the windows (1.4 × 10¹⁰ to 8 × 10⁸ nanos) while the median stays near 6 × 10¹⁰. Under `period` this comes from wage decisions, not cuts.

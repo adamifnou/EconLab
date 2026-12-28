@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buyDay,
+  DEFAULTS,
   dailyAmounts,
   endOfMonth,
   decideHiring,
@@ -429,6 +430,48 @@ describe("hiring and firing (eqs 6-7, N1, N3, fn 18)", () => {
     expect(w.households[m].employer).toBe(-1);
     expect(w.firms[0]).toMatchObject({ target: 3, fireMarked: -1 });
     expect(vacancies(w.firms[0])).toBe(0);
+  });
+
+  it("S5 (oneVacancy): after a release the target is capped at staff + 1; off, it keeps the carry-over", () => {
+    // Hand example 3: l=3, target=6, one marked worker released -> l=2, target 5.
+    const marked = () => {
+      const w = build(3, 500_000, D, 6);
+      w.firms[0].fireMarked = 1;
+      return w;
+    };
+    const on = marked();
+    releaseMarked(on, 0, { oneVacancy: true });
+    expect(on.firms[0].workers).toEqual([0, 2]);
+    expect(on.firms[0]).toMatchObject({ target: 3, fireMarked: -1 });
+    expect(vacancies(on.firms[0])).toBe(1);
+
+    const off = marked();
+    releaseMarked(off, 0, { oneVacancy: false });
+    expect(off.firms[0].target).toBe(5);
+    expect(vacancies(off.firms[0])).toBe(3);
+  });
+
+  it("S5 (oneVacancy): the hire decision adds no second vacancy but still reports hire", () => {
+    const opt = { oneVacancy: true };
+    // Hand example 1: l=3, target=6, low stock, nobody marked.
+    const on = build(3, 0, D, 6);
+    releaseMarked(on, 0, opt);
+    expect(on.firms[0].target).toBe(4);
+    expect(decideHiring(on.firms[0], makeRng(1), opt)).toBe("hire");
+    expect(on.firms[0].target).toBe(4);
+    expect(vacancies(on.firms[0])).toBe(1);
+
+    const off = build(3, 0, D, 6);
+    releaseMarked(off, 0);
+    expect(decideHiring(off.firms[0], makeRng(1))).toBe("hire");
+    expect(off.firms[0].target).toBe(7);
+    expect(vacancies(off.firms[0])).toBe(4);
+
+    // Hand example 2: l=3, target=3, low stock -> the one vacancy opens.
+    const fresh = build(3, 0, D, 3);
+    expect(decideHiring(fresh.firms[0], makeRng(1), opt)).toBe("hire");
+    expect(fresh.firms[0].target).toBe(4);
+    expect(vacancies(fresh.firms[0])).toBe(1);
   });
 
   it("releases nothing when nobody is marked", () => {
@@ -1959,6 +2002,26 @@ describe("simulate: the month loop, one link at a time (A10)", () => {
       params: Parameters<typeof simulate>[0]["params"],
       hook?: Parameters<typeof simulate>[0]["hook"],
     ) => simulate({ start: "ic1", seed, burnIn: 0, months, world, params, hook });
+
+    it("oneVacancy defaults to false and, when on, leaves every firm at most one open vacancy at decided", () => {
+      expect(DEFAULTS.oneVacancy).toBe(false);
+      const peak = (oneVacancy?: boolean) => {
+        let most = 0;
+        simulate({
+          start: "ic1",
+          seed: 1,
+          burnIn: 0,
+          months: 60,
+          params: { H: 200, F: 20, ...(oneVacancy === undefined ? {} : { oneVacancy }) },
+          hook: (w, _m, stage) => {
+            if (stage === "decided") for (const f of w.firms) most = Math.max(most, vacancies(f));
+          },
+        });
+        return most;
+      };
+      expect(peak()).toBeGreaterThan(1); // the option is what matters
+      expect(peak(true)).toBeLessThanOrEqual(1);
+    });
 
     it("links sets how many sellers each household has, in initialWorld and in simulate", () => {
       for (const links of [3, 4, 10]) {

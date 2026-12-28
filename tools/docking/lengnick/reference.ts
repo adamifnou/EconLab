@@ -47,6 +47,7 @@ export type Params = {
   n: number; // most sellers asked in a day
   kappaPct: number; // omega cut after an unemployed month
   cut: "period" | "lasting"; // A8: emergency cut for this month's pay only, or kept as the wage
+  oneVacancy: boolean; // S5: a firm keeps at most one open vacancy
 };
 
 export const DEFAULTS: Params = {
@@ -62,6 +63,7 @@ export const DEFAULTS: Params = {
   n: 7,
   kappaPct: 10,
   cut: "period",
+  oneVacancy: false,
 };
 
 const UNIT = 1_000_000_000;
@@ -207,9 +209,10 @@ export const vacancies = (f: Firm): number => Math.max(0, f.target - f.workers.l
 
 // Eqs 6-7 with the exact bands of 8.7 (lower 0.25 d_old, upper 1 d_old).
 // At most one decision per month (fn 18).
-export function decideHiring(f: Firm, rng: Rng): "hire" | "fire" | "none" {
+export function decideHiring(f: Firm, rng: Rng, p: { oneVacancy?: boolean } = {}): "hire" | "fire" | "none" {
   if (4 * f.inventory < f.dOld) {
-    f.target++;
+    // S5 (oneVacancy): an open vacancy already exists, so no second one.
+    if (!(p.oneVacancy && vacancies(f) >= 1)) f.target++;
     return "hire";
   }
   if (f.inventory > f.dOld && f.workers.length > 0) {
@@ -220,16 +223,19 @@ export function decideHiring(f: Firm, rng: Rng): "hire" | "fire" | "none" {
 }
 
 // N3: the marked worker leaves at the start of the next month; the target falls then.
-export function releaseMarked(w: World, firmIndex: number): void {
+// S5 (oneVacancy): after the release, the target is capped at staff + 1.
+export function releaseMarked(w: World, firmIndex: number, p: { oneVacancy?: boolean } = {}): void {
   const f = w.firms[firmIndex];
-  if (f.fireMarked < 0) return;
-  // A marked worker who already moved on keeps the new job; the decision still stands.
-  if (w.households[f.fireMarked].employer === firmIndex) {
-    f.workers = f.workers.filter((h) => h !== f.fireMarked);
-    w.households[f.fireMarked].employer = -1;
+  if (f.fireMarked >= 0) {
+    // A marked worker who already moved on keeps the new job; the decision still stands.
+    if (w.households[f.fireMarked].employer === firmIndex) {
+      f.workers = f.workers.filter((h) => h !== f.fireMarked);
+      w.households[f.fireMarked].employer = -1;
+    }
+    f.target--;
+    f.fireMarked = -1;
   }
-  f.target--;
-  f.fireMarked = -1;
+  if (p.oneVacancy) f.target = Math.min(f.target, f.workers.length + 1);
 }
 
 // A quit leaves a vacancy: the target stays.
@@ -567,7 +573,7 @@ export function simulate(opts: {
     const end: EndStats = { cuts: [] };
 
     w.firms.forEach((f, i) => {
-      releaseMarked(w, i);
+      releaseMarked(w, i, { oneVacancy: p.oneVacancy });
       if (month > 0) f.dOld = f.demand; // A2, no day shift
       f.demand = 0;
       f.sales = 0;
@@ -575,7 +581,7 @@ export function simulate(opts: {
     const priceAtStart = w.firms.map((f) => f.price);
     w.firms.forEach((f, i) => {
       f.wage = decideWage({ wage: f.wage, ...memory[i] }, rng, { gamma: p.gamma });
-      decideHiring(f, rng);
+      decideHiring(f, rng, { oneVacancy: p.oneVacancy });
       f.price = decidePrice(f, rng, { thetaPct: p.thetaPct });
     });
     const openVacancies = sum(w.firms.map(vacancies));

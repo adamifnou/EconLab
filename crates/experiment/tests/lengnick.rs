@@ -1026,3 +1026,26 @@ fn sens_s1_firms_record_the_units_they_sold_each_tick_and_they_sum_to_the_goods_
     // A firm that sells less than it is asked for is covered in
     // crates/mechanisms/tests/planned_shopping.rs.
 }
+
+#[test]
+fn pilot_s5_file_is_the_pilot_with_exactly_the_sens_s5_override() {
+    use serde_json::Value as Json;
+    let read = |name: &str| -> Json {
+        let path = format!(
+            "{}/../../docs/docking/lengnick-2013/experiments/{name}.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        serde_json::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let (pilot, s5) = (read("pilot"), read("sens-S5"));
+    let mut expected = pilot.clone();
+    expected["scenarios"][0]["overrides"] = s5["scenarios"][0]["overrides"].clone();
+    assert_eq!(
+        expected["scenarios"][0]["overrides"]
+            .as_array()
+            .map(Vec::len),
+        Some(1)
+    );
+    assert_eq!(read("pilot-S5"), expected);
+}
