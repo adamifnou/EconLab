@@ -279,7 +279,12 @@ fn idle_days_above_0_refuses_an_idle_or_wage_property_that_is_missing_or_wrong()
         (
             "wage missing from the worker type",
             "wage",
-            Box::new(|m| m.entity_types[3].properties.clear()),
+            Box::new(|m| {
+                m.entity_types[3].properties.clear();
+                for group in &mut m.initial[3..] {
+                    group.values.clear();
+                }
+            }),
         ),
         (
             "worker type unknown",
