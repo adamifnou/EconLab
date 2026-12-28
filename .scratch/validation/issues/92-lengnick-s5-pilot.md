@@ -47,3 +47,4 @@ Carry out the test fixed by the protocol's second 2026-12-28 amendment (`docs/do
 - [x] Reference rule (b): `decideHiring` opens no second vacancy with `oneVacancy`, still returns "hire" (hand examples 1, 2).
 - [x] `Params.oneVacancy` (default false) reaches `simulate`: at most one vacancy per firm at `decided` with it on; off unchanged (fingerprint matches).
 - [x] `generate.ts` writes `experiments/pilot-S5.json`: the pilot plus exactly the `sens-S5` override; no other generated file changes.
+- [x] S5 pilot run (3 seeds, 600 months, 261 s) and reference with S5 (IC-1, seed 1, 600 months); pilot.md third section with tables, six tests for both, sanity line and not-graded figures.
