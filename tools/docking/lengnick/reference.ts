@@ -47,6 +47,7 @@ export type Params = {
   n: number; // most sellers asked in a day
   kappaPct: number; // omega cut after an unemployed month
   cut: "period" | "lasting"; // A8: emergency cut for this month's pay only, or kept as the wage
+  oneVacancy: boolean; // S5: a firm keeps at most one open vacancy
 };
 
 export const DEFAULTS: Params = {
@@ -62,6 +63,7 @@ export const DEFAULTS: Params = {
   n: 7,
   kappaPct: 10,
   cut: "period",
+  oneVacancy: false,
 };
 
 const UNIT = 1_000_000_000;
@@ -571,7 +573,7 @@ export function simulate(opts: {
     const end: EndStats = { cuts: [] };
 
     w.firms.forEach((f, i) => {
-      releaseMarked(w, i);
+      releaseMarked(w, i, { oneVacancy: p.oneVacancy });
       if (month > 0) f.dOld = f.demand; // A2, no day shift
       f.demand = 0;
       f.sales = 0;
@@ -579,7 +581,7 @@ export function simulate(opts: {
     const priceAtStart = w.firms.map((f) => f.price);
     w.firms.forEach((f, i) => {
       f.wage = decideWage({ wage: f.wage, ...memory[i] }, rng, { gamma: p.gamma });
-      decideHiring(f, rng);
+      decideHiring(f, rng, { oneVacancy: p.oneVacancy });
       f.price = decidePrice(f, rng, { thetaPct: p.thetaPct });
     });
     const openVacancies = sum(w.firms.map(vacancies));
