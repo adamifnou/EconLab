@@ -734,6 +734,15 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
             .iter()
             .copied()
             .chain(["firms"])
+            .chain([
+                "money_households",
+                "money_firms",
+                "idle_firms",
+                "wage_cuts",
+                "cuts_5pct",
+                "cuts_10pct",
+                "wage",
+            ])
             .chain(extra.iter().copied())
             .collect();
         let names: Vec<&str> = file["metrics"]
@@ -745,6 +754,77 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         for name in &series {
             assert!(names.contains(name), "{label}: no metric `{name}`");
         }
+        // Ticket 88: money by type, idle firms, wage cuts and their size, and the wage distribution.
+        let metric_named = |name: &str| {
+            file["metrics"]
+                .as_array()
+                .expect("metrics")
+                .iter()
+                .find(|m| m["name"] == name)
+                .unwrap_or_else(|| panic!("{label}: no metric `{name}`"))
+                .clone()
+        };
+        let money_of =
+            |ty: &str| json!({"total": {"entity_type": ty, "property": "money", "over": "end"}});
+        for (name, want) in [
+            ("money_households", money_of("household")),
+            ("money_firms", money_of("firm")),
+            (
+                "idle_firms",
+                json!({"count": "firm", "where": {"property": "employees", "at_most": 0}}),
+            ),
+            (
+                "wage_cuts",
+                json!({"flow": {"change": "events", "event": "wage_cut"}}),
+            ),
+            (
+                "cuts_5pct",
+                json!({"count": "firm", "where": {"property": "wage_cut_ppm", "at_least": 50_000}}),
+            ),
+            (
+                "cuts_10pct",
+                json!({"count": "firm", "where": {"property": "wage_cut_ppm", "at_least": 100_000}}),
+            ),
+            (
+                "wage",
+                json!({"distribution": {"entity_type": "firm", "property": "wage"}}),
+            ),
+        ] {
+            let mut got = metric_named(name);
+            got.as_object_mut().expect("metric").remove("name");
+            assert_eq!(got, want, "{label}: metric `{name}`");
+        }
+        // The manifest declares the firm's `wage_cut_ppm` and employment writes the cut size to it.
+        let manifest_json: Json = serde_json::from_str(&manifest).expect("manifest JSON");
+        let firm = manifest_json["entity_types"]
+            .as_array()
+            .expect("entity_types")
+            .iter()
+            .find(|t| t["name"] == "firm")
+            .expect("firm type");
+        let ppm = firm["properties"]
+            .as_array()
+            .expect("properties")
+            .iter()
+            .find(|p| p["name"] == "wage_cut_ppm")
+            .unwrap_or_else(|| panic!("{label}: firm has no wage_cut_ppm"));
+        assert!(
+            ppm["value_type"]["Integer"].is_object() && ppm["mutable"] == true,
+            "{label}: wage_cut_ppm must be a writable whole number: {ppm}"
+        );
+        let employment = manifest_json["modules"]
+            .as_array()
+            .expect("modules")
+            .iter()
+            .find(|m| m["id"] == "employment")
+            .expect("employment");
+        assert!(
+            employment["parameters"]
+                .as_array()
+                .expect("parameters")
+                .contains(&json!(["cut_size", {"String": "wage_cut_ppm"}])),
+            "{label}: employment does not set cut_size = wage_cut_ppm"
+        );
         if label == "sens-S3" {
             let metric = file["metrics"]
                 .as_array()
@@ -757,7 +837,7 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
                 json!({"entity_type": "firm", "property": "vacancies", "over": "end"})
             );
         } else {
-            // main gains no series, so its fingerprint is unchanged.
+            // Only sens-S3 records `vacancies_end`.
             assert!(
                 !names.contains(&"vacancies_end"),
                 "{label}: has vacancies_end"

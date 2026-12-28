@@ -108,6 +108,60 @@
       }
     },
     {
+      "name": "money_households",
+      "total": {
+        "entity_type": "household",
+        "property": "money",
+        "over": "end"
+      }
+    },
+    {
+      "name": "money_firms",
+      "total": {
+        "entity_type": "firm",
+        "property": "money",
+        "over": "end"
+      }
+    },
+    {
+      "name": "idle_firms",
+      "count": "firm",
+      "where": {
+        "property": "employees",
+        "at_most": 0
+      }
+    },
+    {
+      "name": "wage_cuts",
+      "flow": {
+        "change": "events",
+        "event": "wage_cut"
+      }
+    },
+    {
+      "name": "cuts_5pct",
+      "count": "firm",
+      "where": {
+        "property": "wage_cut_ppm",
+        "at_least": 50000
+      }
+    },
+    {
+      "name": "cuts_10pct",
+      "count": "firm",
+      "where": {
+        "property": "wage_cut_ppm",
+        "at_least": 100000
+      }
+    },
+    {
+      "name": "wage",
+      "distribution": {
+        "entity_type": "firm",
+        "property": "wage"
+      }
+    },
+    {
       "name": "vacancies_end",
       "total": {
         "entity_type": "firm",
