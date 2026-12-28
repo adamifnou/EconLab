@@ -1156,10 +1156,7 @@ fn p8_runs_at_k_3_4_5_6_10_and_the_base_with_exactly_k_links_per_household() {
             None => continue,
         };
         assert!(
-            scenario
-                .overrides
-                .iter()
-                .all(|o| o.parameter != "visits"),
+            scenario.overrides.iter().all(|o| o.parameter != "visits"),
             "{}: no visits override",
             scenario.name
         );
@@ -1171,14 +1168,13 @@ fn p8_runs_at_k_3_4_5_6_10_and_the_base_with_exactly_k_links_per_household() {
             let (_, error) = model.step_days(ticks);
             assert_eq!(error, None, "{} day {day}", scenario.name);
             let world = model.world();
-            let mut links: std::collections::BTreeMap<EntityId, usize> = world
-                .living("household")
-                .map(|h| (h, 0))
-                .collect();
+            let mut links: std::collections::BTreeMap<EntityId, usize> =
+                world.living("household").map(|h| (h, 0)).collect();
             for link in world.living("link") {
-                let (Ok(Value::Reference(buyer)), Ok(Value::Reference(seller))) =
-                    (world.property(link, "buyer"), world.property(link, "seller"))
-                else {
+                let (Ok(Value::Reference(buyer)), Ok(Value::Reference(seller))) = (
+                    world.property(link, "buyer"),
+                    world.property(link, "seller"),
+                ) else {
                     continue;
                 };
                 if world.status(link) == Ok(econlab_kernel::Status::Active)
@@ -1189,7 +1185,11 @@ fn p8_runs_at_k_3_4_5_6_10_and_the_base_with_exactly_k_links_per_household() {
             }
             assert_eq!(links.len(), HOUSEHOLDS);
             let off: Vec<_> = links.iter().filter(|(_, n)| **n != k).take(3).collect();
-            assert!(off.is_empty(), "{} day {day}: want {k} links, got {off:?}", scenario.name);
+            assert!(
+                off.is_empty(),
+                "{} day {day}: want {k} links, got {off:?}",
+                scenario.name
+            );
         }
         checked.push(k);
     }

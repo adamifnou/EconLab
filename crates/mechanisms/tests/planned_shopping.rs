@@ -717,7 +717,10 @@ fn a_household_with_more_links_than_known_ends_the_surplus_and_keeps_known_of_it
     assert_eq!(kept.len(), 2, "the household keeps exactly `known` links");
     for link in kept {
         let seller = world.property(*link, "seller").unwrap();
-        assert!(sellers.contains(&seller), "a kept link is to a seller it knew");
+        assert!(
+            sellers.contains(&seller),
+            "a kept link is to a seller it knew"
+        );
     }
 }
 
@@ -729,13 +732,7 @@ fn crowd(households: u64, links: u64, known: i64) -> Manifest {
     household.values.retain(|(name, _)| name != "employer");
     household.count = u32::try_from(households).unwrap();
     let firm = manifest.initial[0].clone();
-    manifest.initial = vec![
-        econlab_model::EntityGroup {
-            count: 3,
-            ..firm
-        },
-        household,
-    ];
+    manifest.initial = vec![econlab_model::EntityGroup { count: 3, ..firm }, household];
     for buyer in 3..3 + households {
         for firm in 0..links {
             manifest.initial.push(econlab_model::EntityGroup {
@@ -779,7 +776,10 @@ fn over_300_households_with_three_links_and_known_two_each_seller_is_kept_about_
             .iter()
             .filter(|(_, seller)| *seller == Value::Reference(id(firm)))
             .count();
-        assert!(times.abs_diff(200) <= 30, "seller {firm} kept {times} times");
+        assert!(
+            times.abs_diff(200) <= 30,
+            "seller {firm} kept {times} times"
+        );
     }
 }
 
@@ -789,7 +789,10 @@ fn the_seller_kept_under_known_one_is_among_those_kept_under_known_two_on_the_sa
     let two = links_after_a_day(crowd(300, 3, 2));
     assert_eq!((one.len(), two.len()), (300, 600));
     for link in &one {
-        assert!(two.contains(link), "{link:?} kept at known 1 but not at known 2");
+        assert!(
+            two.contains(link),
+            "{link:?} kept at known 1 but not at known 2"
+        );
     }
 }
 
