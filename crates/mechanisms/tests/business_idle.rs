@@ -1,5 +1,5 @@
 //! `business` closes a business that cannot pay one hour of the lowest posted wage, after
-//! `idle_days` days in a row (ticket 47).
+//! `idle_days` runs in a row (one a day here) (ticket 47).
 
 use econlab_kernel::{EntityType, Property, Status, Value, ValueType};
 use econlab_model::{EntityGroup, Manifest, ManifestError, Model};
@@ -121,15 +121,7 @@ fn world_with(bread: i64) -> Manifest {
 #[test]
 fn a_business_that_cannot_pay_the_lowest_wage_for_idle_days_in_a_row_closes_and_passes_on_all_it_holds()
  {
-    let mut modules = market_modules();
-    modules.push(module(
-        "unsold_labour",
-        vec![],
-        vec![],
-        vec![],
-        install_unsold_labour,
-    ));
-    let mut model = Model::start(world(), &modules).unwrap();
+    let mut model = Model::start(world(), &modules()).unwrap();
     let ids: Vec<_> = model.world().entity_ids().collect();
     let (household, bakery, state) = (ids[0], ids[1], ids[2]);
 
@@ -290,6 +282,18 @@ fn idle_days_above_0_refuses_an_idle_or_wage_property_that_is_missing_or_wrong()
             }),
         ),
         (
+            "wage is text",
+            "wage",
+            Box::new(|m| {
+                let wage = &mut m.entity_types[3].properties[0];
+                wage.value_type = ValueType::String;
+                wage.default = Value::String(String::new()).into();
+                for group in &mut m.initial[3..] {
+                    group.values = vec![("wage".to_string(), Value::String(String::new()).into())];
+                }
+            }),
+        ),
+        (
             "worker type unknown",
             "nowhere",
             Box::new(|m| {
@@ -357,4 +361,44 @@ fn a_checkpoint_saved_in_the_middle_of_a_window_matches_an_uninterrupted_run() {
         seen.extend(rest);
         assert_eq!((seen, save), whole, "saved after day {saved_after}");
     }
+}
+
+/// Sets a starting value of the bakery (entity 1), replacing any it had.
+fn bakery_starts_with(manifest: &mut Manifest, name: &str, value: i64) {
+    let values = &mut manifest.initial[1].values;
+    values.retain(|(known, _)| known != name);
+    values.push((name.to_string(), Value::Integer(value).into()));
+}
+
+#[test]
+fn a_business_is_unable_only_when_its_money_is_below_the_lowest_wage_asked() {
+    // Asks of 10 and 12, in either order, so neither the first nor the highest is the one used.
+    for (asks, money, idle) in [
+        ([10, 12], 9, 1),
+        ([10, 12], 10, 0),
+        ([10, 12], 11, 0),
+        ([12, 10], 9, 1),
+        ([12, 10], 10, 0),
+        ([12, 10], 11, 0),
+    ] {
+        let mut manifest = world();
+        bakery_starts_with(&mut manifest, "money", money);
+        for (group, ask) in manifest.initial[3..].iter_mut().zip(asks) {
+            group.values = vec![("wage".to_string(), Value::Integer(ask).into())];
+        }
+        let days = idle_after_each_day(manifest, 1);
+        assert_eq!(
+            days,
+            vec![(idle, Status::Active)],
+            "asks {asks:?}, money {money}"
+        );
+    }
+}
+
+#[test]
+fn an_idle_counter_that_cannot_grow_stops_the_run_with_an_error() {
+    let mut manifest = world();
+    bakery_starts_with(&mut manifest, "idle", i64::MAX);
+    let mut model = Model::start(manifest, &modules()).unwrap();
+    assert!(model.step().is_err());
 }
