@@ -1,7 +1,7 @@
 # 90: Profile and speed up a Lengnick run
 
 **Status:** ready-for-agent (rules final after 92; the `main/0` fingerprint is unchanged)
-**Level:** Critical (raised 2026-12-28 with the user: the kernel's property lookup changes)
+**Level:** Standard (raised to Critical for a kernel attempt on 2026-12-28, set back with the user when that attempt was reverted; the kernel is unchanged)
 **Blocked by:** 88, 89
 **SRS:** 17.3
 **Test seams:** the fingerprint of `main/0` (`tools/docking/lengnick/fingerprint.ts`, `npm run check:lengnick` and `npm run check:fingerprint`) must stay bit-identical; existing tests stay green
@@ -13,10 +13,10 @@ Recommended in ticket 81's triage, raised by the economist's audit (2026-12-27).
 
 ## Acceptance criteria
 
-- [ ] The months-per-second of `main/0` is measured before and after on the same machine, and the hot spots are written down in the ticket.
-- [ ] Changes keep every result bit-identical: the `main/0` fingerprint at 120 and 7,000 months is unchanged.
-- [ ] The measured speed-up and the new estimate of the full design's cost are recorded in ticket 81.
-- [ ] Profiling runs respect the machine-load rules: one heavy job at a time, half the cores.
+- [x] The months-per-second of `main/0` is measured before and after on the same machine, and the hot spots are written down in the ticket.
+- [x] Changes keep every result bit-identical: the `main/0` fingerprint at 120 and 7,000 months is unchanged.
+- [x] The measured speed-up and the new estimate of the full design's cost are recorded in ticket 81.
+- [x] Profiling runs respect the machine-load rules: one heavy job at a time, half the cores.
 
 ## Progress
 
@@ -46,6 +46,20 @@ Recommended in ticket 81's triage, raised by the economist's audit (2026-12-27).
 | 3 | plan stream once a tick; link lists sized once | 24.59 | 1.78× |
 
 After step 3: kernel property lookup by name (`column_of`, `memcmp`, `Table::get`, `property`) about 21% of samples, allocation about 22%. The 3× target needs the kernel; the user chose Critical and to start with the property lookup.
+
+**Kernel attempt (reverted, 2026-12-28):** a per-type name → column index (first a `BTreeMap`, then an FNV-1a hash table; `HashMap` is barred by ADR 0002), with `Transaction::set_property` resolving the column once. Both kept the fingerprint but were slower, timed back to back: step 3 23.15 s, `BTreeMap` 24.20 s, hash 24.63 s. The sampler's share for the name lookup was not time a faster lookup could recover (likely memory access in `Table::get`). Reverted with the user; the kernel is unchanged on this branch.
+
+**Final (2026-12-29, same machine, baseline and final binaries back to back, median of 3, 300 months):**
+
+| Run | Before (s) | After (s) | Speed-up | s a month after |
+|---|---|---|---|---|
+| main/0 | 45.37 | 23.15 | 1.96× | 0.077 |
+| p8 k = 3 | 34.74 | 17.53 | 1.98× | 0.058 |
+| p8 θ = 0.10 | 44.57 | 23.76 | 1.88× | 0.079 |
+
+**Bit-identity:** `npm run check:lengnick` (120 months, after each step) and `npm run check:fingerprint` (7,000 months, final) both match `fingerprint.txt`.
+
+Short of the 3× target (≤ 0.047 s a month). Further speed needs a kernel redesign of property storage or change recording: a new ticket if wanted.
 
 ## Comments
 
