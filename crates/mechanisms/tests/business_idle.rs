@@ -23,6 +23,37 @@ fn install_unsold_labour(setup: &mut econlab_model::Setup<'_>) -> Installed {
     Ok(())
 }
 
+/// Gives the bakery (entity 1) 12 money on day 2, before `business` runs: a sale's takings.
+fn install_windfall(setup: &mut econlab_model::Setup<'_>) -> Installed {
+    setup.add_process(daily("windfall", "demographics", |tick| {
+        if tick.number() == 2 {
+            let bakery = tick.entity_ids().nth(1).unwrap();
+            let money = match tick.property(bakery, "money")? {
+                Value::Integer(money) => money,
+                other => panic!("{other:?}"),
+            };
+            let mut tx = tick.begin("windfall", None, &[], &[])?;
+            tx.set_property(bakery, "money", Value::Integer(money + 12))?;
+            common::finish(tx)?;
+        }
+        Ok(())
+    }));
+    Ok(())
+}
+
+fn modules() -> Vec<econlab_model::Module> {
+    let mut modules = market_modules();
+    modules.push(module(
+        "unsold_labour",
+        vec![],
+        vec![],
+        vec![],
+        install_unsold_labour,
+    ));
+    modules.push(module("windfall", vec![], vec![], vec![], install_windfall));
+    modules
+}
+
 fn whole_property(name: &str, min: i64, default: i64) -> Property {
     Property {
         name: name.to_string(),
@@ -40,6 +71,11 @@ fn whole_property(name: &str, min: i64, default: i64) -> Property {
 /// The bakery (entity 1) holds 8 money, no bread and 10 capital, and is owned by the household
 /// (entity 0); the state is entity 2; two labourers (entities 3, 4) ask 10 and 12.
 fn world() -> Manifest {
+    world_with(0)
+}
+
+/// The same world where the bakery holds this many loaves.
+fn world_with(bread: i64) -> Manifest {
     let plan = Plan {
         hours_per_capital: 2,
         labour_per_capital: 2,
@@ -47,7 +83,7 @@ fn world() -> Manifest {
     };
     let bakery = Bakery {
         money: 8,
-        bread: 0,
+        bread,
         capital: 10,
     };
     let mut manifest = business_manifest(&plan, &bakery);
@@ -105,7 +141,11 @@ fn a_business_that_cannot_pay_the_lowest_wage_for_idle_days_in_a_row_closes_and_
             Ok(Value::Integer(day)),
             "day {day}"
         );
-        let status = if day < 3 { Status::Active } else { Status::Ended };
+        let status = if day < 3 {
+            Status::Active
+        } else {
+            Status::Ended
+        };
         assert_eq!(world.status(bakery), Ok(status), "day {day}");
     }
     let world = model.world();
@@ -113,4 +153,49 @@ fn a_business_that_cannot_pay_the_lowest_wage_for_idle_days_in_a_row_closes_and_
     assert_eq!(world.property(bakery, "money"), Ok(Value::Integer(0)));
     assert_eq!(world.stock(state, "capital"), Ok(10));
     assert_eq!(world.stock(bakery, "capital"), Ok(0));
+}
+
+/// The bakery's `idle` and status after each of `days` days.
+fn idle_after_each_day(manifest: Manifest, days: usize) -> Vec<(i64, Status)> {
+    let mut model = Model::start(manifest, &modules()).unwrap();
+    let bakery = model.world().entity_ids().nth(1).unwrap();
+    (0..days)
+        .map(|_| {
+            model.step().unwrap();
+            let world = model.world();
+            let Ok(Value::Integer(idle)) = world.property(bakery, "idle") else {
+                panic!("idle")
+            };
+            (idle, world.status(bakery).unwrap())
+        })
+        .collect()
+}
+
+#[test]
+fn a_sale_that_lifts_money_above_the_lowest_wage_resets_idle_and_prevents_the_close() {
+    let mut manifest = world();
+    manifest.modules.push(uses("windfall"));
+    let days = idle_after_each_day(manifest, 3);
+    assert_eq!(
+        days,
+        vec![
+            (1, Status::Active),
+            (0, Status::Active),
+            (0, Status::Active)
+        ]
+    );
+}
+
+#[test]
+fn holding_one_loaf_keeps_idle_at_0_and_the_business_open() {
+    let days = idle_after_each_day(world_with(1), 4);
+    assert_eq!(days, vec![(0, Status::Active); 4]);
+}
+
+#[test]
+fn no_worker_holding_labour_keeps_idle_at_0_and_the_business_open() {
+    let mut manifest = world();
+    manifest.modules.retain(|used| used.id != "unsold_labour");
+    let days = idle_after_each_day(manifest, 4);
+    assert_eq!(days, vec![(0, Status::Active); 4]);
 }

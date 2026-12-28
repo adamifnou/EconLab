@@ -33,9 +33,9 @@ Design, settled:
 
 1. Drafted by the Master from the flagship report (2026-12-19), on the user's request. Level may rise to Critical at triage, since closing moves money and capital.
 2. Triaged and approved by the economist on the user's delegation (2026-12-19). The exit rule is liquidity-based (SRS 6.5, "liquidity insolvency"), uses only the firm's own state plus posted wages, and imposes no pattern.
-
 3. `idle_days` defaults to null, not 0 (Master, during delivery): a 0 default is written into saved manifests and would change `checkpoint_compat`. Null and 0 both mean never. The `idle` event kind is declared only when `idle_days` > 0, so existing models' kinds are unchanged.
 
 ## Progress
 
 - [x] An unable business counts `idle` up and closes at `idle_days`, passing money to the owner and capital to the recipient (`business_idle`).
+- [x] A sale above the lowest wage, holding a loaf, or no worker holding labour resets `idle` (tests passed on arrival; the sale test fails if the reset is removed).
