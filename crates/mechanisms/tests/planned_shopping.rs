@@ -671,3 +671,52 @@ fn a_producer_that_sold_yesterday_and_is_not_bought_from_today_reads_zero_sold()
     assert_eq!(model.step_days(1).1, None);
     assert_eq!(number(model.world(), id(0), "sold"), 0);
 }
+
+/// `world(true)` with `known` 2 and household 1 linked to three firms: 0 (link 2), 3 (link 5)
+/// and 4 (link 6).
+fn three_links_known_two() -> Manifest {
+    let mut manifest = world(true);
+    for _ in 0..2 {
+        let firm = manifest.initial[0].clone();
+        manifest.initial.push(firm);
+    }
+    for firm in [3, 4] {
+        manifest.initial.push(econlab_model::EntityGroup {
+            entity_type: "link".to_string(),
+            count: 1,
+            values: vec![
+                ("buyer".to_string(), Value::Reference(id(1)).into()),
+                ("seller".to_string(), Value::Reference(id(firm)).into()),
+            ],
+            stocks: vec![],
+        });
+    }
+    set(&mut manifest, "known", Value::Integer(2));
+    manifest
+}
+
+#[test]
+fn a_household_with_more_links_than_known_ends_the_surplus_and_keeps_known_of_its_sellers() {
+    let mut model = Model::start(three_links_known_two(), &catalogue()).unwrap();
+    let links = [id(2), id(5), id(6)];
+    let sellers: Vec<_> = links
+        .iter()
+        .map(|l| model.world().property(*l, "seller").unwrap())
+        .collect();
+    assert_eq!(
+        sellers,
+        [id(0), id(3), id(4)].map(Value::Reference),
+        "setup: three links to three firms"
+    );
+    assert_eq!(model.step_days(1).1, None);
+    let world = model.world();
+    let kept: Vec<_> = links
+        .iter()
+        .filter(|l| world.status(**l) == Ok(econlab_kernel::Status::Active))
+        .collect();
+    assert_eq!(kept.len(), 2, "the household keeps exactly `known` links");
+    for link in kept {
+        let seller = world.property(*link, "seller").unwrap();
+        assert!(sellers.contains(&seller), "a kept link is to a seller it knew");
+    }
+}
