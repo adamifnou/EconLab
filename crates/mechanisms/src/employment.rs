@@ -75,14 +75,16 @@ pub(crate) fn module() -> Module {
                 &[&money, "hours", "worked", "income"],
                 &[&money, "worked", "income"],
             )?;
-            let (mut used, mut set) = (
-                vec![money.as_str(), "wage", "employees", "vacancies"],
-                vec![money.as_str(), "wage", "employees"],
-            );
-            used.extend(cut_size.as_deref());
-            set.extend(cut_size.as_deref());
-            check::entity_type(world, &firm, &used, &set)
-                .map_err(|why| format!("cut_size: {why}"))?;
+            check::entity_type(
+                world,
+                &firm,
+                &[&money, "wage", "employees", "vacancies"],
+                &[&money, "wage", "employees"],
+            )?;
+            if let Some(name) = &cut_size {
+                check::entity_type(world, &firm, &[name], &[name])
+                    .map_err(|why| format!("cut_size: {why}"))?;
+            }
             check::reference(world, &worker, "employer")?;
             check::flag(world, &worker, "jobless")?;
             let ticks = setup
