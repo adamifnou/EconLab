@@ -240,7 +240,7 @@ function metrics() {
 }
 
 /** Ticket 88: money by type, idle firms, wage cuts and their size (employment writes `wage_cut_ppm`), the wage distribution. */
-const missing = () => {
+const cutAndMoneyMetrics = () => {
   const money = (entity_type: string) => ({ total: { entity_type, property: "money", over: "end" } });
   return [
     { name: "money_households", ...money("household") },
@@ -265,7 +265,7 @@ function experiment(label: string, initial: string, runs: number, months: number
  */
 export function experiments() {
   const base = [{ name: "base", overrides: [] }];
-  const sens = (label: string, overrides: unknown[], initial = "ic1.json", extra: unknown[] = []) => [label, experiment(label, initial, 20, 2_000, [{ name: label, overrides }], [], [...missing(), ...extra])] as const;
+  const sens = (label: string, overrides: unknown[], initial = "ic1.json", extra: unknown[] = []) => [label, experiment(label, initial, 20, 2_000, [{ name: label, overrides }], [], [...cutAndMoneyMetrics(), ...extra])] as const;
   const pilot = (scenarios: { name: string; overrides: unknown[] }[]) => experiment("pilot", "ic1.json", 3, 600, scenarios, [], [
     { name: "idle_firms", count: "firm", where: { property: "employees", at_most: 0 } },
     { name: "wage_cuts", flow: { change: "events", event: "wage_cut" } },
@@ -273,18 +273,18 @@ export function experiments() {
   ], "main");
   const sweep = (name: string, module: string, parameter: string, values: number[]) => ({ name, module, parameter, values: values.map(int) });
   return Object.fromEntries([
-    ["main", experiment("main", "ic1.json", 100, 7_000, base, [], missing())],
+    ["main", experiment("main", "ic1.json", 100, 7_000, base, [], cutAndMoneyMetrics())],
     // Ticket 87's pilot, not a 6.2 label: main's first 3 seeds, 600 months.
     ["pilot", pilot(base)],
     // Ticket 92 (protocol amendment 2026-12-28, second): the pilot with the S5 override.
     ["pilot-S5", pilot([{ name: "base", overrides: [override("inventory_pricing", "one_vacancy", yes)] }])],
-    ["ic2", experiment("ic2", "ic2.json", 20, 7_000, base, [], missing())],
-    ["p7h", experiment("p7h", "ic1.json", 20, 1_600, base, [], missing())],
+    ["ic2", experiment("ic2", "ic2.json", 20, 7_000, base, [], cutAndMoneyMetrics())],
+    ["p7h", experiment("p7h", "ic1.json", 20, 1_600, base, [], cutAndMoneyMetrics())],
     ["p8", experiment("p8", "ic1.json", 50, 2_000, base, [
       sweep("kappa", "reservation_wage", "cut_pct", [0, 5, 15, 20, 30, 50]),
       sweep("theta", "inventory_pricing", "adopt_ppm", [100_000, 200_000, 300_000, 500_000, 1_000_000]),
       sweep("k", "planned_shopping", "known", [3, 4, 5, 6, 10]),
-    ], missing())],
+    ], cutAndMoneyMetrics())],
     sens("sens-S1", [override("planned_shopping", "sold", str("sold")), override("adaptive_expectations", "observed", str("sold"))]),
     sens("sens-S2", [], "ic2.json"),
     // S3 (A7): V and U both at month end, so this label also records V at the end of the month.
