@@ -400,5 +400,6 @@ fn an_idle_counter_that_cannot_grow_stops_the_run_with_an_error() {
     let mut manifest = world();
     bakery_starts_with(&mut manifest, "idle", i64::MAX);
     let mut model = Model::start(manifest, &modules()).unwrap();
-    assert!(model.step().is_err());
+    let failure = model.step().unwrap_err().to_string();
+    assert!(failure.contains("too large"), "{failure}");
 }
