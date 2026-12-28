@@ -98,12 +98,11 @@ pub(crate) struct Sequence {
 }
 
 impl Sequence {
-    /// The whole goods buyer `id` plans for this tick.
-    fn today(&self, tick: &Tick<'_>, id: EntityId) -> Result<i64, Failure> {
-        let draws = plan_draws(tick, self.ticks);
+    /// The whole goods buyer `id` plans for this tick, from the period's `draws`.
+    fn today(&self, tick: &Tick<'_>, draws: &Random, id: EntityId) -> Result<i64, Failure> {
         planned_today(
             tick,
-            &draws,
+            draws,
             tick.number(),
             id,
             &self.plan,
@@ -209,13 +208,15 @@ fn links_of(tick: &Tick<'_>, link: &str) -> BTreeMap<EntityId, Vec<(EntityId, En
         Ok(Value::Reference(to)) => Some(to),
         _ => None,
     };
-    let mut linked: BTreeMap<EntityId, Vec<(EntityId, EntityId)>> = BTreeMap::new();
-    for id in tick.living(link) {
-        if let (Some(buyer), Some(seller)) = (end(id, "buyer"), end(id, "seller")) {
-            linked.entry(buyer).or_default().push((id, seller));
-        }
-    }
-    linked
+    let mut flat: Vec<_> = tick
+        .living(link)
+        .filter_map(|id| Some((end(id, "buyer")?, id, end(id, "seller")?)))
+        .collect();
+    // Stable, so a buyer's links stay in the order they were read; each Vec is then sized once.
+    flat.sort_by_key(|l| l.0);
+    flat.chunk_by(|a, b| a.0 == b.0)
+        .map(|run| (run[0].0, run.iter().map(|l| (l.1, l.2)).collect()))
+        .collect()
 }
 
 /// The search of an `apart` market, run in planning: tops up and moves the buyers' links.
@@ -533,6 +534,7 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
         tick.random("service").shuffle(&mut order);
         let sequence = search.as_ref().and_then(|s| s.sequence.as_ref());
         let visiting = tick.random("visits");
+        let plan = sequence.map(|s| plan_draws(tick, s.ticks));
         for b in order {
             let links = known.get(&buyers[b]).map_or(&[][..], Vec::as_slice);
             let mine: Vec<EntityId> = links.iter().map(|l| l.1).collect();
@@ -568,7 +570,11 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
                     };
                     route.push((id, price, at));
                 }
-                day = sequence.today(tick, buyers[b])?;
+                day = sequence.today(
+                    tick,
+                    plan.as_ref().expect("a sequence has plan draws"),
+                    buyers[b],
+                )?;
                 left[b] = day;
             } else {
                 // Cheapest first.
