@@ -44,3 +44,4 @@ Carry out the test fixed by the protocol's second 2026-12-28 amendment (`docs/do
 ## Progress
 
 - [x] Reference rule (a): `releaseMarked` caps the target at staff + 1 with `oneVacancy` (hand example 3).
+- [x] Reference rule (b): `decideHiring` opens no second vacancy with `oneVacancy`, still returns "hire" (hand examples 1, 2).

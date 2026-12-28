@@ -207,9 +207,10 @@ export const vacancies = (f: Firm): number => Math.max(0, f.target - f.workers.l
 
 // Eqs 6-7 with the exact bands of 8.7 (lower 0.25 d_old, upper 1 d_old).
 // At most one decision per month (fn 18).
-export function decideHiring(f: Firm, rng: Rng): "hire" | "fire" | "none" {
+export function decideHiring(f: Firm, rng: Rng, p: { oneVacancy?: boolean } = {}): "hire" | "fire" | "none" {
   if (4 * f.inventory < f.dOld) {
-    f.target++;
+    // S5 (oneVacancy): an open vacancy already exists, so no second one.
+    if (!(p.oneVacancy && vacancies(f) >= 1)) f.target++;
     return "hire";
   }
   if (f.inventory > f.dOld && f.workers.length > 0) {
