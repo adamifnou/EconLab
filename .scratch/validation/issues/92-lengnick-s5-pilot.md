@@ -45,6 +45,7 @@ Carry out the test fixed by the protocol's second 2026-12-28 amendment (`docs/do
 
 - [x] Reference rule (a): `releaseMarked` caps the target at staff + 1 with `oneVacancy` (hand example 3).
 - [x] Reference rule (b): `decideHiring` opens no second vacancy with `oneVacancy`, still returns "hire" (hand examples 1, 2).
-- [x] `Params.oneVacancy` (default false) reaches `simulate`: at most one vacancy per firm at `decided` with it on; off unchanged (fingerprint matches).
+- [x] `Params.oneVacancy` (default false) reaches `simulate`: at most one vacancy per firm at `decided` with it on; off unchanged (hand examples off; reviewer hashed `simulate` output against develop's, identical).
 - [x] `generate.ts` writes `experiments/pilot-S5.json`: the pilot plus exactly the `sens-S5` override; no other generated file changes.
 - [x] S5 pilot run (3 seeds, 600 months, 261 s) and reference with S5 (IC-1, seed 1, 600 months); pilot.md third section with tables, six tests for both, sanity line and not-graded figures.
+- [x] Reviewer and economist: no blocking findings. Outcome (economist): any test fails, engine and reference agree; rules final, 88 next, 90 leaves needs-info.

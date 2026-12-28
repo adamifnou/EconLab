@@ -150,7 +150,7 @@ Secondary, not the cause: under A3, workers paid below the posted wage still cou
 
 ## Results
 
-Mean of the three seeds.
+Engine: mean of the three seeds; reference: seed 1.
 
 | Figure | Paper | Reference 150–300 | Reference 450–600 | Engine 150–300 | Engine 450–600 |
 |---|---|---|---|---|---|
@@ -178,7 +178,7 @@ The boom-bust cycle is gone: from month 30 on U_end stays between 11 and 113 and
 
 | Figure | Reference 150–300 | Reference 450–600 | Engine 150–300 | Engine 450–600 |
 |---|---|---|---|---|
-| Cuts per firm-month (fn 24: 0.01) | 0.184 | 0.099 | 0.234 | 0.187 |
+| Cuts per firm-month (fn 24: 0.01) | 0.185 | 0.099 | 0.234 | 0.187 |
 | Cuts of 5% or more: per cut, per firm-month | 0.78, 0.144 | 0.72, 0.071 | n/a | n/a |
 | Cuts of 10% or more: per cut, per firm-month | 0.61, 0.112 | 0.48, 0.047 | n/a | n/a |
 | Share of firms cutting in at least half the window's months | 0 | 0 | n/a | n/a |
@@ -201,4 +201,12 @@ Engine figures per seed are main/0, 1, 2.
 | `wage.min` ≥ 53 throughout | passes (lowest 8.1 × 10⁸) | passes (lowest 7.4 × 10⁸) |
 | Idle share does not rise between windows | fails (16.6% → 34.0%) | fails (22.6% → 46.7%) |
 
-Four of the six settle tests fail, in the engine and in the reference alike. Collapse thresholds: idle firm-months reach 25% or more in 450–600 in every seed (34.5%, 29.7%, 37.9%), on the engine's mean and in the reference; V stays far below 1,000.
+Four of the six settle tests fail, in the engine and in the reference alike. Collapse thresholds: idle firm-months reach 25% or more in 450–600 in every seed (34.5%, 29.7%, 37.9%), on the engine's mean and in the reference, but not in 150–300 (engine 16.6%, reference 22.6%), which lies between settling and collapse; V stays far below 1,000.
+
+## Verdict (third run)
+
+Not settled (economist, 2026-12-28). S5 ends the boom-bust cycle: V stays at 20–35 on average, inside Fig 5's 20–85, and U_end never reaches 100 after month 150. It does not settle the model. Unemployment sits at 35–40 (paper about 8), 0.39–0.47 of firms change price each month (paper 0.09), and idle firm-months rise from 16.6% to 34.0% between the windows. Four of the six tests fail in the engine (mean U_end, price changers, idle share, idle rise); the same four fail in the reference, so the engine and the reference agree.
+
+Under the second 2026-12-28 amendment the outcome is "any test fails": the rules change no further. A8 (`period`) and N1 as written are final, and S5 stays a sensitivity run. 88 onward proceed under them. The main result will report that the paper is not reproduced under its stated rules, with S4, S5 and the other sensitivity runs showing which rules drive the gap. The cut rate (19–23% of firm-months in the engine, 10–18% in the reference, against fn 24's 0.01) is reported, not graded.
+
+Not graded, for ticket 81: `wage.min` falls about 17-fold between the windows (1.4 × 10¹⁰ to 8 × 10⁸ nanos) while the median stays near 6 × 10¹⁰. Under `period` this comes from wage decisions, not cuts.
