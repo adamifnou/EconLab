@@ -20,7 +20,12 @@ fn after_the_pay(wage: i64, held: i64) -> (i64, i64) {
     let mut manifest = employment_manifest(wage, held, &workers);
     let text = |value: &str| Value::String(value.to_string());
     common::set_parameter(&mut manifest, "employment", "cut", text("period"));
-    common::set_parameter(&mut manifest, "employment", "cut_size", text("wage_cut_ppm"));
+    common::set_parameter(
+        &mut manifest,
+        "employment",
+        "cut_size",
+        text("wage_cut_ppm"),
+    );
     manifest
         .entity_types
         .iter_mut()
@@ -61,7 +66,11 @@ fn cut_size_writes_the_cut_in_parts_per_million_to_each_firm_and_zero_when_it_di
         (W, 600_000_000_000, 0),
     ];
     for (wage, held, ppm) in cases {
-        assert_eq!(after_the_pay(wage, held), (ppm, wage), "wage {wage}, held {held}");
+        assert_eq!(
+            after_the_pay(wage, held),
+            (ppm, wage),
+            "wage {wage}, held {held}"
+        );
     }
 }
 

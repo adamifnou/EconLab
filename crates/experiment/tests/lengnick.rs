@@ -764,15 +764,31 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
                 .unwrap_or_else(|| panic!("{label}: no metric `{name}`"))
                 .clone()
         };
-        let money_of = |ty: &str| json!({"total": {"entity_type": ty, "property": "money", "over": "end"}});
+        let money_of =
+            |ty: &str| json!({"total": {"entity_type": ty, "property": "money", "over": "end"}});
         for (name, want) in [
             ("money_households", money_of("household")),
             ("money_firms", money_of("firm")),
-            ("idle_firms", json!({"count": "firm", "where": {"property": "employees", "at_most": 0}})),
-            ("wage_cuts", json!({"flow": {"change": "events", "event": "wage_cut"}})),
-            ("cuts_5pct", json!({"count": "firm", "where": {"property": "wage_cut_ppm", "at_least": 50_000}})),
-            ("cuts_10pct", json!({"count": "firm", "where": {"property": "wage_cut_ppm", "at_least": 100_000}})),
-            ("wage", json!({"distribution": {"entity_type": "firm", "property": "wage"}})),
+            (
+                "idle_firms",
+                json!({"count": "firm", "where": {"property": "employees", "at_most": 0}}),
+            ),
+            (
+                "wage_cuts",
+                json!({"flow": {"change": "events", "event": "wage_cut"}}),
+            ),
+            (
+                "cuts_5pct",
+                json!({"count": "firm", "where": {"property": "wage_cut_ppm", "at_least": 50_000}}),
+            ),
+            (
+                "cuts_10pct",
+                json!({"count": "firm", "where": {"property": "wage_cut_ppm", "at_least": 100_000}}),
+            ),
+            (
+                "wage",
+                json!({"distribution": {"entity_type": "firm", "property": "wage"}}),
+            ),
         ] {
             let mut got = metric_named(name);
             got.as_object_mut().expect("metric").remove("name");
