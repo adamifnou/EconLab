@@ -431,6 +431,25 @@ describe("hiring and firing (eqs 6-7, N1, N3, fn 18)", () => {
     expect(vacancies(w.firms[0])).toBe(0);
   });
 
+  it("S5 (oneVacancy): after a release the target is capped at staff + 1; off, it keeps the carry-over", () => {
+    // Hand example 3: l=3, target=6, one marked worker released -> l=2, target 5.
+    const marked = () => {
+      const w = build(3, 500_000, D, 6);
+      w.firms[0].fireMarked = 1;
+      return w;
+    };
+    const on = marked();
+    releaseMarked(on, 0, { oneVacancy: true });
+    expect(on.firms[0].workers).toEqual([0, 2]);
+    expect(on.firms[0]).toMatchObject({ target: 3, fireMarked: -1 });
+    expect(vacancies(on.firms[0])).toBe(1);
+
+    const off = marked();
+    releaseMarked(off, 0, { oneVacancy: false });
+    expect(off.firms[0].target).toBe(5);
+    expect(vacancies(off.firms[0])).toBe(3);
+  });
+
   it("releases nothing when nobody is marked", () => {
     const w = build(4, 500_000, D);
     releaseMarked(w, 0);
