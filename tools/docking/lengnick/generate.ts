@@ -252,15 +252,18 @@ function experiment(label: string, initial: string, runs: number, months: number
 export function experiments() {
   const base = [{ name: "base", overrides: [] }];
   const sens = (label: string, overrides: unknown[], initial = "ic1.json", extra: unknown[] = []) => [label, experiment(label, initial, 20, 2_000, [{ name: label, overrides }], [], extra)] as const;
+  const pilot = (scenarios: { name: string; overrides: unknown[] }[]) => experiment("pilot", "ic1.json", 3, 600, scenarios, [], [
+    { name: "idle_firms", count: "firm", where: { property: "employees", at_most: 0 } },
+    { name: "wage_cuts", flow: { change: "events", event: "wage_cut" } },
+    { name: "wage", distribution: { entity_type: "firm", property: "wage" } },
+  ], "main");
   const sweep = (name: string, module: string, parameter: string, values: number[]) => ({ name, module, parameter, values: values.map(int) });
   return Object.fromEntries([
     ["main", experiment("main", "ic1.json", 100, 7_000, base)],
     // Ticket 87's pilot, not a 6.2 label: main's first 3 seeds, 600 months.
-    ["pilot", experiment("pilot", "ic1.json", 3, 600, base, [], [
-      { name: "idle_firms", count: "firm", where: { property: "employees", at_most: 0 } },
-      { name: "wage_cuts", flow: { change: "events", event: "wage_cut" } },
-      { name: "wage", distribution: { entity_type: "firm", property: "wage" } },
-    ], "main")],
+    ["pilot", pilot(base)],
+    // Ticket 92 (protocol amendment 2026-12-28, second): the pilot with the S5 override.
+    ["pilot-S5", pilot([{ name: "base", overrides: [override("inventory_pricing", "one_vacancy", yes)] }])],
     ["ic2", experiment("ic2", "ic2.json", 20, 7_000, base)],
     ["p7h", experiment("p7h", "ic1.json", 20, 1_600, base)],
     ["p8", experiment("p8", "ic1.json", 50, 2_000, base, [
