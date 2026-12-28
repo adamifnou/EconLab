@@ -324,6 +324,10 @@ None beyond the manifest.
 - founding = 100
 - every = day
 - at = null
+- worker = null
+- wage = null
+- idle = null
+- idle_days = null
 
 **Inputs.** Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding.
 

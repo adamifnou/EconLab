@@ -4,7 +4,7 @@ use econlab_kernel::{EntityId, Process, Status, Tick, Value, ValueType, World};
 use econlab_model::{Category, Concept, Description, Module, Parameter, Setup};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, daily, integer, interface, maths,
+    Failure, OVERFLOW, active, check, commit, daily, integer, interface, maths, optional_text,
     optional_text_parameter, period_offset, set_whole, text, text_parameter, whole,
     whole_parameter,
 };
@@ -50,6 +50,13 @@ pub(crate) fn module() -> Module {
             bounded("founding", 100_000),
             text_parameter("every"),
             optional_text_parameter("at"),
+            optional_text_parameter("worker"),
+            optional_text_parameter("wage"),
+            optional_text_parameter("idle"),
+            Parameter {
+                default: Some(Value::Null),
+                ..bounded("idle_days", i64::MAX)
+            },
         ],
         description: Description {
             inputs: "Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding.".to_string(),
@@ -68,6 +75,9 @@ pub(crate) fn module() -> Module {
         repeatable: false,
         install: |setup| {
             setup.declare_events(&["plan", "build", "found", "wear", "pay", "close"]);
+            if setup.parameter("idle_days").is_some_and(|days| matches!(days, Value::Integer(d) if *d > 0)) {
+                setup.declare_events(&["idle"]);
+            }
             let offset = period_offset(setup)?;
             let every = text(setup, "every")?;
             let config = Run {
@@ -86,6 +96,13 @@ pub(crate) fn module() -> Module {
                 hours_per_capital: whole(setup, "hours_per_capital")?,
                 labour_per_capital: whole(setup, "labour_per_capital")?,
                 invest: whole(setup, "invest")?,
+                worker: optional_text(setup, "worker"),
+                wage: optional_text(setup, "wage"),
+                idle: optional_text(setup, "idle"),
+                idle_days: match setup.parameter("idle_days") {
+                    Some(Value::Integer(days)) => *days,
+                    _ => 0,
+                },
             };
             refuse_unusable(setup, &config, &every)?;
             let (building, planning) = (config.clone(), config.clone());
@@ -235,6 +252,10 @@ struct Run {
     hours_per_capital: i64,
     labour_per_capital: i64,
     invest: i64,
+    worker: Option<String>,
+    wage: Option<String>,
+    idle: Option<String>,
+    idle_days: i64,
 }
 
 /// One run: Wear, then Close, Pay and Found. Wear: each unit of capital wears out with chance
@@ -251,6 +272,9 @@ fn run(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
         _ => Err(format!("need one active {}", config.recipient)),
     };
     wear(tick, config)?;
+    if config.idle_days > 0 {
+        idle(tick, config, &recipient)?;
+    }
     for id in active(tick, &config.producer) {
         if integer(tick, id, &config.money)? < config.close_below {
             close(tick, config, &recipient, id)?;
@@ -375,4 +399,45 @@ fn close(
     }
     tx.set_status(id, Status::Ended)?;
     commit(tx)
+}
+
+/// Counts the days in a row each business has had no good and less money than the lowest wage
+/// asked by a worker holding labour, and closes it at `idle_days`. Needs `worker`, `wage` and
+/// `idle`; no such worker means nobody is unable.
+fn idle(
+    tick: &mut Tick<'_>,
+    config: &Run,
+    recipient: &Result<EntityId, String>,
+) -> Result<(), Failure> {
+    let (Some(worker), Some(wage), Some(idle)) = (&config.worker, &config.wage, &config.idle)
+    else {
+        return Err("idle_days needs worker, wage and idle".to_string().into());
+    };
+    let mut lowest: Option<i64> = None;
+    for id in active(tick, worker) {
+        if tick.stock(id, &config.labour)? > 0 {
+            let asked = integer(tick, id, wage)?;
+            lowest = Some(lowest.map_or(asked, |low| low.min(asked)));
+        }
+    }
+    for id in active(tick, &config.producer) {
+        let unable = match lowest {
+            Some(low) => {
+                tick.stock(id, &config.good)? == 0 && integer(tick, id, &config.money)? < low
+            }
+            None => false,
+        };
+        let days = if unable {
+            integer(tick, id, idle)? + 1
+        } else {
+            0
+        };
+        let mut tx = tick.begin("idle", Some(id), &[], &[])?;
+        set_whole(&mut tx, id, idle, days)?;
+        commit(tx)?;
+        if days >= config.idle_days {
+            close(tick, config, recipient, id)?;
+        }
+    }
+    Ok(())
 }
