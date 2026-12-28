@@ -1,6 +1,6 @@
 # 90: Profile and speed up a Lengnick run
 
-**Status:** ready-for-agent (rules final after 92; the `main/0` fingerprint is unchanged)
+**Status:** resolved
 **Level:** Standard (raised to Critical for a kernel attempt on 2026-12-28, set back with the user when that attempt was reverted; the kernel is unchanged)
 **Blocked by:** 88, 89
 **SRS:** 17.3
