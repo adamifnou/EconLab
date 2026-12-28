@@ -450,6 +450,29 @@ describe("hiring and firing (eqs 6-7, N1, N3, fn 18)", () => {
     expect(vacancies(off.firms[0])).toBe(3);
   });
 
+  it("S5 (oneVacancy): the hire decision adds no second vacancy but still reports hire", () => {
+    const opt = { oneVacancy: true };
+    // Hand example 1: l=3, target=6, low stock, nobody marked.
+    const on = build(3, 0, D, 6);
+    releaseMarked(on, 0, opt);
+    expect(on.firms[0].target).toBe(4);
+    expect(decideHiring(on.firms[0], makeRng(1), opt)).toBe("hire");
+    expect(on.firms[0].target).toBe(4);
+    expect(vacancies(on.firms[0])).toBe(1);
+
+    const off = build(3, 0, D, 6);
+    releaseMarked(off, 0);
+    expect(decideHiring(off.firms[0], makeRng(1))).toBe("hire");
+    expect(off.firms[0].target).toBe(7);
+    expect(vacancies(off.firms[0])).toBe(4);
+
+    // Hand example 2: l=3, target=3, low stock -> the one vacancy opens.
+    const fresh = build(3, 0, D, 3);
+    expect(decideHiring(fresh.firms[0], makeRng(1), opt)).toBe("hire");
+    expect(fresh.firms[0].target).toBe(4);
+    expect(vacancies(fresh.firms[0])).toBe(1);
+  });
+
   it("releases nothing when nobody is marked", () => {
     const w = build(4, 500_000, D);
     releaseMarked(w, 0);
