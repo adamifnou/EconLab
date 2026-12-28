@@ -29,3 +29,4 @@ Raised by the economist's audit (2026-12-27). The protocol asks for figures the 
 ## Progress
 
 - `employment` `cut_size`: each pay writes the cut in ppm to every active firm (0 if none), before the period undo.
+- `cut_size` refused at install unless it names a writable whole-number firm property.

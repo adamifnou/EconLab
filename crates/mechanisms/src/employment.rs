@@ -37,7 +37,7 @@ pub(crate) fn module() -> Module {
             constraints: "Money is conserved: wages move from firm to worker and never exceed what the firm holds, and any remainder stays in the firm. Labour reaches only an active firm. The conflicts are whole modules, posted_prices, adjusting_prices, subsistence and random_need, whatever resource they use.".to_string(),
             information: "A worker's own employer and hours; a firm sees its own money, wage and linked workers; nobody sees prices or other firms.".to_string(),
             randomness: "It uses no random streams.".to_string(),
-            failure: "Refuses to install if a type or resource is missing, lacks a needed property, or conflicts with posted_prices, adjusting_prices, subsistence or random_need. Stops the run with an error if an amount overflows.".to_string(),
+            failure: "Refuses to install if a type or resource is missing, lacks a needed property, `cut_size` names a property that is not a writable whole number of the firm type, or conflicts with posted_prices, adjusting_prices, subsistence or random_need. Stops the run with an error if an amount overflows.".to_string(),
             rule: "Each day an employed worker's hours of labour go to its employer, and an unemployed worker supplies none; a link to a closed firm or to anything that is not a firm is set to none. At each period's end the employer then linked pays each linked worker the wage in proportion to the days the worker was linked in the period, all of them, whichever firm it served; a worker unlinked before the period end is paid nothing for that period, so hiring modules should move links accordingly. A firm that cannot pay the whole bill pays each worker its due scaled by its money over the bill, rounded down, keeps the remainder, and cuts its wage in the same proportion, to at least 1, in a `wage_cut` event carrying the old and new wage. With `cut_size` set, each pay writes the cut's size, (old wage - new wage) x 1,000,000 / old wage rounded down, to each active firm, 0 if it did not cut; no draws, no money moved. With `cut` = `period` the cut applies to this period's pay only: the `wage_cut` event records the old and new wage but the wage is left unchanged, so modules that set wages (vacancy_wage) may run before or after it. `at` is `end` (the default, also when `at` is null): pay follows the period's last working tick, so `start` is refused.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
@@ -75,12 +75,14 @@ pub(crate) fn module() -> Module {
                 &[&money, "hours", "worked", "income"],
                 &[&money, "worked", "income"],
             )?;
-            check::entity_type(
-                world,
-                &firm,
-                &[&money, "wage", "employees", "vacancies"],
-                &[&money, "wage", "employees"],
-            )?;
+            let (mut used, mut set) = (
+                vec![money.as_str(), "wage", "employees", "vacancies"],
+                vec![money.as_str(), "wage", "employees"],
+            );
+            used.extend(cut_size.as_deref());
+            set.extend(cut_size.as_deref());
+            check::entity_type(world, &firm, &used, &set)
+                .map_err(|why| format!("cut_size: {why}"))?;
             check::reference(world, &worker, "employer")?;
             check::flag(world, &worker, "jobless")?;
             let ticks = setup
