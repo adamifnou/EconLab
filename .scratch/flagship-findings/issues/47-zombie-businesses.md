@@ -1,6 +1,6 @@
 # 47: A business that cannot afford one hour of labour closes
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (raised: it decides when money and capital change hands, and lets `business` read other agents' posted wages)
 **Blocked by:** none
 **SRS:** 8.5, 6.5, 7.3, AC-19
@@ -23,15 +23,22 @@ Design, settled:
 
 ## Acceptance criteria
 
-- [ ] `idle_days` 3, money 8, no bread, unsold workers asking 10 and 12: `idle` goes 1, 2, 3 and the business closes on the third run. Its 8 goes to the owner, and its capital to the recipient.
-- [ ] Each of these resets `idle` to 0 and prevents the close: a sale on day 2 that lifts money to 20; holding one loaf; no worker holding labour.
-- [ ] With `idle_days` 0, existing fixtures are unchanged. Missing parameters are refused, naming them.
-- [ ] Money and capital are conserved and runs are deterministic. Checkpoint in the middle of a window, then resume, matches an uninterrupted run.
-- [ ] The description is updated.
+- [x] `idle_days` 3, money 8, no bread, unsold workers asking 10 and 12: `idle` goes 1, 2, 3 and the business closes on the third run. Its 8 goes to the owner, and its capital to the recipient.
+- [x] Each of these resets `idle` to 0 and prevents the close: a sale on day 2 that lifts money to 20; holding one loaf; no worker holding labour.
+- [x] With `idle_days` 0, existing fixtures are unchanged. Missing parameters are refused, naming them.
+- [x] Money and capital are conserved and runs are deterministic. Checkpoint in the middle of a window, then resume, matches an uninterrupted run.
+- [x] The description is updated.
 
 ## Decisions
 
 1. Drafted by the Master from the flagship report (2026-12-19), on the user's request. Level may rise to Critical at triage, since closing moves money and capital.
 2. Triaged and approved by the economist on the user's delegation (2026-12-19). The exit rule is liquidity-based (SRS 6.5, "liquidity insolvency"), uses only the firm's own state plus posted wages, and imposes no pattern.
+3. `idle_days` defaults to null, not 0 (Master, during delivery): a 0 default is written into saved manifests and would change `checkpoint_compat`. Null and 0 both mean never. The `idle` event kind is declared only when `idle_days` > 0, so existing models' kinds are unchanged.
 
 ## Progress
+
+- [x] An unable business counts `idle` up and closes at `idle_days`, passing money to the owner and capital to the recipient (`business_idle`).
+- [x] A sale above the lowest wage, holding a loaf, or no worker holding labour resets `idle` (tests passed on arrival; the sale test fails if the reset is removed).
+- [x] With `idle_days` > 0, install refuses a missing `worker`, `wage` or `idle` (naming each), an unknown worker type, and unusable `wage` or `idle` properties.
+- [x] Money and capital conserved, runs deterministic, checkpoint mid-window resumes identically (tests passed on arrival).
+- [x] Review (reviewer, economist) and VERIFY done; `idle_days` 0 kept unchanged by `checkpoint_compat`, `event_kinds` and the description fixtures.

@@ -15,8 +15,7 @@ Revised 2026-12-28 (third): 92 resolved; S5 did not settle either (four of six t
 | 7 | 52 Runner outflows and inputs | C | |
 | 8 | 51 Runner overrides | C | After 42, as its own note says. |
 | 9 | 50 Newcomer defaults | | Branch `feature/50-varied-village-newcomer-defaults` holds its RED test (3f2187d). Start from it, don't delete it. |
-| 10 | 47 Zombie businesses | D | Not on the docking path: Lengnick has no firm exit. |
-| 11 | 46 Capital on closure | D | After 47. |
+| 10 | 46 Capital on closure | D | 47 resolved. |
 
 Stream C (runner) is independent. Stream D is lowest priority.
 

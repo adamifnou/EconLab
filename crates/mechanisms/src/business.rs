@@ -4,7 +4,7 @@ use econlab_kernel::{EntityId, Process, Status, Tick, Value, ValueType, World};
 use econlab_model::{Category, Concept, Description, Module, Parameter, Setup};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, daily, integer, interface, maths,
+    Failure, OVERFLOW, active, check, commit, daily, integer, interface, maths, optional_text,
     optional_text_parameter, period_offset, set_whole, text, text_parameter, whole,
     whole_parameter,
 };
@@ -50,15 +50,22 @@ pub(crate) fn module() -> Module {
             bounded("founding", 100_000),
             text_parameter("every"),
             optional_text_parameter("at"),
+            optional_text_parameter("worker"),
+            optional_text_parameter("wage"),
+            optional_text_parameter("idle"),
+            Parameter {
+                default: Some(Value::Null),
+                ..bounded("idle_days", i64::MAX)
+            },
         ],
         description: Description {
-            inputs: "Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding.".to_string(),
-            outputs: "Hiring set for each producer, capital worn out or built, businesses closed and founded, and money paid to owners or the recipient.".to_string(),
-            constraints: "Money is conserved; a business closes when its money falls below a threshold, and all it holds goes to its owner or the recipient.".to_string(),
-            information: "A business sees its own capital, money and sales; a household sees only its own money.".to_string(),
+            inputs: "Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding. With `idle_days` set, also the wage each worker asks.".to_string(),
+            outputs: "Hiring set for each producer, capital worn out or built, businesses closed and founded, a count of idle runs in a row for each producer, and money paid to owners or the recipient.".to_string(),
+            constraints: "Money is conserved; a business closes when its money falls below a threshold, and all it holds goes to its owner or the recipient. With `idle_days` above 0, a business also closes after that many runs in a row with no good and less money than the lowest wage asked by a worker still holding labour; null or 0 means never.".to_string(),
+            information: "A business sees its own capital, money and sales; a household sees only its own money. With `idle_days` set, a business also sees the posted wages of workers holding labour.".to_string(),
             randomness: "Uses the streams `wear` and `found`, each keyed by the business or household, so results do not depend on visiting order.".to_string(),
-            failure: "Refuses to install if types or resources clash, a property is missing or not a valid minimum, or there is not exactly one recipient. Stops the run with an error if an amount overflows or no single active recipient exists when one is needed. An `at` that is not `start`, `end` or null is refused.".to_string(),
-            rule: "A business hires according to the capital it holds and invests more when it sells out. Each period capital wears out by chance, a business short of money closes and passes everything on, it pays out what it holds above what tomorrow's hiring needs, and a rich household may found a new one. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it. It moves only this periodic run (wear, closing, paying out and founding), not the daily plan and build.".to_string(),
+            failure: "Refuses to install if types or resources clash, a property is missing or not a valid minimum, or there is not exactly one recipient. Stops the run with an error if an amount overflows or no single active recipient exists when one is needed. With `idle_days` above 0, also refuses if `worker`, `wage` or `idle` is missing, the worker type is unknown, `wage` is not a whole property of it, or `idle` is not a changeable whole number from 0 on the producer. An `at` that is not `start`, `end` or null is refused.".to_string(),
+            rule: "A business hires according to the capital it holds and invests more when it sells out. Each period capital wears out by chance, then (when `idle_days` is set) each idle business counts another run in a row and closes at `idle_days`, a business short of money closes and passes everything on, it pays out what it holds above what tomorrow's hiring needs, and a rich household may found a new one. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it. It moves only this periodic run (wear, closing, paying out and founding), not the daily plan and build.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "A business plans its hiring from its capital and invests when it sells out.".to_string()),
@@ -68,9 +75,16 @@ pub(crate) fn module() -> Module {
         repeatable: false,
         install: |setup| {
             setup.declare_events(&["plan", "build", "found", "wear", "pay", "close"]);
+            let idle_days = match setup.parameter("idle_days") {
+                Some(Value::Integer(days)) => *days,
+                _ => 0,
+            };
+            if idle_days > 0 {
+                setup.declare_events(&["idle"]);
+            }
             let offset = period_offset(setup)?;
             let every = text(setup, "every")?;
-            let config = Run {
+            let mut config = Run {
                 producer: text(setup, "producer")?,
                 owner: text(setup, "owner")?,
                 recipient: text(setup, "recipient")?,
@@ -86,8 +100,12 @@ pub(crate) fn module() -> Module {
                 hours_per_capital: whole(setup, "hours_per_capital")?,
                 labour_per_capital: whole(setup, "labour_per_capital")?,
                 invest: whole(setup, "invest")?,
+                idle: None,
             };
             refuse_unusable(setup, &config, &every)?;
+            if idle_days > 0 {
+                config.idle = Some(idle_setup(setup, &config.producer, idle_days)?);
+            }
             let (building, planning) = (config.clone(), config.clone());
             setup.add_process(daily("build", "planning", move |tick| {
                 build(tick, &building)
@@ -171,6 +189,30 @@ fn refuse_unusable(setup: &mut Setup<'_>, config: &Run, every: &str) -> Result<(
     Ok(())
 }
 
+/// With `idle_days` above 0, the idle settings, or a refusal of a missing `worker`, `wage` or
+/// `idle`, or of a property that cannot hold what the module reads or writes.
+fn idle_setup(setup: &mut Setup<'_>, producer: &str, days: i64) -> Result<Idle, Failure> {
+    let names = ["worker", "wage", "idle"].map(|name| (name, optional_text(setup, name)));
+    let missing: Vec<_> = names
+        .iter()
+        .filter(|(_, value)| value.is_none())
+        .map(|(name, _)| *name)
+        .collect();
+    let [(_, Some(worker)), (_, Some(wage)), (_, Some(idle))] = names else {
+        return Err(format!("idle_days needs {}", missing.join(", ")).into());
+    };
+    let world = setup.world();
+    check::entity_type(world, &worker, &[&wage], &[])?;
+    check::entity_type(world, producer, &[&idle], &[&idle])?;
+    check::minimum(world, producer, &idle, 0)?;
+    Ok(Idle {
+        worker,
+        wage,
+        idle,
+        days,
+    })
+}
+
 /// The hours of labour the capital of a business employs each day.
 fn capacity(world: &World, config: &Run, id: EntityId) -> Result<i64, Failure> {
     let held = world.stock(id, &config.capital)?;
@@ -235,9 +277,22 @@ struct Run {
     hours_per_capital: i64,
     labour_per_capital: i64,
     invest: i64,
+    idle: Option<Idle>,
 }
 
-/// One run: Wear, then Close, Pay and Found. Wear: each unit of capital wears out with chance
+/// What closing idle businesses needs: the worker type and its wage property, the producer's
+/// counter property, and the days in a row that close a business.
+#[derive(Clone)]
+struct Idle {
+    worker: String,
+    wage: String,
+    idle: String,
+    days: i64,
+}
+
+/// One run: Wear, then Idle, Close, Pay and Found. Idle: with `idle_days` set, a business with no
+/// good and less money than the lowest wage a worker holding labour asks counts another run, and
+/// closes at `idle_days` in a row. Wear: each unit of capital wears out with chance
 /// `wear` in 100,000, drawn from the business's `wear` stream: one draw per unit up to
 /// `maths::WEAR_LOOP_MAX` units, above that by skipping to each worn unit, so the cost follows
 /// the units worn. Close: a business with less money than `close_below` gives all it has to its
@@ -251,6 +306,9 @@ fn run(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
         _ => Err(format!("need one active {}", config.recipient)),
     };
     wear(tick, config)?;
+    if let Some(idle) = &config.idle {
+        close_idle(tick, config, idle, &recipient)?;
+    }
     for id in active(tick, &config.producer) {
         if integer(tick, id, &config.money)? < config.close_below {
             close(tick, config, &recipient, id)?;
@@ -375,4 +433,47 @@ fn close(
     }
     tx.set_status(id, Status::Ended)?;
     commit(tx)
+}
+
+/// Counts the runs in a row each business has had no good and less money than the lowest wage
+/// asked by a worker holding labour, and closes it at `idle_days`. No such worker means
+/// nobody is unable.
+fn close_idle(
+    tick: &mut Tick<'_>,
+    config: &Run,
+    Idle {
+        worker,
+        wage,
+        idle,
+        days: limit,
+    }: &Idle,
+    recipient: &Result<EntityId, String>,
+) -> Result<(), Failure> {
+    let mut lowest: Option<i64> = None;
+    for id in active(tick, worker) {
+        if tick.stock(id, &config.labour)? > 0 {
+            let asked = integer(tick, id, wage)?;
+            lowest = Some(lowest.map_or(asked, |low| low.min(asked)));
+        }
+    }
+    for id in active(tick, &config.producer) {
+        let unable = match lowest {
+            Some(low) => {
+                tick.stock(id, &config.good)? == 0 && integer(tick, id, &config.money)? < low
+            }
+            None => false,
+        };
+        let days = if unable {
+            integer(tick, id, idle)?.checked_add(1).ok_or(OVERFLOW)?
+        } else {
+            0
+        };
+        let mut tx = tick.begin("idle", Some(id), &[], &[])?;
+        set_whole(&mut tx, id, idle, days)?;
+        commit(tx)?;
+        if days >= *limit {
+            close(tick, config, recipient, id)?;
+        }
+    }
+    Ok(())
 }
