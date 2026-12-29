@@ -31,3 +31,4 @@ Generic metric definitions for the spec's four patterns: price dispersion and pr
 Plan (Master, 2026-12-29): pure measures in `patterns.rs`, then a per-seed report over the runner's output, then a `patterns` CLI command, then the experiment file for run L, the run, and the report in `docs/patterns/`.
 
 - [x] `price_dispersion`: population CV across sellers.
+- [x] `change_share`: pooled share of seller-month price changes.
