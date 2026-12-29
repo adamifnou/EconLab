@@ -47,11 +47,26 @@ export function percentile(values: readonly number[], p: number): number {
   return sorted[Math.ceil((p * sorted.length) / 100) - 1];
 }
 
-/** The 42nd to 59th smallest of exactly 100 values all lie in [lo, hi]. */
-export function medianInBand(values: readonly number[], lo: number, hi: number): boolean {
+export const mean = (v: readonly number[]) => v.reduce((s, a) => s + a, 0) / v.length;
+
+/** The usual median: the middle value, or the average of the middle two. (Not nearest rank: that is percentile(values, 50).) */
+export function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const m = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
+}
+
+/** The 42nd and 59th smallest of exactly 100 values: the ends of the middle band. */
+export function middleBand(values: readonly number[]): { low: number; high: number } {
   if (values.length !== 100) throw new Error(`medianInBand needs 100 values, got ${values.length}`);
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[41] >= lo && sorted[58] <= hi;
+  return { low: sorted[41], high: sorted[58] };
+}
+
+/** The 42nd to 59th smallest of exactly 100 values all lie in [lo, hi]. */
+export function medianInBand(values: readonly number[], lo: number, hi: number): boolean {
+  const { low, high } = middleBand(values);
+  return low >= lo && high <= hi;
 }
 
 /** Average ranks, 1-based, in input order: a tie of t values at positions i..i+t-1 takes their mean. */
@@ -73,7 +88,6 @@ export function spearman(x: readonly number[], y: readonly number[]): number {
   if (x.length !== y.length) throw new Error(`spearman needs equal lengths, got ${x.length} and ${y.length}`);
   const rx = ranks(x);
   const ry = ranks(y);
-  const mean = (v: number[]) => v.reduce((s, a) => s + a, 0) / v.length;
   const mx = mean(rx);
   const my = mean(ry);
   let sxy = 0, sxx = 0, syy = 0;
@@ -126,18 +140,13 @@ export function mannWhitney(x: readonly number[], y: readonly number[], alpha: n
   return { U, z, p, reject: p < alpha };
 }
 
-const median = (sorted: readonly number[]) => {
-  const m = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
-};
-
 /** Hodges-Lehmann shift of x over y (median of all x_i - y_j) with Moses' interval at z, and the shift over median(y). */
 export function hodgesLehmann(x: readonly number[], y: readonly number[], z = 2.5758293035489): { shift: number; lower: number; upper: number; relative: number | null } {
   const n = x.length * y.length;
   const diffs = x.flatMap((a) => y.map((b) => a - b)).sort((a, b) => a - b);
   const c = Math.max(1, Math.floor(n / 2 - z * Math.sqrt((n * (x.length + y.length + 1)) / 12)));
   const shift = median(diffs);
-  return { shift, lower: diffs[c - 1], upper: diffs[n - c], relative: median([...y].sort((a, b) => a - b)) === 0 ? null : shift / median([...y].sort((a, b) => a - b)) };
+  return { shift, lower: diffs[c - 1], upper: diffs[n - c], relative: median(y) === 0 ? null : shift / median(y) };
 }
 
 /** Vargha-Delaney A = P(x > y) + P(x = y)/2, with the unpooled Brunner-Munzel interval A +- z sigma clipped to [0, 1]. */
@@ -145,7 +154,6 @@ export function varghaDelaney(x: readonly number[], y: readonly number[], z = 2.
   const n1 = x.length;
   const n2 = y.length;
   const overall = ranks([...x, ...y]);
-  const mean = (v: number[]) => v.reduce((s, a) => s + a, 0) / v.length;
   // S_k^2 = sum (R - R_within - mean(R) + (n_k + 1)/2)^2 / (n_k - 1)
   const s2 = (own: number[], within: number[]) => {
     const m = mean(own);
@@ -213,7 +221,6 @@ export function studentTQuantile(p: number, df: number): number {
   return (lo + hi) / 2;
 }
 
-const mean = (v: readonly number[]) => v.reduce((s, a) => s + a, 0) / v.length;
 const sampleVar = (v: readonly number[]) => {
   const m = mean(v);
   return v.reduce((s, a) => s + (a - m) ** 2, 0) / (v.length - 1);

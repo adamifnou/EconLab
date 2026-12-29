@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGunzip } from "node:zlib";
 import { simulate, type MonthRecord } from "./reference.ts";
-import { G1Accumulator, clopperPearson, crossCorrelogram, cycleLength, g1, hodgesLehmann, hpCycle, mannWhitney, medianInBand, olsSlope, pairedT, percentile, spearman, varghaDelaney, welchT } from "./stats.ts";
+import { G1Accumulator, clopperPearson, crossCorrelogram, cycleLength, g1, hodgesLehmann, hpCycle, mannWhitney, mean, middleBand, olsSlope, pairedT, percentile, spearman, varghaDelaney, welchT } from "./stats.ts";
 
 // shortcut: each row must be an object or array, not a bare scalar; upgrade if the runner ever emits those.
 export async function* readRows(stream: AsyncIterable<Buffer | string>): AsyncIterable<unknown> {
@@ -112,7 +112,7 @@ export async function* groupTicks(rows: AsyncIterable<unknown>): AsyncIterable<T
   if (cur) yield cur;
 }
 
-/** Share of planned purchases not made (ticket 67 decision 5): sales_goods is in goods, planned in 1/65,536 goods; nothing planned counts as 0. */
+/** Share of planned purchases not made (ticket 67 decision 5): sales_goods is in milli-goods, planned in milli-goods times 65,536; nothing planned counts as 0. */
 const unsatisfied = (salesGoods: number, planned: number) => (planned === 0 ? 0 : 1 - (salesGoods * 65536) / planned);
 
 /** Groups the runner's long rows by tick into months. */
@@ -205,7 +205,6 @@ export interface RunStats {
   first1000: { meanU: number; maxU: number; p95Unsat: number; p2Rho: number; p3Rho: number };
 }
 
-const mean = (x: readonly number[]) => x.reduce((a, b) => a + b, 0) / x.length;
 const sum = (x: readonly number[]) => x.reduce((a, b) => a + b, 0);
 
 /**
@@ -458,7 +457,8 @@ function readFamily<T>(dir: string, family: string): T[] | undefined {
     .map((f) => JSON.parse(readFileSync(join(path, f), "utf8")) as T);
 }
 
-const median = (x: readonly number[]) => percentile(x, 50);
+/** Nearest-rank median, as the protocol uses for run values. */
+const nearestRankMedian = (x: readonly number[]) => percentile(x, 50);
 
 const DOCKING_STATISTICS: [string, (s: RunStats) => number][] = [
   ["p1.meanU", (s) => s.p1.meanU],
@@ -487,8 +487,8 @@ function docking(engine: RunStats[], reference: RunStats[]): NonNullable<Results
     const test = mannWhitney(x, y, 0.01);
     const A = varghaDelaney(x, y);
     statistics[name] = {
-      engineMedian: median(x),
-      referenceMedian: median(y),
+      engineMedian: nearestRankMedian(x),
+      referenceMedian: nearestRankMedian(y),
       mannWhitney: test,
       A,
       hodgesLehmann: hodgesLehmann(x, y),
@@ -497,11 +497,11 @@ function docking(engine: RunStats[], reference: RunStats[]): NonNullable<Results
   }
   const spread = (runs: RunStats[]): Spread => {
     const c = runs.map((s) => s.reported.cycleLength);
-    return { median: median(c), p10: percentile(c, 10), p90: percentile(c, 90) };
+    return { median: nearestRankMedian(c), p10: percentile(c, 10), p90: percentile(c, 90) };
   };
   const reportedOnly: NonNullable<Results["docking"]>["reportedOnly"] = {};
-  for (const [name, pick] of REPORTED_ONLY) reportedOnly[name] = { engineMedian: median(engine.map(pick)), referenceMedian: median(reference.map(pick)) };
-  reportedOnly.fallbacks = { referenceMedian: median(reference.map((s) => s.reported.fallbacks ?? 0)) };
+  for (const [name, pick] of REPORTED_ONLY) reportedOnly[name] = { engineMedian: nearestRankMedian(engine.map(pick)), referenceMedian: nearestRankMedian(reference.map(pick)) };
+  reportedOnly.fallbacks = { referenceMedian: nearestRankMedian(reference.map((s) => s.reported.fallbacks ?? 0)) };
   reportedOnly.cycleLength = { engine: spread(engine), reference: spread(reference) };
   return { statistics, docks: Object.values(statistics).every((s) => s.consistent), reportedOnly };
 }
@@ -517,8 +517,8 @@ function paper(main: RunStats[]): NonNullable<Results["paper"]> {
   if (main.length === 100) {
     const bands = P1_BANDS.map(([key, lo, hi]) => {
       const values = main.map((s) => s.p1[key]);
-      const sorted = [...values].sort((a, b) => a - b);
-      return [key, { low: sorted[41], high: sorted[58], pass: medianInBand(values, lo, hi) }] as const;
+      const { low, high } = middleBand(values);
+      return [key, { low, high, pass: low >= lo && high <= hi }] as const;
     });
     p1 = { ...Object.fromEntries(bands), pass: bands.every(([, b]) => b.pass) } as NonNullable<typeof p1>;
   }
@@ -528,8 +528,8 @@ function paper(main: RunStats[]): NonNullable<Results["paper"]> {
     p1,
     p2: sign(main.map((s) => s.p2Rho), (x) => x < 0),
     p3: sign(main.map((s) => s.p3Rho), (x) => x < 0),
-    p4: { ...sign(p4G1, (x) => x > 0), median: median(p4G1) },
-    p5: { ...sign(main.map((s) => s.p5.g1Share), (x) => x > 0), median: median(medianShare) },
+    p4: { ...sign(p4G1, (x) => x > 0), median: nearestRankMedian(p4G1) },
+    p5: { ...sign(main.map((s) => s.p5.g1Share), (x) => x > 0), median: nearestRankMedian(medianShare) },
   };
 }
 
@@ -581,8 +581,8 @@ function p8(runs: Record<string, { meanU: number; meanUnsat: number }>[]): NonNu
   const sweep = (scenarios: string[], failing: number): P8Sweep => {
     const points = Object.fromEntries(
       scenarios.map((s) => {
-        const medianU = median(u(s));
-        const medianUnsat = median(runs.map((r) => r[s].meanUnsat));
+        const medianU = nearestRankMedian(u(s));
+        const medianUnsat = nearestRankMedian(runs.map((r) => r[s].meanUnsat));
         return [s, { medianU, medianUnsat, selfOrganises: medianU <= 25 && medianUnsat <= 0.008 }];
       }),
     );
@@ -592,7 +592,7 @@ function p8(runs: Record<string, { meanU: number; meanUnsat: number }>[]): NonNu
   const violations = P8A_CHAIN.slice(0, -1).map((s, i) => welchT(u(P8A_CHAIN[i + 1]), u(s)));
   const decline = welchT(u("kappa=0"), u("kappa=20"));
   return {
-    a: { violations, decline, medianU: { "kappa=30": median(u("kappa=30")), "kappa=50": median(u("kappa=50")) }, pass: violations.every((v) => v.p >= 0.01) && decline.p < 0.01 },
+    a: { violations, decline, medianU: { "kappa=30": nearestRankMedian(u("kappa=30")), "kappa=50": nearestRankMedian(u("kappa=50")) }, pass: violations.every((v) => v.p >= 0.01) && decline.p < 0.01 },
     b: sweep(P8B, 2),
     c: sweep(P8C, 2),
   };
@@ -600,9 +600,9 @@ function p8(runs: Record<string, { meanU: number; meanUnsat: number }>[]): NonNu
 
 /** Medians and sign counts of the P1 statistics and P2/P3 correlations, from runs' (first) 1000 measured months. */
 function sensitivityPoint(runs: { meanU: number; maxU: number; p95Unsat: number; p2Rho: number; p3Rho: number }[]): Medians1000 {
-  const meanU = median(runs.map((r) => r.meanU));
-  const maxU = median(runs.map((r) => r.maxU));
-  const p95Unsat = median(runs.map((r) => r.p95Unsat));
+  const meanU = nearestRankMedian(runs.map((r) => r.meanU));
+  const maxU = nearestRankMedian(runs.map((r) => r.maxU));
+  const p95Unsat = nearestRankMedian(runs.map((r) => r.p95Unsat));
   const p2Negative = runs.filter((r) => r.p2Rho < 0).length;
   const p3Negative = runs.filter((r) => r.p3Rho < 0).length;
   // Amendment 2026-12-29, third: P1 by the median in the paper's band; P2 and P3 by rho < 0 in 19 of 20 runs (defined for 20 runs only).
@@ -616,7 +616,7 @@ function fig7(runs: RunStats[]): Fig7 {
   const band = (pick: (s: RunStats) => number[]) =>
     Array.from({ length: 17 }, (_, l) => {
       const v = runs.map((s) => pick(s)[l]);
-      return { median: median(v), p5: percentile(v, 5), p95: percentile(v, 95) };
+      return { median: nearestRankMedian(v), p5: percentile(v, 5), p95: percentile(v, 95) };
     });
   return {
     hp: { unweighted: band((s) => s.reported.fig7.hp.unweighted), weighted: band((s) => s.reported.fig7.hp.weighted) },
@@ -626,7 +626,7 @@ function fig7(runs: RunStats[]): Fig7 {
 
 function reported(main: RunStats[], reference: RunStats[] | undefined): NonNullable<Results["reported"]> {
   const dP = main.flatMap((s) => s.dP);
-  const cut = (pick: (s: RunStats) => number) => median(main.map(pick));
+  const cut = (pick: (s: RunStats) => number) => nearestRankMedian(main.map(pick));
   return {
     dP: { p1: percentile(dP, 1), p99: percentile(dP, 99) },
     fig7: { main: fig7(main), ...(reference && { reference: fig7(reference) }) },
@@ -664,17 +664,17 @@ export async function report(dir: string): Promise<Results> {
       const runs = stats(name)!;
       const point = sensitivityPoint(runs.map((s) => ({ ...s.p1, p2Rho: s.p2Rho, p3Rho: s.p3Rho })));
       const k10 = name === "sens-S9" ? p8Runs?.map((r) => r["k=10"]) : undefined;
-      const cuts = (pick: (s: RunStats) => number) => median(runs.map(pick));
+      const cuts = (pick: (s: RunStats) => number) => nearestRankMedian(runs.map(pick));
       const cutMedians = { cutRate: cuts((s) => s.reported.cutRate), cut5Rate: cuts((s) => s.reported.cut5Rate), cut10Rate: cuts((s) => s.reported.cut10Rate) };
       const s3 = runs.every((s) => s.s3)
         ? Object.fromEntries((["p2Weighted", "p2Delta3", "p2Delta12", "p3End"] as const).map((key) => {
             const v = runs.map((s) => s.s3![key]);
-            return [key, { median: median(v), negative: v.filter((x) => x < 0).length }];
+            return [key, { median: nearestRankMedian(v), negative: v.filter((x) => x < 0).length }];
           }))
         : undefined;
       const keys = Object.keys(point.outcomes) as (keyof Outcomes)[];
       const verdict = keys.some((k) => point.outcomes[k] === null || first.outcomes[k] === null) ? null : keys.every((k) => point.outcomes[k] === first.outcomes[k]) ? "same" : "differs";
-      results.sensitivity[name] = { ...point, verdict, cutMedians, ...(s3 && { s3 }), main: first, ...(k10 && { p8k10: { medianU: median(k10.map((r) => r.meanU)), medianUnsat: median(k10.map((r) => r.meanUnsat)) } }) };
+      results.sensitivity[name] = { ...point, verdict, cutMedians, ...(s3 && { s3 }), main: first, ...(k10 && { p8k10: { medianU: nearestRankMedian(k10.map((r) => r.meanU)), medianUnsat: nearestRankMedian(k10.map((r) => r.meanUnsat)) } }) };
     }
   }
   const circPath = join(dir, "circ.json");
