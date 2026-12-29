@@ -44,7 +44,7 @@ pub enum ExperimentError {
         scenario: String,
         reason: ManifestError,
     },
-    /// A metric must set exactly one of `count`, `distribution`, `values`, `stock`, `total` and `flow`.
+    /// A metric must set exactly one of `count`, `distribution`, `values`, `increases`, `stock`, `total` and `flow`.
     BadMetric(String),
     RepeatedMetric(String),
     /// A metric's own `every` is zero or not a multiple of the experiment's.
@@ -60,7 +60,7 @@ pub enum ExperimentError {
     },
     UnknownEntityType(String),
     UnknownResource(String),
-    /// Only count, distribution, values and total metrics take a `where`.
+    /// Only count, distribution, values, increases and total metrics take a `where`.
     WhereNotAllowed(String),
     /// A `where` sets exactly one of the bounds, `null` or `differs_from`, and `at_least` may not exceed `at_most`.
     BadWhere(String),
@@ -337,6 +337,7 @@ pub struct Metric {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub values: Option<DistributionSpec>,
     /// On a `values` metric, adds `ids` to the row: the kept entity ids, parallel to `value`.
+    /// Only `values` takes it: an `increases` row always carries its ids.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ids: bool,
     /// Reports a JSON array, with `ids`, of each kept entity's summed positive writes of the
