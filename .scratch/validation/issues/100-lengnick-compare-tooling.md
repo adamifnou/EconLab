@@ -28,4 +28,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - G3: `experiments/circ.json`, the circulation run (one seed, 1,120 months, every day, household and firm money).
 - S1: `stats.ts` g1, nearest-rank percentile, median-in-band (n = 100), exact streaming g1 (BigInt power sums).
 - S2: average ranks and Spearman ρ (Pearson on average ranks).
+- S3: two-sided Mann–Whitney, tie-corrected normal approximation, accurate erfc.
 ## Comments

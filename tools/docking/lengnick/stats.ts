@@ -74,3 +74,44 @@ export function spearman(x: readonly number[], y: readonly number[]): number {
   }
   return sxy / Math.sqrt(sxx * syy);
 }
+
+/** erfc to about 1e-15 relative: a positive-term series below x = 2 (no cancellation), a continued fraction above. */
+function erfc(x: number): number {
+  if (x < 0) return 2 - erfc(-x);
+  if (x < 2) {
+    let term = x;
+    let sum = x;
+    for (let n = 1; n < 200; n++) {
+      term *= (2 * x * x) / (2 * n + 1);
+      sum += term;
+    }
+    return 1 - (2 / Math.sqrt(Math.PI)) * Math.exp(-x * x) * sum;
+  }
+  let tail = x; // erfc = e^{-x²}/√π / (x + (1/2)/(x + 1/(x + (3/2)/(x + ...))))
+  for (let k = 120; k >= 1; k--) tail = x + k / 2 / tail;
+  return Math.exp(-x * x) / Math.sqrt(Math.PI) / tail;
+}
+
+/** 2 (1 - Phi(|z|)). */
+export function twoSidedNormalP(z: number): number {
+  return erfc(Math.abs(z) / Math.SQRT2);
+}
+
+/** Mann-Whitney U of x against y (U counts x above y), z by the normal approximation with the tie-corrected variance, no continuity correction. */
+export function mannWhitney(x: readonly number[], y: readonly number[], alpha: number): { U: number; z: number; p: number; reject: boolean } {
+  const n1 = x.length;
+  const n2 = y.length;
+  const N = n1 + n2;
+  const all = [...x, ...y];
+  const r = ranks(all);
+  const R1 = r.slice(0, n1).reduce((s, a) => s + a, 0);
+  const U = R1 - (n1 * (n1 + 1)) / 2;
+  const counts = new Map<number, number>();
+  for (const v of all) counts.set(v, (counts.get(v) ?? 0) + 1);
+  let ties = 0;
+  for (const t of counts.values()) ties += t ** 3 - t;
+  const variance = ((n1 * n2) / 12) * (N + 1 - ties / (N * (N - 1)));
+  const z = (U - (n1 * n2) / 2) / Math.sqrt(variance);
+  const p = twoSidedNormalP(z);
+  return { U, z, p, reject: p < alpha };
+}
