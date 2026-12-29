@@ -22,5 +22,6 @@ Split from ticket 84 by the economist's re-triage, approved by the user (2026-12
 ## Progress
 
 - `checkpoint` command: one baseline pass under a seed, saves `<dir>/<tick>.checkpoint`; resuming 21 reaches 42 exactly.
+- Refused ticks (0, off the 21 grid, beyond days); `branch` command prints `run_branches`, bad checkpoint fails on stderr.
 
 ## Comments

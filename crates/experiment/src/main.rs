@@ -1,13 +1,16 @@
 //! `econlab-experiment <experiment.json>` prints the experiment's JSON output;
 //! `econlab-experiment checkpoint <experiment.json> <seed> <out-dir> <tick>...` runs the
-//! baseline once under that seed, saving a checkpoint after each given tick.
+//! baseline once under that seed, saving a checkpoint after each given tick;
+//! `econlab-experiment branch <experiment.json> <checkpoint-file> <label> <count>` runs
+//! every scenario from that checkpoint under `count` branch seeds.
 
-use econlab_experiment::{Experiment, manifest_path, run, run_checkpointed};
+use econlab_experiment::{Experiment, manifest_path, run, run_branches, run_checkpointed};
 use std::path::Path;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: econlab-experiment <experiment.json>\n       \
-econlab-experiment checkpoint <experiment.json> <seed> <out-dir> <tick>...";
+econlab-experiment checkpoint <experiment.json> <seed> <out-dir> <tick>...\n       \
+econlab-experiment branch <experiment.json> <checkpoint-file> <label> <count>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -23,16 +26,28 @@ fn main() -> ExitCode {
     }
 }
 
+enum Mode<'a> {
+    Run,
+    Checkpoint(u64, &'a String, Vec<u64>),
+    Branch(&'a String, &'a String, u64),
+}
+
 fn output(args: &[String]) -> Result<String, String> {
-    let (file, checkpoint) = match args {
-        [file] => (file, None),
+    let (file, mode) = match args {
+        [file] => (file, Mode::Run),
+        [cmd, file, checkpoint, label, count] if cmd == "branch" => {
+            let count = count
+                .parse::<u64>()
+                .map_err(|_| format!("`{count}` is not a whole number\n{USAGE}"))?;
+            (file, Mode::Branch(checkpoint, label, count))
+        }
         [cmd, file, seed, dir, ticks @ ..] if cmd == "checkpoint" && !ticks.is_empty() => {
             let number = |text: &String| {
                 text.parse::<u64>()
                     .map_err(|_| format!("`{text}` is not a whole number\n{USAGE}"))
             };
             let ticks = ticks.iter().map(number).collect::<Result<Vec<_>, _>>()?;
-            (file, Some((number(seed)?, dir, ticks)))
+            (file, Mode::Checkpoint(number(seed)?, dir, ticks))
         }
         _ => return Err(USAGE.to_string()),
     };
@@ -45,11 +60,18 @@ fn output(args: &[String]) -> Result<String, String> {
     let catalogue = econlab_mechanisms::catalogue();
     let experiment =
         Experiment::from_text(&text, &manifest, &catalogue).map_err(|e| e.to_string())?;
-    match checkpoint {
-        None => run(&experiment, &catalogue),
-        Some((seed, dir, ticks)) => {
+    match mode {
+        Mode::Run => run(&experiment, &catalogue),
+        Mode::Checkpoint(seed, dir, ticks) => {
             run_checkpointed(&experiment, &catalogue, seed, Path::new(dir), &ticks)
         }
+        Mode::Branch(checkpoint, label, count) => run_branches(
+            &experiment,
+            &read(Path::new(checkpoint))?,
+            label,
+            count,
+            &catalogue,
+        ),
     }
     .map_err(|e| e.to_string())
 }
