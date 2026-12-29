@@ -9,6 +9,9 @@ mod statistics;
 
 pub use branch::{branch_seed, run_branches};
 pub use experiment::{Experiment, ExperimentError, Override, Scenario, manifest_path};
-pub use patterns::{band_log_ratios, baxter_king, change_share, price_dispersion};
+pub use patterns::{
+    band_log_ratios, baxter_king, change_share, lag1_autocorrelation, population_sd,
+    price_dispersion,
+};
 pub use run::{RunError, run, run_checkpointed, run_in_order};
 pub use statistics::{Distribution, Summary, gini, paired_differences};

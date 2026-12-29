@@ -3,17 +3,25 @@
 /// Population standard deviation over the mean of `prices`; `None` when there are
 /// no prices or the mean is zero.
 pub fn price_dispersion(prices: &[i64]) -> Option<f64> {
-    let n = prices.len() as f64;
-    let mean = prices.iter().map(|&p| p as f64).sum::<f64>() / n;
-    if prices.is_empty() || mean == 0.0 {
-        return None;
-    }
-    let variance = prices
-        .iter()
-        .map(|&p| (p as f64 - mean).powi(2))
-        .sum::<f64>()
-        / n;
-    Some(variance.sqrt() / mean)
+    let xs: Vec<f64> = prices.iter().map(|&p| p as f64).collect();
+    let mean = xs.iter().sum::<f64>() / xs.len() as f64;
+    (mean != 0.0).then(|| population_sd(&xs).map(|sd| sd / mean))?
+}
+
+/// Standard deviation of `xs` dividing by N; `None` when empty.
+pub fn population_sd(xs: &[f64]) -> Option<f64> {
+    let n = xs.len() as f64;
+    let mean = xs.iter().sum::<f64>() / n;
+    (!xs.is_empty()).then(|| (xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n).sqrt())
+}
+
+/// Lag-1 autocorrelation: lagged deviation cross product over the sum of squared
+/// deviations; `None` for fewer than two values or no variance.
+pub fn lag1_autocorrelation(xs: &[f64]) -> Option<f64> {
+    let mean = xs.iter().sum::<f64>() / xs.len() as f64;
+    let denominator: f64 = xs.iter().map(|x| (x - mean).powi(2)).sum();
+    let numerator: f64 = xs.windows(2).map(|w| (w[0] - mean) * (w[1] - mean)).sum();
+    (xs.len() >= 2 && denominator != 0.0).then(|| numerator / denominator)
 }
 
 /// Share of consecutive price pairs that differ, pooled over all `paths`; `None`
