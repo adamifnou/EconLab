@@ -258,11 +258,25 @@ pub(crate) fn observe(
                     seed,
                     metric: format!("event {}", event.info.kind),
                 })?;
-                records.push(json!({
+                let mut record = json!({
                     "scenario": scenario, "seed": seed, "tick": event.info.tick,
                     "kind": event.info.kind, "related": event.info.related,
                     "changes": changes,
-                }));
+                });
+                let status: Vec<Json> = event
+                    .changes
+                    .iter()
+                    .filter_map(|change| match change {
+                        Change::Status { entity, after, .. } => {
+                            Some(json!([entity, format!("{after:?}").to_lowercase()]))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                if !status.is_empty() {
+                    record["status"] = json!(status);
+                }
+                records.push(record);
             }
         }
         for (metric, held) in experiment.metrics.iter().zip(&mut window) {

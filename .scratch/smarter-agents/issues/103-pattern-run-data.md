@@ -36,6 +36,7 @@ Design (Master, 2026-12-29), chosen so files that use none of it stay byte-ident
 - [x] `increases` reports each kept entity's gross raises with ids; counts wages and payouts, not net of tax.
 - [x] A metric's own `every` sets its rows and its window.
 - [x] A bad metric `every`, and `ids` off values and increases, are refused.
+- [x] Event records list status changes, so `found` names the new entity as active and `close` the closed one as ended.
 
 ## Comments
 
