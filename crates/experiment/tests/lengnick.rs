@@ -1248,13 +1248,24 @@ fn ic1_helicopter_is_ic1_with_an_issuer_and_records_the_same_twelve_months() {
     names.sort();
     assert_eq!(names, ["destroyed", "issued"]);
     let others: Vec<&Json> = types.iter().filter(|t| t["name"] != "authority").collect();
-    assert_eq!(others, base["entity_types"].as_array().unwrap().iter().collect::<Vec<_>>());
+    assert_eq!(
+        others,
+        base["entity_types"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .collect::<Vec<_>>()
+    );
 
     let initial = variant["initial"].as_array().expect("initial");
     let (last, rest) = initial.split_last().expect("entities");
     assert_eq!(last["entity_type"], "authority");
     assert_eq!(last["count"], 1);
-    assert_eq!(rest, base["initial"].as_array().unwrap().as_slice(), "ids shifted");
+    assert_eq!(
+        rest,
+        base["initial"].as_array().unwrap().as_slice(),
+        "ids shifted"
+    );
 
     // Behaviour: under main/0's seed every series equals ic1's for 12 months.
     let mut file: Json = serde_json::from_str(&read("experiments/main.json")).expect("main");
@@ -1300,10 +1311,9 @@ fn ic1_helicopter_money_equals_issued_minus_destroyed_at_every_row() {
     let experiment =
         Experiment::from_text(&file.to_string(), &read("ic1-helicopter.json"), &catalogue)
             .expect("valid");
-    let out: Json = serde_json::from_str(
-        &econlab_experiment::run(&experiment, &catalogue).expect("runs"),
-    )
-    .expect("output JSON");
+    let out: Json =
+        serde_json::from_str(&econlab_experiment::run(&experiment, &catalogue).expect("runs"))
+            .expect("output JSON");
     let rows = out["rows"].as_array().expect("rows");
     let value = |name: &str, tick: u64| -> i64 {
         rows.iter()
@@ -1330,4 +1340,134 @@ fn ic1_helicopter_money_equals_issued_minus_destroyed_at_every_row() {
             "money differs from issued - destroyed at tick {tick}"
         );
     }
+}
+
+#[test]
+fn ic1_helicopter_drop_gives_each_holder_its_balance_times_scale_rounded_down() {
+    use econlab_kernel::Change;
+    use econlab_model::GroupValue;
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013/ic1-helicopter.json"
+    );
+    let text = std::fs::read_to_string(path).expect("variant exists");
+    let mut manifest = Manifest::from_text(&text).expect("manifest file");
+    // The second household group holds 999,999 nanos instead of 100·10^9 (issued is recorded on
+    // install, so the books stay consistent).
+    let mut seen = 0;
+    for group in &mut manifest.initial {
+        if group.entity_type == "household" {
+            seen += 1;
+            if seen == 2 {
+                let money = group.values.iter_mut().find(|(n, _)| n == "money").unwrap();
+                money.1 = GroupValue::Plain(Value::Integer(999_999));
+            }
+        }
+    }
+    let with_drop = |once: i64| {
+        let mut m = manifest.clone();
+        let module = m
+            .modules
+            .iter_mut()
+            .find(|u| u.id == "issued_money")
+            .unwrap();
+        for (name, value) in &mut module.parameters {
+            match name.as_str() {
+                "scale_ppm" => *value = Value::Integer(123_457),
+                "once" => *value = Value::Integer(once),
+                _ => {}
+            }
+        }
+        m
+    };
+    let catalogue = catalogue();
+    let start = |m: Manifest| Model::start(m, &catalogue).expect("starts");
+    let whole = |model: &mut Model, id: EntityId, name: &str| match model.world().property(id, name)
+    {
+        Ok(Value::Integer(v)) => v,
+        other => panic!("{name} of {id:?}: {other:?}"),
+    };
+    // Every holder's money, then the authority's issued.
+    let books = |model: &mut Model| -> (Vec<i64>, i64) {
+        let holders: Vec<EntityId> = ["household", "firm"]
+            .iter()
+            .flat_map(|kind| model.world().living(kind).collect::<Vec<_>>())
+            .collect();
+        let money = holders
+            .iter()
+            .map(|id| whole(model, *id, "money"))
+            .collect();
+        let authority = model.world().living("authority").next().expect("authority");
+        (money, whole(model, authority, "issued"))
+    };
+
+    let mut base = start(manifest.clone());
+    let mut drop = start(with_drop(1));
+    let mut late = start(with_drop(22));
+    let before = books(&mut base);
+    assert_eq!(books(&mut drop), before, "identical before the tick");
+    assert_eq!(before.0[1], 999_999);
+    assert_eq!(before.0[0], 100 * UNIT);
+    assert_eq!(*before.0.last().unwrap(), 60 * UNIT);
+
+    // The money changes the policy made this tick, as (holder, before, after).
+    let issued_by_policy = |model: &mut Model| -> Vec<(EntityId, i64, i64)> {
+        model.step().expect("steps");
+        let mut changes = vec![];
+        for event in model.take_events() {
+            if event.info.kind != "issue" {
+                continue;
+            }
+            for change in &event.changes {
+                if let Change::Property {
+                    entity,
+                    name,
+                    before: Value::Integer(b),
+                    after: Value::Integer(a),
+                } = change
+                    && name == "money"
+                {
+                    changes.push((*entity, *b, *a));
+                }
+            }
+        }
+        changes
+    };
+
+    // Before its tick (22) a drop copy issues nothing and is the base; so is the base itself.
+    for _ in 0..21 {
+        assert!(
+            issued_by_policy(&mut late).is_empty(),
+            "late copy issued early"
+        );
+        assert!(issued_by_policy(&mut base).is_empty(), "base issued");
+    }
+    assert_eq!(
+        books(&mut late),
+        books(&mut base),
+        "changed before its tick"
+    );
+    assert_eq!(issued_by_policy(&mut base).len(), 0);
+    let on_tick = issued_by_policy(&mut late);
+    assert!(on_tick.len() > 1000, "holders gain on the once tick");
+    for (_, was, now) in on_tick {
+        assert_eq!(now - was, was * 123_457 / 1_000_000, "balance {was}");
+    }
+
+    // The once tick of the first copy: each holder gains balance x 123,457 / 10^6, rounded down.
+    let gains = issued_by_policy(&mut drop);
+    assert_eq!(gains.len(), 1100);
+    let gain = |at: usize| gains[at].2 - gains[at].1;
+    assert_eq!(gains[0].1, 100 * UNIT);
+    assert_eq!(gain(0), 12_345_700_000, "household with 100·10^9");
+    assert_eq!(gains[1].1, 999_999);
+    assert_eq!(gain(1), 123_456, "balance 999,999");
+    assert_eq!(gains[1099].1, 60 * UNIT);
+    assert_eq!(gain(1099), 7_407_420_000, "firm with 60·10^9");
+    let (_, issued_after) = books(&mut drop);
+    assert_eq!(
+        issued_after - before.1,
+        (0..gains.len()).map(gain).sum::<i64>(),
+        "issued rises by the sum of the gains"
+    );
 }
