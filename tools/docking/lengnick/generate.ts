@@ -2,6 +2,7 @@
 // Run: node tools/docking/lengnick/generate.ts
 
 import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const UNIT = 1_000_000_000; // money: nanos
@@ -273,12 +274,12 @@ const cutAndMoneyMetrics = () => {
 const numbered = (label: string, runs: number) => Array.from({ length: runs }, (_, i) => `${label}/${i}`);
 
 /**
- * One experiment file of protocol 6.2: `runs` seeds hash_text("lengnick-2013/<label>/<i>") unless `seedTexts` names them,
+ * One experiment file of protocol 6.2 (firm_size, which P4 reads, only for main, ic2 and the pilots): `runs` seeds hash_text("lengnick-2013/<label>/<i>") unless `seedTexts` names them,
  * `months` of 21 days. A label with a slash is a file in a subfolder, one level up per part of the label.
  */
 function experiment(label: string, initial: string, runs: number, months: number, scenarios: { name: string; overrides: unknown[] }[], sweeps: unknown[] = [], extra: unknown[] = [], seedTexts = numbered(label, runs)) {
   const seeds = seedTexts.map((text) => `@@${hashText(`lengnick-2013/${text}`)}@@`);
-  return { manifest: `${"../".repeat(label.split("/").length)}${initial}`, days: months * 21, every: 21, seeds, baseline: scenarios[0].name, scenarios, sweeps, metrics: [...metrics(), ...extra], events: [] };
+  return { manifest: `${"../".repeat(label.split("/").length)}${initial}`, days: months * 21, every: 21, seeds, baseline: scenarios[0].name, scenarios, sweeps, metrics: [...metrics().filter((m) => m.name !== "firm_size" || /^(main|ic2|pilot)/.test(label)), ...extra], events: [] };
 }
 
 const issued = { name: "issued", total: { entity_type: "authority", property: "issued", over: "end" } };
@@ -296,7 +297,9 @@ export function p7c(tick: number) {
  */
 export function experiments() {
   const base = [{ name: "base", overrides: [] }];
-  const sens = (label: string, overrides: unknown[], initial = "ic1.json", extra: unknown[] = []) => [label, experiment(label, initial, 20, 2_000, [{ name: label, overrides }], [], [...cutAndMoneyMetrics(), ...extra])] as const;
+  // One file per seed, `<label>/<i>`, as p6 does.
+  const perSeed = (label: string, runs: number, build: (file: string) => unknown) => Array.from({ length: runs }, (_, i) => [`${label}/${i}`, build(`${label}/${i}`)] as const);
+  const sens = (label: string, overrides: unknown[], initial = "ic1.json", extra: unknown[] = []) => perSeed(label, 20, (file) => experiment(file, initial, 1, 2_000, [{ name: label, overrides }], [], [...cutAndMoneyMetrics(), ...extra], [file]));
   const pilot = (scenarios: { name: string; overrides: unknown[] }[]) => experiment("pilot", "ic1.json", 3, 600, scenarios, [], [
     { name: "idle_firms", count: "firm", where: { property: "employees", at_most: 0 } },
     { name: "wage_cuts", flow: { change: "events", event: "wage_cut" } },
@@ -311,29 +314,31 @@ export function experiments() {
   });
   return Object.fromEntries([
     ...p6,
-    ["main", experiment("main", "ic1.json", 100, 7_000, base, [], cutAndMoneyMetrics())],
+    ...perSeed("main", 100, (file) => experiment(file, "ic1.json", 1, 7_000, base, [], cutAndMoneyMetrics(), [file])),
     // Ticket 87's pilot, not a 6.2 label: main's first 3 seeds, 600 months.
     ["pilot", pilot(base)],
     // Ticket 92 (protocol amendment 2026-12-28, second): the pilot with the S5 override.
     ["pilot-S5", pilot([{ name: "base", overrides: [override("inventory_pricing", "one_vacancy", yes)] }])],
-    ["ic2", experiment("ic2", "ic2.json", 20, 7_000, base, [], cutAndMoneyMetrics())],
-    ["p7h", experiment("p7h", "ic1-helicopter.json", 20, 1_600, base, [], cutAndMoneyMetrics())],
-    ["p8", experiment("p8", "ic1.json", 50, 2_000, base, [
+    ...perSeed("ic2", 20, (file) => experiment(file, "ic2.json", 1, 7_000, base, [], cutAndMoneyMetrics(), [file])),
+    // Ticket 100 (amendment 2026-12-29, second): the money-circulation run, daily, money by type only.
+    ["circ", { ...experiment("circ", "ic1.json", 1, 1_120, base), every: 1, metrics: cutAndMoneyMetrics().filter((m) => m.name.startsWith("money_")) }],
+    ...perSeed("p7h", 20, (file) => experiment(file, "ic1-helicopter.json", 1, 1_600, base, [], cutAndMoneyMetrics(), [file])),
+    ...perSeed("p8", 50, (file) => experiment(file, "ic1.json", 1, 2_000, base, [
       sweep("kappa", "reservation_wage", "cut_pct", [0, 5, 15, 20, 30, 50]),
       sweep("theta", "inventory_pricing", "adopt_ppm", [100_000, 200_000, 300_000, 500_000, 1_000_000]),
       sweep("k", "planned_shopping", "known", [3, 4, 5, 6, 10]),
-    ], cutAndMoneyMetrics())],
-    sens("sens-S1", [override("planned_shopping", "sold", str("sold")), override("adaptive_expectations", "observed", str("sold"))]),
-    sens("sens-S2", [], "ic2.json"),
+    ], cutAndMoneyMetrics(), [file])),
+    ...sens("sens-S1", [override("planned_shopping", "sold", str("sold")), override("adaptive_expectations", "observed", str("sold"))]),
+    ...sens("sens-S2", [], "ic2.json"),
     // S3 (A7): V and U both at month end, so this label also records V at the end of the month.
-    sens("sens-S3", [], "ic1.json", [{ name: "vacancies_end", total: { entity_type: "firm", property: "vacancies", over: "end" } }]),
-    sens("sens-S4", [override("employment", "cut", str("lasting"))]),
-    sens("sens-S5", [override("inventory_pricing", "one_vacancy", yes)]),
-    sens("sens-S6", [override("vacancy_wage", "reset", yes)]),
-    sens("sens-S7", [override("planned_shopping", "replacement", yes), override("job_search", "replacement", yes)]),
-    sens("sens-S8", [override("planned_shopping", "search_weight_offset", int(1))]),
-    sens("sens-S9", [override("planned_shopping", "known", int(10)), override("planned_shopping", "visits", int(10))]),
-    sens("sens-S10", [override("planned_shopping", "uniform_replacement", yes)]),
+    ...sens("sens-S3", [], "ic1.json", [{ name: "vacancies_end", total: { entity_type: "firm", property: "vacancies", over: "end" } }]),
+    ...sens("sens-S4", [override("employment", "cut", str("lasting"))]),
+    ...sens("sens-S5", [override("inventory_pricing", "one_vacancy", yes)]),
+    ...sens("sens-S6", [override("vacancy_wage", "reset", yes)]),
+    ...sens("sens-S7", [override("planned_shopping", "replacement", yes), override("job_search", "replacement", yes)]),
+    ...sens("sens-S8", [override("planned_shopping", "search_weight_offset", int(1))]),
+    ...sens("sens-S9", [override("planned_shopping", "known", int(10)), override("planned_shopping", "visits", int(10))]),
+    ...sens("sens-S10", [override("planned_shopping", "uniform_replacement", yes)]),
   ]);
 }
 
@@ -355,7 +360,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     writeFileSync(`${dir}ic1.json`, JSON.stringify(ic1(), null, 2) + "\n");
     writeFileSync(`${dir}ic1-helicopter.json`, JSON.stringify(ic1Helicopter(), null, 2) + "\n");
     writeFileSync(`${dir}ic2.json`, JSON.stringify(ic2(), null, 2) + "\n");
-    mkdirSync(`${dir}experiments/p6`, { recursive: true });
-    for (const [label, file] of Object.entries(experiments())) writeFileSync(`${dir}experiments/${label}.json`, fileText(file));
+    for (const [label, file] of Object.entries(experiments())) {
+      const path = `${dir}experiments/${label}.json`;
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, fileText(file));
+    }
   }
 }

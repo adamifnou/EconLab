@@ -1,0 +1,35 @@
+{
+  "manifest": "../ic1.json",
+  "days": 23520,
+  "every": 1,
+  "seeds": [
+    9036889130712250299
+  ],
+  "baseline": "base",
+  "scenarios": [
+    {
+      "name": "base",
+      "overrides": []
+    }
+  ],
+  "sweeps": [],
+  "metrics": [
+    {
+      "name": "money_households",
+      "total": {
+        "entity_type": "household",
+        "property": "money",
+        "over": "end"
+      }
+    },
+    {
+      "name": "money_firms",
+      "total": {
+        "entity_type": "firm",
+        "property": "money",
+        "over": "end"
+      }
+    }
+  ],
+  "events": []
+}

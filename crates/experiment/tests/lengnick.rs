@@ -572,25 +572,27 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
 /// Protocol 6.2: label, number of seeds, and the initial condition's manifest. Seeds per 6.2 are
 /// `hash_text("lengnick-2013/<label>/<i>")`; run counts are 6.2's table and 7.9 (sens: 20 each).
 /// `p8` has 50 runs per grid point.
+/// Every label but p7c is one file per seed, `<label>/<i>.json` (ticket 100); this table names `<label>/0` and its
+/// count, and the test checks that all `<count>` files exist.
 /// `p6` is 50 files `p6/<i>` on the helicopter variant (ticket 84); only `p6/0` is in this table,
 /// the other 49 are checked by `every_p6_file_...` below. p7c (ticket 98) is built at run time, not stored:
 /// `p7c_file_...` below checks it.
 const LABELS: [(&str, usize, &str); 15] = [
-    ("main", 100, "ic1.json"),
-    ("ic2", 20, "ic2.json"),
+    ("main/0", 100, "ic1.json"),
+    ("ic2/0", 20, "ic2.json"),
     ("p6/0", 1, "ic1-helicopter.json"),
-    ("p7h", 20, "ic1-helicopter.json"), // 6.2: p7h starts from the helicopter variant
-    ("p8", 50, "ic1.json"),
-    ("sens-S1", 20, "ic1.json"),
-    ("sens-S2", 20, "ic2.json"), // 7.9: S2 (A6) is IC-2
-    ("sens-S3", 20, "ic1.json"),
-    ("sens-S4", 20, "ic1.json"),
-    ("sens-S5", 20, "ic1.json"),
-    ("sens-S6", 20, "ic1.json"),
-    ("sens-S7", 20, "ic1.json"),
-    ("sens-S8", 20, "ic1.json"),
-    ("sens-S9", 20, "ic1.json"),
-    ("sens-S10", 20, "ic1.json"),
+    ("p7h/0", 20, "ic1-helicopter.json"), // 6.2: p7h starts from the helicopter variant
+    ("p8/0", 50, "ic1.json"),
+    ("sens-S1/0", 20, "ic1.json"),
+    ("sens-S2/0", 20, "ic2.json"), // 7.9: S2 (A6) is IC-2
+    ("sens-S3/0", 20, "ic1.json"),
+    ("sens-S4/0", 20, "ic1.json"),
+    ("sens-S5/0", 20, "ic1.json"),
+    ("sens-S6/0", 20, "ic1.json"),
+    ("sens-S7/0", 20, "ic1.json"),
+    ("sens-S8/0", 20, "ic1.json"),
+    ("sens-S9/0", 20, "ic1.json"),
+    ("sens-S10/0", 20, "ic1.json"),
 ];
 
 /// Ticket 67's series, as the names the experiment files give their metrics (this test fixes the
@@ -618,6 +620,14 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
     );
     let catalogue = catalogue();
     for (label, runs, initial) in LABELS {
+        let base = label.split('/').next().unwrap();
+        // One file per seed (ticket 100): every `<base>/<i>.json` exists, for the table's count.
+        if label.contains('/') && base != "p6" {
+            for i in 0..runs {
+                let path = format!("{dir}/experiments/{base}/{i}.json");
+                assert!(std::path::Path::new(&path).exists(), "missing {path}");
+            }
+        }
         let text = std::fs::read_to_string(format!("{dir}/experiments/{label}.json"))
             .unwrap_or_else(|e| panic!("experiments/{label}.json: {e}"));
         let mut file: Json = serde_json::from_str(&text).expect("JSON");
@@ -673,7 +683,8 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         let int = |n: i64| json!({"Integer": n});
         let yes = || json!({"Boolean": true});
         // (module, parameter, value; None: any value) the label's variation must set.
-        let pins: Vec<(&str, &str, Option<Json>)> = match label {
+        let pin_key = if label == "p6/0" { label } else { base };
+        let pins: Vec<(&str, &str, Option<Json>)> = match pin_key {
             // P6 (ticket 84): the drop scales every balance by x_i at tick 21,001, the first day
             // of month 1,001 (21,001 mod 21 = 1).
             "p6/0" => vec![
@@ -736,20 +747,23 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         }
         // 7.8: 17 distinct configurations with the shared baseline once. S2 is IC-2 (the manifest
         // above) and S3 reads the series, so neither has an override.
-        if label == "p8" {
+        if base == "p8" {
             assert_eq!(whole.scenarios().len(), 17, "p8 configurations");
         }
 
         // A run of two months through the public API, one seed.
         // S3 (A7) needs V and U both at month end: only sens-S3 records `vacancies_end`.
-        let extra: &[&str] = if label == "sens-S3" {
+        let extra: &[&str] = if base == "sens-S3" {
             &["vacancies_end"]
         } else {
             &[]
         };
+        // G2 (ticket 100): only main and ic2 record `firm_size`.
+        let has_size = base == "main" || base == "ic2";
         let series: Vec<&str> = SERIES
             .iter()
             .copied()
+            .filter(|n| has_size || *n != "firm_size")
             .chain(["firms"])
             .chain([
                 "money_households",
@@ -771,6 +785,11 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         for name in &series {
             assert!(names.contains(name), "{label}: no metric `{name}`");
         }
+        assert_eq!(
+            names.contains(&"firm_size"),
+            has_size,
+            "{label}: firm_size recorded or not"
+        );
         // Ticket 88: money by type, idle firms, wage cuts and their size, and the wage distribution.
         let metric_named = |name: &str| {
             file["metrics"]
@@ -842,7 +861,7 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
                 .contains(&json!(["cut_size", {"String": "wage_cut_ppm"}])),
             "{label}: employment does not set cut_size = wage_cut_ppm"
         );
-        if label == "sens-S3" {
+        if base == "sens-S3" {
             let metric = file["metrics"]
                 .as_array()
                 .expect("metrics")
@@ -962,7 +981,7 @@ fn main_seed_0_for_twelve_months_is_bit_identical_on_repeat_and_conserves_money(
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/docking/lengnick-2013"
     );
-    let text = std::fs::read_to_string(format!("{dir}/experiments/main.json")).expect("main");
+    let text = std::fs::read_to_string(format!("{dir}/experiments/main/0.json")).expect("main");
     let manifest = std::fs::read_to_string(format!("{dir}/ic1.json")).expect("ic1");
     let mut file: Json = serde_json::from_str(&text).expect("JSON");
     // 12 months of 21 days; seed i = 0 only; two extra metrics read each month's money.
@@ -1153,8 +1172,8 @@ fn sens_s1_firms_record_the_units_they_sold_each_tick_and_they_sum_to_the_goods_
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/docking/lengnick-2013"
     );
-    let text = std::fs::read_to_string(format!("{dir}/experiments/sens-S1.json"))
-        .unwrap_or_else(|e| panic!("experiments/sens-S1.json: {e}"));
+    let text = std::fs::read_to_string(format!("{dir}/experiments/sens-S1/0.json"))
+        .unwrap_or_else(|e| panic!("experiments/sens-S1/0.json: {e}"));
     let initial = std::fs::read_to_string(format!("{dir}/ic1.json")).expect("ic1");
     let experiment = Experiment::from_text(&text, &initial, &catalogue()).expect("sens-S1");
     let manifest = experiment
@@ -1207,7 +1226,7 @@ fn pilot_s5_file_is_the_pilot_with_exactly_the_sens_s5_override() {
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
         serde_json::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"))
     };
-    let (pilot, s5) = (read("pilot"), read("sens-S5"));
+    let (pilot, s5) = (read("pilot"), read("sens-S5/0"));
     let mut expected = pilot.clone();
     expected["scenarios"][0]["overrides"] = s5["scenarios"][0]["overrides"].clone();
     assert_eq!(
@@ -1227,7 +1246,7 @@ fn p8_runs_at_k_3_4_5_6_10_and_the_base_with_exactly_k_links_per_household() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/docking/lengnick-2013"
     );
-    let text = std::fs::read_to_string(format!("{dir}/experiments/p8.json")).expect("p8.json");
+    let text = std::fs::read_to_string(format!("{dir}/experiments/p8/0.json")).expect("p8.json");
     let initial = std::fs::read_to_string(format!("{dir}/ic1.json")).expect("ic1");
     let experiment = Experiment::from_text(&text, &initial, &catalogue()).expect("p8");
     let mut checked = vec![];
@@ -1357,7 +1376,7 @@ fn ic1_helicopter_is_ic1_with_an_issuer_and_records_the_same_twelve_months() {
     );
 
     // Behaviour: under main/0's seed every series equals ic1's for 12 months.
-    let mut file: Json = serde_json::from_str(&read("experiments/main.json")).expect("main");
+    let mut file: Json = serde_json::from_str(&read("experiments/main/0.json")).expect("main");
     file["days"] = Json::from(252);
     file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
     let catalogue = catalogue();
@@ -1381,7 +1400,7 @@ fn ic1_helicopter_money_equals_issued_minus_destroyed_at_every_row() {
         "/../../docs/docking/lengnick-2013"
     );
     let read = |path: &str| std::fs::read_to_string(format!("{dir}/{path}")).expect(path);
-    let mut file: Json = serde_json::from_str(&read("experiments/main.json")).expect("main");
+    let mut file: Json = serde_json::from_str(&read("experiments/main/0.json")).expect("main");
     file["days"] = Json::from(252);
     file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
     let metrics = file["metrics"].as_array_mut().expect("metrics");
@@ -1742,7 +1761,7 @@ fn p7c_file_for_tick_22281_is_labelled_and_its_drop_gives_five_percent_on_the_ne
         2
     );
     let p7h: Json = serde_json::from_str(
-        &std::fs::read_to_string(format!("{dir}/experiments/p7h.json")).unwrap(),
+        &std::fs::read_to_string(format!("{dir}/experiments/p7h/0.json")).unwrap(),
     )
     .unwrap();
     let names = |metrics: &Json| -> Vec<String> {
@@ -1753,9 +1772,11 @@ fn p7c_file_for_tick_22281_is_labelled_and_its_drop_gives_five_percent_on_the_ne
             .map(|m| m["name"].as_str().unwrap().to_string())
             .collect()
     };
+    // G2 (ticket 100): p7c leaves `firm_size` out.
     for series in SERIES {
-        assert!(
+        assert_eq!(
             names(&file["metrics"]).iter().any(|n| n == series),
+            series != "firm_size",
             "metric {series}"
         );
     }
@@ -1853,4 +1874,55 @@ fn p7c_file_for_tick_22281_is_labelled_and_its_drop_gives_five_percent_on_the_ne
     let (_, _, gains, issued, _) = one_tick(&at_22280, "drop");
     assert!(gains.is_empty(), "nothing issued on tick 22,281");
     assert_eq!(issued, 0);
+}
+
+/// Ticket 100, G3: `circ.json` is the money-circulation run, one seed on IC-1, every day. A two-day
+/// cut of it records exactly the two money totals each day, and together they are 106,000 units.
+#[test]
+fn circ_file_records_money_by_type_every_day_and_money_is_conserved() {
+    use serde_json::Value as Json;
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let text = std::fs::read_to_string(format!("{dir}/experiments/circ.json"))
+        .unwrap_or_else(|e| panic!("experiments/circ.json: {e}"));
+    let manifest = std::fs::read_to_string(format!("{dir}/ic1.json")).expect("ic1");
+    assert_eq!(
+        econlab_experiment::manifest_path(&text).expect("manifest path"),
+        "../ic1.json"
+    );
+    let catalogue = catalogue();
+    let whole = Experiment::from_text(&text, &manifest, &catalogue).expect("circ parses");
+    assert_eq!(
+        whole.seeds(),
+        vec![econlab_kernel::hash_text("lengnick-2013/circ/0")]
+    );
+    assert_eq!(whole.every, 1);
+
+    let mut file: Json = serde_json::from_str(&text).expect("JSON");
+    file["days"] = Json::from(2);
+    let short =
+        Experiment::from_text(&file.to_string(), &manifest, &catalogue).expect("short circ");
+    let output = econlab_experiment::run(&short, &catalogue).expect("runs");
+    let output: Json = serde_json::from_str(&output).expect("output JSON");
+    let rows = output["rows"].as_array().expect("rows");
+    let metrics: BTreeSet<&str> = rows
+        .iter()
+        .map(|r| r["metric"].as_str().expect("metric"))
+        .collect();
+    assert_eq!(metrics, BTreeSet::from(["money_firms", "money_households"]));
+    for tick in [1, 2] {
+        let total: i64 = ["money_households", "money_firms"]
+            .iter()
+            .map(|name| {
+                let row = rows
+                    .iter()
+                    .find(|r| r["metric"] == *name && r["tick"] == tick)
+                    .unwrap_or_else(|| panic!("no {name} at tick {tick}"));
+                row["value"].as_i64().expect("whole number")
+            })
+            .sum();
+        assert_eq!(total, 106_000 * UNIT, "money at day {tick}");
+    }
 }

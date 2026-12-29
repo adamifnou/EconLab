@@ -1,0 +1,148 @@
+{
+  "manifest": "../../ic1.json",
+  "days": 42000,
+  "every": 21,
+  "seeds": [
+    3294552156836972885
+  ],
+  "baseline": "sens-S5",
+  "scenarios": [
+    {
+      "name": "sens-S5",
+      "overrides": [
+        {
+          "module": "inventory_pricing",
+          "parameter": "one_vacancy",
+          "value": {
+            "Boolean": true
+          }
+        }
+      ]
+    }
+  ],
+  "sweeps": [],
+  "metrics": [
+    {
+      "name": "unemployed_start",
+      "count": "household",
+      "where": {
+        "property": "employer_start",
+        "null": true
+      }
+    },
+    {
+      "name": "unemployed_end",
+      "count": "household",
+      "where": {
+        "property": "employer",
+        "null": true
+      }
+    },
+    {
+      "name": "vacancies",
+      "total": {
+        "entity_type": "firm",
+        "property": "vacancies_start",
+        "over": "end"
+      }
+    },
+    {
+      "name": "price_index",
+      "distribution": {
+        "entity_type": "firm",
+        "property": "price"
+      }
+    },
+    {
+      "name": "sales_money",
+      "flow": {
+        "change": "increase",
+        "property": "money",
+        "entity_type": "firm"
+      }
+    },
+    {
+      "name": "sales_goods",
+      "flow": {
+        "change": "transferred",
+        "resource": "good",
+        "entity_type": "household"
+      }
+    },
+    {
+      "name": "price_changed",
+      "count": "firm",
+      "where": {
+        "property": "price",
+        "differs_from": "price_start"
+      }
+    },
+    {
+      "name": "firms",
+      "count": "firm"
+    },
+    {
+      "name": "planned",
+      "total": {
+        "entity_type": "household",
+        "property": "plan",
+        "over": "end"
+      }
+    },
+    {
+      "name": "money_households",
+      "total": {
+        "entity_type": "household",
+        "property": "money",
+        "over": "end"
+      }
+    },
+    {
+      "name": "money_firms",
+      "total": {
+        "entity_type": "firm",
+        "property": "money",
+        "over": "end"
+      }
+    },
+    {
+      "name": "idle_firms",
+      "count": "firm",
+      "where": {
+        "property": "employees",
+        "at_most": 0
+      }
+    },
+    {
+      "name": "wage_cuts",
+      "flow": {
+        "change": "events",
+        "event": "wage_cut"
+      }
+    },
+    {
+      "name": "cuts_5pct",
+      "count": "firm",
+      "where": {
+        "property": "wage_cut_ppm",
+        "at_least": 50000
+      }
+    },
+    {
+      "name": "cuts_10pct",
+      "count": "firm",
+      "where": {
+        "property": "wage_cut_ppm",
+        "at_least": 100000
+      }
+    },
+    {
+      "name": "wage",
+      "distribution": {
+        "entity_type": "firm",
+        "property": "wage"
+      }
+    }
+  ],
+  "events": []
+}
