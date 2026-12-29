@@ -401,3 +401,286 @@ fn pattern_report_fails_when_a_listed_seed_has_no_rows() {
     roles.after_tick = 0;
     assert!(pattern_report(&run_output(&[1, 2, 3, 4]), &roles).is_err());
 }
+
+#[test]
+fn band_log_ratios_put_periods_equal_to_short_or_long_in_the_cycle_band() {
+    // N = 8, long = 4, short = 8 / 3: j = 2 has period exactly 4 and j = 3 exactly 8 / 3, so
+    // both sit on a band edge and belong to the cycle band; j = 1 (period 8) is low and
+    // j = 4 (period 2) is high.
+    // x_t = 3 + 1cos(w t) + 4cos(2w t) + 2cos(3w t) + 1cos(4w t), w = 2pi/8.
+    // I_j = (A N / 2)^2 for j < 4 and (A N)^2 at j = 4:
+    //   I_1 = 16, I_2 = 256, I_3 = 64, I_4 = 64.
+    // Cycle mean (256 + 64) / 2 = 160, low 16, high 64: [ln 10, ln 2.5].
+    // An exclusive edge would move j = 2 or j = 3 out of the cycle band and change both.
+    let x = cos_series([1.0, 4.0, 2.0, 1.0]);
+    let [low, high] = band_log_ratios(&x, 8.0 / 3.0, 4.0).expect("defined");
+    assert!((low - 10f64.ln()).abs() < 1e-9, "got {low}");
+    assert!((high - 2.5f64.ln()).abs() < 1e-9, "got {high}");
+}
+
+/// `3 + sum_j a[j-1] cos(2 pi j t / 8)` for t = 0..8; the series has power only at j = 1..=4.
+fn cos_series(a: [f64; 4]) -> Vec<f64> {
+    (0..8)
+        .map(|t| {
+            let w = 2.0 * std::f64::consts::PI * t as f64 / 8.0;
+            3.0 + a[0] * w.cos()
+                + a[1] * (2.0 * w).cos()
+                + a[2] * (3.0 * w).cos()
+                + a[3] * (4.0 * w).cos()
+        })
+        .collect()
+}
+
+/// Roles for the 8-month fixtures below: periods 8 (low), 4 (cycle), 2.67 and 2 (high).
+fn lab_roles() -> PatternRoles {
+    let mut r = roles();
+    r.after_tick = 0;
+    r.short = 3.0;
+    r.long = 6.0;
+    r
+}
+
+/// One seed: the given price rows (ids 1..), 8 months of output and employment built from
+/// `cos_series`, and one year of wealth `[1, 1 + 2s]`, income `[2, 2 + s]` and sizes `[1, 1, 2, 8 + s]`.
+fn lab_seed(seed: u64, prices: &[Vec<i64>], out: [f64; 4], emp: [f64; 4], s: i64) -> Vec<Value> {
+    let mut rows = vec![];
+    for (i, p) in prices.iter().enumerate() {
+        let ids: Vec<usize> = (1..=p.len()).collect();
+        rows.push(row(seed, i as u64 + 1, "price", json!(p), Some(json!(ids))));
+    }
+    for (t, (o, e)) in cos_series(out).into_iter().zip(cos_series(emp)).enumerate() {
+        rows.push(row(seed, t as u64 + 1, "out", json!(o), None));
+        rows.push(row(seed, t as u64 + 1, "emp", json!(e), None));
+    }
+    rows.push(row(
+        seed,
+        1,
+        "wealth",
+        json!([1, 1 + 2 * s]),
+        Some(json!([1, 2])),
+    ));
+    rows.push(row(seed, 1, "inc", json!([2, 2 + s]), Some(json!([1, 2]))));
+    rows.push(row(seed, 1, "size", json!([1, 1, 2, 8 + s]), None));
+    rows
+}
+
+fn lab_report(seeds: &[Vec<Value>]) -> Value {
+    let rows: Vec<Value> = seeds.iter().flatten().cloned().collect();
+    let ids: Vec<usize> = (1..=seeds.len()).collect();
+    let output = json!({"metadata": {"seeds": ids}, "rows": rows});
+    pattern_report(&output, &lab_roles()).expect("report")
+}
+
+fn ci(report: &Value, measure: &str) -> (f64, f64) {
+    bounds(&report["measures"][measure])
+}
+
+fn flat() -> Vec<Vec<i64>> {
+    vec![vec![100, 100]]
+}
+
+#[test]
+fn pattern_report_observes_dispersion_only_when_the_ci_lower_bound_exceeds_0_01() {
+    // One price row [1000, 1000 + d] has CV d / (2000 + d).
+    let cv_report = |ds: [i64; 3]| {
+        let seeds: Vec<Vec<Value>> = ds
+            .iter()
+            .enumerate()
+            .map(|(i, &d)| {
+                let prices = vec![vec![1000, 1000 + d]];
+                lab_seed(i as u64 + 1, &prices, [1.0; 4], [1.0; 4], 1)
+            })
+            .collect();
+        lab_report(&seeds)
+    };
+    // d = 29, 41, 54: CVs 0.0143, 0.0201, 0.0263, mean 0.0202, interval about (0.0053, 0.0351).
+    // The lower bound is above 0 but below 0.01.
+    let wide = cv_report([29, 41, 54]);
+    let (lo, _) = ci(&wide, "price_cv");
+    assert!(lo > 0.0 && lo < 0.01, "lower bound {lo}");
+    assert_eq!(wide["patterns"]["prices_dispersion"], "not observed");
+    // d = 40, 41, 39: CVs 0.0196, 0.0201, 0.0191, interval about (0.0184, 0.0208), above 0.01.
+    let tight = cv_report([40, 41, 39]);
+    let (lo, _) = ci(&tight, "price_cv");
+    assert!(lo > 0.01, "lower bound {lo}");
+    assert_eq!(tight["patterns"]["prices_dispersion"], "observed");
+}
+
+#[test]
+fn pattern_report_observes_steps_only_when_the_whole_ci_lies_inside_0_and_0_5() {
+    // Ten firms, two months; the first `changed` firms raise their price: share = changed / 10.
+    let steps_report = |changed: [usize; 3]| {
+        let seeds: Vec<Vec<Value>> = changed
+            .iter()
+            .enumerate()
+            .map(|(i, &m)| {
+                let after: Vec<i64> = (0..10).map(|f| if f < m { 101 } else { 100 }).collect();
+                lab_seed(i as u64 + 1, &[vec![100; 10], after], [1.0; 4], [1.0; 4], 1)
+            })
+            .collect();
+        lab_report(&seeds)
+    };
+    // Shares 0.4, 0.5, 0.6: interval about (0.252, 0.748). Above 0 but reaching past 0.5.
+    let high = steps_report([4, 5, 6]);
+    let (lo, hi) = ci(&high, "price_change_share");
+    assert!(lo > 0.0 && hi >= 0.5, "interval ({lo}, {hi})");
+    assert_eq!(high["patterns"]["prices_steps"], "not observed");
+    // Shares 0.3, 0.3, 0.4: interval about (0.190, 0.477), inside (0, 0.5).
+    let inside = steps_report([3, 3, 4]);
+    let (lo, hi) = ci(&inside, "price_change_share");
+    assert!(lo > 0.0 && hi < 0.5, "interval ({lo}, {hi})");
+    assert_eq!(inside["patterns"]["prices_steps"], "observed");
+}
+
+#[test]
+fn pattern_report_observes_cycles_only_when_all_four_band_intervals_are_above_0() {
+    // Per seed the cycle amplitude A2 is 4, 5, 6 (seeds 1..3) and the other amplitudes are 1,
+    // so I_1 = 16, I_2 = 16 A2^2, I_3 = 16, I_4 = 64: low mean 16, cycle mean 16 A2^2,
+    // high mean (16 + 64) / 2 = 40. Hence cycle-vs-low = ln(A2^2) = 2 ln A2 and
+    // cycle-vs-high = ln(16 A2^2 / 40) = ln(0.4 A2^2), which are different numbers.
+    let amps = [4.0_f64, 5.0, 6.0];
+    let run = |out_a4: f64| {
+        let seeds: Vec<Vec<Value>> = amps
+            .iter()
+            .enumerate()
+            .map(|(i, &a)| {
+                lab_seed(
+                    i as u64 + 1,
+                    &flat(),
+                    [1.0, a, 1.0, out_a4],
+                    [1.0, a, 1.0, 1.0],
+                    1,
+                )
+            })
+            .collect();
+        lab_report(&seeds)
+    };
+    let mean = |f: fn(f64) -> f64| amps.iter().map(|&a| f(a)).sum::<f64>() / 3.0;
+    let low = mean(|a| 2.0 * a.ln());
+    let high = mean(|a| (0.4 * a * a).ln());
+    let near = |report: &Value, name: &str, want: f64| {
+        let got = report["measures"][name]["mean"].as_f64().unwrap();
+        assert!((got - want).abs() < 1e-9, "{name}: got {got}, want {want}");
+    };
+
+    // All four intervals are above 0 (about (2.18, 4.20) and (1.27, 3.28)).
+    let all = run(1.0);
+    near(&all, "output_cycle_vs_low", low);
+    near(&all, "output_cycle_vs_high", high);
+    near(&all, "employment_cycle_vs_low", low);
+    near(&all, "employment_cycle_vs_high", high);
+    for name in [
+        "output_cycle_vs_low",
+        "output_cycle_vs_high",
+        "employment_cycle_vs_low",
+        "employment_cycle_vs_high",
+    ] {
+        assert!(ci(&all, name).0 > 0.0, "{name}");
+    }
+    assert_eq!(all["patterns"]["cycles"], "observed");
+
+    // Output's high band gets I_4 = (8 * 8)^2 = 4096, high mean (16 + 4096) / 2 = 2056, so only
+    // output cycle-vs-high turns negative (about (-2.67, -0.66)); the other three stay above 0.
+    let one = run(8.0);
+    near(&one, "output_cycle_vs_low", low);
+    assert!(ci(&one, "output_cycle_vs_high").0 <= 0.0);
+    assert!(ci(&one, "output_cycle_vs_low").0 > 0.0);
+    assert!(ci(&one, "employment_cycle_vs_low").0 > 0.0);
+    assert!(ci(&one, "employment_cycle_vs_high").0 > 0.0);
+    assert_eq!(one["patterns"]["cycles"], "not observed");
+}
+
+#[test]
+fn pattern_report_means_equal_the_means_of_the_per_seed_measures() {
+    let amps = [4.0_f64, 5.0, 6.0];
+    let seeds: Vec<Vec<Value>> = amps
+        .iter()
+        .enumerate()
+        .map(|(i, &a)| {
+            let s = i as i64 + 1;
+            let prices = vec![vec![100 + 3 * s, 100], vec![100, 100 + s]];
+            lab_seed(s as u64, &prices, [1.0, a, 1.0, 1.0], [2.0, a, 1.0, 1.0], s)
+        })
+        .collect();
+    let report = lab_report(&seeds);
+    let rows: Vec<Value> = seeds.iter().flatten().cloned().collect();
+    let per_seed: Vec<_> = (1..=3)
+        .map(|seed| seed_measures(&rows, seed, &lab_roles()).expect("measures"))
+        .collect();
+    type Pick = fn(&econlab_experiment::SeedMeasures) -> Option<f64>;
+    let picks: [(&str, Pick); 17] = [
+        ("price_cv", |m| m.price_cv),
+        ("price_change_share", |m| m.price_change_share),
+        ("wealth_gini", |m| m.wealth_gini),
+        ("income_gini", |m| m.income_gini),
+        ("gini_gap", |m| m.gini_gap),
+        ("gini_ratio", |m| m.gini_ratio),
+        ("size_share_below_mean", |m| m.size_share_below_mean),
+        ("size_gini", |m| m.size_gini),
+        ("size_top_share", |m| m.size_top_share),
+        ("output_cycle_vs_low", |m| m.output_bands.map(|b| b[0])),
+        ("output_cycle_vs_high", |m| m.output_bands.map(|b| b[1])),
+        ("employment_cycle_vs_low", |m| {
+            m.employment_bands.map(|b| b[0])
+        }),
+        ("employment_cycle_vs_high", |m| {
+            m.employment_bands.map(|b| b[1])
+        }),
+        ("output_bk_sd", |m| m.output_bk_sd),
+        ("output_bk_lag1", |m| m.output_bk_lag1),
+        ("employment_bk_sd", |m| m.employment_bk_sd),
+        ("employment_bk_lag1", |m| m.employment_bk_lag1),
+    ];
+    for (name, pick) in picks {
+        let values: Vec<f64> = per_seed.iter().map(|m| pick(m).expect(name)).collect();
+        let want = values.iter().sum::<f64>() / 3.0;
+        let entry = &report["measures"][name];
+        assert_eq!(entry["n"], 3, "{name}");
+        let got = entry["mean"].as_f64().unwrap();
+        assert!((got - want).abs() < 1e-9, "{name}: got {got}, want {want}");
+    }
+}
+
+fn err_naming(extra: Value, metric: &str) {
+    let mut rows = rows();
+    rows.push(extra);
+    let err = seed_measures(&rows, 1, &roles()).expect_err("malformed row");
+    assert!(err.contains(metric), "{err}");
+}
+
+#[test]
+fn seed_measures_refuse_a_role_row_without_a_numeric_tick() {
+    let no_tick = json!({"scenario": "base", "seed": 1, "metric": "size", "value": [1, 2]});
+    err_naming(no_tick, "size");
+    let text_tick =
+        json!({"scenario": "base", "seed": 1, "tick": "x", "metric": "out", "value": 4});
+    err_naming(text_tick, "out");
+    // A row of a metric that plays no role is not examined.
+    let mut with_other = rows();
+    with_other.push(json!({"scenario": "base", "seed": 1, "metric": "other", "value": 1}));
+    assert!(seed_measures(&with_other, 1, &roles()).is_ok());
+}
+
+#[test]
+fn seed_measures_refuse_a_scalar_row_whose_value_is_not_a_number() {
+    err_naming(row(1, 25, "out", json!("x"), None), "out");
+    err_naming(row(1, 25, "emp", json!([1, 2]), None), "emp");
+}
+
+#[test]
+fn seed_measures_refuse_a_price_row_whose_ids_and_values_differ_in_length() {
+    err_naming(
+        row(1, 25, "price", json!([100, 100, 100]), Some(json!([1, 2]))),
+        "price",
+    );
+}
+
+#[test]
+fn seed_measures_refuse_a_wealth_row_without_income_at_its_tick_and_the_reverse() {
+    // rows() holds wealth and income at ticks 30 and 60 only.
+    err_naming(
+        row(1, 45, "wealth", json!([1, 3]), Some(json!([1, 2]))),
+        "wealth",
+    );
+    err_naming(row(1, 46, "inc", json!([2, 2]), Some(json!([1, 2]))), "inc");
+}
