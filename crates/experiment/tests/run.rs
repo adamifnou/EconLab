@@ -886,3 +886,67 @@ fn metadata_records_the_listed_event_kinds_and_has_no_events_key_without_them() 
     let without = trade_output(&trade_experiment(""));
     assert!(without["metadata"].get("events").is_none());
 }
+
+// The `business` mechanism of the varied village: `found` makes a new business (the founder pays
+// the stake, 750 in the manifest, to it) and `close` ends one. The record's `status` says which.
+#[test]
+fn a_found_or_close_record_names_the_entity_that_became_active_or_ended() {
+    let manifest = manifest_text("varied-village");
+    let catalogue = catalogue();
+    let text = r#"{"manifest": "x", "days": 300, "seeds": [1, 2, 3], "baseline": "base",
+        "scenarios": [{"name": "base", "overrides": []}], "sweeps": [],
+        "metrics": [{"name": "h", "count": "household"}], "events": ["found", "close"]}"#;
+    let experiment = Experiment::from_text(text, &manifest, &catalogue).expect("valid");
+    let output: Value =
+        serde_json::from_str(&run_in_order(&experiment, &catalogue, &[0, 1, 2]).unwrap()).unwrap();
+    let records = output["events"].as_array().expect("events");
+    let of = |kind: &str| -> Vec<&Value> { records.iter().filter(|r| r["kind"] == kind).collect() };
+    let (founded, closed) = (of("found"), of("close"));
+    assert!(
+        !founded.is_empty() && !closed.is_empty(),
+        "{} found, {} close",
+        founded.len(),
+        closed.len()
+    );
+    let changes = |record: &Value| record["changes"].as_array().unwrap().clone();
+
+    for record in founded {
+        // The new business is the entity that gained the stake in money; the founder paid it.
+        let gained = changes(record)
+            .into_iter()
+            .find(|c| c[1] == "money" && c[2] == 750)
+            .unwrap_or_else(|| panic!("no stake gained in {record}"));
+        let founder = changes(record)
+            .into_iter()
+            .find(|c| c[1] == "money" && c[2] == -750)
+            .unwrap_or_else(|| panic!("no stake paid in {record}"));
+        let status = record["status"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no status in {record}"));
+        assert_eq!(
+            status.last().unwrap(),
+            &serde_json::json!([gained[0], "active"]),
+            "{record}"
+        );
+        assert!(
+            status
+                .iter()
+                .all(|s| s[0] == gained[0] && s[0] != founder[0]),
+            "{record}"
+        );
+    }
+    for record in closed {
+        // The owner is related first; the closed business is the one status entry, ended.
+        let owner = &record["related"][0];
+        let status = record["status"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no status in {record}"));
+        assert_eq!(status.len(), 1, "{record}");
+        assert_eq!(status[0][1], "ended", "{record}");
+        assert_ne!(&status[0][0], owner, "{record}");
+        assert!(
+            changes(record).iter().any(|c| c[0] == status[0][0]),
+            "{record}"
+        );
+    }
+}
