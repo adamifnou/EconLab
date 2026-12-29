@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman, mannWhitney, twoSidedNormalP, hodgesLehmann, varghaDelaney, studentTCdf, studentTQuantile, welchT, pairedT, olsSlope, clopperPearson, cycleLength } from "./stats.ts";
+import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman, mannWhitney, twoSidedNormalP, hodgesLehmann, varghaDelaney, studentTCdf, studentTQuantile, welchT, pairedT, olsSlope, clopperPearson, cycleLength, hpCycle, crossCorrelogram } from "./stats.ts";
 
 // Hand-worked: [1, 2, 3, 10] has n = 4, mean = 16 / 4 = 4, deviations -3, -2, -1, 6.
 //   m2 = (9 + 4 + 1 + 36) / 4 = 50 / 4 = 12.5
@@ -428,5 +428,71 @@ describe("cycleLength", () => {
     expect(cycleLength(wave(6000, [[2, 3], [1, 60]]))).toBeCloseTo(100, 9);
     expect(cycleLength(wave(6000, [[2, 600], [1, 60]]))).toBeCloseTo(100, 9);
     expect(cycleLength(wave(6000, [[2, 3], [1, 60]]), 1, 500)).toBeCloseTo(2000, 9); // allowed: 6000 / 3
+  });
+});
+
+describe("hpCycle (Hodrick-Prescott cycle y - tau, tau solves (I + lambda K'K) tau = y)", () => {
+  const near = (got: number[], want: number[], digits = 10) => {
+    expect(got.length).toBe(want.length);
+    want.forEach((w, i) => expect(got[i]).toBeCloseTo(w, digits));
+  };
+
+  it("a straight line has no cycle, for any lambda; lambda = 0 leaves no cycle either", () => {
+    near(hpCycle([3, 5, 7, 9, 11], 1_600), [0, 0, 0, 0, 0]);
+    near(hpCycle([3, 5, 7, 9, 11], 1), [0, 0, 0, 0, 0]);
+    near(hpCycle([1, 0, 4, 2, 9], 0), [0, 0, 0, 0, 0]); // tau = y
+  });
+
+  it("n = 4, lambda = 1, y = [1, 0, 0, 1], by hand", () => {
+    // K = [[1, -2, 1, 0], [0, 1, -2, 1]], K'K = [[1, -2, 1, 0], [-2, 5, -4, 1], [1, -4, 5, -2], [0, 1, -2, 1]].
+    // I + K'K = [[2, -2, 1, 0], [-2, 6, -4, 1], [1, -4, 6, -2], [0, 1, -2, 2]]. y is symmetric, so tau = [a, b, b, a]:
+    //   row 1: 2a - 2b + b = 1;  row 2: -2a + 6b - 4b + a = -a + 2b = 0, so a = 2b and 3b = 1: b = 1/3, a = 2/3.
+    // Check: row 3 = 2/3 - 4/3 + 2 - 4/3 = 0 = y_3, row 4 = 1/3 - 2/3 + 4/3 = 1 = y_4 (the system holds on every row).
+    // tau = [2/3, 1/3, 1/3, 2/3], cycle = y - tau = [1/3, -1/3, -1/3, 1/3].
+    near(hpCycle([1, 0, 0, 1], 1), [1 / 3, -1 / 3, -1 / 3, 1 / 3]);
+  });
+
+  it("a huge lambda forces tau to the least-squares line: y = [1, 0, 0, 1] has line 0.5, so cycle [0.5, -0.5, -0.5, 0.5]", () => {
+    near(hpCycle([1, 0, 0, 1], 1e8), [0.5, -0.5, -0.5, 0.5], 4);
+  });
+
+  it("does not change its input", () => {
+    const y = [1, 0, 0, 1];
+    hpCycle(y, 1);
+    expect(y).toEqual([1, 0, 0, 1]);
+  });
+});
+
+describe("crossCorrelogram (r(k) = corr(y_t, p_{t+k}) over the n - |k| overlapping pairs)", () => {
+  // y = [1, 3, 2, 5, 4, 6], p = [9, 0, 1, 3, 2, 5]; p_{t+2} = y_t for t = 0..3. maxLag = 3, so entries k = -3..3 (index k + 3).
+  const y = [1, 3, 2, 5, 4, 6], p = [9, 0, 1, 3, 2, 5];
+  const r = () => crossCorrelogram(y, p, 3);
+
+  it("has 2 maxLag + 1 entries, one per lag from -maxLag to maxLag", () => {
+    expect(r().length).toBe(7);
+  });
+
+  it("k = 2: p is y shifted by two, so the correlation is exactly 1", () => {
+    // pairs (y_t, p_{t+2}), t = 0..3: (1, 1), (3, 3), (2, 2), (5, 5)
+    expect(r()[3 + 2]).toBeCloseTo(1, 12);
+  });
+
+  it("k = 1 (positive lag, p after y): pairs t = 0..4, y = [1, 3, 2, 5, 4] (mean 3), p = [0, 1, 3, 2, 5] (mean 2.2)", () => {
+    // dy = [-2, 0, -1, 2, 1], dp = [-2.2, -1.2, 0.8, -0.2, 2.8]: sum dy dp = 4.4 + 0 - 0.8 - 0.4 + 2.8 = 6, sum dy^2 = 10, sum dp^2 = 14.8.
+    expect(r()[3 + 1]).toBeCloseTo(6 / Math.sqrt(10 * 14.8), 12); // 0.493197
+  });
+
+  it("k = -1 (negative lag, p before y): pairs (y_t, p_{t-1}), t = 1..5, y = [3, 2, 5, 4, 6] (mean 4), p = [9, 0, 1, 3, 2] (mean 3)", () => {
+    // dy = [-1, -2, 1, 0, 2], dp = [6, -3, -2, 0, -1]: sum dy dp = -6 + 6 - 2 + 0 - 2 = -4, sum dy^2 = 10, sum dp^2 = 50.
+    expect(r()[3 - 1]).toBeCloseTo(-4 / Math.sqrt(10 * 50), 12); // -0.178885
+  });
+
+  it("k = 0 uses all six pairs with their own means: y mean 3.5, p mean 10 / 3", () => {
+    // sum dy dp = -6, sum dy^2 = 17.5, sum dp^2 = 160 / 3.
+    expect(r()[3]).toBeCloseTo(-6 / Math.sqrt(17.5 * (160 / 3)), 12); // -0.196396
+  });
+
+  it("defaults to maxLag 8", () => {
+    expect(crossCorrelogram(Array.from({ length: 20 }, (_, i) => i * i), Array.from({ length: 20 }, (_, i) => i)).length).toBe(17);
   });
 });
