@@ -244,3 +244,25 @@ export function olsSlope(x: readonly number[], y: readonly number[], level = 0.9
   const half = studentTQuantile((1 + level) / 2, n - 2) * se;
   return { slope, intercept, se, lower: slope - half, upper: slope + half };
 }
+
+/** The x in (0, 1) with I_x(a, b) = p, by bisection. */
+function betaQuantile(p: number, a: number, b: number): number {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 200; i++) {
+    const mid = (lo + hi) / 2;
+    if (regularizedBeta(mid, a, b) < p) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/** Clopper-Pearson exact two-sided interval for k successes in n trials. */
+export function clopperPearson(k: number, n: number, level = 0.95): { lower: number; upper: number } {
+  if (!Number.isInteger(k) || !Number.isInteger(n) || k < 0 || k > n) throw new Error(`clopperPearson needs integers with 0 <= k <= n, got k = ${k}, n = ${n}`);
+  const alpha = 1 - level;
+  return {
+    lower: k === 0 ? 0 : betaQuantile(alpha / 2, k, n - k + 1),
+    upper: k === n ? 1 : betaQuantile(1 - alpha / 2, k + 1, n - k),
+  };
+}

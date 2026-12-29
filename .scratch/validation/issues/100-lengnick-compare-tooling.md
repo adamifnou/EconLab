@@ -32,4 +32,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - S4: Hodges–Lehmann shift with the Moses 99% interval and the shift relative to the reference median.
 - S5: Vargha–Delaney A with the unpooled Brunner–Munzel 99% interval, clipped to [0, 1].
 - S6: Student t CDF and quantile for real df, one-sided Welch and paired t, OLS slope with its t interval.
+- S7: exact Clopper–Pearson interval (Beta quantiles by bisection).
 ## Comments
