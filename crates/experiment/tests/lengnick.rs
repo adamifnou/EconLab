@@ -1272,3 +1272,62 @@ fn ic1_helicopter_is_ic1_with_an_issuer_and_records_the_same_twelve_months() {
     assert!(!want.as_array().expect("rows").is_empty(), "no series");
     assert_eq!(got, want, "the variant's series differ from ic1's");
 }
+
+#[test]
+fn ic1_helicopter_money_equals_issued_minus_destroyed_at_every_row() {
+    use serde_json::{Value as Json, json};
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let read = |path: &str| std::fs::read_to_string(format!("{dir}/{path}")).expect(path);
+    let mut file: Json = serde_json::from_str(&read("experiments/main.json")).expect("main");
+    file["days"] = Json::from(252);
+    file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
+    let metrics = file["metrics"].as_array_mut().expect("metrics");
+    for (name, kind, property) in [
+        ("money_household", "household", "money"),
+        ("money_firm", "firm", "money"),
+        ("authority_issued", "authority", "issued"),
+        ("authority_destroyed", "authority", "destroyed"),
+    ] {
+        metrics.push(json!({
+            "name": name,
+            "total": {"entity_type": kind, "property": property, "over": "end"},
+        }));
+    }
+    let catalogue = catalogue();
+    let experiment =
+        Experiment::from_text(&file.to_string(), &read("ic1-helicopter.json"), &catalogue)
+            .expect("valid");
+    let out: Json = serde_json::from_str(
+        &econlab_experiment::run(&experiment, &catalogue).expect("runs"),
+    )
+    .expect("output JSON");
+    let rows = out["rows"].as_array().expect("rows");
+    let value = |name: &str, tick: u64| -> i64 {
+        rows.iter()
+            .find(|r| r["metric"] == name && r["tick"] == tick)
+            .unwrap_or_else(|| panic!("no {name} at tick {tick}"))["value"]
+            .as_i64()
+            .expect("whole number")
+    };
+    let mut ticks: Vec<u64> = rows
+        .iter()
+        .filter(|r| r["metric"] == "authority_issued")
+        .map(|r| r["tick"].as_u64().expect("tick"))
+        .collect();
+    ticks.sort();
+    assert_eq!(ticks.len(), 12, "one row per month");
+    assert_eq!(
+        value("authority_issued", ticks[0]),
+        1_000 * 100 * UNIT + 100 * 60 * UNIT
+    );
+    for tick in ticks {
+        assert_eq!(
+            value("money_household", tick) + value("money_firm", tick),
+            value("authority_issued", tick) - value("authority_destroyed", tick),
+            "money differs from issued - destroyed at tick {tick}"
+        );
+    }
+}
