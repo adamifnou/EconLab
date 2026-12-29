@@ -2,7 +2,7 @@ import { createReadStream, readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { gunzipSync, createGunzip } from "node:zlib";
 import { describe, expect, test } from "vitest";
-import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6, reduceP7h, reduceP7c } from "./compare.ts";
+import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6, reduceP7h, reduceP7c, reduceP8 } from "./compare.ts";
 import { hashRows, parseFingerprints } from "./fingerprint.ts";
 import { crossCorrelogram, cycleLength, g1, hpCycle, percentile, spearman } from "./stats.ts";
 import { simulate } from "./reference.ts";
@@ -280,5 +280,36 @@ describe("reduceP7c", () => {
     expect(r.D).toHaveLength(3);
     [0.0625, -0.1, 0].forEach((d, j) => expect(r.D[j]).toBeCloseTo(d, 12));
     expect(r.meanD).toBeCloseTo(-0.0125, 12); // (0.0625 - 0.1 + 0) / 3
+  });
+});
+
+describe("reduceP8", () => {
+  // Scenario names as the runner gives sweep points: `<sweep>=<value>` (crates/experiment/src/experiment.rs).
+  // Five months; burn-in 2 leaves months 3..5. unsat = 1 - sales_goods x 65,536 / planned, 0 if nothing was planned.
+  const M = 65_536;
+  const data: Record<string, { u: number[]; goods: number[]; planned: number[] }> = {
+    base: { u: [999, 999, 10, 20, 30], goods: [0, 0, 90, 80, 100], planned: Array(5).fill(100 * M) },
+    "kappa=0": { u: [999, 999, 40, 40, 40], goods: [0, 0, 50, 0, 100], planned: [100 * M, 100 * M, 100 * M, 0, 100 * M] },
+    "theta=100000": { u: [999, 999, 0, 0, 60], goods: [0, 0, 2, 2, 1], planned: [2 * M, 2 * M, 2 * M, 2 * M, 2 * M] },
+  };
+  async function* rows() {
+    for (const [scenario, d] of Object.entries(data))
+      for (let i = 0; i < 5; i++)
+        for (const [metric, value] of [["unemployed_end", d.u[i]], ["sales_goods", d.goods[i]], ["planned", d.planned[i]], ["vacancies", 7]] as const)
+          yield { metric, scenario, seed: 5, tick: 21 * (i + 1), value };
+  }
+
+  test("mean unemployment and mean unsatisfied demand per scenario after the burn-in", async () => {
+    const r = await reduceP8(rows(), { burnIn: 2 });
+    expect(Object.keys(r).sort()).toEqual(["base", "kappa=0", "theta=100000"]);
+    // base: U 10, 20, 30 -> 20; unsat 1-90/100, 1-80/100, 1-100/100 = 0.1, 0.2, 0 -> 0.1
+    expect(r.base.meanU).toBeCloseTo(20, 12);
+    expect(r.base.meanUnsat).toBeCloseTo(0.1, 12);
+    // kappa=0: U 40; unsat 0.5, 0 (planned 0 counts as 0), 0 -> 1/6
+    expect(r["kappa=0"].meanU).toBeCloseTo(40, 12);
+    expect(r["kappa=0"].meanUnsat).toBeCloseTo(1 / 6, 12);
+    // theta=100000: U 0, 0, 60 -> 20; unsat 0, 0, 1-1/2 = 0.5 -> 1/6
+    expect(r["theta=100000"].meanU).toBeCloseTo(20, 12);
+    expect(r["theta=100000"].meanUnsat).toBeCloseTo(1 / 6, 12);
   });
 });
