@@ -1,10 +1,11 @@
+import { spawnSync } from "node:child_process";
 import { createReadStream, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { gunzipSync, createGunzip } from "node:zlib";
 import { describe, expect, test } from "vitest";
-import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6, reduceP7h, reduceP7c, reduceP8, reduceCirc, report, type RunStats } from "./compare.ts";
+import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6, reduceP7h, reduceP7c, reduceP8, reduceCirc, report, DEFAULT_RESULTS, type RunStats } from "./compare.ts";
 import { hashRows, parseFingerprints } from "./fingerprint.ts";
 import { crossCorrelogram, cycleLength, g1, clopperPearson, hodgesLehmann, hpCycle, mannWhitney, olsSlope, pairedT, percentile, spearman, varghaDelaney, welchT } from "./stats.ts";
 import { simulate } from "./reference.ts";
@@ -694,5 +695,60 @@ describe("report: sensitivity, reported, circulation", () => {
     const full = await report(directory());
     expect(full.circulation).toEqual(circ);
     expect("sensitivity" in (await report(directory(false)))).toBe(false);
+  });
+});
+
+describe("compare.ts command line", () => {
+  const SCRIPT = new URL("./compare.ts", import.meta.url).pathname;
+  const FIXTURE_PATH = FIXTURE.pathname;
+  const run = (...args: string[]) => spawnSync("node", [SCRIPT, ...args], { encoding: "utf8", maxBuffer: 2 ** 28 });
+  const viaJson = (x: unknown) => JSON.parse(JSON.stringify(x));
+
+  test("reduce main prints the reduced run; the default burn-in of 1,000 months refuses the 120-month fixture", async () => {
+    const r = run("reduce", "main", FIXTURE_PATH, "--burn-in", "20");
+    expect(r.status).toBe(0);
+    expect(JSON.parse(r.stdout)).toEqual(viaJson(await reduce(BURN_IN)));
+    const short = run("reduce", "main", FIXTURE_PATH);
+    expect(short.status).not.toBe(0);
+    expect(short.stderr).toMatch(/burn-in/i);
+  });
+
+  test("reference <seed> simulates burn-in - 1 and one more month, then reduces with burn-in 1", async () => {
+    const r = run("reference", "1", "--burn-in", "20", "--months", "100");
+    expect(r.status).toBe(0);
+    const records = simulate({ start: "ic1", seed: 1, burnIn: 19, months: 101 });
+    expect(JSON.parse(r.stdout)).toEqual(viaJson(await reduceMonths(referenceMonths(records), { burnIn: 1 })));
+  });
+
+  test("--report writes the results to --out; without it the target is docs/docking/lengnick-2013/results.json", async () => {
+    const dir = tempDir({ "circ.json": { shareByDay: [0.5], last63: [0.5], day20BelowDay1: 0, conserved: true } });
+    const out = join(dir, "out.json");
+    const r = run("--report", dir, "--out", out);
+    expect(r.status).toBe(0);
+    expect(JSON.parse(readFileSync(out, "utf8"))).toEqual(viaJson(await report(dir)));
+    expect(DEFAULT_RESULTS.endsWith("/docs/docking/lengnick-2013/results.json")).toBe(true);
+  });
+
+  test("an unknown command exits non-zero and prints the usage", () => {
+    const r = run("frobnicate");
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/usage/i);
+  });
+
+  test("reduce dispatches on the kind: p8 reduces a tiny runner document; an unknown kind prints the usage", async () => {
+    const rows = ["base", "kappa=0"].flatMap((scenario, s) =>
+      [10, 20, 30].flatMap((u, i) => [
+        { metric: "unemployed_end", scenario, seed: 5, tick: 21 * (i + 1), value: u + s },
+        { metric: "sales_goods", scenario, seed: 5, tick: 21 * (i + 1), value: 50 },
+        { metric: "planned", scenario, seed: 5, tick: 21 * (i + 1), value: 100 * 65_536 },
+      ]));
+    const dir = tempDir({ "doc.json": { metadata: {}, note: "", rows, summaries: {} } });
+    const r = run("reduce", "p8", join(dir, "doc.json"), "--burn-in", "1");
+    expect(r.status).toBe(0);
+    async function* again() { yield* rows; }
+    expect(JSON.parse(r.stdout)).toEqual(viaJson(await reduceP8(again(), { burnIn: 1 })));
+    const bad = run("reduce", "nonsense", join(dir, "doc.json"));
+    expect(bad.status).not.toBe(0);
+    expect(bad.stderr).toMatch(/usage/i);
   });
 });
