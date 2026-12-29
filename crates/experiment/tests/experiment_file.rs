@@ -469,13 +469,24 @@ fn a_metrics_own_every_must_be_a_multiple_of_the_experiments_and_ids_only_goes_o
             "every {every}: {text}"
         );
     }
-    // `ids` is read by `values` and `increases` alone: on a count it would be silently ignored.
+    // `ids` is read by `values` alone: on a count it would be silently ignored, and an
+    // `increases` metric always carries its ids.
     assert!(
         parse(r#""values": {"entity_type": "household", "property": "unmet"}, "ids": true"#)
             .is_ok()
     );
-    let error =
-        parse(r#""count": "household", "ids": true"#).expect_err("ids on a count is refused");
-    let text = error.to_string();
-    assert!(text.contains("own") && text.contains("ids"), "{text}");
+    for (what, members) in [
+        ("a count", r#""count": "household", "ids": true"#),
+        (
+            "an increases",
+            r#""increases": {"entity_type": "household", "property": "unmet"}, "ids": true"#,
+        ),
+    ] {
+        let error = parse(members).expect_err(what);
+        let text = error.to_string();
+        assert!(
+            text.contains("own") && text.contains("ids"),
+            "ids on {what}: {text}"
+        );
+    }
 }
