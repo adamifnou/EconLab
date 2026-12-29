@@ -266,3 +266,30 @@ export function clopperPearson(k: number, n: number, level = 0.95): { lower: num
     upper: k === n ? 1 : betaQuantile(1 - alpha / 2, k + 1, n - k),
   };
 }
+
+/** Period T / j* of the largest periodogram power over j = jMin..jMax, of the series minus its mean. */
+export function cycleLength(series: readonly number[], jMin = 5, jMax = 500): number {
+  const T = series.length;
+  const m = mean(series);
+  const x = series.map((v) => v - m);
+  // The angle 2π·(j t mod T)/T keeps every table lookup exact for integer j and t.
+  const cos = Array.from({ length: T }, (_, k) => Math.cos((2 * Math.PI * k) / T));
+  const sin = Array.from({ length: T }, (_, k) => Math.sin((2 * Math.PI * k) / T));
+  let best = -1;
+  let bestJ = jMin;
+  for (let j = jMin; j <= jMax; j++) {
+    let re = 0, im = 0;
+    for (let t = 0; t < T; t++) {
+      const k = (j * t) % T;
+      re += x[t] * cos[k];
+      im -= x[t] * sin[k];
+    }
+    const power = re * re + im * im;
+    // Powers within a relative 1e-9 are a tie (the smaller j keeps it); this tolerance only absorbs float rounding.
+    if (power > best * (1 + 1e-9)) {
+      best = power;
+      bestJ = j;
+    }
+  }
+  return T / bestJ;
+}
