@@ -148,3 +148,99 @@ export function varghaDelaney(x: readonly number[], y: readonly number[], z = 2.
   const sigma = Math.sqrt(s2(r1, ranks(x)) / (n1 * n2 * n2) + s2(r2, ranks(y)) / (n2 * n1 * n1));
   return { A, lower: Math.max(0, A - z * sigma), upper: Math.min(1, A + z * sigma) };
 }
+
+/** ln Gamma(x), x > 0 (Lanczos, g = 7, about 1e-15 relative). */
+function lnGamma(x: number): number {
+  const c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  if (x < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * x)) - lnGamma(1 - x);
+  const t = x - 1 + 7.5;
+  let a = c[0];
+  for (let i = 1; i < 9; i++) a += c[i] / (x - 1 + i);
+  return 0.5 * Math.log(2 * Math.PI) + (x - 0.5) * Math.log(t) - t + Math.log(a);
+}
+
+/** Regularised incomplete beta I_x(a, b), by Lentz's continued fraction. */
+export function regularizedBeta(x: number, a: number, b: number): number {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  if (x > (a + 1) / (a + b + 2)) return 1 - regularizedBeta(1 - x, b, a);
+  const tiny = 1e-300;
+  let c = 1;
+  let d = 1 - ((a + b) * x) / (a + 1);
+  d = 1 / (Math.abs(d) < tiny ? tiny : d);
+  let f = d;
+  for (let m = 1; m <= 1000; m++) {
+    for (const num of [(m * (b - m) * x) / ((a + 2 * m - 1) * (a + 2 * m)), (-(a + m) * (a + b + m) * x) / ((a + 2 * m) * (a + 2 * m + 1))]) {
+      d = 1 + num * d;
+      d = 1 / (Math.abs(d) < tiny ? tiny : d);
+      c = 1 + num / c;
+      if (Math.abs(c) < tiny) c = tiny;
+      f *= c * d;
+    }
+    if (Math.abs(c * d - 1) < 1e-16) break;
+  }
+  return (Math.exp(a * Math.log(x) + b * Math.log(1 - x) + lnGamma(a + b) - lnGamma(a) - lnGamma(b)) * f) / a;
+}
+
+export function studentTCdf(t: number, df: number): number {
+  const tail = 0.5 * regularizedBeta(df / (df + t * t), df / 2, 0.5);
+  return t > 0 ? 1 - tail : tail;
+}
+
+/** The t with studentTCdf(t, df) = p, by bisection on a bracket that doubles until it holds p. */
+export function studentTQuantile(p: number, df: number): number {
+  if (!(p > 0 && p < 1)) throw new Error(`quantile level ${p} is outside (0, 1)`);
+  if (p === 0.5) return 0;
+  if (p < 0.5) return -studentTQuantile(1 - p, df);
+  let lo = 0;
+  let hi = 1;
+  while (studentTCdf(hi, df) < p) hi *= 2;
+  for (let i = 0; i < 200; i++) {
+    const mid = (lo + hi) / 2;
+    if (studentTCdf(mid, df) < p) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+const mean = (v: readonly number[]) => v.reduce((s, a) => s + a, 0) / v.length;
+const sampleVar = (v: readonly number[]) => {
+  const m = mean(v);
+  return v.reduce((s, a) => s + (a - m) ** 2, 0) / (v.length - 1);
+};
+
+/** Welch's t, one-sided (H1: mean x > mean y), Welch-Satterthwaite df. */
+export function welchT(x: readonly number[], y: readonly number[]): { t: number; df: number; p: number } {
+  const a = sampleVar(x) / x.length;
+  const b = sampleVar(y) / y.length;
+  const t = (mean(x) - mean(y)) / Math.sqrt(a + b);
+  const df = (a + b) ** 2 / (a ** 2 / (x.length - 1) + b ** 2 / (y.length - 1));
+  return { t, df, p: 1 - studentTCdf(t, df) };
+}
+
+/** Paired t on the differences d, one-sided (H1: mean d > 0), df n - 1. */
+export function pairedT(d: readonly number[]): { mean: number; t: number; df: number; p: number } {
+  const m = mean(d);
+  const df = d.length - 1;
+  const t = m / Math.sqrt(sampleVar(d) / d.length);
+  return { mean: m, t, df, p: 1 - studentTCdf(t, df) };
+}
+
+/** Least-squares line of y on x, with the slope's two-sided interval at `level` from t((1 + level)/2; n - 2). */
+export function olsSlope(x: readonly number[], y: readonly number[], level = 0.99): { slope: number; intercept: number; se: number; lower: number; upper: number } {
+  if (x.length !== y.length) throw new Error(`olsSlope needs equal lengths, got ${x.length} and ${y.length}`);
+  const n = x.length;
+  const mx = mean(x);
+  const my = mean(y);
+  let sxx = 0, sxy = 0;
+  for (let i = 0; i < n; i++) {
+    sxx += (x[i] - mx) ** 2;
+    sxy += (x[i] - mx) * (y[i] - my);
+  }
+  const slope = sxy / sxx;
+  const intercept = my - slope * mx;
+  const sse = y.reduce((s, v, i) => s + (v - intercept - slope * x[i]) ** 2, 0);
+  const se = Math.sqrt(sse / (n - 2) / sxx);
+  const half = studentTQuantile((1 + level) / 2, n - 2) * se;
+  return { slope, intercept, se, lower: slope - half, upper: slope + half };
+}
