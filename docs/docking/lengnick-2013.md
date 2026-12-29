@@ -295,7 +295,7 @@ All of P1–P5 come from the same 100 `main` runs of 1,000 + 6,000 months. P1–
 
 | | |
 |---|---|
-| Statistics, per run | (a) mean unemployed households U over months; (b) maximum U; (c) 95th percentile of monthly relative unsatisfied demand (N7). Also reported: minimum employment, cycle length. |
+| Statistics, per run | (a) mean unemployed households U over months; (b) maximum U; (c) 95th percentile of monthly relative unsatisfied demand (N7). Also reported: minimum employment, cycle length (defined in amendment 2026-12-29, second). |
 | Test | Median-in-band check on the 100 run values, α = 0.05 (TOST). |
 | Bands | (a) 4 to 16 households (paper: about 8, p.117). (b) 30 to 90 (paper: about 43 in 50 years, 0–4.3%, p.111; a longer run reaches further). (c) at most 0.001 (paper: 0.0003; about 3 times). |
 | Seeds, burn-in, length | 100 `main`; 1,000; 6,000 months |
@@ -393,9 +393,9 @@ Also report the count and size of emergency wage cuts per run against fn 24 (A8)
 ### 7.10 Reported only
 
 - ΔP_t: its 1st and 99th percentiles over all months and `main` runs, against about −0.004 and +0.006 (Fig 5, p.112).
-- Fig 7 (p.113): the correlation of output with price index at lags of −8 to +8 quarters, from the monthly series of the 100 `main` runs.
-- Butterfly effect (pp.114–116, Figs 10–12): a 5% cut in one household's demand on one day. Report the mean absolute output difference after 120 years against the benchmark, as in fn 37. Not graded.
-- Money circulation (p.113): households' and firms' money over a month. Not graded.
+- Fig 7 (p.113): the correlation of output with price index at lags of −8 to +8 quarters, from the monthly series of the 100 `main` runs. Definitions: amendment 2026-12-29, second.
+- Butterfly effect (pp.114–116, Figs 10–12): a 5% cut in one household's demand on one day. Report the mean absolute output difference after 120 years against the benchmark, as in fn 37. Not graded. Carried by ticket 102 (amendment 2026-12-29, second).
+- Money circulation (p.113): households' and firms' money over a month. Not graded. Run `circ`: amendment 2026-12-29, second.
 
 ### 7.11 Compute budget
 
@@ -530,3 +530,63 @@ Still open, for the user and ticket 43: whether to ask the author for the Java s
 - §7.6 x_i: x_i = `hash_text("lengnick-2013/p6/<i>/helicopter")` mod 1,000,001 parts per million, a fixed key per run made by the generator, not a draw from the kernel stream `helicopter`. It is still uniform on {0, 10⁻⁶, …, 1} up to a modulo bias below 10⁻¹².
 - §7.6 Δm_i = (issued at tick 21,021 − issued at tick 21,000) / issued at tick 21,000, from the `issued` series; slightly below x_i because of rounding (at most 1,100 nanos in 1.06·10¹⁴).
 - §7.6 Cost: 50 × 2 × 1,600 = 160k months, replacing 50 × (1,000 + 2 × 600) = 110k. §7.11: P6 160k; the total stays about 3.7 million.
+
+**2026-12-29, second (Master, ticket 99, on the economist's triage of ticket 81 and drafts; approved by the user).** Written before any `main` run and before any comparison with ticket 80.
+
+*Two verdicts.* §7.1–§7.8's bands, sign rules and tests stay as written: they are the verdict against the paper. The test below is a second, separate verdict: docking with ticket 80's clean-room reference. Both are reported.
+
+*Distributional test against ticket 80.*
+- Samples: the 100 `main` runs against 100 reference runs (`simulate({start: "ic1", seed: 1…100, burnIn: 1000, months: 6000})`, primary rules). Both use 1,000 + 6,000 months, and both are reduced by the same `stats.ts` code. The two samples are independent, not paired.
+- Statistics, one value per run: P1(a) mean U_end; P1(b) max U_end; P1(c) 95th percentile of monthly relative unsatisfied demand; P2 ρ; P3 ρ; P4 g1 of firm demand; P5 median s_t.
+- For each: a two-sided Mann–Whitney test (normal approximation, tie-corrected) at α = 0.01; Vargha–Delaney A with a 99% CI A ± 2.576·σ̂, σ̂ from the Brunner–Munzel rank variance estimate (unpooled), clipped to [0, 1]; and the Hodges–Lehmann shift with a 99% CI by Moses's method (normal-approximated rank limits), also given relative to the reference median.
+- No multiplicity correction: a rejection counts against docking, and a correction would make passing easier. The chance of a false fail is at most 1 − 0.99⁷ ≈ 6.8%.
+- A statistic is **consistent** if the test does not reject **and** A's 99% CI lies inside [0.29, 0.71] (no large effect). Non-rejection alone is not equivalence.
+- The engine docks with the reference if all seven are consistent. Otherwise the report says "differs on X" and gives the numbers. A difference leads to investigation, never to tuning.
+- Power: with 100 runs a side the test has 80% power at d ≈ 0.50 (Mann–Whitney's efficiency 0.955 against the t test), and A's 99% CI half-width is about 0.105.
+- Reported, not graded: P5 skewness, mean V, idle firm-months, the emergency-cut rate, both price indices, N5 fallbacks.
+
+*§7.1 cycle length (reported only).* From each run's monthly U_end over the 6,000 measured months: subtract the run's mean, then take the periodogram at the frequencies j / 6,000 for j = 5…500 (periods of 12 to 1,200 months). The cycle length is 6,000 / j at the largest power; on a tie, the smaller j. Report the median and the 10th and 90th percentiles (nearest rank) over the 100 `main` runs, beside the same from the 100 reference runs. Not graded.
+
+*§7.10 Fig 7 (reported only).*
+- Output each month is 63 goods × (1,000 − U_end), as in P6 and the reference; the engine has no output metric.
+- The price index is the unweighted month-end mean of firm prices (A7). The sales-weighted index (sales_money / sales_goods) is reported beside it, as for P2.
+- Quarters: measured months 1–3 make quarter 1, and so on, giving 2,000 quarters. Output is summed over the three months; the price index is the mean of the three month-end values.
+- Detrending (our choice; the paper's method could not be checked): logs, then an HP filter with λ = 1,600 for each run on its own. A second version, also fixed now, uses log first differences.
+- Lag: r(k) = Pearson corr(y_t, p_{t+k}) over the 2,000 − |k| overlapping quarters (1,999 − |k| for the differenced version), k = −8…+8. Positive k means the price comes after output. This is the one exception to §6.3's Spearman rule: Fig 7 is a standard Pearson cross-correlogram.
+- Pooling: r(k) for each run, then the median and the 5th and 95th percentiles over the 100 runs for each k.
+
+*§7.10 money circulation (reported only).*
+- One run, label `circ`, seed `circ/0`, start `ic1.json`, primary rules, 1,000 + 120 months (23,520 days) with `every: 1`. Metrics: `money_households` and `money_firms` only (ticket 88; `total` with `over: end`).
+- The runner has no burn-in field, so rows start at day 1 and the first 1,000 months are discarded in the analysis.
+- Size: 1,120 months × 0.077 s ≈ 86 s plus the cost of a row a day: minutes. It may run before the build is finished.
+- Reported: the mean share of money held by households on each day of the month (1–21) over the last 120 months; the last 3 months plotted; the share of months in which households' money on day 20 is below day 1; and a check that households plus firms equal 106,000 units on every day.
+
+*§7.10 butterfly effect.* Carried by ticket 102 (user, 2026-12-29). Its shock, experiment and statistic (fn 37: mean absolute output difference after 120 years) are fixed by a later dated amendment before any butterfly run. Until then it is neither run nor dropped. Fig 12 (population size, p.116) is not run: the design has no population sweep and the paper's claim is qualitative.
+
+*Deviation log*, reported in the results:
+- IC-2 start stock and d_old: 360 / 600 goods in the engine, 324 / 540 in the reference (README against ticket 80's interpretation 4). It fades in the burn-in.
+- Starts: the engine uses one fixed IC-1 or IC-2 draw for every seed (amendment 2026-12-27); the reference draws per seed.
+- The reference's own random generator, and its job search, where an employed household's one visit can land on its own firm (ticket 80, interpretation 14): different draws, the same rules.
+- P8 uses 50 runs a point against the paper's 2,500.
+- P7 is 20 histories × 125 continuations.
+- P6 runs from tick 0 on the helicopter start (amendment 2026-12-29).
+- The A8/S4 swap (amendment 2026-12-28) and the S5 outcome: the paper is not reproduced under its stated rules.
+- The emergency-cut rate is 19–23% of firm-months against fn 24's 1%.
+- P8c's 0.008 limit is our choice.
+- The unweighted price index is pulled down by idle firms, so P2 is reported beside S3.
+- The reference computes x^0.9 in f64; the engine uses §8.2's fixed point.
+- Output is derived from U_end (Fig 7 above).
+
+*Run schedule.* One process at a time, in this order:
+1. `circ` (allowed now, minutes).
+2. `main/0`, then its fingerprint check.
+3. The rest of `main`.
+4. The 100 reference runs.
+5. `ic2`.
+6. `p6`.
+7. `p7h`, then `p7c` (each p7c tick needs that history's E_t).
+8. `p8`.
+9. `sens` S1–S10.
+10. The butterfly run (ticket 102).
+
+Steps 2–10 are the full design, about 3.5 days. The user scheduled them for after the EconLab build is finished (2026-12-29, ticket 101); until then only runs under two hours are made. If the machine is needed meanwhile, pause with `kill -STOP` and resume with `kill -CONT`.

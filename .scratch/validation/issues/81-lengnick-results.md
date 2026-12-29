@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 **Level:** Critical
-**Blocked by:** 101 (99 → 100 → 101; 43, 80, 84–92 and 98 are resolved)
+**Blocked by:** 101, 102 (99 → 100 → 101; 43, 80, 84–92 and 98 are resolved)
 **SRS:** 17.1, 17.3
 **Test seams:** none (the report; tooling is ticket 100, runs ticket 101)
 **Test command:** `npm run check`
