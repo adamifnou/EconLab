@@ -376,6 +376,185 @@ fn a_values_metric_with_ids_true_adds_the_kept_entity_ids_parallel_to_its_values
     assert_eq!(high["ids"], json!([ids[1].clone()]));
 }
 
+/// One firm (entity 0, wage 60, 320 money), two workers (1 and 2, 8 hours, both employed by it,
+/// holding 40 and 240), and a state (3, no money). Over 21-tick months: `employment` pays wages,
+/// `payout` shares the firm's profit above a 10% buffer by money, and `fiscal` taxes half of what
+/// a worker holds above 301 and keeps it (reserve too large to pay back), as the spending.
+fn pay_village() -> Manifest {
+    let text = |name: &str, value: &str| (name.to_string(), Value::String(value.to_string()));
+    let held = |name: &str, value: i64| (name.to_string(), Value::Integer(value).into());
+    let used = |id: &str, parameters: Vec<(String, Value)>| ModuleUse {
+        id: id.to_string(),
+        version: 1,
+        parameters,
+    };
+    let mut manifest = village();
+    manifest.modules = vec![
+        used("fixed_money", vec![text("property", "money")]),
+        used(
+            "employment",
+            vec![
+                text("worker", "worker"),
+                text("firm", "firm"),
+                text("labour", "labour"),
+                text("money", "money"),
+                text("every", "month"),
+            ],
+        ),
+        used(
+            "payout",
+            vec![
+                text("holder", "worker"),
+                text("firm", "firm"),
+                text("money", "money"),
+                text("every", "month"),
+                ("buffer_ppm".to_string(), Value::Integer(100_000)),
+            ],
+        ),
+        used(
+            "fiscal",
+            vec![
+                text("state", "state"),
+                text("money", "money"),
+                text("taxed", "worker"),
+                ("tax".to_string(), Value::Integer(5_000)),
+                ("exempt".to_string(), Value::Integer(301)),
+                text("paid", "firm"),
+                ("reserve".to_string(), Value::Integer(1_000_000)),
+                text("every", "month"),
+                ("effective".to_string(), Value::Integer(22)),
+            ],
+        ),
+    ];
+    manifest.absent = [
+        Category::Information,
+        Category::Demographics,
+        Category::Production,
+        Category::Allocation,
+        Category::Ownership,
+        Category::ExternalSector,
+    ]
+    .to_vec();
+    manifest.calendar.periods = vec![Period {
+        name: "month".to_string(),
+        ticks: 21,
+    }];
+    manifest.entity_types = vec![
+        EntityType {
+            name: "firm".to_string(),
+            version: 1,
+            properties: ["money", "wage", "employees", "vacancies"].map(whole).to_vec(),
+        },
+        EntityType {
+            name: "worker".to_string(),
+            version: 1,
+            properties: vec![
+                whole("money"),
+                whole("hours"),
+                whole("worked"),
+                whole("income"),
+                property("employer", ValueType::Reference, true),
+                Property {
+                    default: Value::Boolean(false).into(),
+                    ..property("jobless", ValueType::Boolean, false)
+                },
+            ],
+        },
+        EntityType {
+            name: "state".to_string(),
+            version: 1,
+            properties: vec![whole("money")],
+        },
+    ];
+    let group = |entity_type: &str, values| EntityGroup {
+        entity_type: entity_type.to_string(),
+        count: 1,
+        values,
+        stocks: vec![],
+    };
+    let worker = |money| {
+        group(
+            "worker",
+            vec![
+                held("hours", 8),
+                held("money", money),
+                (
+                    "employer".to_string(),
+                    Value::Reference(serde_json::from_value(json!(0)).unwrap()).into(),
+                ),
+            ],
+        )
+    };
+    manifest.initial = vec![
+        group("firm", vec![held("money", 320), held("wage", 60)]),
+        worker(40),
+        worker(240),
+        group("state", vec![]),
+    ];
+    manifest
+}
+
+#[test]
+fn an_increases_metric_gives_each_kept_workers_gross_pay_in_the_window_since_its_last_row() {
+    let manifest = pay_village();
+    let rows = |metric: Json| {
+        let study = json!({"manifest": "unused", "days": 42, "every": 21, "seeds": [1],
+            "baseline": "base", "scenarios": [{"name": "base", "overrides": []}],
+            "sweeps": [], "metrics": [metric]});
+        let modules = catalogue();
+        let experiment =
+            Experiment::from_text(&study.to_string(), &manifest.to_text(), &modules).expect("valid");
+        let result: Json =
+            serde_json::from_str(&run(&experiment, &modules).expect("runs")).unwrap();
+        let mut rows: Vec<Json> = result["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["metric"] == "m")
+            .cloned()
+            .collect();
+        rows.sort_by_key(|r| r["tick"].as_u64().unwrap());
+        rows
+    };
+    // Sanity, by hand. Month 1: wages of 60 each leave 100 and 300 and the firm 200; its buffer
+    // is 12 (10% of 120), so it pays 188 out, 47 and 141 (shares 100:300): 147 and 441. Month 2:
+    // the firm's 12 pays 6 each (below), so 153 and 447; the tax, effective from tick 22, then takes
+    // half of what worker 2 holds above 301.
+    let money = json!({"name": "m", "values": {"entity_type": "worker", "property": "money"}});
+    let held = rows(money);
+    assert_eq!(held[0]["value"], json!([147, 441]));
+    assert_eq!(held[1]["value"][0], 153);
+    // Worker 2 was taxed (by 70 or 73, by whether the tax comes before or after that day's pay).
+    assert!(held[1]["value"][1].as_i64().unwrap() < 447, "taxed: {}", held[1]["value"]);
+
+    let increases = |filter: Json| {
+        let mut metric = json!({"name": "m", "increases":
+            {"entity_type": "worker", "property": "money"}});
+        if !filter.is_null() {
+            metric["where"] = filter;
+        }
+        rows(metric)
+    };
+    let all = increases(Json::Null);
+    assert_eq!(all.len(), 2);
+    // Month 1 gross: wage 60 + payout 47, and wage 60 + payout 141.
+    // Month 2 only: the firm holds 12 against a bill of 120, so each worker gets 60 x 12 / 120 =
+    // 6 and nothing is left to pay out. The window has reset (not 113 and 207), and the tax
+    // that cut worker 2 in month 2 is not taken off: spending does not reduce it.
+    assert_eq!(all[0]["value"], json!([107, 201]));
+    assert_eq!(all[1]["value"], json!([6, 6]));
+    // Always with the ids, one per value, two different workers.
+    let ids = all[0]["ids"].as_array().expect("ids").clone();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
+    assert_eq!(all[1]["ids"], all[0]["ids"]);
+
+    // A `where` keeps the workers holding at least 200 at the row's tick: worker 2 only (441, then taxed but over 200).
+    let rich = increases(json!({"property": "money", "at_least": 200}));
+    assert_eq!(rich[0]["value"], json!([201]));
+    assert_eq!(rich[0]["ids"], json!([ids[1].clone()]));
+}
+
 /// A module that only provides an interface, so `adjusting_prices` finds the demand and money it
 /// needs (the stand-ins of `search.rs`).
 fn stub(id: &str, category: Category, interface: &str, version: u32) -> Module {
