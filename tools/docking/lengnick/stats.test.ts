@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman, mannWhitney, twoSidedNormalP, hodgesLehmann, varghaDelaney, studentTCdf, studentTQuantile, welchT, pairedT, olsSlope, clopperPearson } from "./stats.ts";
+import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman, mannWhitney, twoSidedNormalP, hodgesLehmann, varghaDelaney, studentTCdf, studentTQuantile, welchT, pairedT, olsSlope, clopperPearson, cycleLength } from "./stats.ts";
 
 // Hand-worked: [1, 2, 3, 10] has n = 4, mean = 16 / 4 = 4, deviations -3, -2, -1, 6.
 //   m2 = (9 + 4 + 1 + 36) / 4 = 50 / 4 = 12.5
@@ -394,5 +394,39 @@ describe("clopperPearson (exact two-sided interval)", () => {
   it("refuses k outside 0..n", () => {
     expect(() => clopperPearson(-1, 10)).toThrow(/k/);
     expect(() => clopperPearson(11, 10)).toThrow(/k/);
+  });
+});
+
+// Cycle length (protocol amendment 2026-12-29, section 7.1): period T / j* where j* maximises the periodogram
+// I(j) = |sum_t (x_t - mean) e^(-2 pi i j t / T)|^2 over j = jMin..jMax. A cosine with a whole number j of cycles
+// in the T observations puts all its power at j (I(j) = (amplitude T / 2)^2) and none elsewhere.
+describe("cycleLength", () => {
+  const wave = (T: number, parts: [number, number][], level = 0, phase = 0) =>
+    Array.from({ length: T }, (_, t) => level + parts.reduce((s, [a, j]) => s + a * Math.cos((2 * Math.PI * j * t) / T + phase), 0));
+
+  it("a pure cosine of period 100 over T = 6,000 (j = 60) has length 100", () => {
+    expect(cycleLength(wave(6000, [[1, 60]], 0, 0.7))).toBeCloseTo(100, 9); // 6000 / 60
+  });
+
+  it("with two cosines the larger amplitude wins: T = 240, j = 10 (period 24) against j = 24 (period 10)", () => {
+    expect(cycleLength(wave(240, [[1, 10], [0.5, 24]]), 1, 120)).toBeCloseTo(24, 9); // I(10) = 120^2, I(24) = 60^2
+    expect(cycleLength(wave(240, [[0.5, 10], [1, 24]]), 1, 120)).toBeCloseTo(10, 9);
+  });
+
+  it("an exact tie takes the smaller j, the longer period: equal amplitudes at j = 10 and j = 20 give 240 / 10 = 24", () => {
+    // The two powers agree to rounding error, so the test holds an implementation to treating them as equal.
+    expect(cycleLength(wave(240, [[1, 10], [1, 20]]), 1, 120)).toBeCloseTo(24, 9);
+  });
+
+  it("removes the mean first: 100 + cos at j = 12 over T = 240 searched from j = 0 gives 20, not the constant", () => {
+    // Without mean removal I(0) = (100 * 240)^2 would win. With it I(0) = 0 and I(12) = 120^2.
+    expect(cycleLength(wave(240, [[1, 12]], 100), 0, 120)).toBeCloseTo(20, 9);
+  });
+
+  it("looks only at jMin..jMax: the defaults are 5 and 500", () => {
+    // Over T = 6,000 a cosine at j = 3 (amplitude 2) is below the default jMin = 5 and one at j = 600 is above jMax = 500.
+    expect(cycleLength(wave(6000, [[2, 3], [1, 60]]))).toBeCloseTo(100, 9);
+    expect(cycleLength(wave(6000, [[2, 600], [1, 60]]))).toBeCloseTo(100, 9);
+    expect(cycleLength(wave(6000, [[2, 3], [1, 60]]), 1, 500)).toBeCloseTo(2000, 9); // allowed: 6000 / 3
   });
 });
