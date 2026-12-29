@@ -138,6 +138,23 @@ export function ic1() {
   return manifest("lengnick 2013 ic1", firms, households, linkGroups(draw));
 }
 
+/** IC-1 with an authority that issues money (ticket 84): same twelve months, since the issued amount is 0. */
+export function ic1Helicopter() {
+  const base = ic1();
+  return {
+    ...base,
+    name: "lengnick 2013 ic1 helicopter",
+    modules: base.modules.map((m) =>
+      m.id === "fixed_money"
+        ? mod("issued_money", [["property", str("money")], ["issuer", str("authority")], ["holder", str("household,firm")], ["amount", int(0)], ["every", month], ["at", start], ["scale_ppm", "Null"], ["once", "Null"]])
+        : m,
+    ),
+    absent: ABSENT.filter((a) => a !== "Institutions"),
+    entity_types: [...base.entity_types, { name: "authority", version: 1, properties: [whole("issued"), whole("destroyed")] }],
+    initial: [...base.initial, { entity_type: "authority", count: 1, values: [], stocks: [] }],
+  };
+}
+
 /**
  * The fixed draw of IC-1 and IC-2: splitmix64 seeded by the FNV-1a hash of the text, integers only. Not the
  * kernel's `init` stream (a manifest cannot draw one value from another), so every seed of the label shares it.
@@ -302,6 +319,7 @@ export function experiments() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = fileURLToPath(new URL("../../../docs/docking/lengnick-2013/", import.meta.url));
   writeFileSync(`${dir}ic1.json`, JSON.stringify(ic1(), null, 2) + "\n");
+  writeFileSync(`${dir}ic1-helicopter.json`, JSON.stringify(ic1Helicopter(), null, 2) + "\n");
   writeFileSync(`${dir}ic2.json`, JSON.stringify(ic2(), null, 2) + "\n");
   mkdirSync(`${dir}experiments`, { recursive: true });
   for (const [label, file] of Object.entries(experiments())) {
