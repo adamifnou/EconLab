@@ -1,8 +1,8 @@
 //! Pure pattern measures (SRS 16.4, 17.3); worked examples in docs/patterns/pre-registration.md.
 
 use econlab_experiment::{
-    PatternRoles, band_log_ratios, baxter_king, change_share, lag1_autocorrelation, population_sd,
-    price_dispersion, seed_measures, share_below_mean, top_share,
+    PatternRoles, Summary, band_log_ratios, baxter_king, change_share, lag1_autocorrelation,
+    pattern_report, population_sd, price_dispersion, seed_measures, share_below_mean, top_share,
 };
 use serde_json::{Value, json};
 
@@ -177,15 +177,14 @@ fn row(seed: u64, tick: u64, metric: &str, value: Value, ids: Option<Value>) -> 
 /// Seed 1 is the one under test. Its rows at ticks 5 and 10 are burn-in (after_tick is 10) and
 /// seed 2 holds different values everywhere; neither may reach the measures.
 fn rows() -> Vec<Value> {
-    let mut rows = vec![];
     // Prices: three ids; at tick 30 the ids come in a different order.
-    rows.push(row(
+    let mut rows = vec![row(
         1,
         20,
         "price",
         json!([100, 100, 100]),
         Some(json!([1, 2, 3])),
-    ));
+    )];
     rows.push(row(
         1,
         30,
@@ -312,4 +311,93 @@ fn seed_measures_name_a_metric_with_no_rows_after_burn_in() {
     assert!(err.contains("early"), "{err}");
     // A seed with no rows at all.
     assert!(seed_measures(&rows(), 3, &roles()).is_err());
+}
+
+/// One seed of a tiny run: two price rows (the second is `p2`), three months of output and
+/// employment (too short for any band, and Baxter-King with k = 1 leaves one value), one year of
+/// wealth and income (Gini gap 0.25 - 0 = 0.25) and one size row (share below the mean 0.75).
+fn seed_rows(seed: u64, p2: [i64; 2]) -> Vec<Value> {
+    let ids = || Some(json!([1, 2]));
+    let mut rows = vec![
+        row(seed, 1, "price", json!([100, 100]), ids()),
+        row(seed, 2, "price", json!(p2), ids()),
+        row(seed, 2, "wealth", json!([1, 3]), ids()),
+        row(seed, 2, "inc", json!([2, 2]), ids()),
+        row(seed, 2, "size", json!([1, 1, 2, 8]), None),
+    ];
+    for (tick, out, emp) in [(1, 3, 10), (2, 5, 12), (3, 4, 9)] {
+        rows.push(row(seed, tick, "out", json!(out), None));
+        rows.push(row(seed, tick, "emp", json!(emp), None));
+    }
+    rows
+}
+
+fn run_output(seeds: &[u64]) -> Value {
+    let mut rows = seed_rows(1, [100, 100]);
+    rows.extend(seed_rows(2, [100, 150]));
+    rows.extend(seed_rows(3, [100, 300]));
+    json!({"metadata": {"seeds": seeds}, "rows": rows})
+}
+
+fn bounds(entry: &Value) -> (f64, f64) {
+    let ci = entry["ci95"].as_array().expect("ci95 is [lo, hi]");
+    (ci[0].as_f64().unwrap(), ci[1].as_f64().unwrap())
+}
+
+#[test]
+fn pattern_report_summarises_each_measure_over_seeds_and_gives_a_verdict_per_pattern() {
+    let mut roles = roles();
+    roles.after_tick = 0;
+    let report = pattern_report(&run_output(&[1, 2, 3]), &roles).expect("report");
+    // Shape: {"seeds": n, "measures": {name: {"n", "mean", "ci95": [lo, hi]}},
+    //         "patterns": {name: verdict}, "spell_length": x}; ci95 and mean are null when absent.
+    assert_eq!(report["seeds"], 3);
+    let m = &report["measures"];
+
+    // Price CV per seed: prices [100, p] have CV |p - 100| / (p + 100), averaged with the
+    // first row's 0: seed 1 gives 0, seed 2 (0 + 50/250) / 2 = 0.1, seed 3 (0 + 200/400) / 2
+    // = 0.25. Their mean is 0.35 / 3 and the interval is the t-interval of Summary.
+    assert_eq!(m["price_cv"]["n"], 3);
+    assert!((m["price_cv"]["mean"].as_f64().unwrap() - 0.35 / 3.0).abs() < 1e-9);
+    let (lo, hi) = Summary::of(&[0.0, 0.1, 0.25]).unwrap().ci95.unwrap();
+    let (got_lo, got_hi) = bounds(&m["price_cv"]);
+    assert!((got_lo - lo).abs() < 1e-9 && (got_hi - hi).abs() < 1e-9);
+
+    // Change share per seed: 0 of 2, 1 of 2, 1 of 2 transitions: 0, 0.5, 0.5, mean 1/3,
+    // so the mean spell length is 1 / (1/3) = 3.
+    assert!((m["price_change_share"]["mean"].as_f64().unwrap() - 1.0 / 3.0).abs() < 1e-9);
+    assert!((report["spell_length"].as_f64().unwrap() - 3.0).abs() < 1e-9);
+
+    // The same in every seed: gap 0.25 (so the interval is [0.25, 0.25]), share below mean 0.75.
+    assert!((m["gini_gap"]["mean"].as_f64().unwrap() - 0.25).abs() < 1e-9);
+    let (lo, hi) = bounds(&m["gini_gap"]);
+    assert!((lo - 0.25).abs() < 1e-9 && (hi - 0.25).abs() < 1e-9);
+    assert!((m["size_share_below_mean"]["mean"].as_f64().unwrap() - 0.75).abs() < 1e-9);
+
+    // Three months are too few for any band: the four band measures have no seed values.
+    for name in [
+        "output_cycle_vs_low",
+        "output_cycle_vs_high",
+        "employment_cycle_vs_low",
+        "employment_cycle_vs_high",
+    ] {
+        assert_eq!(m[name]["n"], 0, "{name}");
+        assert!(m[name]["ci95"].is_null(), "{name}");
+    }
+
+    // Verdicts: the CV interval reaches below 0.01, the change-share interval reaches below 0,
+    // the bands are unmeasurable, and the gap and the below-mean share are clear of 0 and 0.5.
+    let p = &report["patterns"];
+    assert_eq!(p["prices_dispersion"], "not observed");
+    assert_eq!(p["prices_steps"], "not observed");
+    assert_eq!(p["cycles"], "not measurable");
+    assert_eq!(p["inequality"], "observed");
+    assert_eq!(p["firm_sizes"], "observed");
+}
+
+#[test]
+fn pattern_report_fails_when_a_listed_seed_has_no_rows() {
+    let mut roles = roles();
+    roles.after_tick = 0;
+    assert!(pattern_report(&run_output(&[1, 2, 3, 4]), &roles).is_err());
 }
