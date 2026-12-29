@@ -324,6 +324,9 @@ pub struct Metric {
     /// order. Takes a `where`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub values: Option<DistributionSpec>,
+    /// On a `values` metric, adds `ids` to the row: the kept entity ids, parallel to `value`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ids: bool,
     /// Reports the summed stock of the resource across all living entities of the type at the row's tick. Takes no `where`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockSpec>,

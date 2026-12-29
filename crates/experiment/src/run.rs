@@ -278,6 +278,7 @@ pub(crate) fn observe(
         }
         for (metric, held) in experiment.metrics.iter().zip(&mut window) {
             let world = model.world();
+            let mut ids = None;
             let values = match metric.kind() {
                 Some(Kind::Count(entity_type)) => {
                     let kept = kept(world, entity_type, metric.filter.as_ref());
@@ -290,6 +291,12 @@ pub(crate) fn observe(
                 Some(Kind::Values(spec)) => {
                     let kept = kept(world, &spec.entity_type, metric.filter.as_ref());
                     let values = whole_numbers(world, &kept, &spec.property);
+                    if metric.ids {
+                        let integer = |&&id: &&EntityId| {
+                            matches!(world.property(id, &spec.property), Ok(Value::Integer(_)))
+                        };
+                        ids = Some(kept.iter().filter(integer).copied().collect::<Vec<_>>());
+                    }
                     vec![(metric.name.clone(), json!(values))]
                 }
                 Some(Kind::Stock(spec)) => {
@@ -313,10 +320,14 @@ pub(crate) fn observe(
                 None => vec![],
             };
             for (name, value) in values {
-                rows.push(json!({
+                let mut row = json!({
                     "scenario": scenario, "seed": seed, "tick": tick,
                     "metric": name, "value": value,
-                }));
+                });
+                if let Some(ids) = &ids {
+                    row["ids"] = json!(ids);
+                }
+                rows.push(row);
             }
         }
     }

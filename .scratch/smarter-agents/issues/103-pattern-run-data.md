@@ -26,6 +26,14 @@ Split from ticket 42 on the user's decision (2026-12-29). The measures in `docs/
 
 ## Progress
 
+Design (Master, 2026-12-29), chosen so files that use none of it stay byte-identical:
+- `"ids": true` on a metric adds `"ids"` to its rows (values, and the new `increases` kind).
+- A new metric kind `increases: {entity_type, property}` takes a `where` and reports, per kept entity at the row's tick, the sum of positive writes over the window.
+- A metric's own `every` must be a positive multiple of the experiment's.
+- An event record gains `"status": [[entity, status], ...]` only when the event changed a status, so trade and cap records are unchanged.
+
+- [x] Values rows carry ids with `"ids": true`.
+
 ## Comments
 
 **Master, 2026-12-29:** In `business`, `close` begins with the business as subject (`business.rs:412`). `found` begins with the founder as subject (`business.rs:334`), so the new bakery may appear only among the event's changes. Check this.
