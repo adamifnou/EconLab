@@ -762,3 +762,44 @@ describe("compare.ts command line", () => {
     expect(bad.stderr).toMatch(/usage/i);
   });
 });
+
+describe("one run per reduction, and whole documents only (review R3)", () => {
+  type R = { metric: string; scenario: string; seed: number; tick: number; value: unknown };
+  const fixtureRows = whole.rows as R[];
+  /** The fixture's rows with those after month 2 moved to another seed or scenario. */
+  const tail = (change: Partial<R>) => fixtureRows.map((r) => (r.tick > 42 ? { ...r, ...change } : r));
+  async function* stream(rows: R[]) { yield* rows; }
+  const drain = async (x: Promise<unknown> | AsyncIterable<unknown>) => {
+    if (Symbol.asyncIterator in (x as object)) for await (const _ of x as AsyncIterable<unknown>) void _;
+    else await x;
+  };
+  const P7H = { burnIn: 3, months: 20, skip: 4 };
+  const reducers: [string, (rows: R[]) => Promise<unknown> | AsyncIterable<unknown>, boolean][] = [
+    ["engineMonths", (r) => engineMonths(stream(r)), true],
+    ["reduceP7h", (r) => reduceP7h(stream(r), P7H), true],
+    ["reduceCirc", (r) => reduceCirc(stream(r), { days: 21, burnInMonths: 1, total: 1, lastMonths: 1, lateDay: 20, earlyDay: 1 }), true],
+    ["reduceP6", (r) => reduceP6(stream(r), { shockTick: 105, last: 3 }), false],
+  ];
+
+  test.each(reducers)("%s rejects rows from a second seed", async (_name, run) => {
+    await expect(drain(run(tail({ seed: 99 })))).rejects.toThrow(/seed/i);
+  });
+
+  test.each(reducers.filter(([, , single]) => single))("%s rejects rows from a second scenario", async (_name, run) => {
+    await expect(drain(run(tail({ scenario: "other" })))).rejects.toThrow(/scenario/i);
+  });
+
+  test("reduceP6 rejects a scenario other than base and drop", async () => {
+    const rows = fixtureRows.map((r) => ({ ...r, scenario: "other" }));
+    await expect(reduceP6(stream(rows), { shockTick: 105, last: 3 })).rejects.toThrow(/scenario/i);
+  });
+
+  test("readRows throws when the stream ends inside the document, mid-row or right after a complete row", async () => {
+    const text = gunzipSync(readFileSync(FIXTURE)).toString();
+    const rowsAt = text.indexOf('"rows":[') + '"rows":['.length;
+    const afterFirstRow = text.indexOf("},", rowsAt) + 1; // a complete row, before its comma
+    for (const end of [afterFirstRow, rowsAt + 1_000, text.length - 1]) {
+      await expect(collect(readRows(Readable.from([Buffer.from(text.slice(0, end))])))).rejects.toThrow(/truncated|unexpected end|incomplete/i);
+    }
+  });
+});
