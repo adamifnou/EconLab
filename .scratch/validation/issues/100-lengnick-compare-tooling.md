@@ -40,4 +40,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - C3: `referenceMonths` feeds reference records to the same reducer; burn-in rule checked (reference burnIn k − 1, reduced with 1).
 - C4a: `reduceP6` (ΔP, ΔY over the last 60 months, Δm from `issued`); shared `groupTicks`.
 - C4b: `reduceP7h` (recession and boom cut ticks by nearest-rank p10/p90 after month 60).
+- C4c: `reduceP7c` (D_j over continuation months 1–36 and their mean).
 ## Comments

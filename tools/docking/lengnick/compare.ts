@@ -279,3 +279,17 @@ export async function reduceP7h(
   const p90 = percentile(employment, 90);
   return { recessionTick: first((e) => e <= p10), boomTick: first((e) => e >= p90) };
 }
+
+/** P7 response: per seed, the drop run's mean output over its first `months` months against the base run's, minus the base, and the mean over seeds. */
+export async function reduceP7c(rows: AsyncIterable<unknown>, { months = 36 } = {}): Promise<{ D: number[]; meanD: number }> {
+  const base = new Map<number, number[]>(); // seed -> first `months` base outputs, in order of first appearance
+  const drop = new Map<number, number[]>();
+  for await (const { scenario, seed, values } of groupTicks(rows)) {
+    const runs = scenario === "base" ? base : drop;
+    const y = runs.get(seed) ?? [];
+    runs.set(seed, y);
+    if (y.length < months) y.push(63 * (1000 - (values.get("unemployed_end") as number)));
+  }
+  const D = [...base].map(([seed, b]) => mean(drop.get(seed)!) / mean(b) - 1);
+  return { D, meanD: mean(D) };
+}
