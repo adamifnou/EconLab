@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { experiments, hashText } from "./generate.ts";
+import { experiments, hashText, p7c } from "./generate.ts";
 
 // Ticket 84, criteria 4 and 5: p6 is 50 files, `experiments()["p6/<i>"]`, one per run i.
 describe("p6", () => {
@@ -38,5 +38,40 @@ describe("p6", () => {
       ...p7h.metrics,
       { name: "issued", total: { entity_type: "authority", property: "issued", over: "end" } },
     ]);
+  });
+});
+
+// p7c: one file per cut tick, 125 seeds, base against a 5% drop on the day after that tick.
+describe("p7c", () => {
+  const tick = 21 * 1_061;
+  const file = p7c(tick) as any;
+  const p7h = (experiments() as Record<string, any>)["p7h"];
+
+  it("runs 125 seeds of base and the drop on the helicopter variant", () => {
+    expect(file.manifest).toBe("../ic1-helicopter.json");
+    expect(file.days).toBe(60 * 21);
+    expect(file.every).toBe(21);
+    expect(file.baseline).toBe("base");
+    expect(file.seeds).toEqual(Array.from({ length: 125 }, (_, j) => `@@${hashText(`lengnick-2013/p7c/${j}`)}@@`));
+    expect(file.scenarios).toEqual([
+      { name: "base", overrides: [] },
+      {
+        name: "drop",
+        overrides: [
+          { module: "issued_money", parameter: "scale_ppm", value: { Integer: 50_000 } },
+          { module: "issued_money", parameter: "once", value: { Integer: 22_282 } },
+        ],
+      },
+    ]);
+    expect(file.metrics).toEqual([
+      ...p7h.metrics,
+      { name: "issued", total: { entity_type: "authority", property: "issued", over: "end" } },
+    ]);
+  });
+
+  it("refuses a tick that is not a positive multiple of 21 and is not one of experiments()", () => {
+    expect(() => p7c(20)).toThrow();
+    expect(() => p7c(0)).toThrow();
+    expect(Object.keys(experiments()).some((k) => k.startsWith("p7c"))).toBe(false);
   });
 });

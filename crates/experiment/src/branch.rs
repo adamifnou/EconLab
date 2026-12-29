@@ -44,7 +44,7 @@ pub fn run_branches(
                     "module": c.module, "parameter": c.parameter, "from": c.from, "to": c.to,
                 })).collect::<Vec<_>>()));
             }
-            let (rows, records) = observe(experiment, model, scenario, seed)?;
+            let (rows, records) = observe(experiment, model, scenario, seed, None)?;
             runs.push(rows);
             events.extend(records);
         }

@@ -281,9 +281,18 @@ function experiment(label: string, initial: string, runs: number, months: number
   return { manifest: `${"../".repeat(label.split("/").length)}${initial}`, days: months * 21, every: 21, seeds, baseline: scenarios[0].name, scenarios, sweeps, metrics: [...metrics(), ...extra], events: [] };
 }
 
+const issued = { name: "issued", total: { entity_type: "authority", property: "issued", over: "end" } };
+const drop = (ppm: number, once: number) => ({ name: "drop", overrides: [override("issued_money", "scale_ppm", int(ppm)), override("issued_money", "once", int(once))] });
+
+/** p7c: base against a 5% drop on the day after `tick`, 125 seeds from a checkpoint cut at `tick`. Written at run time (ticket 81), so not in experiments(). */
+export function p7c(tick: number) {
+  if (!Number.isInteger(tick) || tick <= 0 || tick % 21 !== 0) throw new Error(`p7c tick ${tick} must be a positive multiple of 21`);
+  return experiment("p7c", "ic1-helicopter.json", 125, 60, [{ name: "base", overrides: [] }, drop(50_000, tick + 1)], [], [...cutAndMoneyMetrics(), issued]);
+}
+
 /**
  * The experiment files that can be built from overrides of ic1 and ic2, and p6's 50 files on the helicopter
- * variant. Missing, for want of an engine feature: p7c (a proportional helicopter drop, ticket 98).
+ * variant. The p7c files are written at run time (ticket 81) via p7c(tick).
  */
 export function experiments() {
   const base = [{ name: "base", overrides: [] }];
@@ -297,9 +306,8 @@ export function experiments() {
   // p6 (ticket 84): run i is one seed, base and a one-off drop of x_i ppm of money on the first day of month 1001.
   const p6 = Array.from({ length: 50 }, (_, i) => {
     const x = Number(hashText(`lengnick-2013/p6/${i}/helicopter`) % 1_000_001n);
-    const drop = { name: "drop", overrides: [override("issued_money", "scale_ppm", int(x)), override("issued_money", "once", int(21_001))] };
-    const issued = { name: "issued", total: { entity_type: "authority", property: "issued", over: "end" } };
-    return [`p6/${i}`, experiment(`p6/${i}`, "ic1-helicopter.json", 1, 1_600, [...base, drop], [], [...cutAndMoneyMetrics(), issued], [`p6/${i}`])] as const;
+    const dropped = drop(x, 21_001);
+    return [`p6/${i}`, experiment(`p6/${i}`, "ic1-helicopter.json", 1, 1_600, [...base, dropped], [], [...cutAndMoneyMetrics(), issued], [`p6/${i}`])] as const;
   });
   return Object.fromEntries([
     ...p6,
@@ -329,14 +337,25 @@ export function experiments() {
   ]);
 }
 
+// Seeds are 64-bit, beyond a JS number: written as marked text, then as bare digits.
+const fileText = (file: unknown) => JSON.stringify(file, null, 2).replace(/"@@(\d+)@@"/g, "$1") + "\n";
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const dir = fileURLToPath(new URL("../../../docs/docking/lengnick-2013/", import.meta.url));
-  writeFileSync(`${dir}ic1.json`, JSON.stringify(ic1(), null, 2) + "\n");
-  writeFileSync(`${dir}ic1-helicopter.json`, JSON.stringify(ic1Helicopter(), null, 2) + "\n");
-  writeFileSync(`${dir}ic2.json`, JSON.stringify(ic2(), null, 2) + "\n");
-  mkdirSync(`${dir}experiments/p6`, { recursive: true });
-  for (const [label, file] of Object.entries(experiments())) {
-    // Seeds are 64-bit, beyond a JS number: written as marked text, then as bare digits.
-    writeFileSync(`${dir}experiments/${label}.json`, JSON.stringify(file, null, 2).replace(/"@@(\d+)@@"/g, "$1") + "\n");
+  const [mode, tick] = process.argv.slice(2);
+  if (mode === "p7c") {
+    // Run time (ticket 81): the file for one cut tick goes to stdout, nothing is written.
+    try {
+      process.stdout.write(fileText(p7c(Number(tick))));
+    } catch (error) {
+      console.error((error as Error).message);
+      process.exit(1);
+    }
+  } else {
+    const dir = fileURLToPath(new URL("../../../docs/docking/lengnick-2013/", import.meta.url));
+    writeFileSync(`${dir}ic1.json`, JSON.stringify(ic1(), null, 2) + "\n");
+    writeFileSync(`${dir}ic1-helicopter.json`, JSON.stringify(ic1Helicopter(), null, 2) + "\n");
+    writeFileSync(`${dir}ic2.json`, JSON.stringify(ic2(), null, 2) + "\n");
+    mkdirSync(`${dir}experiments/p6`, { recursive: true });
+    for (const [label, file] of Object.entries(experiments())) writeFileSync(`${dir}experiments/${label}.json`, fileText(file));
   }
 }

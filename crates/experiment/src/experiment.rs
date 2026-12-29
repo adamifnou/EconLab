@@ -671,7 +671,7 @@ impl Experiment {
     }
 
     /// `manifest` with the scenario's overrides applied.
-    pub(crate) fn apply_overrides(
+    pub fn apply_overrides(
         &self,
         scenario: &str,
         mut manifest: Manifest,
@@ -727,6 +727,14 @@ impl Experiment {
 
     pub fn seeds(&self) -> &[u64] {
         &self.seeds
+    }
+
+    /// The baseline scenario under the one seed, which need not be among the file's seeds.
+    pub(crate) fn baseline_under(&self, seed: u64) -> Experiment {
+        let mut one = self.clone();
+        one.seeds = vec![seed];
+        one.scenarios.retain(|s| s.name == self.baseline);
+        one
     }
 }
 
