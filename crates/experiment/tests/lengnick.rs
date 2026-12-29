@@ -572,25 +572,27 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
 /// Protocol 6.2: label, number of seeds, and the initial condition's manifest. Seeds per 6.2 are
 /// `hash_text("lengnick-2013/<label>/<i>")`; run counts are 6.2's table and 7.9 (sens: 20 each).
 /// `p8` has 50 runs per grid point.
+/// Every label but p7h is one file per seed, `<label>/<i>.json` (ticket 100); this table names `<label>/0` and its
+/// count, and the test checks that all `<count>` files exist. p7h stays one file of 20 seeds.
 /// `p6` is 50 files `p6/<i>` on the helicopter variant (ticket 84); only `p6/0` is in this table,
 /// the other 49 are checked by `every_p6_file_...` below. p7c (ticket 98) is built at run time, not stored:
 /// `p7c_file_...` below checks it.
 const LABELS: [(&str, usize, &str); 15] = [
-    ("main", 100, "ic1.json"),
-    ("ic2", 20, "ic2.json"),
+    ("main/0", 100, "ic1.json"),
+    ("ic2/0", 20, "ic2.json"),
     ("p6/0", 1, "ic1-helicopter.json"),
     ("p7h", 20, "ic1-helicopter.json"), // 6.2: p7h starts from the helicopter variant
-    ("p8", 50, "ic1.json"),
-    ("sens-S1", 20, "ic1.json"),
-    ("sens-S2", 20, "ic2.json"), // 7.9: S2 (A6) is IC-2
-    ("sens-S3", 20, "ic1.json"),
-    ("sens-S4", 20, "ic1.json"),
-    ("sens-S5", 20, "ic1.json"),
-    ("sens-S6", 20, "ic1.json"),
-    ("sens-S7", 20, "ic1.json"),
-    ("sens-S8", 20, "ic1.json"),
-    ("sens-S9", 20, "ic1.json"),
-    ("sens-S10", 20, "ic1.json"),
+    ("p8/0", 50, "ic1.json"),
+    ("sens-S1/0", 20, "ic1.json"),
+    ("sens-S2/0", 20, "ic2.json"), // 7.9: S2 (A6) is IC-2
+    ("sens-S3/0", 20, "ic1.json"),
+    ("sens-S4/0", 20, "ic1.json"),
+    ("sens-S5/0", 20, "ic1.json"),
+    ("sens-S6/0", 20, "ic1.json"),
+    ("sens-S7/0", 20, "ic1.json"),
+    ("sens-S8/0", 20, "ic1.json"),
+    ("sens-S9/0", 20, "ic1.json"),
+    ("sens-S10/0", 20, "ic1.json"),
 ];
 
 /// Ticket 67's series, as the names the experiment files give their metrics (this test fixes the
@@ -618,6 +620,14 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
     );
     let catalogue = catalogue();
     for (label, runs, initial) in LABELS {
+        let base = label.split('/').next().unwrap();
+        // One file per seed (ticket 100): every `<base>/<i>.json` exists, for the table's count.
+        if label.contains('/') && base != "p6" {
+            for i in 0..runs {
+                let path = format!("{dir}/experiments/{base}/{i}.json");
+                assert!(std::path::Path::new(&path).exists(), "missing {path}");
+            }
+        }
         let text = std::fs::read_to_string(format!("{dir}/experiments/{label}.json"))
             .unwrap_or_else(|e| panic!("experiments/{label}.json: {e}"));
         let mut file: Json = serde_json::from_str(&text).expect("JSON");
@@ -673,7 +683,7 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         let int = |n: i64| json!({"Integer": n});
         let yes = || json!({"Boolean": true});
         // (module, parameter, value; None: any value) the label's variation must set.
-        let pins: Vec<(&str, &str, Option<Json>)> = match label {
+        let pins: Vec<(&str, &str, Option<Json>)> = match (if label == "p6/0" { label } else { base }) {
             // P6 (ticket 84): the drop scales every balance by x_i at tick 21,001, the first day
             // of month 1,001 (21,001 mod 21 = 1).
             "p6/0" => vec![
@@ -736,13 +746,13 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         }
         // 7.8: 17 distinct configurations with the shared baseline once. S2 is IC-2 (the manifest
         // above) and S3 reads the series, so neither has an override.
-        if label == "p8" {
+        if base == "p8" {
             assert_eq!(whole.scenarios().len(), 17, "p8 configurations");
         }
 
         // A run of two months through the public API, one seed.
         // S3 (A7) needs V and U both at month end: only sens-S3 records `vacancies_end`.
-        let extra: &[&str] = if label == "sens-S3" {
+        let extra: &[&str] = if base == "sens-S3" {
             &["vacancies_end"]
         } else {
             &[]
@@ -842,7 +852,7 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
                 .contains(&json!(["cut_size", {"String": "wage_cut_ppm"}])),
             "{label}: employment does not set cut_size = wage_cut_ppm"
         );
-        if label == "sens-S3" {
+        if base == "sens-S3" {
             let metric = file["metrics"]
                 .as_array()
                 .expect("metrics")

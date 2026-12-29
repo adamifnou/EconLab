@@ -5,7 +5,7 @@ import { checkFingerprint, experimentFor, hashRows, parseFingerprints } from "./
 // Ticket 43, Decision 9: `main/0` is fingerprinted at 120 months (npm run check) and at
 // 1,000 + 6,000 = 7,000 months (npm run check:fingerprint, its own CI job). A month is 21 days
 // (protocol 2.3); the label's seeds are protocol 6.2's, and seed i = 0 is the first.
-const MAIN = new URL("../../../docs/docking/lengnick-2013/experiments/main.json", import.meta.url);
+const MAIN = new URL("../../../docs/docking/lengnick-2013/experiments/main/0.json", import.meta.url);
 const main = () => JSON.parse(readFileSync(MAIN, "utf8"));
 
 describe("experimentFor", () => {

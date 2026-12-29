@@ -75,3 +75,39 @@ describe("p7c", () => {
     expect(Object.keys(experiments()).some((k) => k.startsWith("p7c"))).toBe(false);
   });
 });
+
+// Ticket 100, G1: main, ic2, p8 and every sens-Sx are one file per seed, as p6 is: `<label>/<i>`.
+describe("one file per seed", () => {
+  const all = experiments() as Record<string, any>;
+  const counts: [string, number, string][] = [
+    ["main", 100, "ic1.json"],
+    ["ic2", 20, "ic2.json"],
+    ["p8", 50, "ic1.json"],
+    ...Array.from({ length: 10 }, (_, i): [string, number, string] => [`sens-S${i + 1}`, 20, i === 1 ? "ic2.json" : "ic1.json"]),
+  ];
+
+  it("has exactly the per-seed keys, none of the old whole-label ones", () => {
+    const perSeed = counts.flatMap(([label, n]) => Array.from({ length: n }, (_, i) => `${label}/${i}`));
+    const keys = Object.keys(all);
+    for (const key of perSeed) expect(keys).toContain(key);
+    for (const [label] of counts) expect(keys).not.toContain(label);
+    expect(keys.filter((k) => /^(main|ic2|p8|sens-S\d+)(\/|$)/.test(k)).length).toBe(perSeed.length);
+  });
+
+  it.each(counts.flatMap(([label, n, initial]) => [[label, 0, initial], [label, n - 1, initial]] as const))(
+    "%s/%i has one seed hash_text(lengnick-2013/<label>/<i>) and the manifest ../../%s",
+    (label, i, initial) => {
+      const file = all[`${label}/${i}`];
+      expect(file.manifest).toBe(`../../${initial}`);
+      expect(file.seeds).toEqual([`@@${hashText(`lengnick-2013/${label}/${i}`)}@@`]);
+      expect(file.every).toBe(21);
+      expect(file.days).toBe(21 * (label === "main" || label === "ic2" ? 7_000 : 2_000));
+    },
+  );
+
+  it("keeps p8's 17 configurations in each file", () => {
+    const f = all["p8/7"];
+    expect(f.sweeps.map((s: any) => s.name)).toEqual(["kappa", "theta", "k"]);
+    expect(f.sweeps.map((s: any) => s.values.length)).toEqual([6, 5, 5]);
+  });
+});
