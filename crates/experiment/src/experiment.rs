@@ -671,7 +671,7 @@ impl Experiment {
     }
 
     /// `manifest` with the scenario's overrides applied.
-    pub(crate) fn apply_overrides(
+    pub fn apply_overrides(
         &self,
         scenario: &str,
         mut manifest: Manifest,

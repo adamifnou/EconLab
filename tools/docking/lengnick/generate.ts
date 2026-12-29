@@ -337,14 +337,25 @@ export function experiments() {
   ]);
 }
 
+// Seeds are 64-bit, beyond a JS number: written as marked text, then as bare digits.
+const fileText = (file: unknown) => JSON.stringify(file, null, 2).replace(/"@@(\d+)@@"/g, "$1") + "\n";
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const dir = fileURLToPath(new URL("../../../docs/docking/lengnick-2013/", import.meta.url));
-  writeFileSync(`${dir}ic1.json`, JSON.stringify(ic1(), null, 2) + "\n");
-  writeFileSync(`${dir}ic1-helicopter.json`, JSON.stringify(ic1Helicopter(), null, 2) + "\n");
-  writeFileSync(`${dir}ic2.json`, JSON.stringify(ic2(), null, 2) + "\n");
-  mkdirSync(`${dir}experiments/p6`, { recursive: true });
-  for (const [label, file] of Object.entries(experiments())) {
-    // Seeds are 64-bit, beyond a JS number: written as marked text, then as bare digits.
-    writeFileSync(`${dir}experiments/${label}.json`, JSON.stringify(file, null, 2).replace(/"@@(\d+)@@"/g, "$1") + "\n");
+  const [mode, tick] = process.argv.slice(2);
+  if (mode === "p7c") {
+    // Run time (ticket 81): the file for one cut tick goes to stdout, nothing is written.
+    try {
+      process.stdout.write(fileText(p7c(Number(tick))));
+    } catch (error) {
+      console.error((error as Error).message);
+      process.exit(1);
+    }
+  } else {
+    const dir = fileURLToPath(new URL("../../../docs/docking/lengnick-2013/", import.meta.url));
+    writeFileSync(`${dir}ic1.json`, JSON.stringify(ic1(), null, 2) + "\n");
+    writeFileSync(`${dir}ic1-helicopter.json`, JSON.stringify(ic1Helicopter(), null, 2) + "\n");
+    writeFileSync(`${dir}ic2.json`, JSON.stringify(ic2(), null, 2) + "\n");
+    mkdirSync(`${dir}experiments/p6`, { recursive: true });
+    for (const [label, file] of Object.entries(experiments())) writeFileSync(`${dir}experiments/${label}.json`, fileText(file));
   }
 }
