@@ -25,10 +25,19 @@ export class G1Accumulator {
   }
 }
 
+/** g1 of the values: exact for integers, a two-pass float population g1 (m3 / m2^1.5 about the mean) otherwise. */
 export function g1(values: Iterable<number | bigint>): number {
-  const acc = new G1Accumulator();
-  for (const x of values) acc.add(x);
-  return acc.g1();
+  const xs = [...values];
+  if (xs.every((x) => typeof x === "bigint" || Number.isInteger(x))) {
+    const acc = new G1Accumulator();
+    for (const x of xs) acc.add(x);
+    return acc.g1();
+  }
+  const f = xs.map(Number);
+  const m = mean(f);
+  const m2 = mean(f.map((x) => (x - m) ** 2));
+  const m3 = mean(f.map((x) => (x - m) ** 3));
+  return m3 / m2 ** 1.5;
 }
 
 /** Nearest rank: the ceil(p/100 · n)-th smallest value, p in (0, 100]. */

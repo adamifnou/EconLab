@@ -36,4 +36,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - S8: cycle length T / j* from the periodogram, j = 5..500, ties to the smaller j.
 - S9: HP filter cycle (banded LDLᵀ) and the Pearson cross-correlogram r(k), k = −8..8.
 - C1: `compare.ts` `readRows` streams the runner output's rows from any chunking; fixture main/0 120 months hashes to its fingerprint.
+- C2: `engineMonths` + `reduceMonths` reduce an engine run to P1–P5, the reported statistics, ΔP and the first-1,000-month window; firm demand streams into the exact g1.
 ## Comments

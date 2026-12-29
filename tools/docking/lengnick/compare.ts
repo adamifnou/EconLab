@@ -2,6 +2,8 @@
 // amendment 2026-12-29 second). The runner's output is one JSON object whose "rows"
 // array is too big to hold, so readRows streams it and yields one parsed row at a time.
 
+import { G1Accumulator, crossCorrelogram, cycleLength, g1, hpCycle, percentile, spearman } from "./stats.ts";
+
 // shortcut: each row must be an object or array, not a bare scalar; upgrade if the runner ever emits those.
 export async function* readRows(stream: AsyncIterable<Buffer | string>): AsyncIterable<unknown> {
   const decoder = new TextDecoder();
@@ -49,4 +51,160 @@ export async function* readRows(stream: AsyncIterable<Buffer | string>): AsyncIt
   for await (const chunk of stream) {
     yield* scan(typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true }));
   }
+}
+
+/** One simulated month, the common shape of the engine's rows and the reference model's records. */
+export interface Month {
+  uStart: number;
+  uEnd: number;
+  v: number;
+  price: number; // unweighted price index
+  priceWeighted: number;
+  demand: number[]; // firm sizes by demand; fed straight into a G1Accumulator, not kept
+  share: number; // price changers / firms
+  unsat: number;
+  idle: number; // firms with no employees
+  firms: number;
+  cuts: number;
+  cuts5: number;
+  cuts10: number;
+  fallbacks: number | null; // reference model only
+}
+
+type Row = { metric: string; tick: number; value: number | number[] };
+
+/** Groups the runner's long rows by tick (the rows of one tick arrive together) into months. */
+export async function* engineMonths(rows: AsyncIterable<unknown>): AsyncIterable<Month> {
+  let tick = -1;
+  let cur = new Map<string, number | number[]>();
+  const month = (): Month => {
+    const n = (k: string) => cur.get(k) as number;
+    const price = n("price_index.mean");
+    const planned = n("planned");
+    return {
+      uStart: n("unemployed_start"),
+      uEnd: n("unemployed_end"),
+      v: n("vacancies"),
+      price,
+      priceWeighted: n("sales_goods") === 0 ? price : n("sales_money") / n("sales_goods"),
+      demand: cur.get("firm_size") as number[],
+      share: n("price_changed") / n("firms"),
+      unsat: planned === 0 ? 0 : 1 - (n("sales_goods") * 65536) / planned, // ticket 67 decision 5
+      idle: n("idle_firms"),
+      firms: n("firms"),
+      cuts: n("wage_cuts"),
+      cuts5: n("cuts_5pct"),
+      cuts10: n("cuts_10pct"),
+      fallbacks: null,
+    };
+  };
+  for await (const r of rows as AsyncIterable<Row>) {
+    if (r.tick !== tick && cur.size) {
+      yield month();
+      cur = new Map();
+    }
+    tick = r.tick;
+    cur.set(r.metric, r.value);
+  }
+  if (cur.size) yield month();
+}
+
+export interface RunStats {
+  months: number;
+  p1: { meanU: number; maxU: number; p95Unsat: number };
+  p2Rho: number;
+  p3Rho: number;
+  p4G1: number;
+  p5: { medianShare: number; g1Share: number };
+  reported: {
+    meanV: number;
+    idleShare: number;
+    cutRate: number;
+    cut5Rate: number;
+    cut10Rate: number;
+    meanPrice: number;
+    meanPriceWeighted: number;
+    minEmployment: number;
+    cycleLength: number;
+    fig7: { hp: { unweighted: number[]; weighted: number[] }; diff: { unweighted: number[]; weighted: number[] } };
+    fallbacks: number | null;
+  };
+  dP: number[];
+  first1000: { meanU: number; maxU: number; p95Unsat: number; p2Rho: number; p3Rho: number };
+}
+
+const mean = (x: readonly number[]) => x.reduce((a, b) => a + b, 0) / x.length;
+const sum = (x: readonly number[]) => x.reduce((a, b) => a + b, 0);
+
+/**
+ * Reduces months to the run's statistics. The first burnIn months are dropped, but the last of them
+ * supplies the base price of the first change in price (so burnIn >= 1).
+ */
+export async function reduceMonths(months: Iterable<Month> | AsyncIterable<Month>, { burnIn }: { burnIn: number }): Promise<RunStats> {
+  if (!(burnIn >= 1)) throw new Error(`burn-in ${burnIn} is below 1: the last burn-in month gives the base price of the first change`);
+  const sizes = new G1Accumulator();
+  const kept: Month[] = [];
+  let basePrice = NaN;
+  let i = 0;
+  for await (const m of months) {
+    i++;
+    if (i < burnIn) continue;
+    if (i === burnIn) {
+      basePrice = m.price;
+      continue;
+    }
+    for (const d of m.demand) sizes.add(d);
+    kept.push({ ...m, demand: [] });
+  }
+  const col = (f: (m: Month) => number) => kept.map(f);
+  const uEnd = col((m) => m.uEnd);
+  const uStart = col((m) => m.uStart);
+  const v = col((m) => m.v);
+  const price = col((m) => m.price);
+  const priceW = col((m) => m.priceWeighted);
+  const unsat = col((m) => m.unsat);
+  const share = col((m) => m.share);
+  const dP = price.map((p, k) => p / (k === 0 ? basePrice : price[k - 1]) - 1);
+  const firms = sum(col((m) => m.firms));
+
+  const quarters = (x: number[]) => Array.from({ length: Math.floor(x.length / 3) }, (_, q) => x.slice(3 * q, 3 * q + 3));
+  const logOutput = quarters(uEnd).map((q) => Math.log(sum(q.map((u) => 63 * (1000 - u)))));
+  const diff = (x: number[]) => x.slice(1).map((a, k) => a - x[k]);
+  const fig7 = (p: number[]) => {
+    const lp = quarters(p).map((q) => Math.log(mean(q)));
+    return { hp: crossCorrelogram(hpCycle(logOutput, 1600), hpCycle(lp, 1600), 8), diff: crossCorrelogram(diff(logOutput), diff(lp), 8) };
+  };
+  const fu = fig7(price);
+  const fw = fig7(priceW);
+
+  const w = Math.min(1000, kept.length);
+  return {
+    months: kept.length,
+    p1: { meanU: mean(uEnd), maxU: Math.max(...uEnd), p95Unsat: percentile(unsat, 95) },
+    p2Rho: spearman(dP, uEnd),
+    p3Rho: spearman(v, uStart),
+    p4G1: sizes.g1(),
+    p5: { medianShare: percentile(share, 50), g1Share: g1(share) },
+    reported: {
+      meanV: mean(v),
+      idleShare: sum(col((m) => m.idle)) / firms,
+      cutRate: sum(col((m) => m.cuts)) / firms,
+      cut5Rate: sum(col((m) => m.cuts5)) / firms,
+      cut10Rate: sum(col((m) => m.cuts10)) / firms,
+      meanPrice: mean(price),
+      meanPriceWeighted: mean(priceW),
+      minEmployment: 1000 - Math.max(...uEnd),
+      cycleLength: cycleLength(uEnd, 5, Math.min(500, Math.floor(kept.length / 2))),
+      fig7: { hp: { unweighted: fu.hp, weighted: fw.hp }, diff: { unweighted: fu.diff, weighted: fw.diff } },
+      fallbacks: kept.some((m) => m.fallbacks !== null) ? sum(col((m) => m.fallbacks ?? 0)) : null,
+    },
+    dP,
+    first1000: {
+      meanU: mean(uEnd.slice(0, w)),
+      maxU: Math.max(...uEnd.slice(0, w)),
+      p95Unsat: percentile(unsat.slice(0, w), 95),
+      p2Rho: spearman(dP.slice(0, w), uEnd.slice(0, w)),
+      p3Rho: spearman(v.slice(0, w), uStart.slice(0, w)),
+    },
+  };
 }
