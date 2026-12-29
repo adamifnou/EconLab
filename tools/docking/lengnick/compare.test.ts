@@ -123,6 +123,16 @@ describe("reduceMonths on the engine's rows", () => {
     expect(s.first1000.p3Rho).toBeCloseTo(s.p3Rho, 12);
   });
 
+  test("rows without a firm_size metric (sens and p8 runs) give p4G1 null and every other statistic unchanged", async () => {
+    const rowsOf = async function* () {
+      for await (const row of readRows(createReadStream(FIXTURE).pipe(createGunzip()))) if ((row as { metric: string }).metric !== "firm_size") yield row;
+    };
+    const without = await reduceMonths(engineMonths(rowsOf()), { burnIn: BURN_IN });
+    const full = await reduce(BURN_IN);
+    expect(without.p4G1).toBeNull();
+    expect({ ...without, p4G1: 0 }).toEqual({ ...full, p4G1: 0 });
+  });
+
   test("a burn-in of 0 is refused: the base price of the first change is the last burn-in month", async () => {
     await expect(Promise.resolve().then(() => reduce(0))).rejects.toThrow(/burn/i);
   });
