@@ -175,9 +175,38 @@ fn checkpoint_writes_files_at_the_given_ticks_and_resuming_one_reaches_the_next(
     assert!(!rows.is_empty());
     assert!(rows.iter().all(|row| row["seed"] == 7), "seed 7 only");
 
+    // The checkpoint run's rows are the uninterrupted run's, for a metric that moves over the days.
+    let moving = CHECKPOINT_EXPERIMENT.replace(
+        r#"[{"name": "households", "count": "household"}]"#,
+        r#"[{"name": "money", "total": {"entity_type": "household", "property": "money", "over": "end"}}]"#,
+    );
+    let moving_dir = setup("cli-checkpoint-rows", &moving, true);
+    let saved = run_with(&[
+        "checkpoint".as_ref(),
+        moving_dir.join("experiment.json").as_os_str(),
+        "7".as_ref(),
+        moving_dir.join("saves").as_os_str(),
+        "21".as_ref(),
+    ]);
+    let plain = setup("cli-checkpoint-plain", &moving.replace("[1]", "[7]"), true);
+    let plain = run_cli(&plain.join("experiment.json"));
+    let rows = |bytes: &[u8]| -> serde_json::Value {
+        serde_json::from_slice::<serde_json::Value>(bytes).expect("JSON")["rows"].clone()
+    };
+    let money = rows(&plain.stdout);
+    let distinct: std::collections::BTreeSet<String> = money
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|r| r["value"].to_string())
+        .collect();
+    assert!(distinct.len() > 1, "the metric must vary over the days");
+    assert_eq!(rows(&saved.stdout), money);
+
     let at_21 = std::fs::read_to_string(out.join("21.checkpoint")).expect("21.checkpoint");
     let at_42 = std::fs::read_to_string(out.join("42.checkpoint")).expect("42.checkpoint");
     let mut model = econlab_model::Model::load(&at_21, &catalogue()).expect("loads");
+    assert_eq!(model.tick(), 21, "saved after that day's step");
     assert_eq!(model.step_days(21).1, None);
     assert_eq!(model.save().expect("saves"), at_42);
 }
@@ -272,4 +301,33 @@ fn branch_prints_what_run_branches_returns_and_refuses_a_bad_checkpoint() {
     assert!(!bad.status.success());
     assert!(bad.stdout.is_empty());
     assert!(!bad.stderr.is_empty());
+}
+
+#[test]
+fn the_checkpoint_tick_grid_is_the_experiments_every_not_a_fixed_21() {
+    let every_7 = CHECKPOINT_EXPERIMENT.replace(r#""every": 21"#, r#""every": 7"#);
+    let dir = setup("cli-checkpoint-every-7", &every_7, true);
+    let out = dir.join("saves");
+    let file = dir.join("experiment.json");
+    let run = |ticks: &[&str]| {
+        let mut args: Vec<&std::ffi::OsStr> = vec![
+            "checkpoint".as_ref(),
+            file.as_os_str(),
+            "7".as_ref(),
+            out.as_os_str(),
+        ];
+        args.extend(ticks.iter().map(|t| std::ffi::OsStr::new(*t)));
+        run_with(&args)
+    };
+    let refused = run(&["10"]);
+    assert!(!refused.status.success(), "tick 10 is off the grid of 7");
+    assert!(refused.stdout.is_empty());
+    let accepted = run(&["7", "14"]);
+    assert!(
+        accepted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&accepted.stderr)
+    );
+    assert!(out.join("7.checkpoint").exists());
+    assert!(out.join("14.checkpoint").exists());
 }

@@ -1791,6 +1791,14 @@ fn p7c_file_for_tick_22281_is_labelled_and_its_drop_gives_five_percent_on_the_ne
         let (r, a) = (reserve(&model), authority(&model));
         let (reserve_before, issued_before) =
             (whole(&model, r, "money"), whole(&model, a, "issued"));
+        let holders: Vec<EntityId> = ["household", "firm", "reserve"]
+            .iter()
+            .flat_map(|kind| model.world().living(kind).collect::<Vec<_>>())
+            .collect();
+        let positive = holders
+            .iter()
+            .filter(|id| whole(&model, **id, "money") * 50_000 / 1_000_000 > 0)
+            .count();
         model.step().expect("steps");
         let mut gains = vec![];
         for event in model.take_events() {
@@ -1804,33 +1812,45 @@ fn p7c_file_for_tick_22281_is_labelled_and_its_drop_gives_five_percent_on_the_ne
                     } = change
                         && name == "money"
                     {
+                        // Each holder gains its balance times 50,000 per million, rounded down.
+                        assert_eq!(a - b, b * 50_000 / 1_000_000, "balance {b}");
                         gains.push(a - b);
                     }
                 }
             }
         }
         let issued = whole(&model, a, "issued") - issued_before;
-        (reserve_before, whole(&model, r, "money"), gains, issued)
+        (
+            reserve_before,
+            whole(&model, r, "money"),
+            gains,
+            issued,
+            positive,
+        )
     };
 
-    let (before, after, gains, issued) = one_tick(&at_22281, "drop");
+    let (before, after, gains, issued, positive) = one_tick(&at_22281, "drop");
     assert_eq!(before, 100 * UNIT);
     assert_eq!(
         after - before,
         5_000_000_000,
         "the reserve gains 5% of 100·10^9"
     );
-    assert!(gains.len() > 1, "other holders gain too");
+    assert_eq!(
+        gains.len(),
+        positive,
+        "every holder whose 5% rounds to at least 1 gains"
+    );
     assert_eq!(
         issued,
         gains.iter().sum::<i64>(),
         "issued rises by the sum of the gains"
     );
-    let (_, _, gains, issued) = one_tick(&at_22281, "base");
+    let (_, _, gains, issued, _) = one_tick(&at_22281, "base");
     assert!(gains.is_empty(), "base issues nothing");
     assert_eq!(issued, 0);
     // From the 22,280 checkpoint the step is day 22,281, the day before `once`: nothing issued.
-    let (_, _, gains, issued) = one_tick(&at_22280, "drop");
+    let (_, _, gains, issued, _) = one_tick(&at_22280, "drop");
     assert!(gains.is_empty(), "nothing issued on tick 22,281");
     assert_eq!(issued, 0);
 }
