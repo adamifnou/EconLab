@@ -129,3 +129,22 @@ export function hodgesLehmann(x: readonly number[], y: readonly number[], z = 2.
   const shift = median(diffs);
   return { shift, lower: diffs[c - 1], upper: diffs[n - c], relative: shift / median([...y].sort((a, b) => a - b)) };
 }
+
+/** Vargha-Delaney A = P(x > y) + P(x = y)/2, with the unpooled Brunner-Munzel interval A +- z sigma clipped to [0, 1]. */
+export function varghaDelaney(x: readonly number[], y: readonly number[], z = 2.5758293035489): { A: number; lower: number; upper: number } {
+  const n1 = x.length;
+  const n2 = y.length;
+  const overall = ranks([...x, ...y]);
+  const mean = (v: number[]) => v.reduce((s, a) => s + a, 0) / v.length;
+  // S_k^2 = sum (R - R_within - mean(R) + (n_k + 1)/2)^2 / (n_k - 1)
+  const s2 = (own: number[], within: number[]) => {
+    const m = mean(own);
+    const half = (own.length + 1) / 2;
+    return own.reduce((s, r, i) => s + (r - within[i] - m + half) ** 2, 0) / (own.length - 1);
+  };
+  const r1 = overall.slice(0, n1);
+  const r2 = overall.slice(n1);
+  const A = (mean(r1) - (n1 + 1) / 2) / n2;
+  const sigma = Math.sqrt(s2(r1, ranks(x)) / (n1 * n2 * n2) + s2(r2, ranks(y)) / (n2 * n1 * n1));
+  return { A, lower: Math.max(0, A - z * sigma), upper: Math.min(1, A + z * sigma) };
+}
