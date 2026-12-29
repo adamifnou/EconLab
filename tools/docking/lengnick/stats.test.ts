@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { G1Accumulator, g1, medianInBand, percentile } from "./stats.ts";
+import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman } from "./stats.ts";
 
 // Hand-worked: [1, 2, 3, 10] has n = 4, mean = 16 / 4 = 4, deviations -3, -2, -1, 6.
 //   m2 = (9 + 4 + 1 + 36) / 4 = 50 / 4 = 12.5
@@ -86,5 +86,47 @@ describe("G1Accumulator", () => {
     const acc = new G1Accumulator();
     for (let i = 0; i < 1_000; i++) for (const x of [1n, 2n, 3n, 10n]) acc.add(x + 5_000_000_000n);
     expect(acc.g1()).toBeCloseTo(G1_OF_1_2_3_10, 12); // each value 1000 times: same moments
+  });
+});
+
+describe("ranks (average rank, 1-based)", () => {
+  it("gives the position in sorted order, in the input's order", () => {
+    expect(ranks([10, 30, 20])).toEqual([1, 3, 2]);
+  });
+
+  it("gives tied values the mean of the positions they share", () => {
+    // sorted 1, 2, 3, 3: the two 3s sit at positions 3 and 4, so each gets (3 + 4) / 2 = 3.5
+    expect(ranks([3, 1, 3, 2])).toEqual([3.5, 1, 3.5, 2]);
+    expect(ranks([5, 5, 5])).toEqual([2, 2, 2]); // positions 1..3, mean 2
+  });
+
+  it("does not change its input", () => {
+    const input = [3, 1, 2];
+    ranks(input);
+    expect(input).toEqual([3, 1, 2]);
+  });
+});
+
+describe("spearman", () => {
+  it("without ties is 1 - 6 sum(d^2) / (n (n^2 - 1))", () => {
+    // x = 1..5 and y = [2, 1, 4, 3, 5] are their own ranks: d = -1, 1, -1, 1, 0, sum d^2 = 4,
+    // rho = 1 - 6 * 4 / (5 * 24) = 1 - 0.2 = 0.8
+    expect(spearman([1, 2, 3, 4, 5], [2, 1, 4, 3, 5])).toBeCloseTo(0.8, 12);
+  });
+
+  it("with ties is Pearson on the average ranks", () => {
+    // x = [1, 2, 2, 3] has ranks [1, 2.5, 2.5, 4]; y = [1, 3, 2, 4] has ranks [1, 3, 2, 4]; both means 2.5.
+    // dx = [-1.5, 0, 0, 1.5], dy = [-1.5, 0.5, -0.5, 1.5]: sum dx dy = 2.25 + 2.25 = 4.5,
+    // sum dx^2 = 4.5, sum dy^2 = 2.25 + 0.25 + 0.25 + 2.25 = 5, rho = 4.5 / sqrt(4.5 * 5) = sqrt(0.9) = 0.94868...
+    expect(spearman([1, 2, 2, 3], [1, 3, 2, 4])).toBeCloseTo(Math.sqrt(0.9), 12);
+  });
+
+  it("is -1 for a perfectly reversed order, whatever the spacing", () => {
+    expect(spearman([1, 2, 3, 4], [40, 30, 20, 10])).toBeCloseTo(-1, 12);
+    expect(spearman([1, 2, 3, 4], [1000, 9, 8, 7])).toBeCloseTo(-1, 12); // ranks 4, 3, 2, 1 against 1..4
+  });
+
+  it("refuses samples of different length", () => {
+    expect(() => spearman([1, 2, 3], [1, 2])).toThrow();
   });
 });
