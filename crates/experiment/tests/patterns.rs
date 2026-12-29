@@ -298,15 +298,18 @@ fn seed_measures_for_output_and_employment_filter_the_tick_ordered_series() {
 #[test]
 fn seed_measures_name_a_metric_with_no_rows_after_burn_in() {
     // No such metric at all.
-    let mut roles = roles();
-    roles.output = "missing".into();
-    let err = seed_measures(&rows(), 1, &roles).expect_err("no rows");
+    let mut missing = roles();
+    missing.output = "missing".into();
+    let err = seed_measures(&rows(), 1, &missing).expect_err("no rows");
     assert!(err.contains("missing"), "{err}");
-    // Rows only inside the burn-in count as none; seed 3 has no rows at all.
-    let burn = vec![row(1, 10, "out", json!(1), None)];
-    let mut roles = roles();
-    roles.output = "out".into();
-    let err = seed_measures(&burn, 1, &roles).expect_err("burn-in only");
-    assert!(err.contains("out"), "{err}");
-    assert!(seed_measures(&rows(), 3, &self::roles()).is_err());
+    // A metric whose only rows sit at or before after_tick counts as having none, while every
+    // other metric still has rows, so only this one can be named.
+    let mut with_early = rows();
+    with_early.push(row(1, 10, "early", json!(1), None));
+    let mut early = roles();
+    early.output = "early".into();
+    let err = seed_measures(&with_early, 1, &early).expect_err("burn-in only");
+    assert!(err.contains("early"), "{err}");
+    // A seed with no rows at all.
+    assert!(seed_measures(&rows(), 3, &roles()).is_err());
 }
