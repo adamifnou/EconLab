@@ -56,6 +56,7 @@ export function medianInBand(values: readonly number[], lo: number, hi: number):
 
 /** Average ranks, 1-based, in input order: a tie of t values at positions i..i+t-1 takes their mean. */
 export function ranks(values: readonly number[]): number[] {
+  if (values.some(Number.isNaN)) throw new Error("ranks: input contains NaN");
   const order = values.map((_, i) => i).sort((a, b) => values[a] - values[b]);
   const out = new Array<number>(values.length);
   for (let i = 0; i < order.length; ) {
@@ -131,12 +132,12 @@ const median = (sorted: readonly number[]) => {
 };
 
 /** Hodges-Lehmann shift of x over y (median of all x_i - y_j) with Moses' interval at z, and the shift over median(y). */
-export function hodgesLehmann(x: readonly number[], y: readonly number[], z = 2.5758293035489): { shift: number; lower: number; upper: number; relative: number } {
+export function hodgesLehmann(x: readonly number[], y: readonly number[], z = 2.5758293035489): { shift: number; lower: number; upper: number; relative: number | null } {
   const n = x.length * y.length;
   const diffs = x.flatMap((a) => y.map((b) => a - b)).sort((a, b) => a - b);
   const c = Math.max(1, Math.floor(n / 2 - z * Math.sqrt((n * (x.length + y.length + 1)) / 12)));
   const shift = median(diffs);
-  return { shift, lower: diffs[c - 1], upper: diffs[n - c], relative: shift / median([...y].sort((a, b) => a - b)) };
+  return { shift, lower: diffs[c - 1], upper: diffs[n - c], relative: median([...y].sort((a, b) => a - b)) === 0 ? null : shift / median([...y].sort((a, b) => a - b)) };
 }
 
 /** Vargha-Delaney A = P(x > y) + P(x = y)/2, with the unpooled Brunner-Munzel interval A +- z sigma clipped to [0, 1]. */

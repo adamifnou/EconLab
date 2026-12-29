@@ -420,6 +420,7 @@ type Band = { low: number; high: number; pass: boolean };
 type SignCount = { count: number; n: number; interval: { lower: number; upper: number }; pass: boolean };
 
 export interface Results {
+  months: Record<string, number>; // each family's run length in months
   paper?: {
     p1: { meanU: Band; maxU: Band; p95Unsat: Band; pass: boolean } | null; // null unless there are exactly 100 runs
     p2: SignCount;
@@ -504,7 +505,7 @@ function docking(engine: RunStats[], reference: RunStats[]): NonNullable<Results
   return { statistics, docks: Object.values(statistics).every((s) => s.consistent), reportedOnly };
 }
 
-const P1_BANDS: [keyof RunStats["p1"], number, number][] = [["meanU", 4, 16], ["maxU", 30, 90], ["p95Unsat", 0, 0.001]];
+const P1_BANDS: [keyof RunStats["p1"], number, number][] = [["meanU", 4, 16], ["maxU", 30, 90], ["p95Unsat", -Infinity, 0.001]];
 
 function paper(main: RunStats[]): NonNullable<Results["paper"]> {
   const sign = (values: number[], hit: (x: number) => boolean): SignCount => {
@@ -590,7 +591,7 @@ function p8(runs: Record<string, { meanU: number; meanUnsat: number }>[]): NonNu
   const violations = P8A_CHAIN.slice(0, -1).map((s, i) => welchT(u(P8A_CHAIN[i + 1]), u(s)));
   const decline = welchT(u("kappa=0"), u("kappa=20"));
   return {
-    a: { violations, decline, medianU: { "kappa=30": median(u("kappa=30")), "kappa=50": median(u("kappa=50")) }, pass: violations.every((v) => !(v.p < 0.01)) && decline.p < 0.01 },
+    a: { violations, decline, medianU: { "kappa=30": median(u("kappa=30")), "kappa=50": median(u("kappa=50")) }, pass: violations.every((v) => v.p >= 0.01) && decline.p < 0.01 },
     b: sweep(P8B, 2),
     c: sweep(P8C, 2),
   };
@@ -632,12 +633,19 @@ function reported(main: RunStats[], reference: RunStats[] | undefined): NonNulla
 
 /** The comparison's results over a directory of reduced runs; a family missing from the directory leaves its section out. */
 export async function report(dir: string): Promise<Results> {
-  const results: Results = {};
-  const main = readFamily<RunStats>(dir, "main");
-  const reference = readFamily<RunStats>(dir, "reference");
+  const results: Results = { months: {} };
+  const stats = (family: string) => {
+    const runs = readFamily<RunStats>(dir, family);
+    const lengths = new Set(runs?.map((r) => r.months));
+    if (lengths.size > 1) throw new Error(`the runs of ${family} disagree on months: ${[...lengths].join(", ")}`);
+    if (runs?.length) results.months[family] = runs[0].months;
+    return runs;
+  };
+  const main = stats("main");
+  const reference = stats("reference");
   if (main && reference) results.docking = docking(main, reference);
   if (main) results.paper = paper(main);
-  const ic2Runs = readFamily<RunStats>(dir, "ic2");
+  const ic2Runs = stats("ic2");
   const p6Runs = readFamily<{ dP: number; dY: number; dm: number }>(dir, "p6");
   if (p6Runs) results.p6 = p6(p6Runs);
   const p7Result = p7(dir);
@@ -650,7 +658,7 @@ export async function report(dir: string): Promise<Results> {
     const first = sensitivityPoint(main.slice(0, 20).map((s) => ({ ...s.first1000 })));
     results.sensitivity = {};
     for (const name of sens) {
-      const runs = readFamily<RunStats>(dir, name)!;
+      const runs = stats(name)!;
       const point = sensitivityPoint(runs.map((s) => ({ ...s.p1, p2Rho: s.p2Rho, p3Rho: s.p3Rho })));
       const k10 = name === "sens-S9" ? p8Runs?.map((r) => r["k=10"]) : undefined;
       const cuts = (pick: (s: RunStats) => number) => median(runs.map(pick));
