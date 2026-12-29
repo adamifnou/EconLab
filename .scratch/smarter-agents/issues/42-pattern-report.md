@@ -1,6 +1,6 @@
 # 42: Pattern measurements and a multi-seed pattern report
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard (with an economist review criterion)
 **Blocked by:** 103 (30, 32, 39, 40, 41 resolved)
 **Blocks:** 104
@@ -14,11 +14,11 @@ Generic metric definitions for the spec's four patterns: price dispersion and pr
 
 ## Acceptance criteria
 
-- [ ] No code names a model property.
-- [ ] Each measure has hand-worked tests.
+- [x] No code names a model property.
+- [x] Each measure has hand-worked tests.
 - [x] Criteria are pre-registered (`docs/patterns/pre-registration.md`, committed before any run). Example: wealth Gini minus income Gini > 0 with a 95% CI excluding 0; young firms' exit hazard exceeds old firms', paired across seeds.
-- [ ] `docs/patterns/` reports each pattern as observed or not observed, without tuning.
-- [ ] The economist reviewer passes the report.
+- [x] `docs/patterns/` reports each pattern as observed or not observed, without tuning.
+- [x] The economist reviewer passes the report.
 
 ## Decisions
 
@@ -40,3 +40,4 @@ Plan (Master, 2026-12-29): pure measures in `patterns.rs`, then a per-seed repor
 - [x] `pattern_report`: Summary per measure across seeds and the five pre-registered verdicts.
 - [x] CLI `patterns <roles.json> <output.json>` prints the report.
 - [x] Review: band edges, verdict thresholds and report wiring pinned by tests; malformed role rows refused.
+- [x] Run L (100 seeds, commit 8c7b24c) and `docs/patterns/report-L.md`: prices, inequality and firm sizes observed; booms and busts not observed. Economist passed the report after one fix (dividends weight by money held).
