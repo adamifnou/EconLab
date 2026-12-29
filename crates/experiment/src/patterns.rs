@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::statistics::gini;
+use crate::statistics::{Summary, gini};
 
 /// Population standard deviation over the mean of `prices`; `None` when there are
 /// no prices or the mean is zero.
@@ -198,9 +198,19 @@ fn series_measures(
 /// Measures for one seed from run rows (`seed`, `tick`, `metric`, `value`, optional `ids`),
 /// using only rows after the burn-in. `Err` names every role whose metric has no such rows.
 pub fn seed_measures(rows: &[Value], seed: u64, r: &PatternRoles) -> Result<SeedMeasures, String> {
+    let own: Vec<&Value> = rows
+        .iter()
+        .filter(|row| row["seed"].as_u64() == Some(seed))
+        .collect();
+    measures(&own, r)
+}
+
+/// `seed_measures` for rows already known to belong to one seed.
+fn measures(rows: &[&Value], r: &PatternRoles) -> Result<SeedMeasures, String> {
     let mut mine: Vec<&Value> = rows
         .iter()
-        .filter(|row| row["seed"].as_u64() == Some(seed) && tick(row) > r.after_tick)
+        .copied()
+        .filter(|row| tick(row) > r.after_tick)
         .collect();
     mine.sort_by_key(|row| tick(row));
     let of = |name: &str| -> Vec<&Value> {
@@ -288,4 +298,103 @@ pub fn seed_measures(rows: &[Value], seed: u64, r: &PatternRoles) -> Result<Seed
         employment_bk_sd,
         employment_bk_lag1,
     })
+}
+
+/// Per-seed measures summarised over the seeds listed in `output.metadata.seeds`, with a
+/// verdict per pattern (pre-registration criteria). `Err` when a listed seed has no usable rows.
+pub fn pattern_report(output: &Value, roles: &PatternRoles) -> Result<Value, String> {
+    let seeds: Vec<u64> = output["metadata"]["seeds"]
+        .as_array()
+        .ok_or("output has no metadata.seeds")?
+        .iter()
+        .filter_map(Value::as_u64)
+        .collect();
+    let mut by_seed: BTreeMap<u64, Vec<&Value>> = BTreeMap::new();
+    for row in output["rows"].as_array().map_or(&[][..], Vec::as_slice) {
+        if let Some(seed) = row["seed"].as_u64() {
+            by_seed.entry(seed).or_default().push(row);
+        }
+    }
+    let per_seed = seeds
+        .iter()
+        .map(|seed| {
+            let rows = by_seed.get(seed).map_or(&[][..], Vec::as_slice);
+            measures(rows, roles).map_err(|e| format!("seed {seed}: {e}"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    type Pick = fn(&SeedMeasures) -> Option<f64>;
+    let picks: [(&str, Pick); 17] = [
+        ("price_cv", |m| m.price_cv),
+        ("price_change_share", |m| m.price_change_share),
+        ("wealth_gini", |m| m.wealth_gini),
+        ("income_gini", |m| m.income_gini),
+        ("gini_gap", |m| m.gini_gap),
+        ("gini_ratio", |m| m.gini_ratio),
+        ("size_share_below_mean", |m| m.size_share_below_mean),
+        ("size_gini", |m| m.size_gini),
+        ("size_top_share", |m| m.size_top_share),
+        ("output_cycle_vs_low", |m| m.output_bands.map(|b| b[0])),
+        ("output_cycle_vs_high", |m| m.output_bands.map(|b| b[1])),
+        ("employment_cycle_vs_low", |m| {
+            m.employment_bands.map(|b| b[0])
+        }),
+        ("employment_cycle_vs_high", |m| {
+            m.employment_bands.map(|b| b[1])
+        }),
+        ("output_bk_sd", |m| m.output_bk_sd),
+        ("output_bk_lag1", |m| m.output_bk_lag1),
+        ("employment_bk_sd", |m| m.employment_bk_sd),
+        ("employment_bk_lag1", |m| m.employment_bk_lag1),
+    ];
+    let mut measures = serde_json::Map::new();
+    let mut ci: BTreeMap<&str, Option<(f64, f64)>> = BTreeMap::new();
+    let mut means: BTreeMap<&str, f64> = BTreeMap::new();
+    for (name, pick) in picks {
+        let values: Vec<f64> = per_seed.iter().filter_map(pick).collect();
+        let summary = Summary::of(&values);
+        ci.insert(name, summary.as_ref().and_then(|s| s.ci95));
+        if let Some(s) = &summary {
+            means.insert(name, s.mean);
+        }
+        measures.insert(
+            name.into(),
+            serde_json::json!({
+                "n": values.len(),
+                "mean": summary.as_ref().map(|s| s.mean),
+                "ci95": summary.as_ref().and_then(|s| s.ci95).map(|(lo, hi)| [lo, hi]),
+            }),
+        );
+    }
+
+    // Observed / not observed from the interval, or not measurable without one.
+    let verdict = |names: &[&str], observed: fn((f64, f64)) -> bool| {
+        let intervals: Option<Vec<(f64, f64)>> = names.iter().map(|n| ci[n]).collect();
+        match intervals {
+            None => "not measurable",
+            Some(v) if v.iter().all(|&i| observed(i)) => "observed",
+            Some(_) => "not observed",
+        }
+    };
+    let patterns = serde_json::json!({
+        "prices_dispersion": verdict(&["price_cv"], |(lo, _)| lo > 0.01),
+        "prices_steps": verdict(&["price_change_share"], |(lo, hi)| lo > 0.0 && hi < 0.5),
+        "cycles": verdict(
+            &[
+                "output_cycle_vs_low",
+                "output_cycle_vs_high",
+                "employment_cycle_vs_low",
+                "employment_cycle_vs_high",
+            ],
+            |(lo, _)| lo > 0.0,
+        ),
+        "inequality": verdict(&["gini_gap"], |(lo, _)| lo > 0.0),
+        "firm_sizes": verdict(&["size_share_below_mean"], |(lo, _)| lo > 0.5),
+    });
+    Ok(serde_json::json!({
+        "seeds": seeds.len(),
+        "measures": measures,
+        "patterns": patterns,
+        "spell_length": means.get("price_change_share").map(|s| 1.0 / s),
+    }))
 }
