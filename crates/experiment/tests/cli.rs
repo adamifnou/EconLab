@@ -202,8 +202,14 @@ fn checkpoint_ticks_that_are_zero_off_the_every_grid_or_beyond_the_days_are_refu
             tick.as_ref(),
         ]);
         assert!(!result.status.success(), "tick {tick} must be refused");
-        assert!(result.stdout.is_empty(), "tick {tick}: stdout must stay empty");
-        assert!(!result.stderr.is_empty(), "tick {tick}: a message on stderr");
+        assert!(
+            result.stdout.is_empty(),
+            "tick {tick}: stdout must stay empty"
+        );
+        assert!(
+            !result.stderr.is_empty(),
+            "tick {tick}: a message on stderr"
+        );
         let written = std::fs::read_dir(&out)
             .map(|entries| entries.count())
             .unwrap_or(0);
@@ -223,7 +229,11 @@ fn branch_prints_what_run_branches_returns_and_refuses_a_bad_checkpoint() {
         out.as_os_str(),
         "21".as_ref(),
     ]);
-    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
     let checkpoint_file = out.join("21.checkpoint");
 
     let result = run_with(&[
@@ -233,7 +243,11 @@ fn branch_prints_what_run_branches_returns_and_refuses_a_bad_checkpoint() {
         "drought".as_ref(),
         "2".as_ref(),
     ]);
-    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
     let catalogue = catalogue();
     let experiment =
         Experiment::from_text(CHECKPOINT_EXPERIMENT, &manifest(), &catalogue).expect("valid");
