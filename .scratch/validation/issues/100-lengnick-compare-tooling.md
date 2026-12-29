@@ -26,4 +26,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - G1: main, ic2, p8 and sens-S1..S10 are one experiment file per seed (`<label>/<i>.json`); fingerprint.ts reads `main/0.json`; the 120-month fingerprint still matches.
 - G2: `firm_size` is recorded only by main and ic2 (and the pilots); p8, sens, p7h, p7c and p6 drop it.
 - G3: `experiments/circ.json`, the circulation run (one seed, 1,120 months, every day, household and firm money).
+- S1: `stats.ts` g1, nearest-rank percentile, median-in-band (n = 100), exact streaming g1 (BigInt power sums).
 ## Comments
