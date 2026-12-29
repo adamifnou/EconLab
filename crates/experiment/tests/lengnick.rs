@@ -572,12 +572,13 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
 /// Protocol 6.2: label, number of seeds, and the initial condition's manifest. Seeds per 6.2 are
 /// `hash_text("lengnick-2013/<label>/<i>")`; run counts are 6.2's table and 7.9 (sens: 20 each).
 /// `p8` has 50 runs per grid point.
-/// Left out until tickets 84 to 86: p6 and p7c (a money drop, which module overrides cannot
-/// express).
-const LABELS: [(&str, usize, &str); 14] = [
+/// `p6` is 50 files `p6/<i>` on the helicopter variant (ticket 84); only `p6/0` is in this table,
+/// the other 49 are checked by `every_p6_file_...` below. Left out: p7c (ticket 98).
+const LABELS: [(&str, usize, &str); 15] = [
     ("main", 100, "ic1.json"),
     ("ic2", 20, "ic2.json"),
-    ("p7h", 20, "ic1.json"),
+    ("p6/0", 1, "ic1-helicopter.json"),
+    ("p7h", 20, "ic1-helicopter.json"), // 6.2: p7h starts from the helicopter variant
     ("p8", 50, "ic1.json"),
     ("sens-S1", 20, "ic1.json"),
     ("sens-S2", 20, "ic2.json"), // 7.9: S2 (A6) is IC-2
@@ -621,7 +622,11 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         let mut file: Json = serde_json::from_str(&text).expect("JSON");
         assert_eq!(
             econlab_experiment::manifest_path(&text).expect("manifest path"),
-            format!("../{initial}"),
+            // A label with a slash (p6/<i>) sits one folder deeper.
+            format!(
+                "{}{initial}",
+                if label.contains('/') { "../../" } else { "../" }
+            ),
             "{label}: wrong initial condition"
         );
         let manifest = std::fs::read_to_string(format!("{dir}/{initial}")).expect("manifest");
@@ -629,9 +634,14 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         // Seeded per 6.2, in full: the whole file parses and lists exactly the label's runs.
         let whole = Experiment::from_text(&text, &manifest, &catalogue)
             .unwrap_or_else(|e| panic!("{label}: {e}"));
-        let expected: Vec<u64> = (0..runs)
-            .map(|i| econlab_kernel::hash_text(&format!("lengnick-2013/{label}/{i}")))
-            .collect();
+        // A file of its own (p6/<i>) has one seed named by the label alone.
+        let expected: Vec<u64> = if label.contains('/') {
+            vec![econlab_kernel::hash_text(&format!("lengnick-2013/{label}"))]
+        } else {
+            (0..runs)
+                .map(|i| econlab_kernel::hash_text(&format!("lengnick-2013/{label}/{i}")))
+                .collect()
+        };
         assert_eq!(whole.seeds(), expected, "{label}: seeds");
         // Series are monthly (21 days, section 2.3).
         assert_eq!(whole.every, 21, "{label}: every");
@@ -663,6 +673,12 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         let yes = || json!({"Boolean": true});
         // (module, parameter, value; None: any value) the label's variation must set.
         let pins: Vec<(&str, &str, Option<Json>)> = match label {
+            // P6 (ticket 84): the drop scales every balance by x_i at tick 21,001, the first day
+            // of month 1,001 (21,001 mod 21 = 1).
+            "p6/0" => vec![
+                ("issued_money", "scale_ppm", None),
+                ("issued_money", "once", Some(int(21_001))),
+            ],
             // S1 (A2, ticket 85): d_old counts units sold, not requested.
             "sens-S1" => vec![
                 ("planned_shopping", "sold", Some(json!({"String": "sold"}))),
@@ -863,6 +879,39 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
             assert_eq!(ticks.len(), 2, "{label}: series `{name}` in two months");
             assert_eq!(ticks, BTreeSet::from([21, 42]), "{label}: `{name}` ticks");
         }
+    }
+}
+
+#[test]
+fn every_p6_file_is_seeded_monthly_on_the_helicopter_variant_and_declares_the_drop() {
+    use serde_json::Value as Json;
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let manifest = std::fs::read_to_string(format!("{dir}/ic1-helicopter.json")).expect("variant");
+    let catalogue = catalogue();
+    for i in 0..50 {
+        let text = std::fs::read_to_string(format!("{dir}/experiments/p6/{i}.json"))
+            .unwrap_or_else(|e| panic!("p6/{i}.json: {e}"));
+        let file: Json = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(
+            econlab_experiment::manifest_path(&text).expect("manifest path"),
+            "../../ic1-helicopter.json"
+        );
+        let experiment = Experiment::from_text(&text, &manifest, &catalogue)
+            .unwrap_or_else(|e| panic!("p6/{i}: {e}"));
+        let seed = econlab_kernel::hash_text(&format!("lengnick-2013/p6/{i}"));
+        assert_eq!(experiment.seeds(), vec![seed], "p6/{i}: seeds");
+        assert_eq!(experiment.every, 21, "p6/{i}: every");
+        assert_eq!(file["days"], 1_600 * 21, "p6/{i}: 1,600 months");
+        let names: Vec<&Json> = file["scenarios"]
+            .as_array()
+            .expect("scenarios")
+            .iter()
+            .map(|s| &s["name"])
+            .collect();
+        assert_eq!(names, ["base", "drop"], "p6/{i}: scenarios");
     }
 }
 

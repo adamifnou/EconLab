@@ -6,6 +6,10 @@ describe("p6", () => {
   const all = experiments() as Record<string, any>;
   const p7h = all["p7h"];
 
+  it("starts p7h from the helicopter variant", () => {
+    expect(p7h.manifest).toBe("../ic1-helicopter.json");
+  });
+
   it("has the 50 keys p6/0 .. p6/49", () => {
     const keys = Object.keys(all).filter((k) => k.startsWith("p6/"));
     expect(keys).toEqual(Array.from({ length: 50 }, (_, i) => `p6/${i}`));
