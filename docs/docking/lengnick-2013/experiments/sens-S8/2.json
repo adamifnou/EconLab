@@ -70,13 +70,6 @@
       }
     },
     {
-      "name": "firm_size",
-      "values": {
-        "entity_type": "firm",
-        "property": "requested_sum"
-      }
-    },
-    {
       "name": "price_changed",
       "count": "firm",
       "where": {

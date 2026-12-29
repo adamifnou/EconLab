@@ -274,12 +274,12 @@ const cutAndMoneyMetrics = () => {
 const numbered = (label: string, runs: number) => Array.from({ length: runs }, (_, i) => `${label}/${i}`);
 
 /**
- * One experiment file of protocol 6.2: `runs` seeds hash_text("lengnick-2013/<label>/<i>") unless `seedTexts` names them,
+ * One experiment file of protocol 6.2 (firm_size, which P4 reads, only for main, ic2 and the pilots): `runs` seeds hash_text("lengnick-2013/<label>/<i>") unless `seedTexts` names them,
  * `months` of 21 days. A label with a slash is a file in a subfolder, one level up per part of the label.
  */
 function experiment(label: string, initial: string, runs: number, months: number, scenarios: { name: string; overrides: unknown[] }[], sweeps: unknown[] = [], extra: unknown[] = [], seedTexts = numbered(label, runs)) {
   const seeds = seedTexts.map((text) => `@@${hashText(`lengnick-2013/${text}`)}@@`);
-  return { manifest: `${"../".repeat(label.split("/").length)}${initial}`, days: months * 21, every: 21, seeds, baseline: scenarios[0].name, scenarios, sweeps, metrics: [...metrics(), ...extra], events: [] };
+  return { manifest: `${"../".repeat(label.split("/").length)}${initial}`, days: months * 21, every: 21, seeds, baseline: scenarios[0].name, scenarios, sweeps, metrics: [...metrics().filter((m) => m.name !== "firm_size" || /^(main|ic2|pilot)/.test(label)), ...extra], events: [] };
 }
 
 const issued = { name: "issued", total: { entity_type: "authority", property: "issued", over: "end" } };
