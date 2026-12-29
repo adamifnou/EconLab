@@ -24,6 +24,7 @@ export async function* readRows(stream: AsyncIterable<Buffer | string>): AsyncIt
   let lastKey = ""; // the last such string: the key of the value that follows
   let rowsDepth = 0; // depth inside the "rows" array, 0 while outside it
   let row = "";
+  let opened = false; // the "rows" array has been seen
 
   function* scan(text: string): Generator<unknown> {
     for (const c of text) {
@@ -46,7 +47,10 @@ export async function* readRows(stream: AsyncIterable<Buffer | string>): AsyncIt
         key = "";
       }
       if (inRow || (open && depth === rowsDepth && rowsDepth > 0)) row += c;
-      if (open && depth === 1 && c === "[" && lastKey === "rows") rowsDepth = 2;
+      if (open && depth === 1 && c === "[" && lastKey === "rows") {
+        rowsDepth = 2;
+        opened = true;
+      }
       if (open) depth++;
       if (close) depth--;
       if (close && rowsDepth > 0) {
@@ -62,6 +66,7 @@ export async function* readRows(stream: AsyncIterable<Buffer | string>): AsyncIt
     yield* scan(typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true }));
   }
   if (depth !== 0) throw new Error("the runner's output is truncated: the stream ended inside the document");
+  if (!opened) throw new Error("the runner's output has no rows array");
 }
 
 /** One simulated month, the common shape of the engine's rows and the reference model's records. */
@@ -642,6 +647,7 @@ export async function report(dir: string): Promise<Results> {
     const lengths = new Set(runs?.map((r) => r.months));
     if (lengths.size > 1) throw new Error(`the runs of ${family} disagree on months: ${[...lengths].join(", ")}`);
     if (runs?.length) results.months[family] = runs[0].months;
+    if ((family === "main" || family === "reference") && runs?.some((r) => r.p4G1 === null)) throw new Error(`a run of ${family} has p4G1 null: it recorded no firm sizes`);
     return runs;
   };
   const main = stats("main");

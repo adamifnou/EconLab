@@ -54,4 +54,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - R4 (review): S3 reduced with its own definitions (weighted ΔP, ΔP over 3 and 12 months, V_end); sensitivity points report cut rates.
 - R5 (review): NaN fails loudly; HL relative null at a zero median; band (c) only an upper bound; run lengths checked per family.
 - R7 (amendment 2026-12-29 third): sensitivity outcomes and same/differs verdict for 20 runs.
+- R8 (review round 2): empty runner output and a null p4G1 in main or reference are refused.
 ## Comments
