@@ -867,17 +867,35 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         let output: Json = serde_json::from_str(&output.unwrap_or_else(|e| panic!("{label}: {e}")))
             .expect("output JSON");
         let rows = output["rows"].as_array().expect("rows");
-        for name in &series {
-            let ticks: BTreeSet<u64> = rows
-                .iter()
-                .filter(|r| {
-                    let metric = r["metric"].as_str().unwrap_or("");
-                    metric == *name || metric.starts_with(&format!("{name}."))
-                })
-                .map(|r| r["tick"].as_u64().expect("tick"))
-                .collect();
-            assert_eq!(ticks.len(), 2, "{label}: series `{name}` in two months");
-            assert_eq!(ticks, BTreeSet::from([21, 42]), "{label}: `{name}` ticks");
+        // Every scenario (p6/0: base and drop) records every series at both month ends.
+        let scenario_names: Vec<&str> = file["scenarios"]
+            .as_array()
+            .expect("scenarios")
+            .iter()
+            .map(|s| s["name"].as_str().expect("name"))
+            .collect();
+        let want: Vec<&str> = if label == "p6/0" {
+            series.iter().copied().chain(["issued"]).collect()
+        } else {
+            series.clone()
+        };
+        for scenario in &scenario_names {
+            for name in &want {
+                let ticks: BTreeSet<u64> = rows
+                    .iter()
+                    .filter(|r| {
+                        let metric = r["metric"].as_str().unwrap_or("");
+                        r["scenario"] == *scenario
+                            && (metric == *name || metric.starts_with(&format!("{name}.")))
+                    })
+                    .map(|r| r["tick"].as_u64().expect("tick"))
+                    .collect();
+                assert_eq!(
+                    ticks,
+                    BTreeSet::from([21, 42]),
+                    "{label}/{scenario}: `{name}` ticks"
+                );
+            }
         }
     }
 }
@@ -912,6 +930,27 @@ fn every_p6_file_is_seeded_monthly_on_the_helicopter_variant_and_declares_the_dr
             .map(|s| &s["name"])
             .collect();
         assert_eq!(names, ["base", "drop"], "p6/{i}: scenarios");
+        let x = econlab_kernel::hash_text(&format!("lengnick-2013/p6/{i}/helicopter")) % 1_000_001;
+        let int = |n: u64| serde_json::json!({"Integer": n});
+        assert_eq!(file["scenarios"][0]["overrides"], serde_json::json!([]));
+        assert_eq!(
+            file["scenarios"][1]["overrides"],
+            serde_json::json!([
+                {"module": "issued_money", "parameter": "scale_ppm", "value": int(x)},
+                {"module": "issued_money", "parameter": "once", "value": int(21_001)},
+            ]),
+            "p6/{i}: drop"
+        );
+        assert!(
+            file["metrics"]
+                .as_array()
+                .expect("metrics")
+                .contains(&serde_json::json!({
+                    "name": "issued",
+                    "total": {"entity_type": "authority", "property": "issued", "over": "end"},
+                })),
+            "p6/{i}: no issued metric"
+        );
     }
 }
 
@@ -1519,6 +1558,13 @@ fn ic1_helicopter_drop_gives_each_holder_its_balance_times_scale_rounded_down() 
         (0..gains.len()).map(gain).sum::<i64>(),
         "issued rises by the sum of the gains"
     );
+    // Nothing is issued on later ticks.
+    for _ in 0..3 {
+        assert!(
+            issued_by_policy(&mut drop).is_empty(),
+            "issued after the once tick"
+        );
+    }
 }
 
 #[test]
