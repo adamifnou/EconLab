@@ -50,4 +50,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - C6: CLI `reduce <kind> <file>`, `reference <seed>`, `--report <dir> [--out]` (default `docs/docking/lengnick-2013/results.json`).
 - R1 (review): runs without firm sizes (sens, p8) reduce with p4G1 = null.
 - R2 (review): p7h is one experiment file per seed (`p7h/<i>.json`).
+- R3 (review): each reduction refuses a second seed or scenario; `readRows` refuses a truncated document.
 ## Comments

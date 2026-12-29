@@ -61,6 +61,7 @@ export async function* readRows(stream: AsyncIterable<Buffer | string>): AsyncIt
   for await (const chunk of stream) {
     yield* scan(typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true }));
   }
+  if (depth !== 0) throw new Error("the runner's output is truncated: the stream ended inside the document");
 }
 
 /** One simulated month, the common shape of the engine's rows and the reference model's records. */
@@ -84,6 +85,16 @@ export interface Month {
 type Tick = { scenario: string; seed: number; tick: number; values: Map<string, number | number[]> };
 type LongRow = { metric: string; tick: number; value: number | number[]; scenario?: string; seed?: number };
 
+/** A guard for reductions of one run: throws when a tick's seed or scenario differs from the first one seen. */
+function oneRun(): (tick: Tick) => void {
+  let first: Tick | undefined;
+  return (t) => {
+    first ??= t;
+    if (t.seed !== first.seed) throw new Error(`rows of a second seed (${t.seed}, after ${first.seed}): one run per reduction`);
+    if (t.scenario !== first.scenario) throw new Error(`rows of a second scenario ("${t.scenario}", after "${first.scenario}"): one run per reduction`);
+  };
+}
+
 /** Groups the runner's long rows into one entry per (scenario, seed, tick); the rows of one tick arrive together, so one tick is held at a time. */
 export async function* groupTicks(rows: AsyncIterable<unknown>): AsyncIterable<Tick> {
   let cur: Tick | undefined;
@@ -105,7 +116,10 @@ const unsatisfied = (salesGoods: number, planned: number) => (planned === 0 ? 0 
 
 /** Groups the runner's long rows by tick into months. */
 export async function* engineMonths(rows: AsyncIterable<unknown>): AsyncIterable<Month> {
-  for await (const { values } of groupTicks(rows)) {
+  const guard = oneRun();
+  for await (const group of groupTicks(rows)) {
+    guard(group);
+    const { values } = group;
     const n = (k: string) => values.get(k) as number;
     const price = n("price_index.mean");
     const planned = n("planned");
@@ -260,7 +274,11 @@ export async function reduceMonths(months: Iterable<Month> | AsyncIterable<Month
 export async function reduceP6(rows: AsyncIterable<unknown>, { shockTick = 21_000, last = 60 } = {}): Promise<{ dP: number; dY: number; dm: number }> {
   const window: Record<string, { price: number[]; output: number[] }> = {};
   const issued = new Map<number, number>();
-  for await (const { scenario, tick, values } of groupTicks(rows)) {
+  let seed: number | undefined;
+  for await (const { scenario, seed: s, tick, values } of groupTicks(rows)) {
+    seed ??= s;
+    if (s !== seed) throw new Error(`rows of a second seed (${s}, after ${seed}): P6 is one seed`);
+    if (scenario !== "base" && scenario !== "drop") throw new Error(`P6 has scenarios base and drop, not "${scenario}"`);
     const w = (window[scenario] ??= { price: [], output: [] });
     w.price.push(values.get("price_index.mean") as number);
     w.output.push(63 * (1000 - (values.get("unemployed_end") as number)));
@@ -285,7 +303,10 @@ export async function reduceP7h(
 ): Promise<{ recessionTick: number | null; boomTick: number | null }> {
   const employment: number[] = [];
   let seen = 0;
-  for await (const { values } of groupTicks(rows)) {
+  const guard = oneRun();
+  for await (const group of groupTicks(rows)) {
+    guard(group);
+    const { values } = group;
     if (seen++ >= burnIn && employment.length < months) employment.push(1000 - (values.get("unemployed_end") as number));
   }
   const first = (hit: (e: number) => boolean) => {
@@ -339,7 +360,10 @@ export async function reduceCirc(
   let early = 0; // households' money on earlyDay of the current month
   let below = 0;
   let measuredMonths = 0;
-  for await (const { tick, values } of groupTicks(rows)) {
+  const guard = oneRun();
+  for await (const group of groupTicks(rows)) {
+    guard(group);
+    const { tick, values } = group;
     const h = values.get("money_households") as number;
     const f = values.get("money_firms") as number;
     if (h + f !== total) conserved = false;
