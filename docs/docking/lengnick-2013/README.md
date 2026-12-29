@@ -6,7 +6,7 @@ Inputs for the docking run of ticket 43, built from `docs/docking/lengnick-2013.
 |---|---|
 | `ic1.json` | Initial condition IC-1 at paper size (protocol 6.1, units of 8.1). Modules of protocol 5 with Table 1 values (p.110) in the month-start order of ticket 83 (A10, Fig 3 p.108); `planned_shopping` replaces `adjusting_prices` (ticket 82). |
 | `ic2.json` | Initial condition IC-2 at paper size (protocol 6.1): same modules as IC-1, 10% of households jobless, omega and wages x[0.8, 1.2] of 60, prices x[0.9, 1.1] of the wage-implied price, household money in [50, 150] units. |
-| `experiments/<label>.json` | One experiment file for each protocol 6.2 label that overrides alone can express (14 of 16, plus `p6`): seeds `hash_text("lengnick-2013/<label>/<i>")`, monthly series of ticket 67. Missing: `p7c` (see Deviations). |
+| `experiments/<label>.json` | One experiment file for each protocol 6.2 label but `p6` and `p7c` (14 of 16; `p6` is 50 files, next rows): seeds `hash_text("lengnick-2013/<label>/<i>")`, monthly series of ticket 67. Missing: `p7c` (see Deviations). |
 | `ic1-helicopter.json` | IC-1 with `fixed_money` replaced by `issued_money` (issuer: one `authority` entity, appended last; amount 0), so a drop can be applied by override. Same series as IC-1 under the same seed. Used by `p6` and `p7h` (ticket 84). |
 | `experiments/p6/<i>.json` | P6 (protocol 7.6, amendment 2026-12-29), i = 0…49: one seed `hash_text("lengnick-2013/p6/<i>")`, 1,600 months, scenarios `base` and `drop` (`scale_ppm` = x_i = `hash_text("lengnick-2013/p6/<i>/helicopter")` mod 1,000,001, `once` = tick 21,001), and the authority's `issued` recorded for Δm_i. |
 
