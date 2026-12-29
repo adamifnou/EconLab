@@ -139,3 +139,45 @@ fn flagship_base_seed_one_equals_the_probe_results_exactly() {
         &wrong[..wrong.len().min(8)]
     );
 }
+
+const CHECKPOINT_EXPERIMENT: &str = r#"{
+  "manifest": "village.json",
+  "days": 42,
+  "every": 21,
+  "seeds": [1],
+  "baseline": "base",
+  "scenarios": [{"name": "base", "overrides": []}],
+  "sweeps": [],
+  "metrics": [{"name": "households", "count": "household"}]
+}"#;
+
+/// Continuing a checkpoint under the same seed equals the run that never stopped.
+#[test]
+fn checkpoint_writes_files_at_the_given_ticks_and_resuming_one_reaches_the_next() {
+    let dir = setup("cli-checkpoint", CHECKPOINT_EXPERIMENT, true);
+    let out = dir.join("saves");
+    let result = Command::new(env!("CARGO_BIN_EXE_econlab-experiment"))
+        .arg("checkpoint")
+        .arg(dir.join("experiment.json"))
+        .arg("7")
+        .arg(&out)
+        .args(["21", "42"])
+        .output()
+        .expect("start the command-line tool");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+
+    let output: serde_json::Value = serde_json::from_slice(&result.stdout).expect("JSON");
+    let rows = output["rows"].as_array().expect("rows");
+    assert!(!rows.is_empty());
+    assert!(rows.iter().all(|row| row["seed"] == 7), "seed 7 only");
+
+    let at_21 = std::fs::read_to_string(out.join("21.checkpoint")).expect("21.checkpoint");
+    let at_42 = std::fs::read_to_string(out.join("42.checkpoint")).expect("42.checkpoint");
+    let mut model = econlab_model::Model::load(&at_21, &catalogue()).expect("loads");
+    assert_eq!(model.step_days(21).1, None);
+    assert_eq!(model.save().expect("saves"), at_42);
+}
