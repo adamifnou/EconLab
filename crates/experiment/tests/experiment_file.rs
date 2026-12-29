@@ -469,7 +469,7 @@ fn a_metrics_own_every_must_be_a_multiple_of_the_experiments_and_ids_only_goes_o
             "every {every}: {text}"
         );
     }
-    // `ids` is read by `values` alone: on a count it would be silently ignored.
+    // `ids` is read by `values` and `increases` alone: on a count it would be silently ignored.
     assert!(
         parse(r#""values": {"entity_type": "household", "property": "unmet"}, "ids": true"#)
             .is_ok()

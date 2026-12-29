@@ -627,6 +627,60 @@ fn a_metric_with_its_own_every_has_rows_only_at_its_ticks_and_its_window_spans_t
     assert_eq!(bimonthly[1]["ids"], monthly[3]["ids"]);
 }
 
+#[test]
+fn a_flow_and_a_sum_total_with_their_own_every_report_the_whole_span_since_their_last_row() {
+    let manifest = pay_village();
+    let flow = json!({"change": "increase", "entity_type": "worker", "property": "money"});
+    let sum = json!({"entity_type": "worker", "property": "money", "over": "sum"});
+    let study = |every: Json| {
+        let mut metrics = vec![
+            json!({"name": "flow", "flow": flow}),
+            json!({"name": "sum", "total": sum}),
+        ];
+        for metric in &mut metrics {
+            if !every.is_null() {
+                metric["every"] = every.clone();
+            }
+        }
+        json!({"manifest": "unused", "days": 84, "every": 21, "seeds": [1],
+            "baseline": "base", "scenarios": [{"name": "base", "overrides": []}],
+            "sweeps": [], "metrics": metrics})
+    };
+    let modules = catalogue();
+    let rows = |every: Json, name: &str| -> Vec<(u64, i64)> {
+        let experiment =
+            Experiment::from_text(&study(every).to_string(), &manifest.to_text(), &modules)
+                .expect("valid");
+        let result: Json =
+            serde_json::from_str(&run(&experiment, &modules).expect("runs")).unwrap();
+        let mut rows: Vec<_> = result["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["metric"] == name)
+            .map(|r| (r["tick"].as_u64().unwrap(), r["value"].as_i64().unwrap()))
+            .collect();
+        rows.sort();
+        rows
+    };
+    for name in ["flow", "sum"] {
+        let monthly = rows(Json::Null, name);
+        let bimonthly = rows(json!(42), name);
+        let ticks = |rows: &[(u64, i64)]| rows.iter().map(|r| r.0).collect::<Vec<_>>();
+        assert_eq!(ticks(&monthly), [21, 42, 63, 84], "{name}");
+        assert_eq!(ticks(&bimonthly), [42, 84], "{name}");
+        assert_eq!(bimonthly[0].1, monthly[0].1 + monthly[1].1, "{name} at 42");
+        assert_eq!(bimonthly[1].1, monthly[2].1 + monthly[3].1, "{name} at 84");
+        assert!(
+            bimonthly[0].1 > monthly[1].1,
+            "{name}: more than the last month alone"
+        );
+    }
+    // The flow of the first two months is the gross pay of the test above: 107 + 201, then 6 + 6.
+    let flow = rows(Json::Null, "flow");
+    assert_eq!((flow[0].1, flow[1].1), (308, 12));
+}
+
 /// A module that only provides an interface, so `adjusting_prices` finds the demand and money it
 /// needs (the stand-ins of `search.rs`).
 fn stub(id: &str, category: Category, interface: &str, version: u32) -> Module {
