@@ -322,7 +322,7 @@ export function experiments() {
     ...perSeed("ic2", 20, (file) => experiment(file, "ic2.json", 1, 7_000, base, [], cutAndMoneyMetrics(), [file])),
     // Ticket 100 (amendment 2026-12-29, second): the money-circulation run, daily, money by type only.
     ["circ", { ...experiment("circ", "ic1.json", 1, 1_120, base), every: 1, metrics: cutAndMoneyMetrics().filter((m) => m.name.startsWith("money_")) }],
-    ["p7h", experiment("p7h", "ic1-helicopter.json", 20, 1_600, base, [], cutAndMoneyMetrics())],
+    ...perSeed("p7h", 20, (file) => experiment(file, "ic1-helicopter.json", 1, 1_600, base, [], cutAndMoneyMetrics(), [file])),
     ...perSeed("p8", 50, (file) => experiment(file, "ic1.json", 1, 2_000, base, [
       sweep("kappa", "reservation_wage", "cut_pct", [0, 5, 15, 20, 30, 50]),
       sweep("theta", "inventory_pricing", "adopt_ppm", [100_000, 200_000, 300_000, 500_000, 1_000_000]),

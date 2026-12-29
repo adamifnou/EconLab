@@ -49,4 +49,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - C5d: report sections `sensitivity` (numbers beside main/0..19's first 1,000 months, no verdict), `reported` (pooled ΔP percentiles, Fig 7 bands, cut rates) and `circulation`.
 - C6: CLI `reduce <kind> <file>`, `reference <seed>`, `--report <dir> [--out]` (default `docs/docking/lengnick-2013/results.json`).
 - R1 (review): runs without firm sizes (sens, p8) reduce with p4G1 = null.
+- R2 (review): p7h is one experiment file per seed (`p7h/<i>.json`).
 ## Comments
