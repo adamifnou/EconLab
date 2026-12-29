@@ -2,7 +2,7 @@ import { createReadStream, readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { gunzipSync, createGunzip } from "node:zlib";
 import { describe, expect, test } from "vitest";
-import { engineMonths, readRows, reduceMonths, referenceMonths } from "./compare.ts";
+import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6 } from "./compare.ts";
 import { hashRows, parseFingerprints } from "./fingerprint.ts";
 import { crossCorrelogram, cycleLength, g1, hpCycle, percentile, spearman } from "./stats.ts";
 import { simulate } from "./reference.ts";
@@ -190,5 +190,37 @@ describe("reduceMonths on the reference model's records", () => {
   test("a run with burn-in k-1 reduced with 1 equals a run with no burn-in reduced with k", async () => {
     const shorter = simulate({ start: "ic1", seed: 1, burnIn: BURN_IN - 1, months: 120 - (BURN_IN - 1) });
     expect(await reduceRef(shorter, 1)).toEqual(await reduceRef(records, BURN_IN));
+  });
+});
+
+describe("reduceP6", () => {
+  // Ten months, ticks 21..210; the shock is at tick 105 and the last 3 months (8..10) are compared.
+  // Months 1..7 carry values that would change every result if they leaked into the window.
+  const SEED = 42;
+  const row = (metric: string, scenario: string, month: number, value: number) => ({ metric, scenario, seed: SEED, tick: 21 * month, value });
+  const series: Record<string, Record<string, number[]>> = {
+    base: {
+      "price_index.mean": [900, 900, 900, 900, 900, 900, 900, 100, 200, 300],
+      unemployed_end: [0, 0, 0, 0, 0, 0, 0, 100, 200, 300],
+    },
+    drop: {
+      "price_index.mean": [1, 1, 1, 1, 1, 1, 1, 150, 300, 450],
+      unemployed_end: [999, 999, 999, 999, 999, 999, 999, 50, 150, 250],
+      issued: [999, 999, 999, 999, 1_000_000, 1_100_000, 999, 999, 999, 999], // months 5 (tick 105) and 6 (tick 126)
+    },
+  };
+  async function* rows() {
+    for (const scenario of ["base", "drop"]) // as the runner emits: all base rows, then all drop rows
+      for (let m = 1; m <= 10; m++) {
+        yield row("vacancies", scenario, m, 7); // a metric the reduction ignores
+        for (const [metric, values] of Object.entries(series[scenario])) yield row(metric, scenario, m, values[m - 1]);
+      }
+  }
+
+  test("price, output and money changes of the shocked run against the base run", async () => {
+    const r = await reduceP6(rows(), { shockTick: 5 * 21, last: 3 });
+    expect(r.dP).toBeCloseTo(0.5, 12); // drop mean (150+300+450)/3 = 300 over base mean (100+200+300)/3 = 200, minus 1
+    expect(r.dY).toBeCloseTo(0.0625, 12); // 63 x (1000-U): drop 63x850 = 53,550 over base 63x800 = 50,400, minus 1
+    expect(r.dm).toBeCloseTo(0.1, 12); // issued 1,100,000 at tick 126 over 1,000,000 at tick 105, minus 1
   });
 });
