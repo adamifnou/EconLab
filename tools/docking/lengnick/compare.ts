@@ -2,6 +2,7 @@
 // amendment 2026-12-29 second). The runner's output is one JSON object whose "rows"
 // array is too big to hold, so readRows streams it and yields one parsed row at a time.
 
+import type { MonthRecord } from "./reference.ts";
 import { G1Accumulator, crossCorrelogram, cycleLength, g1, hpCycle, percentile, spearman } from "./stats.ts";
 
 // shortcut: each row must be an object or array, not a bare scalar; upgrade if the runner ever emits those.
@@ -107,6 +108,29 @@ export async function* engineMonths(rows: AsyncIterable<unknown>): AsyncIterable
     cur.set(r.metric, r.value);
   }
   if (cur.size) yield month();
+}
+
+/** The reference model's records as months; the same reducer then gives both sources' statistics. */
+export function* referenceMonths(records: MonthRecord[]): Iterable<Month> {
+  for (const r of records) {
+    const cutsAt = (min: number) => r.emergencyCuts.filter((c) => (c.from - c.to) / c.from >= min).length;
+    yield {
+      uStart: r.unemployedStart,
+      uEnd: r.unemployedEnd,
+      v: r.vacancies,
+      price: r.priceIndex,
+      priceWeighted: r.priceIndexWeighted,
+      demand: r.firmDemand,
+      share: r.priceChangeShare,
+      unsat: r.unsatisfiedDemand,
+      idle: r.firmSizes.filter((n) => n === 0).length,
+      firms: r.firmSizes.length,
+      cuts: r.emergencyCuts.length,
+      cuts5: cutsAt(0.05),
+      cuts10: cutsAt(0.1),
+      fallbacks: r.fallbacks,
+    };
+  }
 }
 
 export interface RunStats {
