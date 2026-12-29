@@ -214,7 +214,7 @@ classDiagram
     Scenario "1" *-- "0..*" Override : sets
     Override ..> Module : names
     Experiment ..> Manifest : manifest_for
-    Manifest ..> Model : Model::start
+    Manifest ..> Model : starts
 ```
 
 The module catalogue itself is `econlab_mechanisms::catalogue()`, which returns the `Module` values the model code checks manifests against.
@@ -239,7 +239,7 @@ sequenceDiagram
     loop each scenario and seed
         Run->>Exp: manifest_for(scenario, seed)
         Exp-->>Run: Manifest
-        Run->>Model: Model::start(manifest, catalogue)
+        Run->>Model: start(manifest, catalogue)
         loop each day
             Run->>Sim: step()
             loop each process due this tick
