@@ -886,6 +886,17 @@ describe("report: NaN and run length (review R5)", () => {
     expect((await report(tempDir(files(() => 6000)))).months).toEqual({ main: 6000, reference: 6000 });
   });
 
+  test("a main or reference run with p4G1 null is refused, not ranked as 0", async () => {
+    const withNull = (family: "main" | "reference") => {
+      const f: Record<string, unknown> = files(() => 6000);
+      const key = family === "main" ? "main/2.json" : "reference/3.json";
+      f[key] = { ...statsFile(6000), p4G1: null };
+      return tempDir(f);
+    };
+    await expect(report(withNull("main"))).rejects.toThrow(/p4G1/);
+    await expect(report(withNull("reference"))).rejects.toThrow(/p4G1/);
+  });
+
   test("a family whose runs disagree on months is refused", async () => {
     await expect(report(tempDir(files((i) => (i === 3 ? 1000 : 6000))))).rejects.toThrow(/months/i);
   });
@@ -934,4 +945,12 @@ describe("report: sensitivity verdict (review R7, amendment 2026-12-29 third)", 
     expect(s["sens-S3"].outcomes).toMatchObject({ p1a: true, p1b: true, p1c: false });
     expect(s["sens-S1"].verdict).toBe("differs");
   });
+});
+
+describe("readRows without a rows array (review R8)", () => {
+  for (const [name, text] of [["empty input", ""], ["a document with no rows key", '{"metadata":{},"note":"","summaries":{}}']] as const) {
+    test(`throws on ${name}`, async () => {
+      await expect(collect(readRows(Readable.from([Buffer.from(text)])))).rejects.toThrow(/no rows|empty|truncated/i);
+    });
+  }
 });
