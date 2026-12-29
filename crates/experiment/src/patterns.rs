@@ -1,4 +1,11 @@
-//! Pure pattern measures (SRS 16.4, 17.3); definitions in docs/patterns/pre-registration.md.
+//! Pattern measures (SRS 16.4, 17.3); definitions in docs/patterns/pre-registration.md.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::statistics::gini;
 
 /// Population standard deviation over the mean of `prices`; `None` when there are
 /// no prices or the mean is zero.
@@ -121,4 +128,164 @@ pub fn top_share(xs: &[i64], fraction: f64) -> Option<f64> {
     sorted.sort_unstable_by(|a, b| b.cmp(a));
     let top: i128 = sorted[..count].iter().map(|&v| i128::from(v)).sum();
     Some(top as f64 / total as f64)
+}
+
+/// Which metric name plays which role in a run's rows, and the pattern parameters.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PatternRoles {
+    /// Rows at or before this tick are burn-in and ignored.
+    pub after_tick: u64,
+    pub prices: String,
+    pub output: String,
+    pub employment: String,
+    pub wealth: String,
+    pub income: String,
+    pub sizes: String,
+    pub short: f64,
+    pub long: f64,
+    pub k: usize,
+    pub top: f64,
+}
+
+/// One seed's pattern measures; a field is `None` when its measure is undefined.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeedMeasures {
+    pub price_cv: Option<f64>,
+    pub price_change_share: Option<f64>,
+    pub wealth_gini: Option<f64>,
+    pub income_gini: Option<f64>,
+    pub gini_gap: Option<f64>,
+    pub gini_ratio: Option<f64>,
+    pub size_share_below_mean: Option<f64>,
+    pub size_gini: Option<f64>,
+    pub size_top_share: Option<f64>,
+    pub output_bands: Option<[f64; 2]>,
+    pub employment_bands: Option<[f64; 2]>,
+    pub output_bk_sd: Option<f64>,
+    pub output_bk_lag1: Option<f64>,
+    pub employment_bk_sd: Option<f64>,
+    pub employment_bk_lag1: Option<f64>,
+}
+
+fn tick(row: &Value) -> u64 {
+    row["tick"].as_u64().unwrap_or(0)
+}
+
+fn ints(v: &Value) -> Vec<i64> {
+    v.as_array()
+        .map_or_else(Vec::new, |a| a.iter().filter_map(Value::as_i64).collect())
+}
+
+/// Mean of the defined values; `None` when there are none.
+fn mean_of(values: impl IntoIterator<Item = Option<f64>>) -> Option<f64> {
+    let v: Vec<f64> = values.into_iter().flatten().collect();
+    (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64)
+}
+
+/// A scalar metric's values in tick order, with the filter and bands applied.
+fn series_measures(
+    values: &[f64],
+    r: &PatternRoles,
+) -> (Option<[f64; 2]>, Option<f64>, Option<f64>) {
+    let filtered = baxter_king(values, r.short, r.long, r.k);
+    (
+        band_log_ratios(values, r.short, r.long),
+        population_sd(&filtered),
+        lag1_autocorrelation(&filtered),
+    )
+}
+
+/// Measures for one seed from run rows (`seed`, `tick`, `metric`, `value`, optional `ids`),
+/// using only rows after the burn-in. `Err` names every role whose metric has no such rows.
+pub fn seed_measures(rows: &[Value], seed: u64, r: &PatternRoles) -> Result<SeedMeasures, String> {
+    let mut mine: Vec<&Value> = rows
+        .iter()
+        .filter(|row| row["seed"].as_u64() == Some(seed) && tick(row) > r.after_tick)
+        .collect();
+    mine.sort_by_key(|row| tick(row));
+    let of = |name: &str| -> Vec<&Value> {
+        mine.iter()
+            .copied()
+            .filter(|row| row["metric"] == name)
+            .collect()
+    };
+    let (prices, output, employment) = (of(&r.prices), of(&r.output), of(&r.employment));
+    let (wealth, income, sizes) = (of(&r.wealth), of(&r.income), of(&r.sizes));
+    let missing: Vec<&str> = [
+        (&prices, &r.prices),
+        (&output, &r.output),
+        (&employment, &r.employment),
+        (&wealth, &r.wealth),
+        (&income, &r.income),
+        (&sizes, &r.sizes),
+    ]
+    .into_iter()
+    .filter(|(found, _)| found.is_empty())
+    .map(|(_, name)| name.as_str())
+    .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "no rows after tick {} for metrics {missing:?}",
+            r.after_tick
+        ));
+    }
+
+    let mut paths: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    for row in &prices {
+        for (id, price) in ints(&row["ids"]).into_iter().zip(ints(&row["value"])) {
+            paths.entry(id).or_default().push(price);
+        }
+    }
+    let paths: Vec<Vec<i64>> = paths.into_values().collect();
+
+    let gini_at = |row: &Value| gini(&ints(&row["value"]));
+    let wealth_gini = mean_of(wealth.iter().map(|row| gini_at(row)));
+    let income_gini = mean_of(income.iter().map(|row| gini_at(row)));
+    // The gap pairs wealth and income of the same year (same tick).
+    let gini_gap = mean_of(wealth.iter().map(|w| {
+        let i = income.iter().find(|i| tick(i) == tick(w))?;
+        Some(gini_at(w)? - gini_at(i)?)
+    }));
+    let gini_ratio = wealth_gini
+        .zip(income_gini)
+        .and_then(|(w, i)| (i != 0.0).then(|| w / i));
+
+    let scalars = |rows: &[&Value]| -> Vec<f64> {
+        rows.iter()
+            .filter_map(|row| row["value"].as_f64())
+            .collect()
+    };
+    let (output_bands, output_bk_sd, output_bk_lag1) = series_measures(&scalars(&output), r);
+    let (employment_bands, employment_bk_sd, employment_bk_lag1) =
+        series_measures(&scalars(&employment), r);
+
+    Ok(SeedMeasures {
+        price_cv: mean_of(
+            prices
+                .iter()
+                .map(|row| price_dispersion(&ints(&row["value"]))),
+        ),
+        price_change_share: change_share(&paths),
+        wealth_gini,
+        income_gini,
+        gini_gap,
+        gini_ratio,
+        size_share_below_mean: mean_of(
+            sizes
+                .iter()
+                .map(|row| share_below_mean(&ints(&row["value"]))),
+        ),
+        size_gini: mean_of(sizes.iter().map(|row| gini_at(row))),
+        size_top_share: mean_of(
+            sizes
+                .iter()
+                .map(|row| top_share(&ints(&row["value"]), r.top)),
+        ),
+        output_bands,
+        employment_bands,
+        output_bk_sd,
+        output_bk_lag1,
+        employment_bk_sd,
+        employment_bk_lag1,
+    })
 }
