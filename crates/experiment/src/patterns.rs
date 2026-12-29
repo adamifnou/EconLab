@@ -8,7 +8,11 @@ pub fn price_dispersion(prices: &[i64]) -> Option<f64> {
     if prices.is_empty() || mean == 0.0 {
         return None;
     }
-    let variance = prices.iter().map(|&p| (p as f64 - mean).powi(2)).sum::<f64>() / n;
+    let variance = prices
+        .iter()
+        .map(|&p| (p as f64 - mean).powi(2))
+        .sum::<f64>()
+        / n;
     Some(variance.sqrt() / mean)
 }
 
@@ -18,7 +22,9 @@ pub fn change_share(paths: &[Vec<i64>]) -> Option<f64> {
     let (changes, total) = paths
         .iter()
         .flat_map(|p| p.windows(2))
-        .fold((0u64, 0u64), |(c, t), w| (c + u64::from(w[0] != w[1]), t + 1));
+        .fold((0u64, 0u64), |(c, t), w| {
+            (c + u64::from(w[0] != w[1]), t + 1)
+        });
     (total > 0).then(|| changes as f64 / total as f64)
 }
 
@@ -31,10 +37,13 @@ pub fn band_log_ratios(series: &[f64], short: f64, long: f64) -> Option<[f64; 2]
     let mean = series.iter().sum::<f64>() / n as f64;
     let (mut low, mut cycle, mut high) = ([0.0; 2], [0.0; 2], [0.0; 2]); // [sum, count]
     for j in 1..=n / 2 {
-        let (re, im) = series.iter().enumerate().fold((0.0, 0.0), |(re, im), (t, x)| {
-            let a = -2.0 * std::f64::consts::PI * (j * t) as f64 / n as f64;
-            (re + (x - mean) * a.cos(), im + (x - mean) * a.sin())
-        });
+        let (re, im) = series
+            .iter()
+            .enumerate()
+            .fold((0.0, 0.0), |(re, im), (t, x)| {
+                let a = -2.0 * std::f64::consts::PI * (j * t) as f64 / n as f64;
+                (re + (x - mean) * a.cos(), im + (x - mean) * a.sin())
+            });
         let period = n as f64 / j as f64;
         let band = if period > long {
             &mut low
@@ -48,5 +57,37 @@ pub fn band_log_ratios(series: &[f64], short: f64, long: f64) -> Option<[f64; 2]
     }
     let mean_power = |b: [f64; 2]| (b[1] > 0.0 && b[0] != 0.0).then(|| b[0] / b[1]);
     let cycle = mean_power(cycle)?;
-    Some([(cycle / mean_power(low)?).ln(), (cycle / mean_power(high)?).ln()])
+    Some([
+        (cycle / mean_power(low)?).ln(),
+        (cycle / mean_power(high)?).ln(),
+    ])
+}
+
+/// Baxter-King band-pass filter keeping periods `short..=long`, with `k` lags
+/// each side; the result drops `k` points at each end (empty when `len <= 2k`).
+pub fn baxter_king(series: &[f64], short: f64, long: f64, k: usize) -> Vec<f64> {
+    use std::f64::consts::PI;
+    let (a, b) = (2.0 * PI / long, 2.0 * PI / short);
+    let mut w: Vec<f64> = (0..=k)
+        .map(|j| {
+            if j == 0 {
+                (b - a) / PI
+            } else {
+                let j = j as f64;
+                ((j * b).sin() - (j * a).sin()) / (PI * j)
+            }
+        })
+        .collect();
+    // Shift every weight so the 2k+1 weights sum to zero.
+    let theta = -(w[0] + 2.0 * w[1..].iter().sum::<f64>()) / (2 * k + 1) as f64;
+    w.iter_mut().for_each(|v| *v += theta);
+    series
+        .windows(2 * k + 1)
+        .map(|win| {
+            win.iter()
+                .enumerate()
+                .map(|(i, x)| w[i.abs_diff(k)] * x)
+                .sum()
+        })
+        .collect()
 }

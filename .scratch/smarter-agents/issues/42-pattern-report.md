@@ -33,3 +33,4 @@ Plan (Master, 2026-12-29): pure measures in `patterns.rs`, then a per-seed repor
 - [x] `price_dispersion`: population CV across sellers.
 - [x] `change_share`: pooled share of seller-month price changes.
 - [x] `band_log_ratios`: periodogram power in the cycle band against the low and high bands.
+- [x] `baxter_king`: band-pass filter with zero-sum symmetric weights.
