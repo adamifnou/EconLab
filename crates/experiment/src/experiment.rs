@@ -49,7 +49,7 @@ pub enum ExperimentError {
     RepeatedMetric(String),
     /// A metric's own `every` is zero or not a multiple of the experiment's.
     BadMetricEvery(String),
-    /// Only `values` and `increases` metrics take `ids`.
+    /// Only `values` metrics take `ids`.
     IdsNotAllowed(String),
     /// Two metrics would write rows under the same name.
     RepeatedRow(String),
@@ -128,10 +128,9 @@ impl fmt::Display for ExperimentError {
                 f,
                 "metric `{name}` has an every that is zero or not a multiple of the experiment's every"
             ),
-            Self::IdsNotAllowed(name) => write!(
-                f,
-                "metric `{name}` cannot set ids: only values and increases take it"
-            ),
+            Self::IdsNotAllowed(name) => {
+                write!(f, "metric `{name}` cannot set ids: only values takes it")
+            }
             Self::BadMetric(name) => {
                 write!(
                     f,
@@ -553,7 +552,7 @@ impl Experiment {
         {
             return Err(ExperimentError::BadMetricEvery(metric.name.clone()));
         }
-        if metric.ids && !matches!(metric.kind(), Some(Kind::Values(_) | Kind::Increases(_))) {
+        if metric.ids && !matches!(metric.kind(), Some(Kind::Values(_))) {
             return Err(ExperimentError::IdsNotAllowed(metric.name.clone()));
         }
         if metric.filter.is_some() && matches!(metric.kind(), Some(Kind::Stock(_) | Kind::Flow(_)))

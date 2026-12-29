@@ -27,7 +27,7 @@ Split from ticket 42 on the user's decision (2026-12-29). The measures in `docs/
 ## Progress
 
 Design (Master, 2026-12-29), chosen so files that use none of it stay byte-identical:
-- `"ids": true` on a metric adds `"ids"` to its rows (values, and the new `increases` kind).
+- `"ids": true` on a `values` metric adds `"ids"` to its rows; `increases` rows always carry them, and `ids` is refused elsewhere.
 - A new metric kind `increases: {entity_type, property}` takes a `where` and reports, per kept entity at the row's tick, the sum of positive writes over the window.
 - A metric's own `every` must be a positive multiple of the experiment's.
 - An event record gains `"status": [[entity, status], ...]` only when the event changed a status, so trade and cap records are unchanged.
@@ -37,6 +37,7 @@ Design (Master, 2026-12-29), chosen so files that use none of it stay byte-ident
 - [x] A metric's own `every` sets its rows and its window.
 - [x] A bad metric `every`, and `ids` off values and increases, are refused.
 - [x] Event records list status changes, so `found` names the new entity as active and `close` the closed one as ended.
+- [x] Review: `ids` refused on `increases`; protection tests for `flow` and summed `total` under their own `every`.
 
 ## Comments
 
