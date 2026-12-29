@@ -42,15 +42,15 @@ The spell length is 1 over the mean share across seeds, not the mean of each see
 
 ## Benchmarks (reference only, not criteria)
 
-- Price dispersion of 0.148 lies inside the 0.1–0.2 range of same-good scanner data (Kaplan & Menzio 2015).
+- Price dispersion of 0.148 lies inside the 0.1–0.2 range of same-good scanner data (Kaplan & Menzio 2015). L has one good, so this compares orders of magnitude only.
 - Prices change in 29% of seller-months. That is above the 10–20% monthly frequency of Nakamura & Steinsson (2008), so prices are less sticky than in the data.
 
 ## Reading the results
 
 - **Prices:** both price patterns appear. Part of the stickiness is assumed rather than emergent, because `adopt_ppm` 0.75 acts like a Calvo draw (caveat stated in advance).
-- **Booms and busts are not observed.** Fluctuation power at business-cycle periods (18–96 months) far exceeds power at periods under 18 months. It is far below power at periods over 96 months, by a factor of about e^3.6 ≈ 36. The economy drifts slowly rather than cycling: there is no spectral peak at cycle periods.
+- **Booms and busts are not observed.** Fluctuation power at business-cycle periods (18–96 months) far exceeds power at periods under 18 months. It is far below power at periods over 96 months, by a factor of about e^3.6 ≈ 36. The economy drifts slowly rather than cycling: there is no spectral peak at cycle periods. Only the mean is removed before the periodogram, as pre-registered, so slow drift shows up as low-band power. A cycle peak riding on such drift would be hidden. That is a limit of the method, not tuning.
 - **Output and employment are one series here.** In ic1, output is employment times a fixed productivity (`recipe` 1 worker-day to 3,000 milli-goods). Their band ratios and filtered autocorrelation are therefore identical, so the "four" cycle tests are really two independent ones.
-- **Inequality:** wealth is more unequal than income in every analysed respect (D > 0), and both start equal, so the gap is emergent. The levels are low, though: G_w = 0.16 against roughly 0.7–0.8 in real economies. A ratio of 1.2 is not "much more unequal". The only income is wages and dividends, money is fixed, and nothing compounds, so this is to be expected.
+- **Inequality:** wealth is more unequal than income in every analysed respect (D > 0), and both start equal, so the gap is emergent. The levels are low, though: G_w = 0.16 against roughly 0.7–0.8 in real economies. A ratio of 1.2 is not "much more unequal". The only income is wages and dividends, and money is fixed. Dividends are shared in proportion to money held (`payout` has no `weight`, so it weights by money), which feeds wealth back into income; even so, the gap stays small.
 - **Firm sizes:** right-skewed. Two-thirds of firms are below the mean size, and the top 10% employ 43% of workers, from an equal start. This is emergent.
 
 ## Caveats
