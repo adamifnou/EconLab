@@ -972,7 +972,7 @@ fn main_seed_0_for_twelve_months_is_bit_identical_on_repeat_and_conserves_money(
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/docking/lengnick-2013"
     );
-    let text = std::fs::read_to_string(format!("{dir}/experiments/main.json")).expect("main");
+    let text = std::fs::read_to_string(format!("{dir}/experiments/main/0.json")).expect("main");
     let manifest = std::fs::read_to_string(format!("{dir}/ic1.json")).expect("ic1");
     let mut file: Json = serde_json::from_str(&text).expect("JSON");
     // 12 months of 21 days; seed i = 0 only; two extra metrics read each month's money.
@@ -1163,8 +1163,8 @@ fn sens_s1_firms_record_the_units_they_sold_each_tick_and_they_sum_to_the_goods_
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/docking/lengnick-2013"
     );
-    let text = std::fs::read_to_string(format!("{dir}/experiments/sens-S1.json"))
-        .unwrap_or_else(|e| panic!("experiments/sens-S1.json: {e}"));
+    let text = std::fs::read_to_string(format!("{dir}/experiments/sens-S1/0.json"))
+        .unwrap_or_else(|e| panic!("experiments/sens-S1/0.json: {e}"));
     let initial = std::fs::read_to_string(format!("{dir}/ic1.json")).expect("ic1");
     let experiment = Experiment::from_text(&text, &initial, &catalogue()).expect("sens-S1");
     let manifest = experiment
@@ -1217,7 +1217,7 @@ fn pilot_s5_file_is_the_pilot_with_exactly_the_sens_s5_override() {
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
         serde_json::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"))
     };
-    let (pilot, s5) = (read("pilot"), read("sens-S5"));
+    let (pilot, s5) = (read("pilot"), read("sens-S5/0"));
     let mut expected = pilot.clone();
     expected["scenarios"][0]["overrides"] = s5["scenarios"][0]["overrides"].clone();
     assert_eq!(
@@ -1237,7 +1237,7 @@ fn p8_runs_at_k_3_4_5_6_10_and_the_base_with_exactly_k_links_per_household() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/docking/lengnick-2013"
     );
-    let text = std::fs::read_to_string(format!("{dir}/experiments/p8.json")).expect("p8.json");
+    let text = std::fs::read_to_string(format!("{dir}/experiments/p8/0.json")).expect("p8.json");
     let initial = std::fs::read_to_string(format!("{dir}/ic1.json")).expect("ic1");
     let experiment = Experiment::from_text(&text, &initial, &catalogue()).expect("p8");
     let mut checked = vec![];
@@ -1367,7 +1367,7 @@ fn ic1_helicopter_is_ic1_with_an_issuer_and_records_the_same_twelve_months() {
     );
 
     // Behaviour: under main/0's seed every series equals ic1's for 12 months.
-    let mut file: Json = serde_json::from_str(&read("experiments/main.json")).expect("main");
+    let mut file: Json = serde_json::from_str(&read("experiments/main/0.json")).expect("main");
     file["days"] = Json::from(252);
     file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
     let catalogue = catalogue();
@@ -1391,7 +1391,7 @@ fn ic1_helicopter_money_equals_issued_minus_destroyed_at_every_row() {
         "/../../docs/docking/lengnick-2013"
     );
     let read = |path: &str| std::fs::read_to_string(format!("{dir}/{path}")).expect(path);
-    let mut file: Json = serde_json::from_str(&read("experiments/main.json")).expect("main");
+    let mut file: Json = serde_json::from_str(&read("experiments/main/0.json")).expect("main");
     file["days"] = Json::from(252);
     file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
     let metrics = file["metrics"].as_array_mut().expect("metrics");
