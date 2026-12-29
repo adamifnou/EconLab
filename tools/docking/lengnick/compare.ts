@@ -414,7 +414,8 @@ type P8Point = { medianU: number; medianUnsat: number; selfOrganises: boolean };
 type P8Sweep = { points: Record<string, P8Point>; pass: boolean };
 
 type Fig7 = Record<"hp" | "diff", Record<"unweighted" | "weighted", { median: number; p5: number; p95: number }[]>>;
-type Medians1000 = { n: number; meanU: number; maxU: number; p95Unsat: number; p2Negative: number; p3Negative: number };
+type Outcomes = { p1a: boolean; p1b: boolean; p1c: boolean; p2: boolean | null; p3: boolean | null };
+type Medians1000 = { outcomes: Outcomes; n: number; meanU: number; maxU: number; p95Unsat: number; p2Negative: number; p3Negative: number };
 
 type Band = { low: number; high: number; pass: boolean };
 type SignCount = { count: number; n: number; interval: { lower: number; upper: number }; pass: boolean };
@@ -431,7 +432,7 @@ export interface Results {
   p6?: { price: Slope; output: Slope; pass: boolean };
   p7?: { n: number; positive: number; d: number[]; mean: number; t: number; df: number; p: number; pass: boolean };
   p8?: { a: { violations: Welch[]; decline: Welch; medianU: Record<string, number>; pass: boolean }; b: P8Sweep; c: P8Sweep };
-  sensitivity?: Record<string, Medians1000 & { cutMedians: { cutRate: number; cut5Rate: number; cut10Rate: number }; s3?: Record<string, { median: number; negative: number }>; main: Medians1000; p8k10?: { medianU: number; medianUnsat: number } }>;
+  sensitivity?: Record<string, Medians1000 & { verdict: "same" | "differs" | null; cutMedians: { cutRate: number; cut5Rate: number; cut10Rate: number }; s3?: Record<string, { median: number; negative: number }>; main: Medians1000; p8k10?: { medianU: number; medianUnsat: number } }>;
   reported?: {
     dP: { p1: number; p99: number };
     fig7: { main: Fig7; reference?: Fig7 };
@@ -599,14 +600,16 @@ function p8(runs: Record<string, { meanU: number; meanUnsat: number }>[]): NonNu
 
 /** Medians and sign counts of the P1 statistics and P2/P3 correlations, from runs' (first) 1000 measured months. */
 function sensitivityPoint(runs: { meanU: number; maxU: number; p95Unsat: number; p2Rho: number; p3Rho: number }[]): Medians1000 {
-  return {
-    n: runs.length,
-    meanU: median(runs.map((r) => r.meanU)),
-    maxU: median(runs.map((r) => r.maxU)),
-    p95Unsat: median(runs.map((r) => r.p95Unsat)),
-    p2Negative: runs.filter((r) => r.p2Rho < 0).length,
-    p3Negative: runs.filter((r) => r.p3Rho < 0).length,
-  };
+  const meanU = median(runs.map((r) => r.meanU));
+  const maxU = median(runs.map((r) => r.maxU));
+  const p95Unsat = median(runs.map((r) => r.p95Unsat));
+  const p2Negative = runs.filter((r) => r.p2Rho < 0).length;
+  const p3Negative = runs.filter((r) => r.p3Rho < 0).length;
+  // Amendment 2026-12-29, third: P1 by the median in the paper's band; P2 and P3 by rho < 0 in 19 of 20 runs (defined for 20 runs only).
+  const medians = { meanU, maxU, p95Unsat };
+  const [a, b, cBand] = P1_BANDS.map(([key, lo, hi]) => medians[key] >= lo && medians[key] <= hi);
+  const sign = (negative: number) => (runs.length === 20 ? negative >= 19 : null);
+  return { outcomes: { p1a: a, p1b: b, p1c: cBand, p2: sign(p2Negative), p3: sign(p3Negative) }, n: runs.length, meanU, maxU, p95Unsat, p2Negative, p3Negative };
 }
 
 function fig7(runs: RunStats[]): Fig7 {
@@ -669,7 +672,9 @@ export async function report(dir: string): Promise<Results> {
             return [key, { median: median(v), negative: v.filter((x) => x < 0).length }];
           }))
         : undefined;
-      results.sensitivity[name] = { ...point, cutMedians, ...(s3 && { s3 }), main: first, ...(k10 && { p8k10: { medianU: median(k10.map((r) => r.meanU)), medianUnsat: median(k10.map((r) => r.meanUnsat)) } }) };
+      const keys = Object.keys(point.outcomes) as (keyof Outcomes)[];
+      const verdict = keys.some((k) => point.outcomes[k] === null || first.outcomes[k] === null) ? null : keys.every((k) => point.outcomes[k] === first.outcomes[k]) ? "same" : "differs";
+      results.sensitivity[name] = { ...point, verdict, cutMedians, ...(s3 && { s3 }), main: first, ...(k10 && { p8k10: { medianU: median(k10.map((r) => r.meanU)), medianUnsat: median(k10.map((r) => r.meanUnsat)) } }) };
     }
   }
   const circPath = join(dir, "circ.json");
