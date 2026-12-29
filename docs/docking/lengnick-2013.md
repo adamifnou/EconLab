@@ -590,3 +590,18 @@ Still open, for the user and ticket 43: whether to ask the author for the Java s
 10. The butterfly run (ticket 102).
 
 Steps 2–10 are the full design, about 3.5 days. The user scheduled them for after the EconLab build is finished (2026-12-29, ticket 101); until then only runs under two hours are made. If the machine is needed meanwhile, pause with `kill -STOP` and resume with `kill -CONT`.
+
+**2026-12-29, third (Master, ticket 100, on the economist's review; approved by the user).** Written before any sensitivity run.
+
+*Verdict for 20 runs.* §7.9 promises a "same pass/fail on P1–P3" verdict. But §6.3's median-in-band check and the 95-of-100 sign rule are defined for 100 runs, and the sensitivity runs have 20. The rule for 20 runs, fixed now:
+- P1 (a), (b), (c) pass if the nearest-rank median of the 20 run values lies in the §7.1 band ((a) 4 to 16, (b) 30 to 90, (c) at most 0.001).
+- P2 and P3 pass if ρ < 0 in at least 19 of the 20 runs.
+- The same rule is applied to `main/0` to `/19` over their first 1,000 post-burn-in months.
+- The verdict is "same" when all five outcomes match main's, and "differs" otherwise. The report gives the numbers behind it.
+
+*S3 (A7).* Reduced with its own definitions:
+- P2 on the sales-weighted index (one-month ΔP), and on the unweighted index with ΔP over 3 and 12 months.
+- P3 with V and U both at month end (`vacancies_end`).
+- These are reported beside the verdict above.
+
+*Emergency cuts (fn 24).* Each sensitivity run also reports the count and size of emergency wage cuts per firm-month, as main does.
