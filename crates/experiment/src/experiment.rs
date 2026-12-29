@@ -47,6 +47,10 @@ pub enum ExperimentError {
     /// A metric must set exactly one of `count`, `distribution`, `values`, `stock`, `total` and `flow`.
     BadMetric(String),
     RepeatedMetric(String),
+    /// A metric's own `every` is zero or not a multiple of the experiment's.
+    BadMetricEvery(String),
+    /// Only `values` and `increases` metrics take `ids`.
+    IdsNotAllowed(String),
     /// Two metrics would write rows under the same name.
     RepeatedRow(String),
     /// A distribution needs a value on every entity, which an optional property does not give.
@@ -119,6 +123,14 @@ impl fmt::Display for ExperimentError {
             } => write!(
                 f,
                 "property `{property}` of `{entity_type}` is optional, so a distribution over it is undefined"
+            ),
+            Self::BadMetricEvery(name) => write!(
+                f,
+                "metric `{name}` has an every that is zero or not a multiple of the experiment's every"
+            ),
+            Self::IdsNotAllowed(name) => write!(
+                f,
+                "metric `{name}` cannot set ids: only values and increases take it"
             ),
             Self::BadMetric(name) => {
                 write!(
@@ -535,6 +547,15 @@ impl Experiment {
     }
 
     fn check_metric(&self, metric: &Metric) -> Result<(), ExperimentError> {
+        if metric
+            .every
+            .is_some_and(|n| n == 0 || !n.is_multiple_of(self.every))
+        {
+            return Err(ExperimentError::BadMetricEvery(metric.name.clone()));
+        }
+        if metric.ids && !matches!(metric.kind(), Some(Kind::Values(_) | Kind::Increases(_))) {
+            return Err(ExperimentError::IdsNotAllowed(metric.name.clone()));
+        }
         if metric.filter.is_some() && matches!(metric.kind(), Some(Kind::Stock(_) | Kind::Flow(_)))
         {
             return Err(ExperimentError::WhereNotAllowed(metric.name.clone()));

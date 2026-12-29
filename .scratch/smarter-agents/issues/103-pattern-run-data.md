@@ -35,6 +35,7 @@ Design (Master, 2026-12-29), chosen so files that use none of it stay byte-ident
 - [x] Values rows carry ids with `"ids": true`.
 - [x] `increases` reports each kept entity's gross raises with ids; counts wages and payouts, not net of tax.
 - [x] A metric's own `every` sets its rows and its window.
+- [x] A bad metric `every`, and `ids` off values and increases, are refused.
 
 ## Comments
 
