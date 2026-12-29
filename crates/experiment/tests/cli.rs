@@ -181,3 +181,81 @@ fn checkpoint_writes_files_at_the_given_ticks_and_resuming_one_reaches_the_next(
     assert_eq!(model.step_days(21).1, None);
     assert_eq!(model.save().expect("saves"), at_42);
 }
+
+fn run_with(args: &[&std::ffi::OsStr]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_econlab-experiment"))
+        .args(args)
+        .output()
+        .expect("start the command-line tool")
+}
+
+#[test]
+fn checkpoint_ticks_that_are_zero_off_the_every_grid_or_beyond_the_days_are_refused() {
+    let dir = setup("cli-checkpoint-refused", CHECKPOINT_EXPERIMENT, true);
+    let out = dir.join("saves");
+    for tick in ["0", "20", "63"] {
+        let result = run_with(&[
+            "checkpoint".as_ref(),
+            dir.join("experiment.json").as_os_str(),
+            "7".as_ref(),
+            out.as_os_str(),
+            tick.as_ref(),
+        ]);
+        assert!(!result.status.success(), "tick {tick} must be refused");
+        assert!(result.stdout.is_empty(), "tick {tick}: stdout must stay empty");
+        assert!(!result.stderr.is_empty(), "tick {tick}: a message on stderr");
+        let written = std::fs::read_dir(&out)
+            .map(|entries| entries.count())
+            .unwrap_or(0);
+        assert_eq!(written, 0, "tick {tick}: no files written");
+    }
+}
+
+#[test]
+fn branch_prints_what_run_branches_returns_and_refuses_a_bad_checkpoint() {
+    let dir = setup("cli-branch", CHECKPOINT_EXPERIMENT, true);
+    let file = dir.join("experiment.json");
+    let out = dir.join("saves");
+    let made = run_with(&[
+        "checkpoint".as_ref(),
+        file.as_os_str(),
+        "7".as_ref(),
+        out.as_os_str(),
+        "21".as_ref(),
+    ]);
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let checkpoint_file = out.join("21.checkpoint");
+
+    let result = run_with(&[
+        "branch".as_ref(),
+        file.as_os_str(),
+        checkpoint_file.as_os_str(),
+        "drought".as_ref(),
+        "2".as_ref(),
+    ]);
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let catalogue = catalogue();
+    let experiment =
+        Experiment::from_text(CHECKPOINT_EXPERIMENT, &manifest(), &catalogue).expect("valid");
+    let checkpoint = std::fs::read_to_string(&checkpoint_file).expect("checkpoint");
+    let expected =
+        econlab_experiment::run_branches(&experiment, &checkpoint, "drought", 2, &catalogue)
+            .expect("branches");
+    assert_eq!(
+        String::from_utf8(result.stdout).expect("UTF-8").trim_end(),
+        expected.trim_end()
+    );
+
+    let garbage = dir.join("garbage.checkpoint");
+    std::fs::write(&garbage, "not a checkpoint").expect("write");
+    let bad = run_with(&[
+        "branch".as_ref(),
+        file.as_os_str(),
+        garbage.as_os_str(),
+        "drought".as_ref(),
+        "2".as_ref(),
+    ]);
+    assert!(!bad.status.success());
+    assert!(bad.stdout.is_empty());
+    assert!(!bad.stderr.is_empty());
+}
