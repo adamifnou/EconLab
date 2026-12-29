@@ -21,4 +21,6 @@ Split from ticket 84 by the economist's re-triage, approved by the user (2026-12
 
 ## Progress
 
+- `checkpoint` command: one baseline pass under a seed, saves `<dir>/<tick>.checkpoint`; resuming 21 reaches 42 exactly.
+
 ## Comments

@@ -8,6 +8,7 @@ use econlab_model::{LoadError, ManifestError, Model, Module};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::Path;
 
 /// Why an experiment could not be run.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,6 +36,14 @@ pub enum RunError {
     },
     /// A branched run needs at least one branch.
     NoBranches,
+    /// A checkpoint tick must be a positive multiple of 21 within the run's days.
+    BadCheckpointTick {
+        tick: u64,
+    },
+    /// A checkpoint file could not be written.
+    Checkpoint {
+        reason: String,
+    },
     /// A total no longer fits a whole number.
     Overflow {
         scenario: String,
@@ -75,6 +84,11 @@ impl fmt::Display for RunError {
             Self::Load { run: None, reason } => {
                 write!(f, "the checkpoint cannot be used: {reason}")
             }
+            Self::BadCheckpointTick { tick } => write!(
+                f,
+                "checkpoint tick {tick} must be a positive multiple of 21 within the run's days"
+            ),
+            Self::Checkpoint { reason } => write!(f, "cannot write a checkpoint: {reason}"),
             Self::NoBranches => write!(f, "a branched run needs at least one branch"),
             Self::Overflow {
                 scenario,
@@ -155,7 +169,45 @@ fn run_one(
         seed,
         reason,
     })?;
-    observe(experiment, model, scenario, seed)
+    observe(experiment, model, scenario, seed, None)
+}
+
+/// One pass of the baseline scenario under `seed`, writing `<dir>/<tick>.checkpoint` after the
+/// step of each absolute tick in `ticks`; returns that run's output. Bad ticks are refused first.
+pub fn run_checkpointed(
+    experiment: &Experiment,
+    catalogue: &[Module],
+    seed: u64,
+    dir: &Path,
+    ticks: &[u64],
+) -> Result<String, RunError> {
+    if let Some(&tick) = ticks
+        .iter()
+        .find(|&&t| t == 0 || t % 21 != 0 || t > experiment.days)
+    {
+        return Err(RunError::BadCheckpointTick { tick });
+    }
+    std::fs::create_dir_all(dir).map_err(|e| RunError::Checkpoint {
+        reason: format!("{}: {e}", dir.display()),
+    })?;
+    let one = experiment.baseline_under(seed);
+    let scenario = one.baseline.as_str();
+    let manifest = one
+        .manifest_for(scenario, seed)
+        .map_err(RunError::Experiment)?;
+    let model = Model::start(manifest, catalogue).map_err(|reason| RunError::Start {
+        scenario: scenario.to_string(),
+        seed,
+        reason,
+    })?;
+    let (rows, events) = observe(&one, model, scenario, seed, Some((dir, ticks)))?;
+    Ok(output::build(
+        &one,
+        output::metadata(&one),
+        1,
+        vec![rows],
+        events,
+    ))
 }
 
 /// Steps a started model for the experiment's days, ticks counted from where the model is now,
@@ -165,6 +217,7 @@ pub(crate) fn observe(
     mut model: Model,
     scenario: &str,
     seed: u64,
+    checkpoints: Option<(&Path, &[u64])>,
 ) -> Result<(Vec<Json>, Vec<Json>), RunError> {
     let start = model.tick();
     let overflow = |metric: &Metric| RunError::Overflow {
@@ -183,6 +236,13 @@ pub(crate) fn observe(
             reason: error.to_string(),
         })?;
         let events = model.take_events();
+        if let Some((dir, _)) = checkpoints.filter(|(_, ticks)| ticks.contains(&tick)) {
+            let saved = model.save().map_err(|e| e.to_string()).and_then(|text| {
+                let file = dir.join(format!("{tick}.checkpoint"));
+                std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))
+            });
+            saved.map_err(|reason| RunError::Checkpoint { reason })?;
+        }
         for event in &events {
             if experiment.events.contains(&event.info.kind) {
                 let changes = summed(event).ok_or_else(|| RunError::Overflow {

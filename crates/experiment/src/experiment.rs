@@ -728,6 +728,14 @@ impl Experiment {
     pub fn seeds(&self) -> &[u64] {
         &self.seeds
     }
+
+    /// The baseline scenario under the one seed, which need not be among the file's seeds.
+    pub(crate) fn baseline_under(&self, seed: u64) -> Experiment {
+        let mut one = self.clone();
+        one.seeds = vec![seed];
+        one.scenarios.retain(|s| s.name == self.baseline);
+        one
+    }
 }
 
 /// The value as plain JSON text: `3`, `0.5`, `true`, `null`, or a bare string.
