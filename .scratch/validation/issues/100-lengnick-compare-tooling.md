@@ -1,0 +1,26 @@
+# 100: Lengnick comparison tooling and one file per seed
+
+**Status:** ready-for-agent
+**Level:** Critical
+**Blocked by:** 99
+**Blocks:** 101
+**SRS:** 17.1, 17.3
+**Test seams:** `tools/docking/lengnick/stats.ts` with `stats.test.ts`; `tools/docking/lengnick/compare.ts` with its vitest; `tools/docking/lengnick/generate.ts` with `generate.test.ts`
+**Test command:** `npm run check`
+
+## Goal
+
+Split from ticket 81 by the economist's triage, approved by the user (2026-12-29). Build and test the code that reduces engine and reference output to the pre-registered statistics (ticket 99), and make the full runs safe to run later: today `run_in_order` (`crates/experiment/src/run.rs`) keeps every run in memory and prints only at the end (main ≈ 70M firm-size values, p8 ≈ 170M), so a failure loses everything. Every test run here stays far under two hours (user, 2026-12-29).
+
+## Acceptance criteria
+
+- [ ] `stats.ts`, each with hand-worked examples in `stats.test.ts`: g1, nearest-rank percentile, Spearman with average ranks, Mann–Whitney with ties, Hodges–Lehmann with CI, Vargha–Delaney A with CI, Welch t, OLS 99% CI, paired t, Clopper–Pearson, median-in-band.
+- [ ] `compare.ts` reads engine rows and reference month records as a stream and reduces each run to its statistics, computing P4's g1 while reading firm sizes (never holding a run's sizes). Tested on main/0's 120-month fingerprinted rows and a 120-month reference run.
+- [ ] `compare.ts --report` turns a directory of reduced runs into `docs/docking/lengnick-2013/results.json`, tested on a small fixture.
+- [ ] `generate.ts` writes one experiment file per seed for main, ic2, p8 and sens, as `p6/` already does; `firm_size` is dropped from p8, sens and p7, which do not need it. The label test still passes.
+- [ ] The circulation run of ticket 99 has its experiment file.
+- [ ] The economist passes the statistics against ticket 99.
+
+## Progress
+
+## Comments
