@@ -474,9 +474,8 @@ fn a_metrics_own_every_must_be_a_multiple_of_the_experiments_and_ids_only_goes_o
         parse(r#""values": {"entity_type": "household", "property": "unmet"}, "ids": true"#)
             .is_ok()
     );
-    let error = parse(r#""count": "household", "ids": true"#)
-        .err()
-        .expect("ids on a count is refused");
+    let error =
+        parse(r#""count": "household", "ids": true"#).expect_err("ids on a count is refused");
     let text = error.to_string();
     assert!(text.contains("own") && text.contains("ids"), "{text}");
 }
