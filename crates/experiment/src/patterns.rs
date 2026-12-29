@@ -21,3 +21,32 @@ pub fn change_share(paths: &[Vec<i64>]) -> Option<f64> {
         .fold((0u64, 0u64), |(c, t), w| (c + u64::from(w[0] != w[1]), t + 1));
     (total > 0).then(|| changes as f64 / total as f64)
 }
+
+/// `[ln(cycle/low), ln(cycle/high)]` of mean periodogram power in the cycle band
+/// (`short <= period <= long`), the low band (`period > long`) and the high band
+/// (`period < short`); `None` when a band is empty or has zero mean power.
+// shortcut: plain O(N^2) DFT, fine for N in the hundreds; upgrade to an FFT for long series.
+pub fn band_log_ratios(series: &[f64], short: f64, long: f64) -> Option<[f64; 2]> {
+    let n = series.len();
+    let mean = series.iter().sum::<f64>() / n as f64;
+    let (mut low, mut cycle, mut high) = ([0.0; 2], [0.0; 2], [0.0; 2]); // [sum, count]
+    for j in 1..=n / 2 {
+        let (re, im) = series.iter().enumerate().fold((0.0, 0.0), |(re, im), (t, x)| {
+            let a = -2.0 * std::f64::consts::PI * (j * t) as f64 / n as f64;
+            (re + (x - mean) * a.cos(), im + (x - mean) * a.sin())
+        });
+        let period = n as f64 / j as f64;
+        let band = if period > long {
+            &mut low
+        } else if period < short {
+            &mut high
+        } else {
+            &mut cycle
+        };
+        band[0] += re * re + im * im;
+        band[1] += 1.0;
+    }
+    let mean_power = |b: [f64; 2]| (b[1] > 0.0 && b[0] != 0.0).then(|| b[0] / b[1]);
+    let cycle = mean_power(cycle)?;
+    Some([(cycle / mean_power(low)?).ln(), (cycle / mean_power(high)?).ln()])
+}
