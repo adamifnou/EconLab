@@ -2,7 +2,7 @@ import { createReadStream, readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { gunzipSync, createGunzip } from "node:zlib";
 import { describe, expect, test } from "vitest";
-import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6 } from "./compare.ts";
+import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6, reduceP7h } from "./compare.ts";
 import { hashRows, parseFingerprints } from "./fingerprint.ts";
 import { crossCorrelogram, cycleLength, g1, hpCycle, percentile, spearman } from "./stats.ts";
 import { simulate } from "./reference.ts";
@@ -222,5 +222,34 @@ describe("reduceP6", () => {
     expect(r.dP).toBeCloseTo(0.5, 12); // drop mean (150+300+450)/3 = 300 over base mean (100+200+300)/3 = 200, minus 1
     expect(r.dY).toBeCloseTo(0.0625, 12); // 63 x (1000-U): drop 63x850 = 53,550 over base 63x800 = 50,400, minus 1
     expect(r.dm).toBeCloseTo(0.1, 12); // issued 1,100,000 at tick 126 over 1,000,000 at tick 105, minus 1
+  });
+});
+
+describe("reduceP7h", () => {
+  // burn-in 3 months, then 20 months t = 1..20 at months 4..23 (tick 21 x month); the first 4 (skip) cannot be picked.
+  const opts = { burnIn: 3, months: 20, skip: 4 };
+  async function* rowsFor(employment: number[]) {
+    for (let m = 1; m <= 3; m++) {
+      yield { metric: "unemployed_end", scenario: "base", seed: 7, tick: 21 * m, value: m === 2 ? 0 : 999 }; // E = 1000 or 1: must not reach the percentiles
+    }
+    for (const [i, e] of employment.entries()) {
+      yield { metric: "vacancies", scenario: "base", seed: 7, tick: 21 * (4 + i), value: 5 };
+      yield { metric: "unemployed_end", scenario: "base", seed: 7, tick: 21 * (4 + i), value: 1000 - e };
+    }
+  }
+
+  test("first recession and boom month after the skip, by nearest-rank p10 and p90, as absolute ticks", async () => {
+    //            t:  1    2    3    4    5    6    7    8    9   10   11   12   13   14   15   16   17   18   19   20
+    const e = [5, 950, 500, 500, 400, 300, 600, 700, 800, 200, 500, 500, 500, 500, 500, 500, 500, 500, 500, 900];
+    // Sorted: 5, 200, 300, 400, 500 x11, 600, 700, 800, 900, 950. p10 = 2nd = 200; p90 = ceil(0.9 x 20) = 18th = 800.
+    // Recession: first t > 4 with E <= 200 is t = 10 (equal to p10; t = 1 is inside the skip). Tick (3 + 10) x 21 = 273.
+    // Boom: first t > 4 with E >= 800 is t = 9 (equal to p90; t = 2 is inside the skip). Tick (3 + 9) x 21 = 252.
+    expect(await reduceP7h(rowsFor(e), opts)).toEqual({ recessionTick: 273, boomTick: 252 });
+  });
+
+  test("a threshold only reached inside the skip gives null", async () => {
+    // E = 5, 5, then 500 x 18: p10 = 2nd smallest = 5, reached only at t = 1, 2 -> null.
+    // p90 = 18th = 500, first reached at t = 5 -> tick (3 + 5) x 21 = 168.
+    expect(await reduceP7h(rowsFor([5, 5, ...Array(18).fill(500)]), opts)).toEqual({ recessionTick: null, boomTick: 168 });
   });
 });
