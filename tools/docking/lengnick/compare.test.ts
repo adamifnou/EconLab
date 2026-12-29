@@ -457,10 +457,10 @@ describe("report: the paper's P1-P5 and IC-2", () => {
   const v = (i: number) => (i * 37) % 100; // a permutation of 0..99, so file order is not sorted order
   const curve = Array(17).fill(0.5);
   /** Run i of main: P1 values rise with v(i); P2 < 0 in 95 runs, P3 in 94, P4 g1 > 0 in 96, P5 g1 > 0 in 99. */
-  function main(i: number, meanUShift = 0): RunStats {
+  function main(i: number, meanUShift = 0, p95Shift = 0): RunStats {
     return {
       months: 6000,
-      p1: { meanU: 5 + 0.1 * v(i) + meanUShift, maxU: 40 + 0.5 * v(i), p95Unsat: 0.0005 + 1e-5 * v(i) },
+      p1: { meanU: 5 + 0.1 * v(i) + meanUShift, maxU: 40 + 0.5 * v(i), p95Unsat: 0.0005 + 1e-5 * v(i) + p95Shift },
       p2Rho: i < 95 ? -0.1 : 0.1,
       p3Rho: i < 94 ? -0.1 : 0.1,
       p4G1: i < 96 ? 1 + 0.02 * i : -0.5,
@@ -473,10 +473,10 @@ describe("report: the paper's P1-P5 and IC-2", () => {
       first1000: { meanU: 10, maxU: 40, p95Unsat: 0.0005, p2Rho: -0.1, p3Rho: -0.1 },
     };
   }
-  function directory(runs: number, ic2Shift?: number): string {
+  function directory(runs: number, ic2Shift?: number, p95Shift = 0): string {
     const dir = mkdtempSync(join(tmpdir(), "lengnick-paper-"));
     mkdirSync(join(dir, "main"));
-    for (let i = 0; i < runs; i++) writeFileSync(join(dir, "main", `${i}.json`), JSON.stringify(main(i)));
+    for (let i = 0; i < runs; i++) writeFileSync(join(dir, "main", `${i}.json`), JSON.stringify(main(i, 0, p95Shift)));
     if (ic2Shift !== undefined) {
       mkdirSync(join(dir, "ic2"));
       for (let i = 0; i < 20; i++) writeFileSync(join(dir, "ic2", `${i}.json`), JSON.stringify(main(i, ic2Shift)));
@@ -512,6 +512,13 @@ describe("report: the paper's P1-P5 and IC-2", () => {
     expect(paper.p4.median).toBeCloseTo(1.9, 12);
     // medianShare = 0.05 + 0.001 v; the 50th sorted is v = 49 -> 0.099.
     expect(paper.p5.median).toBeCloseTo(0.099, 12);
+  });
+
+  test("P1 band (c) has no lower bound: a 59th value below zero still passes", async () => {
+    const { paper } = await report(directory(100, undefined, -0.0011)); // p95Unsat = 0.0005 - 0.0011 + 1e-5 v: the 59th is -0.00002
+    expect(paper.p1.p95Unsat.high).toBeCloseTo(-0.00002, 12);
+    expect(paper.p1.p95Unsat.pass).toBe(true);
+    expect(paper.p1.pass).toBe(true);
   });
 
   test("with 99 main runs the P1 verdict is null", async () => {
@@ -846,5 +853,40 @@ describe("one run per reduction, and whole documents only (review R3)", () => {
     for (const end of [afterFirstRow, rowsAt + 1_000, text.trimEnd().length - 1]) {
       await expect(collect(readRows(Readable.from([Buffer.from(text.slice(0, end))])))).rejects.toThrow(/truncated|unexpected end|incomplete/i);
     }
+  });
+});
+
+describe("report: NaN and run length (review R5)", () => {
+  const off = [-1, -0.5, 0, 0, 0.5, 1];
+  const SCEN = ["base", ...[0, 5, 15, 20, 30, 50].map((x) => `kappa=${x}`), ...[100000, 200000, 300000, 500000, 1000000].map((x) => `theta=${x}`), ...[3, 4, 5, 6, 10].map((x) => `k=${x}`)];
+  const level: Record<string, number> = { base: 20, "kappa=0": 40, "kappa=5": 30, "kappa=15": 10, "kappa=20": 10 };
+  // kappa=15 and kappa=20 are constant and equal: their Welch comparison is 0/0 (NaN).
+  const constant = new Set(["kappa=15", "kappa=20"]);
+
+  test("P8a fails, and shows the NaN, when a comparison has no variance on either side", async () => {
+    const dir = tempDir(Object.fromEntries(off.map((o, i) => [`p8/${i}.json`, Object.fromEntries(SCEN.map((s) => [s, { meanU: (level[s] ?? 20) + (constant.has(s) ? 0 : o), meanUnsat: 0.002 }]))])));
+    const { a } = (await report(dir)).p8;
+    expect(a.violations[3].p).toBeNaN(); // (kappa 15, kappa 20)
+    expect(a.decline.p).toBeLessThan(0.01); // kappa 0 against 20: a real rejection, so only the NaN can fail the verdict
+    expect(a.pass).toBe(false);
+  });
+
+  const statsFile = (months: number) => ({
+    months, p1: { meanU: 10, maxU: 50, p95Unsat: 0.001 }, p2Rho: -0.1, p3Rho: -0.1, p4G1: 2, p5: { medianShare: 0.09, g1Share: 1 },
+    reported: { meanV: 30, idleShare: 0.01, cutRate: 0.5, cut5Rate: 0.4, cut10Rate: 0.3, meanPrice: 1, meanPriceWeighted: 1, minEmployment: 900, cycleLength: 50,
+      fig7: { hp: { unweighted: Array(17).fill(0), weighted: Array(17).fill(0) }, diff: { unweighted: Array(17).fill(0), weighted: Array(17).fill(0) } }, fallbacks: null },
+    dP: [0.001], first1000: { meanU: 10, maxU: 40, p95Unsat: 0.001, p2Rho: -0.1, p3Rho: -0.1 },
+  });
+  const files = (mainMonths: (i: number) => number) => ({
+    ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`main/${i}.json`, statsFile(mainMonths(i))])),
+    ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`reference/${i + 1}.json`, statsFile(6000)])),
+  });
+
+  test("Results.months records each family's run length", async () => {
+    expect((await report(tempDir(files(() => 6000)))).months).toEqual({ main: 6000, reference: 6000 });
+  });
+
+  test("a family whose runs disagree on months is refused", async () => {
+    await expect(report(tempDir(files((i) => (i === 3 ? 1000 : 6000))))).rejects.toThrow(/months/i);
   });
 });

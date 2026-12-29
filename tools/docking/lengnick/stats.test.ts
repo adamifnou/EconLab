@@ -496,3 +496,18 @@ describe("crossCorrelogram (r(k) = corr(y_t, p_{t+k}) over the n - |k| overlappi
     expect(crossCorrelogram(Array.from({ length: 20 }, (_, i) => i * i), Array.from({ length: 20 }, (_, i) => i)).length).toBe(17);
   });
 });
+
+// Review R5: a NaN must stop the run, not pass through ranks as a silent wrong answer.
+describe("NaN and zero references fail loudly", () => {
+  it("ranks, spearman and mannWhitney throw on NaN", () => {
+    expect(() => ranks([1, Number.NaN, 3])).toThrow(/NaN/);
+    expect(() => spearman([1, 2, Number.NaN], [1, 2, 3])).toThrow(/NaN/);
+    expect(() => mannWhitney([1, 2, Number.NaN], [4, 5, 6], 0.01)).toThrow(/NaN/);
+  });
+
+  it("hodgesLehmann gives a null relative shift when the reference median is 0", () => {
+    const r = hodgesLehmann([1, 2, 3, 4], [0, 0, 0, 0]);
+    expect(r.shift).toBeCloseTo(2.5, 12); // differences 1..4, each four times
+    expect(r.relative).toBeNull();
+  });
+});
