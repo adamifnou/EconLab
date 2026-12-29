@@ -1,5 +1,5 @@
 {
-  "manifest": "../ic1.json",
+  "manifest": "../ic1-helicopter.json",
   "days": 33600,
   "every": 21,
   "seeds": [

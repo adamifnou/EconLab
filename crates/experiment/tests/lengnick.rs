@@ -572,12 +572,13 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
 /// Protocol 6.2: label, number of seeds, and the initial condition's manifest. Seeds per 6.2 are
 /// `hash_text("lengnick-2013/<label>/<i>")`; run counts are 6.2's table and 7.9 (sens: 20 each).
 /// `p8` has 50 runs per grid point.
-/// Left out until tickets 84 to 86: p6 and p7c (a money drop, which module overrides cannot
-/// express).
-const LABELS: [(&str, usize, &str); 14] = [
+/// `p6` is 50 files `p6/<i>` on the helicopter variant (ticket 84); only `p6/0` is in this table,
+/// the other 49 are checked by `every_p6_file_...` below. Left out: p7c (ticket 98).
+const LABELS: [(&str, usize, &str); 15] = [
     ("main", 100, "ic1.json"),
     ("ic2", 20, "ic2.json"),
-    ("p7h", 20, "ic1.json"),
+    ("p6/0", 1, "ic1-helicopter.json"),
+    ("p7h", 20, "ic1-helicopter.json"), // 6.2: p7h starts from the helicopter variant
     ("p8", 50, "ic1.json"),
     ("sens-S1", 20, "ic1.json"),
     ("sens-S2", 20, "ic2.json"), // 7.9: S2 (A6) is IC-2
@@ -621,7 +622,11 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         let mut file: Json = serde_json::from_str(&text).expect("JSON");
         assert_eq!(
             econlab_experiment::manifest_path(&text).expect("manifest path"),
-            format!("../{initial}"),
+            // A label with a slash (p6/<i>) sits one folder deeper.
+            format!(
+                "{}{initial}",
+                if label.contains('/') { "../../" } else { "../" }
+            ),
             "{label}: wrong initial condition"
         );
         let manifest = std::fs::read_to_string(format!("{dir}/{initial}")).expect("manifest");
@@ -629,9 +634,14 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         // Seeded per 6.2, in full: the whole file parses and lists exactly the label's runs.
         let whole = Experiment::from_text(&text, &manifest, &catalogue)
             .unwrap_or_else(|e| panic!("{label}: {e}"));
-        let expected: Vec<u64> = (0..runs)
-            .map(|i| econlab_kernel::hash_text(&format!("lengnick-2013/{label}/{i}")))
-            .collect();
+        // A file of its own (p6/<i>) has one seed named by the label alone.
+        let expected: Vec<u64> = if label.contains('/') {
+            vec![econlab_kernel::hash_text(&format!("lengnick-2013/{label}"))]
+        } else {
+            (0..runs)
+                .map(|i| econlab_kernel::hash_text(&format!("lengnick-2013/{label}/{i}")))
+                .collect()
+        };
         assert_eq!(whole.seeds(), expected, "{label}: seeds");
         // Series are monthly (21 days, section 2.3).
         assert_eq!(whole.every, 21, "{label}: every");
@@ -663,6 +673,12 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         let yes = || json!({"Boolean": true});
         // (module, parameter, value; None: any value) the label's variation must set.
         let pins: Vec<(&str, &str, Option<Json>)> = match label {
+            // P6 (ticket 84): the drop scales every balance by x_i at tick 21,001, the first day
+            // of month 1,001 (21,001 mod 21 = 1).
+            "p6/0" => vec![
+                ("issued_money", "scale_ppm", None),
+                ("issued_money", "once", Some(int(21_001))),
+            ],
             // S1 (A2, ticket 85): d_old counts units sold, not requested.
             "sens-S1" => vec![
                 ("planned_shopping", "sold", Some(json!({"String": "sold"}))),
@@ -851,18 +867,90 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         let output: Json = serde_json::from_str(&output.unwrap_or_else(|e| panic!("{label}: {e}")))
             .expect("output JSON");
         let rows = output["rows"].as_array().expect("rows");
-        for name in &series {
-            let ticks: BTreeSet<u64> = rows
-                .iter()
-                .filter(|r| {
-                    let metric = r["metric"].as_str().unwrap_or("");
-                    metric == *name || metric.starts_with(&format!("{name}."))
-                })
-                .map(|r| r["tick"].as_u64().expect("tick"))
-                .collect();
-            assert_eq!(ticks.len(), 2, "{label}: series `{name}` in two months");
-            assert_eq!(ticks, BTreeSet::from([21, 42]), "{label}: `{name}` ticks");
+        // Every scenario (p6/0: base and drop) records every series at both month ends.
+        let scenario_names: Vec<&str> = file["scenarios"]
+            .as_array()
+            .expect("scenarios")
+            .iter()
+            .map(|s| s["name"].as_str().expect("name"))
+            .collect();
+        let want: Vec<&str> = if label == "p6/0" {
+            series.iter().copied().chain(["issued"]).collect()
+        } else {
+            series.clone()
+        };
+        for scenario in &scenario_names {
+            for name in &want {
+                let ticks: BTreeSet<u64> = rows
+                    .iter()
+                    .filter(|r| {
+                        let metric = r["metric"].as_str().unwrap_or("");
+                        r["scenario"] == *scenario
+                            && (metric == *name || metric.starts_with(&format!("{name}.")))
+                    })
+                    .map(|r| r["tick"].as_u64().expect("tick"))
+                    .collect();
+                assert_eq!(
+                    ticks,
+                    BTreeSet::from([21, 42]),
+                    "{label}/{scenario}: `{name}` ticks"
+                );
+            }
         }
+    }
+}
+
+#[test]
+fn every_p6_file_is_seeded_monthly_on_the_helicopter_variant_and_declares_the_drop() {
+    use serde_json::Value as Json;
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let manifest = std::fs::read_to_string(format!("{dir}/ic1-helicopter.json")).expect("variant");
+    let catalogue = catalogue();
+    for i in 0..50 {
+        let text = std::fs::read_to_string(format!("{dir}/experiments/p6/{i}.json"))
+            .unwrap_or_else(|e| panic!("p6/{i}.json: {e}"));
+        let file: Json = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(
+            econlab_experiment::manifest_path(&text).expect("manifest path"),
+            "../../ic1-helicopter.json"
+        );
+        let experiment = Experiment::from_text(&text, &manifest, &catalogue)
+            .unwrap_or_else(|e| panic!("p6/{i}: {e}"));
+        let seed = econlab_kernel::hash_text(&format!("lengnick-2013/p6/{i}"));
+        assert_eq!(experiment.seeds(), vec![seed], "p6/{i}: seeds");
+        assert_eq!(experiment.every, 21, "p6/{i}: every");
+        assert_eq!(file["days"], 1_600 * 21, "p6/{i}: 1,600 months");
+        let names: Vec<&Json> = file["scenarios"]
+            .as_array()
+            .expect("scenarios")
+            .iter()
+            .map(|s| &s["name"])
+            .collect();
+        assert_eq!(names, ["base", "drop"], "p6/{i}: scenarios");
+        let x = econlab_kernel::hash_text(&format!("lengnick-2013/p6/{i}/helicopter")) % 1_000_001;
+        let int = |n: u64| serde_json::json!({"Integer": n});
+        assert_eq!(file["scenarios"][0]["overrides"], serde_json::json!([]));
+        assert_eq!(
+            file["scenarios"][1]["overrides"],
+            serde_json::json!([
+                {"module": "issued_money", "parameter": "scale_ppm", "value": int(x)},
+                {"module": "issued_money", "parameter": "once", "value": int(21_001)},
+            ]),
+            "p6/{i}: drop"
+        );
+        assert!(
+            file["metrics"]
+                .as_array()
+                .expect("metrics")
+                .contains(&serde_json::json!({
+                    "name": "issued",
+                    "total": {"entity_type": "authority", "property": "issued", "over": "end"},
+                })),
+            "p6/{i}: no issued metric"
+        );
     }
 }
 
@@ -1195,4 +1283,323 @@ fn p8_runs_at_k_3_4_5_6_10_and_the_base_with_exactly_k_links_per_household() {
     }
     checked.sort();
     assert_eq!(checked, [3, 4, 5, 6, 7, 10]);
+}
+
+#[test]
+fn ic1_helicopter_is_ic1_with_an_issuer_and_records_the_same_twelve_months() {
+    use serde_json::{Value as Json, json};
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let read = |path: &str| std::fs::read_to_string(format!("{dir}/{path}")).expect(path);
+    let base_text = read("ic1.json");
+    let variant_text = read("ic1-helicopter.json");
+    let base: Json = serde_json::from_str(&base_text).expect("ic1 JSON");
+    let variant: Json = serde_json::from_str(&variant_text).expect("variant JSON");
+
+    // Structure: only fixed_money (same position), the authority type and the last entity differ.
+    let at = base["modules"]
+        .as_array()
+        .expect("modules")
+        .iter()
+        .position(|m| m["id"] == "fixed_money")
+        .expect("ic1 has fixed_money");
+    assert_eq!(
+        variant["modules"][at],
+        json!({"id": "issued_money", "version": 1, "parameters": [
+            ["property", {"String": "money"}],
+            ["issuer", {"String": "authority"}],
+            ["holder", {"String": "household,firm"}],
+            ["amount", {"Integer": 0}],
+            ["every", {"String": "month"}],
+            ["at", {"String": "start"}],
+            ["scale_ppm", "Null"],
+            ["once", "Null"],
+        ]})
+    );
+    let mut modules = variant["modules"].clone();
+    modules[at] = base["modules"][at].clone();
+    assert_eq!(modules, base["modules"], "other modules differ");
+
+    let types = variant["entity_types"].as_array().expect("entity_types");
+    let authority = types
+        .iter()
+        .find(|t| t["name"] == "authority")
+        .expect("authority type");
+    let mut names: Vec<&str> = authority["properties"]
+        .as_array()
+        .expect("properties")
+        .iter()
+        .map(|p| p["name"].as_str().expect("name"))
+        .collect();
+    names.sort();
+    assert_eq!(names, ["destroyed", "issued"]);
+    let others: Vec<&Json> = types.iter().filter(|t| t["name"] != "authority").collect();
+    assert_eq!(
+        others,
+        base["entity_types"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .collect::<Vec<_>>()
+    );
+
+    let initial = variant["initial"].as_array().expect("initial");
+    let (last, rest) = initial.split_last().expect("entities");
+    assert_eq!(last["entity_type"], "authority");
+    assert_eq!(last["count"], 1);
+    assert_eq!(
+        rest,
+        base["initial"].as_array().unwrap().as_slice(),
+        "ids shifted"
+    );
+
+    // Behaviour: under main/0's seed every series equals ic1's for 12 months.
+    let mut file: Json = serde_json::from_str(&read("experiments/main.json")).expect("main");
+    file["days"] = Json::from(252);
+    file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
+    let catalogue = catalogue();
+    let rows = |manifest: &str| -> Json {
+        let experiment =
+            Experiment::from_text(&file.to_string(), manifest, &catalogue).expect("valid");
+        let out = econlab_experiment::run(&experiment, &catalogue).expect("runs");
+        let out: Json = serde_json::from_str(&out).expect("output JSON");
+        out["rows"].clone()
+    };
+    let (want, got) = (rows(&base_text), rows(&variant_text));
+    assert!(!want.as_array().expect("rows").is_empty(), "no series");
+    assert_eq!(got, want, "the variant's series differ from ic1's");
+}
+
+#[test]
+fn ic1_helicopter_money_equals_issued_minus_destroyed_at_every_row() {
+    use serde_json::{Value as Json, json};
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let read = |path: &str| std::fs::read_to_string(format!("{dir}/{path}")).expect(path);
+    let mut file: Json = serde_json::from_str(&read("experiments/main.json")).expect("main");
+    file["days"] = Json::from(252);
+    file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
+    let metrics = file["metrics"].as_array_mut().expect("metrics");
+    for (name, kind, property) in [
+        ("money_household", "household", "money"),
+        ("money_firm", "firm", "money"),
+        ("authority_issued", "authority", "issued"),
+        ("authority_destroyed", "authority", "destroyed"),
+    ] {
+        metrics.push(json!({
+            "name": name,
+            "total": {"entity_type": kind, "property": property, "over": "end"},
+        }));
+    }
+    let catalogue = catalogue();
+    let experiment =
+        Experiment::from_text(&file.to_string(), &read("ic1-helicopter.json"), &catalogue)
+            .expect("valid");
+    let out: Json =
+        serde_json::from_str(&econlab_experiment::run(&experiment, &catalogue).expect("runs"))
+            .expect("output JSON");
+    let rows = out["rows"].as_array().expect("rows");
+    let value = |name: &str, tick: u64| -> i64 {
+        rows.iter()
+            .find(|r| r["metric"] == name && r["tick"] == tick)
+            .unwrap_or_else(|| panic!("no {name} at tick {tick}"))["value"]
+            .as_i64()
+            .expect("whole number")
+    };
+    let mut ticks: Vec<u64> = rows
+        .iter()
+        .filter(|r| r["metric"] == "authority_issued")
+        .map(|r| r["tick"].as_u64().expect("tick"))
+        .collect();
+    ticks.sort();
+    assert_eq!(ticks.len(), 12, "one row per month");
+    assert_eq!(
+        value("authority_issued", ticks[0]),
+        1_000 * 100 * UNIT + 100 * 60 * UNIT
+    );
+    for tick in ticks {
+        assert_eq!(
+            value("money_household", tick) + value("money_firm", tick),
+            value("authority_issued", tick) - value("authority_destroyed", tick),
+            "money differs from issued - destroyed at tick {tick}"
+        );
+    }
+}
+
+#[test]
+fn ic1_helicopter_drop_gives_each_holder_its_balance_times_scale_rounded_down() {
+    use econlab_kernel::Change;
+    use econlab_model::GroupValue;
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013/ic1-helicopter.json"
+    );
+    let text = std::fs::read_to_string(path).expect("variant exists");
+    let mut manifest = Manifest::from_text(&text).expect("manifest file");
+    // The second household group holds 999,999 nanos instead of 100·10^9 (issued is recorded on
+    // install, so the books stay consistent).
+    let mut seen = 0;
+    for group in &mut manifest.initial {
+        if group.entity_type == "household" {
+            seen += 1;
+            if seen == 2 {
+                let money = group.values.iter_mut().find(|(n, _)| n == "money").unwrap();
+                money.1 = GroupValue::Plain(Value::Integer(999_999));
+            }
+        }
+    }
+    let with_drop = |once: i64| {
+        let mut m = manifest.clone();
+        let module = m
+            .modules
+            .iter_mut()
+            .find(|u| u.id == "issued_money")
+            .unwrap();
+        for (name, value) in &mut module.parameters {
+            match name.as_str() {
+                "scale_ppm" => *value = Value::Integer(123_457),
+                "once" => *value = Value::Integer(once),
+                _ => {}
+            }
+        }
+        m
+    };
+    let catalogue = catalogue();
+    let start = |m: Manifest| Model::start(m, &catalogue).expect("starts");
+    let whole = |model: &mut Model, id: EntityId, name: &str| match model.world().property(id, name)
+    {
+        Ok(Value::Integer(v)) => v,
+        other => panic!("{name} of {id:?}: {other:?}"),
+    };
+    // Every holder's money, then the authority's issued.
+    let books = |model: &mut Model| -> (Vec<i64>, i64) {
+        let holders: Vec<EntityId> = ["household", "firm"]
+            .iter()
+            .flat_map(|kind| model.world().living(kind).collect::<Vec<_>>())
+            .collect();
+        let money = holders
+            .iter()
+            .map(|id| whole(model, *id, "money"))
+            .collect();
+        let authority = model.world().living("authority").next().expect("authority");
+        (money, whole(model, authority, "issued"))
+    };
+
+    let mut base = start(manifest.clone());
+    let mut drop = start(with_drop(1));
+    let mut late = start(with_drop(22));
+    let before = books(&mut base);
+    assert_eq!(books(&mut drop), before, "identical before the tick");
+    assert_eq!(before.0[1], 999_999);
+    assert_eq!(before.0[0], 100 * UNIT);
+    assert_eq!(*before.0.last().unwrap(), 60 * UNIT);
+
+    // The money changes the policy made this tick, as (holder, before, after).
+    let issued_by_policy = |model: &mut Model| -> Vec<(EntityId, i64, i64)> {
+        model.step().expect("steps");
+        let mut changes = vec![];
+        for event in model.take_events() {
+            if event.info.kind != "issue" {
+                continue;
+            }
+            for change in &event.changes {
+                if let Change::Property {
+                    entity,
+                    name,
+                    before: Value::Integer(b),
+                    after: Value::Integer(a),
+                } = change
+                    && name == "money"
+                {
+                    changes.push((*entity, *b, *a));
+                }
+            }
+        }
+        changes
+    };
+
+    // Before its tick (22) a drop copy issues nothing and is the base; so is the base itself.
+    for _ in 0..21 {
+        assert!(
+            issued_by_policy(&mut late).is_empty(),
+            "late copy issued early"
+        );
+        assert!(issued_by_policy(&mut base).is_empty(), "base issued");
+    }
+    assert_eq!(
+        books(&mut late),
+        books(&mut base),
+        "changed before its tick"
+    );
+    assert_eq!(issued_by_policy(&mut base).len(), 0);
+    let on_tick = issued_by_policy(&mut late);
+    assert!(on_tick.len() > 1000, "holders gain on the once tick");
+    for (_, was, now) in on_tick {
+        assert_eq!(now - was, was * 123_457 / 1_000_000, "balance {was}");
+    }
+
+    // The once tick of the first copy: each holder gains balance x 123,457 / 10^6, rounded down.
+    let gains = issued_by_policy(&mut drop);
+    assert_eq!(gains.len(), 1100);
+    let gain = |at: usize| gains[at].2 - gains[at].1;
+    assert_eq!(gains[0].1, 100 * UNIT);
+    assert_eq!(gain(0), 12_345_700_000, "household with 100·10^9");
+    assert_eq!(gains[1].1, 999_999);
+    assert_eq!(gain(1), 123_456, "balance 999,999");
+    assert_eq!(gains[1099].1, 60 * UNIT);
+    assert_eq!(gain(1099), 7_407_420_000, "firm with 60·10^9");
+    let (_, issued_after) = books(&mut drop);
+    assert_eq!(
+        issued_after - before.1,
+        (0..gains.len()).map(gain).sum::<i64>(),
+        "issued rises by the sum of the gains"
+    );
+    // Nothing is issued on later ticks.
+    for _ in 0..3 {
+        assert!(
+            issued_by_policy(&mut drop).is_empty(),
+            "issued after the once tick"
+        );
+    }
+}
+
+#[test]
+fn p6_files_drop_x_i_from_the_generator_key_on_the_first_day_of_month_1001() {
+    use serde_json::Value as Json;
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let catalogue = catalogue();
+    for i in [0_u64, 49] {
+        let folder = format!("{dir}/experiments/p6");
+        let text = std::fs::read_to_string(format!("{folder}/{i}.json"))
+            .unwrap_or_else(|e| panic!("p6/{i}.json: {e}"));
+        let file: Json = serde_json::from_str(&text).expect("JSON");
+        let helicopter = std::fs::read_to_string(format!("{dir}/ic1-helicopter.json")).unwrap();
+        Experiment::from_text(&text, &helicopter, &catalogue).expect("p6 file is valid");
+        let x = econlab_kernel::hash_text(&format!("lengnick-2013/p6/{i}/helicopter")) % 1_000_001;
+        let drop = &file["scenarios"][1];
+        assert_eq!(drop["name"], "drop");
+        let value = |parameter: &str| {
+            drop["overrides"]
+                .as_array()
+                .expect("overrides")
+                .iter()
+                .find(|o| o["module"] == "issued_money" && o["parameter"] == parameter)
+                .unwrap_or_else(|| panic!("no override of {parameter}"))["value"]["Integer"]
+                .as_u64()
+                .expect("whole number")
+        };
+        assert_eq!(value("scale_ppm"), x, "x_{i}");
+        assert_eq!(value("once"), 21_001);
+        assert_eq!(
+            file["seeds"][0].as_u64(),
+            Some(econlab_kernel::hash_text(&format!("lengnick-2013/p6/{i}")))
+        );
+    }
 }

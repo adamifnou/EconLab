@@ -138,6 +138,23 @@ export function ic1() {
   return manifest("lengnick 2013 ic1", firms, households, linkGroups(draw));
 }
 
+/** IC-1 with an authority that issues money (ticket 84): same twelve months, since the issued amount is 0. */
+export function ic1Helicopter() {
+  const base = ic1();
+  return {
+    ...base,
+    name: "lengnick 2013 ic1 helicopter",
+    modules: base.modules.map((m) =>
+      m.id === "fixed_money"
+        ? mod("issued_money", [["property", str("money")], ["issuer", str("authority")], ["holder", str("household,firm")], ["amount", int(0)], ["every", month], ["at", start], ["scale_ppm", "Null"], ["once", "Null"]])
+        : m,
+    ),
+    absent: ABSENT.filter((a) => a !== "Institutions"),
+    entity_types: [...base.entity_types, { name: "authority", version: 1, properties: [whole("issued"), whole("destroyed")] }],
+    initial: [...base.initial, { entity_type: "authority", count: 1, values: [], stocks: [] }],
+  };
+}
+
 /**
  * The fixed draw of IC-1 and IC-2: splitmix64 seeded by the FNV-1a hash of the text, integers only. Not the
  * kernel's `init` stream (a manifest cannot draw one value from another), so every seed of the label shares it.
@@ -253,15 +270,20 @@ const cutAndMoneyMetrics = () => {
   ];
 };
 
-/** One experiment file of protocol 6.2: `runs` seeds hash_text("lengnick-2013/<label>/<i>"), `months` of 21 days. */
-function experiment(label: string, initial: string, runs: number, months: number, scenarios: { name: string; overrides: unknown[] }[], sweeps: unknown[] = [], extra: unknown[] = [], seedLabel = label) {
-  const seeds = Array.from({ length: runs }, (_, i) => `@@${hashText(`lengnick-2013/${seedLabel}/${i}`)}@@`);
-  return { manifest: `../${initial}`, days: months * 21, every: 21, seeds, baseline: scenarios[0].name, scenarios, sweeps, metrics: [...metrics(), ...extra], events: [] };
+const numbered = (label: string, runs: number) => Array.from({ length: runs }, (_, i) => `${label}/${i}`);
+
+/**
+ * One experiment file of protocol 6.2: `runs` seeds hash_text("lengnick-2013/<label>/<i>") unless `seedTexts` names them,
+ * `months` of 21 days. A label with a slash is a file in a subfolder, one level up per part of the label.
+ */
+function experiment(label: string, initial: string, runs: number, months: number, scenarios: { name: string; overrides: unknown[] }[], sweeps: unknown[] = [], extra: unknown[] = [], seedTexts = numbered(label, runs)) {
+  const seeds = seedTexts.map((text) => `@@${hashText(`lengnick-2013/${text}`)}@@`);
+  return { manifest: `${"../".repeat(label.split("/").length)}${initial}`, days: months * 21, every: 21, seeds, baseline: scenarios[0].name, scenarios, sweeps, metrics: [...metrics(), ...extra], events: [] };
 }
 
 /**
- * The experiment files that can be built from overrides of ic1 and ic2. Missing, for want of an engine
- * feature: p6 and p7c (a proportional helicopter drop).
+ * The experiment files that can be built from overrides of ic1 and ic2, and p6's 50 files on the helicopter
+ * variant. Missing, for want of an engine feature: p7c (a proportional helicopter drop, ticket 98).
  */
 export function experiments() {
   const base = [{ name: "base", overrides: [] }];
@@ -270,16 +292,24 @@ export function experiments() {
     { name: "idle_firms", count: "firm", where: { property: "employees", at_most: 0 } },
     { name: "wage_cuts", flow: { change: "events", event: "wage_cut" } },
     { name: "wage", distribution: { entity_type: "firm", property: "wage" } },
-  ], "main");
+  ], numbered("main", 3));
   const sweep = (name: string, module: string, parameter: string, values: number[]) => ({ name, module, parameter, values: values.map(int) });
+  // p6 (ticket 84): run i is one seed, base and a one-off drop of x_i ppm of money on the first day of month 1001.
+  const p6 = Array.from({ length: 50 }, (_, i) => {
+    const x = Number(hashText(`lengnick-2013/p6/${i}/helicopter`) % 1_000_001n);
+    const drop = { name: "drop", overrides: [override("issued_money", "scale_ppm", int(x)), override("issued_money", "once", int(21_001))] };
+    const issued = { name: "issued", total: { entity_type: "authority", property: "issued", over: "end" } };
+    return [`p6/${i}`, experiment(`p6/${i}`, "ic1-helicopter.json", 1, 1_600, [...base, drop], [], [...cutAndMoneyMetrics(), issued], [`p6/${i}`])] as const;
+  });
   return Object.fromEntries([
+    ...p6,
     ["main", experiment("main", "ic1.json", 100, 7_000, base, [], cutAndMoneyMetrics())],
     // Ticket 87's pilot, not a 6.2 label: main's first 3 seeds, 600 months.
     ["pilot", pilot(base)],
     // Ticket 92 (protocol amendment 2026-12-28, second): the pilot with the S5 override.
     ["pilot-S5", pilot([{ name: "base", overrides: [override("inventory_pricing", "one_vacancy", yes)] }])],
     ["ic2", experiment("ic2", "ic2.json", 20, 7_000, base, [], cutAndMoneyMetrics())],
-    ["p7h", experiment("p7h", "ic1.json", 20, 1_600, base, [], cutAndMoneyMetrics())],
+    ["p7h", experiment("p7h", "ic1-helicopter.json", 20, 1_600, base, [], cutAndMoneyMetrics())],
     ["p8", experiment("p8", "ic1.json", 50, 2_000, base, [
       sweep("kappa", "reservation_wage", "cut_pct", [0, 5, 15, 20, 30, 50]),
       sweep("theta", "inventory_pricing", "adopt_ppm", [100_000, 200_000, 300_000, 500_000, 1_000_000]),
@@ -302,8 +332,9 @@ export function experiments() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = fileURLToPath(new URL("../../../docs/docking/lengnick-2013/", import.meta.url));
   writeFileSync(`${dir}ic1.json`, JSON.stringify(ic1(), null, 2) + "\n");
+  writeFileSync(`${dir}ic1-helicopter.json`, JSON.stringify(ic1Helicopter(), null, 2) + "\n");
   writeFileSync(`${dir}ic2.json`, JSON.stringify(ic2(), null, 2) + "\n");
-  mkdirSync(`${dir}experiments`, { recursive: true });
+  mkdirSync(`${dir}experiments/p6`, { recursive: true });
   for (const [label, file] of Object.entries(experiments())) {
     // Seeds are 64-bit, beyond a JS number: written as marked text, then as bare digits.
     writeFileSync(`${dir}experiments/${label}.json`, JSON.stringify(file, null, 2).replace(/"@@(\d+)@@"/g, "$1") + "\n");

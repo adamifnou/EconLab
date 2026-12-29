@@ -1,0 +1,174 @@
+{
+  "manifest": "../../ic1-helicopter.json",
+  "days": 33600,
+  "every": 21,
+  "seeds": [
+    12178299174117764565
+  ],
+  "baseline": "base",
+  "scenarios": [
+    {
+      "name": "base",
+      "overrides": []
+    },
+    {
+      "name": "drop",
+      "overrides": [
+        {
+          "module": "issued_money",
+          "parameter": "scale_ppm",
+          "value": {
+            "Integer": 959920
+          }
+        },
+        {
+          "module": "issued_money",
+          "parameter": "once",
+          "value": {
+            "Integer": 21001
+          }
+        }
+      ]
+    }
+  ],
+  "sweeps": [],
+  "metrics": [
+    {
+      "name": "unemployed_start",
+      "count": "household",
+      "where": {
+        "property": "employer_start",
+        "null": true
+      }
+    },
+    {
+      "name": "unemployed_end",
+      "count": "household",
+      "where": {
+        "property": "employer",
+        "null": true
+      }
+    },
+    {
+      "name": "vacancies",
+      "total": {
+        "entity_type": "firm",
+        "property": "vacancies_start",
+        "over": "end"
+      }
+    },
+    {
+      "name": "price_index",
+      "distribution": {
+        "entity_type": "firm",
+        "property": "price"
+      }
+    },
+    {
+      "name": "sales_money",
+      "flow": {
+        "change": "increase",
+        "property": "money",
+        "entity_type": "firm"
+      }
+    },
+    {
+      "name": "sales_goods",
+      "flow": {
+        "change": "transferred",
+        "resource": "good",
+        "entity_type": "household"
+      }
+    },
+    {
+      "name": "firm_size",
+      "values": {
+        "entity_type": "firm",
+        "property": "requested_sum"
+      }
+    },
+    {
+      "name": "price_changed",
+      "count": "firm",
+      "where": {
+        "property": "price",
+        "differs_from": "price_start"
+      }
+    },
+    {
+      "name": "firms",
+      "count": "firm"
+    },
+    {
+      "name": "planned",
+      "total": {
+        "entity_type": "household",
+        "property": "plan",
+        "over": "end"
+      }
+    },
+    {
+      "name": "money_households",
+      "total": {
+        "entity_type": "household",
+        "property": "money",
+        "over": "end"
+      }
+    },
+    {
+      "name": "money_firms",
+      "total": {
+        "entity_type": "firm",
+        "property": "money",
+        "over": "end"
+      }
+    },
+    {
+      "name": "idle_firms",
+      "count": "firm",
+      "where": {
+        "property": "employees",
+        "at_most": 0
+      }
+    },
+    {
+      "name": "wage_cuts",
+      "flow": {
+        "change": "events",
+        "event": "wage_cut"
+      }
+    },
+    {
+      "name": "cuts_5pct",
+      "count": "firm",
+      "where": {
+        "property": "wage_cut_ppm",
+        "at_least": 50000
+      }
+    },
+    {
+      "name": "cuts_10pct",
+      "count": "firm",
+      "where": {
+        "property": "wage_cut_ppm",
+        "at_least": 100000
+      }
+    },
+    {
+      "name": "wage",
+      "distribution": {
+        "entity_type": "firm",
+        "property": "wage"
+      }
+    },
+    {
+      "name": "issued",
+      "total": {
+        "entity_type": "authority",
+        "property": "issued",
+        "over": "end"
+      }
+    }
+  ],
+  "events": []
+}
