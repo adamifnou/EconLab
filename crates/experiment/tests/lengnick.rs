@@ -1196,3 +1196,79 @@ fn p8_runs_at_k_3_4_5_6_10_and_the_base_with_exactly_k_links_per_household() {
     checked.sort();
     assert_eq!(checked, [3, 4, 5, 6, 7, 10]);
 }
+
+#[test]
+fn ic1_helicopter_is_ic1_with_an_issuer_and_records_the_same_twelve_months() {
+    use serde_json::{Value as Json, json};
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let read = |path: &str| std::fs::read_to_string(format!("{dir}/{path}")).expect(path);
+    let base_text = read("ic1.json");
+    let variant_text = read("ic1-helicopter.json");
+    let base: Json = serde_json::from_str(&base_text).expect("ic1 JSON");
+    let variant: Json = serde_json::from_str(&variant_text).expect("variant JSON");
+
+    // Structure: only fixed_money (same position), the authority type and the last entity differ.
+    let at = base["modules"]
+        .as_array()
+        .expect("modules")
+        .iter()
+        .position(|m| m["id"] == "fixed_money")
+        .expect("ic1 has fixed_money");
+    assert_eq!(
+        variant["modules"][at],
+        json!({"id": "issued_money", "version": 1, "parameters": [
+            ["property", {"String": "money"}],
+            ["issuer", {"String": "authority"}],
+            ["holder", {"String": "household,firm"}],
+            ["amount", {"Integer": 0}],
+            ["every", {"String": "month"}],
+            ["at", {"String": "start"}],
+            ["scale_ppm", "Null"],
+            ["once", "Null"],
+        ]})
+    );
+    let mut modules = variant["modules"].clone();
+    modules[at] = base["modules"][at].clone();
+    assert_eq!(modules, base["modules"], "other modules differ");
+
+    let types = variant["entity_types"].as_array().expect("entity_types");
+    let authority = types
+        .iter()
+        .find(|t| t["name"] == "authority")
+        .expect("authority type");
+    let mut names: Vec<&str> = authority["properties"]
+        .as_array()
+        .expect("properties")
+        .iter()
+        .map(|p| p["name"].as_str().expect("name"))
+        .collect();
+    names.sort();
+    assert_eq!(names, ["destroyed", "issued"]);
+    let others: Vec<&Json> = types.iter().filter(|t| t["name"] != "authority").collect();
+    assert_eq!(others, base["entity_types"].as_array().unwrap().iter().collect::<Vec<_>>());
+
+    let initial = variant["initial"].as_array().expect("initial");
+    let (last, rest) = initial.split_last().expect("entities");
+    assert_eq!(last["entity_type"], "authority");
+    assert_eq!(last["count"], 1);
+    assert_eq!(rest, base["initial"].as_array().unwrap().as_slice(), "ids shifted");
+
+    // Behaviour: under main/0's seed every series equals ic1's for 12 months.
+    let mut file: Json = serde_json::from_str(&read("experiments/main.json")).expect("main");
+    file["days"] = Json::from(252);
+    file["seeds"] = Json::Array(vec![file["seeds"][0].clone()]);
+    let catalogue = catalogue();
+    let rows = |manifest: &str| -> Json {
+        let experiment =
+            Experiment::from_text(&file.to_string(), manifest, &catalogue).expect("valid");
+        let out = econlab_experiment::run(&experiment, &catalogue).expect("runs");
+        let out: Json = serde_json::from_str(&out).expect("output JSON");
+        out["rows"].clone()
+    };
+    let (want, got) = (rows(&base_text), rows(&variant_text));
+    assert!(!want.as_array().expect("rows").is_empty(), "no series");
+    assert_eq!(got, want, "the variant's series differ from ic1's");
+}
