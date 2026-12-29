@@ -6,7 +6,7 @@ import { gunzipSync, createGunzip } from "node:zlib";
 import { describe, expect, test } from "vitest";
 import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6, reduceP7h, reduceP7c, reduceP8, reduceCirc, report, type RunStats } from "./compare.ts";
 import { hashRows, parseFingerprints } from "./fingerprint.ts";
-import { crossCorrelogram, cycleLength, g1, clopperPearson, hodgesLehmann, hpCycle, mannWhitney, percentile, spearman, varghaDelaney } from "./stats.ts";
+import { crossCorrelogram, cycleLength, g1, clopperPearson, hodgesLehmann, hpCycle, mannWhitney, olsSlope, pairedT, percentile, spearman, varghaDelaney, welchT } from "./stats.ts";
 import { simulate } from "./reference.ts";
 
 const FIXTURE = new URL("./fixtures/main-0-120.json.gz", import.meta.url);
@@ -498,5 +498,109 @@ describe("report: the paper's P1-P5 and IC-2", () => {
     expect(shifted.meanU.reject).toBe(true);
     expect(shifted.maxU.reject).toBe(false);
     expect(shifted.pass).toBe(false);
+  });
+});
+
+function tempDir(files: Record<string, unknown>): string {
+  const dir = mkdtempSync(join(tmpdir(), "lengnick-report-"));
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(join(dir, name, ".."), { recursive: true });
+    writeFileSync(join(dir, name), JSON.stringify(content));
+  }
+  return dir;
+}
+
+describe("report: P6", () => {
+  const dm = Array.from({ length: 10 }, (_, i) => 0.01 * (i + 1));
+  const noise = (i: number) => 0.0005 * (i % 2 ? 1 : -1);
+  const files = (priceSlope: number) =>
+    Object.fromEntries(dm.map((m, i) => [`p6/${i}.json`, { dP: priceSlope * m + noise(i), dY: noise(i), dm: m }]));
+
+  test("OLS of dP and dY on dm at 99%, passing when the price CI holds 1 within [0.9, 1.1] and the output CI holds 0 within [-0.1, 0.1]", async () => {
+    const { p6 } = await report(tempDir(files(1)));
+    const dP = dm.map((m, i) => m + noise(i));
+    const dY = dm.map((_, i) => noise(i));
+    expect(p6.price).toMatchObject(olsSlope(dm, dP, 0.99)); // slope 1.003, CI [0.983, 1.023]
+    expect(p6.output).toMatchObject(olsSlope(dm, dY, 0.99)); // slope 0.003, CI [-0.017, 0.023]
+    expect(p6.price.pass).toBe(true);
+    expect(p6.output.pass).toBe(true);
+    expect(p6.pass).toBe(true);
+  });
+
+  test("a price slope of 1.5 excludes 1 and fails", async () => {
+    const { p6 } = await report(tempDir(files(1.5))); // CI [1.483, 1.523]
+    expect(p6.price.pass).toBe(false);
+    expect(p6.output.pass).toBe(true);
+    expect(p6.pass).toBe(false);
+  });
+});
+
+describe("report: P7", () => {
+  // History h: d_h = recession.meanD - boom.meanD. History 5 has no boom file and is skipped.
+  const pair = (h: number, rec: number, boom: number) => ({ [`p7c/${h}-recession.json`]: { D: [rec], meanD: rec }, [`p7c/${h}-boom.json`]: { D: [boom], meanD: boom } });
+
+  test("paired one-sided t on the per-history differences, skipping a history without both files", async () => {
+    const boom = [0.01, 0, 0.02, 0.01, 0];
+    const d = [0.05, 0.06, 0.04, 0.07, 0.05];
+    const files = Object.assign({}, ...d.map((x, h) => pair(h, x + boom[h], boom[h])), { "p7c/5-recession.json": { D: [9], meanD: 9 } });
+    const { p7 } = await report(tempDir(files));
+    expect(p7.n).toBe(5);
+    expect(p7.positive).toBe(5);
+    p7.d.forEach((x: number, h: number) => expect(x).toBeCloseTo(d[h], 12));
+    expect(p7).toMatchObject({ mean: expect.closeTo(0.054, 12), df: 4 });
+    expect(p7.t).toBeCloseTo(pairedT(d).t, 9); // 10.59
+    expect(p7.p).toBeCloseTo(pairedT(d).p, 9); // 0.000225 < 0.01
+    expect(p7.pass).toBe(true);
+  });
+
+  test("differences around zero do not pass", async () => {
+    const d = [0.01, -0.02, 0, 0.03, -0.01];
+    const { p7 } = await report(tempDir(Object.assign({}, ...d.map((x, h) => pair(h, x, 0)))));
+    expect(p7.p).toBeCloseTo(pairedT(d).p, 9); // 0.41
+    expect(p7.positive).toBe(2);
+    expect(p7.pass).toBe(false);
+  });
+});
+
+describe("report: P8", () => {
+  const off = [-1, -0.5, 0, 0, 0.5, 1]; // six runs; the median of level + off is the level
+  // [scenario, meanU level, meanUnsat level]
+  const levels = (kappa15 = 15): [string, number, number][] => [
+    ["base", 20, 0.002], ["kappa=0", 40, 0.002], ["kappa=5", 30, 0.002], ["kappa=15", kappa15, 0.002], ["kappa=20", 10, 0.002], ["kappa=30", 12, 0.002], ["kappa=50", 14, 0.002],
+    ["theta=100000", 60, 0.05], ["theta=200000", 10, 0.02], ["theta=300000", 20, 0.003], ["theta=500000", 15, 0.002], ["theta=1000000", 10, 0.001],
+    ["k=3", 80, 0.1], ["k=4", 20, 0.1], ["k=5", 20, 0.004], ["k=6", 15, 0.002], ["k=10", 10, 0.001],
+  ];
+  const dir = (kappa15?: number) =>
+    tempDir(Object.fromEntries(off.map((o, i) => [`p8/${i}.json`, Object.fromEntries(levels(kappa15).map(([s, u, q]) => [s, { meanU: u + o, meanUnsat: q + 0.0001 * o }]))])));
+  const U = (level: number) => off.map((o) => level + o);
+
+  test("P8a: no adjacent rise rejects and the 0 to 20% decline rejects; 30 and 50% are only reported", async () => {
+    const { a } = (await report(dir())).p8;
+    const chain = [40, 30, 20, 15, 10]; // kappa = 0, 5, 10 (base), 15, 20
+    expect(a.violations).toHaveLength(4);
+    a.violations.forEach((v: object, i: number) => expect(v).toMatchObject(welchT(U(chain[i + 1]), U(chain[i]))));
+    expect(a.violations.every((v: { p: number }) => !(v.p < 0.01))).toBe(true);
+    expect(a.decline).toMatchObject(welchT(U(40), U(10))); // t = 24.5, p ~ 1e-10
+    expect(a.pass).toBe(true);
+    expect(a.medianU).toEqual({ "kappa=30": 12, "kappa=50": 14 });
+  });
+
+  test("P8a: kappa 15% above kappa 10% (30 against 20) is a rejecting violation and fails", async () => {
+    const { a } = (await report(dir(30))).p8;
+    expect(a.violations[2].p).toBeLessThan(0.01);
+    expect(a.pass).toBe(false);
+  });
+
+  test("P8b and P8c: self-organises when median U <= 25 and median unsatisfied demand <= 0.008, with the pass rules", async () => {
+    const { b, c } = (await report(dir())).p8;
+    const so = (p: { selfOrganises: boolean }) => p.selfOrganises;
+    // theta 0.10 fails on U (60); 0.20 on unsat (0.02); 0.30, 0.50, 0.75 (base) and 1.00 self-organise
+    expect(["theta=100000", "theta=200000", "theta=300000", "theta=500000", "base", "theta=1000000"].map((s) => so(b.points[s]))).toEqual([false, false, true, true, true, true]);
+    expect(b.points["theta=100000"].medianU).toBeCloseTo(60, 12);
+    expect(b.points["theta=200000"].medianUnsat).toBeCloseTo(0.02, 12);
+    expect(b.pass).toBe(true);
+    // k = 3 fails on U (80), k = 4 on unsat (0.1); k = 5, 6, 7 (base) and 10 self-organise
+    expect(["k=3", "k=4", "k=5", "k=6", "base", "k=10"].map((s) => so(c.points[s]))).toEqual([false, false, true, true, true, true]);
+    expect(c.pass).toBe(true);
   });
 });
