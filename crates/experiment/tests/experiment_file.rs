@@ -369,6 +369,48 @@ fn a_flow_on_an_event_kind_the_model_never_records_is_refused_naming_the_known_k
     }
 }
 
+#[test]
+fn an_events_entry_no_model_records_is_refused_naming_the_known_kinds() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/trade-village.json"
+    ))
+    .expect("trade-village manifest");
+    let with_events = |event: &str| {
+        format!(
+            r#"{{
+      "manifest": "tests/trade-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{{"name": "base", "overrides": []}}],
+      "sweeps": [],
+      "metrics": [],
+      "events": ["{event}"]
+    }}"#
+        )
+    };
+    let error = Experiment::from_text(&with_events("consme"), &manifest, &catalogue())
+        .expect_err("refused");
+    assert_eq!(
+        error,
+        ExperimentError::UnknownEventsEntry {
+            event: "consme".to_string(),
+            known: [
+                "allocate", "assign", "consume", "expire", "produce", "rules", "setup", "work"
+            ]
+            .map(String::from)
+            .to_vec(),
+        }
+    );
+    let shown = error.to_string();
+    for word in ["consme", "consume"] {
+        assert!(shown.contains(word), "{shown:?} lacks {word:?}");
+    }
+    let accepted = Experiment::from_text(&with_events("consume"), &manifest, &catalogue());
+    assert!(accepted.is_ok(), "{:?}", accepted.err());
+}
+
 /// `firms_manifest` plus `reservation_wage` over one worker.
 fn wage_modules_manifest() -> String {
     use econlab_kernel::{EntityType, Property, Value, ValueType};
