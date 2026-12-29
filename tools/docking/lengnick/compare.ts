@@ -72,23 +72,38 @@ export interface Month {
   fallbacks: number | null; // reference model only
 }
 
-type Row = { metric: string; tick: number; value: number | number[] };
+type Tick = { scenario: string; seed: number; tick: number; values: Map<string, number | number[]> };
+type LongRow = { metric: string; tick: number; value: number | number[]; scenario?: string; seed?: number };
 
-/** Groups the runner's long rows by tick (the rows of one tick arrive together) into months. */
+/** Groups the runner's long rows into one entry per (scenario, seed, tick); the rows of one tick arrive together, so one tick is held at a time. */
+export async function* groupTicks(rows: AsyncIterable<unknown>): AsyncIterable<Tick> {
+  let cur: Tick | undefined;
+  for await (const r of rows as AsyncIterable<LongRow>) {
+    const scenario = r.scenario ?? "";
+    const seed = r.seed ?? 0;
+    if (cur && (cur.tick !== r.tick || cur.scenario !== scenario || cur.seed !== seed)) {
+      yield cur;
+      cur = undefined;
+    }
+    cur ??= { scenario, seed, tick: r.tick, values: new Map() };
+    cur.values.set(r.metric, r.value);
+  }
+  if (cur) yield cur;
+}
+
+/** Groups the runner's long rows by tick into months. */
 export async function* engineMonths(rows: AsyncIterable<unknown>): AsyncIterable<Month> {
-  let tick = -1;
-  let cur = new Map<string, number | number[]>();
-  const month = (): Month => {
-    const n = (k: string) => cur.get(k) as number;
+  for await (const { values } of groupTicks(rows)) {
+    const n = (k: string) => values.get(k) as number;
     const price = n("price_index.mean");
     const planned = n("planned");
-    return {
+    yield {
       uStart: n("unemployed_start"),
       uEnd: n("unemployed_end"),
       v: n("vacancies"),
       price,
       priceWeighted: n("sales_goods") === 0 ? price : n("sales_money") / n("sales_goods"),
-      demand: cur.get("firm_size") as number[],
+      demand: values.get("firm_size") as number[],
       share: n("price_changed") / n("firms"),
       unsat: planned === 0 ? 0 : 1 - (n("sales_goods") * 65536) / planned, // ticket 67 decision 5
       idle: n("idle_firms"),
@@ -98,16 +113,7 @@ export async function* engineMonths(rows: AsyncIterable<unknown>): AsyncIterable
       cuts10: n("cuts_10pct"),
       fallbacks: null,
     };
-  };
-  for await (const r of rows as AsyncIterable<Row>) {
-    if (r.tick !== tick && cur.size) {
-      yield month();
-      cur = new Map();
-    }
-    tick = r.tick;
-    cur.set(r.metric, r.value);
   }
-  if (cur.size) yield month();
 }
 
 /** The reference model's records as months; the same reducer then gives both sources' statistics. */
@@ -230,5 +236,27 @@ export async function reduceMonths(months: Iterable<Month> | AsyncIterable<Month
       p2Rho: spearman(dP.slice(0, w), uEnd.slice(0, w)),
       p3Rho: spearman(v.slice(0, w), uStart.slice(0, w)),
     },
+  };
+}
+
+/** P6: the drop scenario's last months against the base scenario's, and the money issued one month after the shock. */
+export async function reduceP6(rows: AsyncIterable<unknown>, { shockTick = 21_000, last = 60 } = {}): Promise<{ dP: number; dY: number; dm: number }> {
+  const window: Record<string, { price: number[]; output: number[] }> = {};
+  const issued = new Map<number, number>();
+  for await (const { scenario, tick, values } of groupTicks(rows)) {
+    const w = (window[scenario] ??= { price: [], output: [] });
+    w.price.push(values.get("price_index.mean") as number);
+    w.output.push(63 * (1000 - (values.get("unemployed_end") as number)));
+    if (w.price.length > last) {
+      w.price.shift();
+      w.output.shift();
+    }
+    if (scenario === "drop" && (tick === shockTick || tick === shockTick + 21)) issued.set(tick, values.get("issued") as number);
+  }
+  const { base, drop } = window;
+  return {
+    dP: mean(drop.price) / mean(base.price) - 1,
+    dY: mean(drop.output) / mean(base.output) - 1,
+    dm: issued.get(shockTick + 21)! / issued.get(shockTick)! - 1,
   };
 }

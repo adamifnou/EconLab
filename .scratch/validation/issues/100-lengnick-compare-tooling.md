@@ -38,4 +38,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - C1: `compare.ts` `readRows` streams the runner output's rows from any chunking; fixture main/0 120 months hashes to its fingerprint.
 - C2: `engineMonths` + `reduceMonths` reduce an engine run to P1–P5, the reported statistics, ΔP and the first-1,000-month window; firm demand streams into the exact g1.
 - C3: `referenceMonths` feeds reference records to the same reducer; burn-in rule checked (reference burnIn k − 1, reduced with 1).
+- C4a: `reduceP6` (ΔP, ΔY over the last 60 months, Δm from `issued`); shared `groupTicks`.
 ## Comments
