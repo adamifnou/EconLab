@@ -1,6 +1,6 @@
 # 100: Lengnick comparison tooling and one file per seed
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 99
 **Blocks:** 101
@@ -14,12 +14,12 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 
 ## Acceptance criteria
 
-- [ ] `stats.ts`, each with hand-worked examples in `stats.test.ts`: g1, nearest-rank percentile, Spearman with average ranks, Mann–Whitney with ties, Hodges–Lehmann with CI, Vargha–Delaney A with CI, Welch t, OLS 99% CI, paired t, Clopper–Pearson, median-in-band.
-- [ ] `compare.ts` reads engine rows and reference month records as a stream and reduces each run to its statistics, computing P4's g1 while reading firm sizes (never holding a run's sizes). Tested on main/0's 120-month fingerprinted rows and a 120-month reference run.
-- [ ] `compare.ts --report` turns a directory of reduced runs into `docs/docking/lengnick-2013/results.json`, tested on a small fixture.
-- [ ] `generate.ts` writes one experiment file per seed for main, ic2, p8 and sens, as `p6/` already does; `firm_size` is dropped from p8, sens and p7, which do not need it. The label test still passes.
-- [ ] The circulation run of ticket 99 has its experiment file.
-- [ ] The economist passes the statistics against ticket 99.
+- [x] `stats.ts`, each with hand-worked examples in `stats.test.ts`: g1, nearest-rank percentile, Spearman with average ranks, Mann–Whitney with ties, Hodges–Lehmann with CI, Vargha–Delaney A with CI, Welch t, OLS 99% CI, paired t, Clopper–Pearson, median-in-band.
+- [x] `compare.ts` reads engine rows and reference month records as a stream and reduces each run to its statistics, computing P4's g1 while reading firm sizes (never holding a run's sizes). Tested on main/0's 120-month fingerprinted rows and a 120-month reference run.
+- [x] `compare.ts --report` turns a directory of reduced runs into `docs/docking/lengnick-2013/results.json`, tested on a small fixture.
+- [x] `generate.ts` writes one experiment file per seed for main, ic2, p8 and sens, as `p6/` already does; `firm_size` is dropped from p8, sens and p7, which do not need it. The label test still passes.
+- [x] The circulation run of ticket 99 has its experiment file.
+- [x] The economist passes the statistics against ticket 99.
 
 ## Progress
 
@@ -56,3 +56,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - R7 (amendment 2026-12-29 third): sensitivity outcomes and same/differs verdict for 20 runs.
 - R8 (review round 2): empty runner output and a null p4G1 in main or reference are refused.
 ## Comments
+
+- 2026-12-29 (Master): reviewer and economist passed after two rounds; the economist passes the statistics against ticket 99. Amendment "2026-12-29, third" (user-approved) fixes the 20-run sensitivity verdict and S3's definitions. Fresh qa VERIFY passed end to end (reduce main, reference, --report).
