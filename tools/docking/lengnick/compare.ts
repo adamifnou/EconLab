@@ -260,3 +260,22 @@ export async function reduceP6(rows: AsyncIterable<unknown>, { shockTick = 21_00
     dm: issued.get(shockTick + 21)! / issued.get(shockTick)! - 1,
   };
 }
+
+/** P7 history: the first recession (E at or below its 10th percentile) and boom (at or above the 90th) after `skip` months, as absolute ticks. */
+export async function reduceP7h(
+  rows: AsyncIterable<unknown>,
+  { burnIn = 1000, months = 600, skip = 60 } = {},
+): Promise<{ recessionTick: number | null; boomTick: number | null }> {
+  const employment: number[] = [];
+  let seen = 0;
+  for await (const { values } of groupTicks(rows)) {
+    if (seen++ >= burnIn && employment.length < months) employment.push(1000 - (values.get("unemployed_end") as number));
+  }
+  const first = (hit: (e: number) => boolean) => {
+    const t = employment.findIndex((e, i) => i >= skip && hit(e));
+    return t < 0 ? null : (burnIn + t + 1) * 21;
+  };
+  const p10 = percentile(employment, 10);
+  const p90 = percentile(employment, 90);
+  return { recessionTick: first((e) => e <= p10), boomTick: first((e) => e >= p90) };
+}
