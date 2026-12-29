@@ -23,5 +23,6 @@ Split from ticket 84 by the economist's re-triage, approved by the user (2026-12
 
 - `checkpoint` command: one baseline pass under a seed, saves `<dir>/<tick>.checkpoint`; resuming 21 reaches 42 exactly.
 - Refused ticks (0, off the 21 grid, beyond days); `branch` command prints `run_branches`, bad checkpoint fails on stderr.
+- Generator `p7c(tick)`: 125 seeds, base and a 5% drop at tick + 1; p6 shares `issued` and `drop`.
 
 ## Comments
