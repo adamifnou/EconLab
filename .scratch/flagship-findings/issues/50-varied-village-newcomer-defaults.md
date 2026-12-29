@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 **Level:** Standard
-**Blocked by:** 70
+**Blocked by:** none (70 resolved)
 **SRS:** 4.3, 8.5, 17.2
 **Test seams:** `examples/varied-village.json` through `crates/bench/tests/varied_village.rs` (economist, 2026-12-19)
 **Test command:** `cargo test`

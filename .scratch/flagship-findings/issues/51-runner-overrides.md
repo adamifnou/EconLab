@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 **Level:** Critical (raised: it changes the manifest every scenario starts from, so a wrong override silently changes a published comparison)
-**Blocked by:** none (48 resolved)
+**Blocked by:** 106 (48 resolved)
 **SRS:** 17.3, 17.1, 11.2
 **Test seams:** `Experiment::from_text`, `Experiment::manifest_for` and `run_in_order` in `crates/experiment/tests/`; the command-line tool for the flagship check (economist, 2026-12-20)
 **Test command:** `cargo test`
@@ -56,6 +56,7 @@ Groups have no names, and one type can have several groups (the flagship has sev
   - an `add_rule` whose id already exists, or whose content the model refuses (through `Refused`).
 - [ ] The metadata echoes each scenario as written, with the hash of its own manifest. The hashes of `nohoard`, `minwage10` and `minwage40` differ from `base` and from each other.
 - [ ] Existing experiment files give identical output: rows, summaries and metadata. Output is deterministic and does not depend on run order.
+- [ ] Docking guard (economist, 2026-12-29): the manifest hashes pinned by ticket 106 (Lengnick `main/0`, `sens-S1/0`, `p6/0`, one `p8` sweep point, run L, the flagship check) are unchanged, and the output layout `tools/docking/lengnick/compare.ts` reads is unchanged.
 
 ## Decisions
 
