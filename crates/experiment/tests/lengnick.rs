@@ -1772,9 +1772,11 @@ fn p7c_file_for_tick_22281_is_labelled_and_its_drop_gives_five_percent_on_the_ne
             .map(|m| m["name"].as_str().unwrap().to_string())
             .collect()
     };
+    // G2 (ticket 100): p7c leaves `firm_size` out.
     for series in SERIES {
-        assert!(
+        assert_eq!(
             names(&file["metrics"]).iter().any(|n| n == series),
+            series != "firm_size",
             "metric {series}"
         );
     }
