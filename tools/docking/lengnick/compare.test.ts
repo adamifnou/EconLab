@@ -2,7 +2,7 @@ import { createReadStream, readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { gunzipSync, createGunzip } from "node:zlib";
 import { describe, expect, test } from "vitest";
-import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6, reduceP7h, reduceP7c, reduceP8 } from "./compare.ts";
+import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6, reduceP7h, reduceP7c, reduceP8, reduceCirc } from "./compare.ts";
 import { hashRows, parseFingerprints } from "./fingerprint.ts";
 import { crossCorrelogram, cycleLength, g1, hpCycle, percentile, spearman } from "./stats.ts";
 import { simulate } from "./reference.ts";
@@ -311,5 +311,38 @@ describe("reduceP8", () => {
     // theta=100000: U 0, 0, 60 -> 20; unsat 0, 0, 1-1/2 = 0.5 -> 1/6
     expect(r["theta=100000"].meanU).toBeCloseTo(20, 12);
     expect(r["theta=100000"].meanUnsat).toBeCloseTo(1 / 6, 12);
+  });
+});
+
+describe("reduceCirc", () => {
+  // Protocol defaults: days 21, burnInMonths 1000, total 106,000 x 10^9, lastMonths 3 (the last 63 days),
+  // lateDay 20 compared with earlyDay 1. Shrunk here: 3 days a month, 4 months, total 100.
+  const opts = { days: 3, burnInMonths: 1, total: 100, lastMonths: 3, lateDay: 2, earlyDay: 1 };
+  // Households' money by tick 1..12; month 1 (ticks 1..3) is the burn-in decoy.
+  const households = [1, 2, 3, 50, 60, 70, 70, 60, 50, 80, 60, 40];
+  async function* rows(firmsBump = 0) {
+    for (const [i, h] of households.entries()) {
+      yield { metric: "vacancies", scenario: "base", seed: 1, tick: i + 1, value: 7 };
+      yield { metric: "money_households", scenario: "base", seed: 1, tick: i + 1, value: h };
+      yield { metric: "money_firms", scenario: "base", seed: 1, tick: i + 1, value: 100 - h + (i === 1 ? firmsBump : 0) };
+    }
+  }
+
+  test("household share of money by day of the month, the last months, and day 2 below day 1", async () => {
+    const r = await reduceCirc(rows(), opts);
+    // Share = households / (households + firms) = households / 100. Months 2..4 are the measured ones.
+    // Day 1: (50, 70, 80) -> 200/300; day 2: (60, 60, 60) -> 0.6; day 3: (70, 50, 40) -> 160/300.
+    expect(r.shareByDay).toHaveLength(3);
+    [200 / 300, 0.6, 160 / 300].forEach((s, d) => expect(r.shareByDay[d]).toBeCloseTo(s, 12));
+    // The last 3 months, 9 days, in order.
+    [0.5, 0.6, 0.7, 0.7, 0.6, 0.5, 0.8, 0.6, 0.4].forEach((s, i) => expect(r.last63[i]).toBeCloseTo(s, 12));
+    expect(r.last63).toHaveLength(9);
+    // Day 2 below day 1: month 2 no (60 vs 50), month 3 yes (60 vs 70), month 4 yes (60 vs 80).
+    expect(r.day20BelowDay1).toBeCloseTo(2 / 3, 12);
+    expect(r.conserved).toBe(true);
+  });
+
+  test("one burn-in row off the total makes conserved false", async () => {
+    expect((await reduceCirc(rows(1), opts)).conserved).toBe(false); // tick 2 is in the burn-in month
   });
 });
