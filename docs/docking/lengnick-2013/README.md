@@ -18,6 +18,7 @@ Units: `d_old` is in hundredths of a milli-good (what `adaptive_expectations` wr
 
 - `npm run check:lengnick` runs 120 months (about 18 s) and is part of `npm run check`.
 - `npm run check:fingerprint` runs 7,000 months (1,000 burn-in and 6,000 measured, about 18 minutes) in its own CI job, not in `npm run check`.
+- It gates every merge that touches `crates/`: the `deliver` skill's merge gate requires the feature branch's CI `fingerprint` job to be green (ticket 105). It is never run locally; the 120-month check misses states that appear late in a run, such as firms with no workers.
 - To update after an intended change: `node tools/docking/lengnick/fingerprint.ts <months> --update`, for 120 and for 7000, and commit `fingerprint.txt` with the reason. The script always runs `cargo build --release --locked -p econlab-experiment` first, so a stale binary cannot give an old hash.
 
 ## Deviations

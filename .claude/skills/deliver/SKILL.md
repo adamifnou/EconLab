@@ -61,6 +61,7 @@ Checked by you:
 - [ ] Every new production behaviour has a `test:` commit before its `feat:` or `fix:` commit.
 - [ ] No blocking findings remain.
 - [ ] The kernel depends on no economic mechanism.
+- [ ] If the ticket touches `crates/`: the feature branch is pushed and its CI `fingerprint` job (`npm run check:fingerprint`, 7,000 months, about 18 minutes) is green for the branch's last commit. Check with `gh run list --branch <branch> --limit 1` and `gh run view <id> --json jobs`; wait with `gh run watch <id>`. Never run it on the local machine. If it fails, the docked dynamics moved: treat it as a behaviour defect, or, for an intended change, update `fingerprint.txt` as the docking README says.
 
 Then set the ticket's status to `resolved` and commit it, merge into `develop` with `--no-ff`, rerun the suite, push `develop`, and delete the feature branch. If the suite fails after the merge, do not push; fix it first.
 

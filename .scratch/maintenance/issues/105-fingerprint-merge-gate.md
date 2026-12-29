@@ -1,6 +1,6 @@
 # 105: The 7,000-month Lengnick fingerprint gates every merge
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Light
 **Blocked by:** none
 **SRS:** 16.4, 17.3
@@ -12,8 +12,8 @@ Docking waits until after the build (user, 2026-12-29), so a change that moves t
 
 ## Acceptance criteria
 
-- [ ] The `deliver` skill's merge gate requires the feature branch's CI `fingerprint` job to be green, for every ticket that touches `crates/`. It never runs on the local machine.
-- [ ] `docs/docking/lengnick-2013/README.md` says so.
+- [x] The `deliver` skill's merge gate requires the feature branch's CI `fingerprint` job to be green, for every ticket that touches `crates/`. It never runs on the local machine.
+- [x] `docs/docking/lengnick-2013/README.md` says so.
 
 ## Decisions
 
