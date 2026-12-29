@@ -80,6 +80,7 @@ export interface Month {
   cuts5: number;
   cuts10: number;
   fallbacks: number | null; // reference model only
+  vEnd?: number | null; // vacancies at month end (the S3 variant); engine only
 }
 
 type Tick = { scenario: string; seed: number; tick: number; values: Map<string, number | number[]> };
@@ -138,8 +139,22 @@ export async function* engineMonths(rows: AsyncIterable<unknown>): AsyncIterable
       cuts5: n("cuts_5pct"),
       cuts10: n("cuts_10pct"),
       fallbacks: null,
+      vEnd: (values.get("vacancies_end") as number | undefined) ?? null,
     };
   }
+}
+
+/** S3 (protocol amendment 2026-12-29, third): P2 on other price changes, P3 with V at month end. Lags reach back into the burn-in. */
+function s3Statistics(kept: Month[], price: number[], priceW: number[], burnIn: number): NonNullable<RunStats["s3"]> {
+  if (burnIn < 12) throw new Error(`burn-in ${burnIn} is below 12: the S3 statistics need the prices 12 months before the first measured month`);
+  const uEnd = kept.map((m) => m.uEnd);
+  const change = (p: number[], lag: number) => kept.map((_, k) => p[burnIn + k] / p[burnIn + k - lag] - 1); // p is 0-based: month burnIn + 1 + k is p[burnIn + k]
+  return {
+    p2Weighted: spearman(change(priceW, 1), uEnd),
+    p2Delta3: spearman(change(price, 3), uEnd),
+    p2Delta12: spearman(change(price, 12), uEnd),
+    p3End: spearman(kept.map((m) => m.vEnd!), uEnd),
+  };
 }
 
 /** The reference model's records as months; the same reducer then gives both sources' statistics. */
@@ -172,6 +187,7 @@ export interface RunStats {
   p3Rho: number;
   p4G1: number | null; // null when the run records no firm sizes
   p5: { medianShare: number; g1Share: number };
+  s3: { p2Weighted: number; p2Delta3: number; p2Delta12: number; p3End: number } | null; // null unless the months carry vEnd
   reported: {
     meanV: number;
     idleShare: number;
@@ -202,9 +218,13 @@ export async function reduceMonths(months: Iterable<Month> | AsyncIterable<Month
   let sized = false;
   const kept: Month[] = [];
   let basePrice = NaN;
+  const allPrice: number[] = []; // every month's prices, for the S3 lags
+  const allPriceW: number[] = [];
   let i = 0;
   for await (const m of months) {
     i++;
+    allPrice.push(m.price);
+    allPriceW.push(m.priceWeighted);
     if (i < burnIn) continue;
     if (i === burnIn) {
       basePrice = m.price;
@@ -227,6 +247,7 @@ export async function reduceMonths(months: Iterable<Month> | AsyncIterable<Month
   const share = col((m) => m.share);
   const dP = price.map((p, k) => p / (k === 0 ? basePrice : price[k - 1]) - 1);
   const firms = sum(col((m) => m.firms));
+  const s3 = kept[0].vEnd == null ? null : s3Statistics(kept, allPrice, allPriceW, burnIn);
 
   const quarters = (x: number[]) => Array.from({ length: Math.floor(x.length / 3) }, (_, q) => x.slice(3 * q, 3 * q + 3));
   const logOutput = quarters(uEnd).map((q) => Math.log(sum(q.map((u) => 63 * (1000 - u)))));
@@ -246,6 +267,7 @@ export async function reduceMonths(months: Iterable<Month> | AsyncIterable<Month
     p3Rho: spearman(v, uStart),
     p4G1: sized ? sizes.g1() : null,
     p5: { medianShare: percentile(share, 50), g1Share: g1(share) },
+    s3,
     reported: {
       meanV: mean(v),
       idleShare: sum(col((m) => m.idle)) / firms,
@@ -408,7 +430,7 @@ export interface Results {
   p6?: { price: Slope; output: Slope; pass: boolean };
   p7?: { n: number; positive: number; d: number[]; mean: number; t: number; df: number; p: number; pass: boolean };
   p8?: { a: { violations: Welch[]; decline: Welch; medianU: Record<string, number>; pass: boolean }; b: P8Sweep; c: P8Sweep };
-  sensitivity?: Record<string, Medians1000 & { main: Medians1000; p8k10?: { medianU: number; medianUnsat: number } }>;
+  sensitivity?: Record<string, Medians1000 & { cutMedians: { cutRate: number; cut5Rate: number; cut10Rate: number }; s3?: Record<string, { median: number; negative: number }>; main: Medians1000; p8k10?: { medianU: number; medianUnsat: number } }>;
   reported?: {
     dP: { p1: number; p99: number };
     fig7: { main: Fig7; reference?: Fig7 };
@@ -631,7 +653,15 @@ export async function report(dir: string): Promise<Results> {
       const runs = readFamily<RunStats>(dir, name)!;
       const point = sensitivityPoint(runs.map((s) => ({ ...s.p1, p2Rho: s.p2Rho, p3Rho: s.p3Rho })));
       const k10 = name === "sens-S9" ? p8Runs?.map((r) => r["k=10"]) : undefined;
-      results.sensitivity[name] = { ...point, main: first, ...(k10 && { p8k10: { medianU: median(k10.map((r) => r.meanU)), medianUnsat: median(k10.map((r) => r.meanUnsat)) } }) };
+      const cuts = (pick: (s: RunStats) => number) => median(runs.map(pick));
+      const cutMedians = { cutRate: cuts((s) => s.reported.cutRate), cut5Rate: cuts((s) => s.reported.cut5Rate), cut10Rate: cuts((s) => s.reported.cut10Rate) };
+      const s3 = runs.every((s) => s.s3)
+        ? Object.fromEntries((["p2Weighted", "p2Delta3", "p2Delta12", "p3End"] as const).map((key) => {
+            const v = runs.map((s) => s.s3![key]);
+            return [key, { median: median(v), negative: v.filter((x) => x < 0).length }];
+          }))
+        : undefined;
+      results.sensitivity[name] = { ...point, cutMedians, ...(s3 && { s3 }), main: first, ...(k10 && { p8k10: { medianU: median(k10.map((r) => r.meanU)), medianUnsat: median(k10.map((r) => r.meanUnsat)) } }) };
     }
   }
   const circPath = join(dir, "circ.json");
