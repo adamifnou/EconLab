@@ -1,6 +1,8 @@
 //! Runs every scenario on every seed and records the metrics after every `every`-th tick.
 
-use crate::experiment::{FlowChange, FlowSpec, Kind, Metric, Over, STATISTICS, TotalSpec, Where};
+use crate::experiment::{
+    DistributionSpec, FlowChange, FlowSpec, Kind, Metric, Over, STATISTICS, TotalSpec, Where,
+};
 use crate::output;
 use crate::{Distribution, Experiment, ExperimentError};
 use econlab_kernel::{Change, EntityId, Event, Value, World};
@@ -232,6 +234,8 @@ pub(crate) fn observe(
     let (mut rows, mut records) = (vec![], vec![]);
     // Per metric: what it has accumulated since its last row.
     let mut window = vec![0_i64; experiment.metrics.len()];
+    // Per `increases` metric: each entity's raises since its last row.
+    let mut raised = vec![BTreeMap::new(); experiment.metrics.len()];
     for day in 1..=experiment.days {
         let tick = start + day;
         model.step().map_err(|error| RunError::Step {
@@ -273,10 +277,17 @@ pub(crate) fn observe(
                 .and_then(|d| held.checked_add(d))
                 .ok_or_else(|| overflow(metric))?;
         }
+        for (metric, pay) in experiment.metrics.iter().zip(&mut raised) {
+            if let Some(Kind::Increases(spec)) = metric.kind()
+                && !accumulate(model.world(), spec, tick, &events, pay)
+            {
+                return Err(overflow(metric));
+            }
+        }
         if !day.is_multiple_of(experiment.every) {
             continue;
         }
-        for (metric, held) in experiment.metrics.iter().zip(&mut window) {
+        for ((metric, held), pay) in experiment.metrics.iter().zip(&mut window).zip(&mut raised) {
             let world = model.world();
             let mut ids = None;
             let values = match metric.kind() {
@@ -298,6 +309,16 @@ pub(crate) fn observe(
                         ids = Some(kept.iter().filter(integer).copied().collect::<Vec<_>>());
                     }
                     vec![(metric.name.clone(), json!(values))]
+                }
+                Some(Kind::Increases(spec)) => {
+                    let kept = kept(world, &spec.entity_type, metric.filter.as_ref());
+                    let sums: Vec<i64> = kept
+                        .iter()
+                        .map(|id| pay.get(id).copied().unwrap_or(0))
+                        .collect();
+                    pay.clear();
+                    ids = Some(kept);
+                    vec![(metric.name.clone(), json!(sums))]
                 }
                 Some(Kind::Stock(spec)) => {
                     let kept = kept(world, &spec.entity_type, None);
@@ -484,19 +505,7 @@ fn flow(world: &World, spec: &FlowSpec, tick: u64, events: &[Event]) -> Option<i
                         .filter(|(name, _)| name == spec.target())
                         .try_fold(0_i64, |sum, (_, amount)| sum.checked_add(*amount)),
                 ),
-                (
-                    FlowChange::Increase,
-                    Change::Property {
-                        entity,
-                        name,
-                        before: Value::Integer(before),
-                        after: Value::Integer(after),
-                    },
-                ) => (
-                    entity,
-                    name.as_str(),
-                    after.checked_sub(*before).map(|d| d.max(0)),
-                ),
+                (FlowChange::Increase, change) => increase(change)?,
                 _ => return None,
             };
             let typed = spec
@@ -506,6 +515,49 @@ fn flow(world: &World, spec: &FlowSpec, tick: u64, events: &[Event]) -> Option<i
             (resource == spec.target() && typed).then_some(amount)
         })
         .try_fold(0_i64, |sum, amount| sum.checked_add(amount?))
+}
+
+/// A whole-number property write as (entity, property, amount it raised the value by, 0 if it
+/// lowered it); `None` for any other change or on overflow of the amount.
+fn increase(change: &Change) -> Option<(&EntityId, &str, Option<i64>)> {
+    match change {
+        Change::Property {
+            entity,
+            name,
+            before: Value::Integer(before),
+            after: Value::Integer(after),
+        } => Some((entity, name, after.checked_sub(*before).map(|d| d.max(0)))),
+        _ => None,
+    }
+}
+
+/// Adds this tick's raises of the spec's property on entities of its type to `pay`; `false` on overflow.
+fn accumulate(
+    world: &World,
+    spec: &DistributionSpec,
+    tick: u64,
+    events: &[Event],
+    pay: &mut BTreeMap<EntityId, i64>,
+) -> bool {
+    let raises = events
+        .iter()
+        .filter(|event| event.info.tick == tick)
+        .flat_map(|event| &event.changes)
+        .filter_map(increase)
+        .filter(|&(holder, name, _)| {
+            name == spec.property
+                && world
+                    .type_name(*holder)
+                    .is_ok_and(|name| name == spec.entity_type)
+        });
+    for (holder, _, amount) in raises {
+        let sum = pay.entry(*holder).or_insert(0);
+        let Some(sum_now) = amount.and_then(|a| sum.checked_add(a)) else {
+            return false;
+        };
+        *sum = sum_now;
+    }
+    true
 }
 
 /// The property summed over the kept entities now; `None` on overflow.

@@ -33,6 +33,7 @@ Design (Master, 2026-12-29), chosen so files that use none of it stay byte-ident
 - An event record gains `"status": [[entity, status], ...]` only when the event changed a status, so trade and cap records are unchanged.
 
 - [x] Values rows carry ids with `"ids": true`.
+- [x] `increases` reports each kept entity's gross raises with ids; counts wages and payouts, not net of tax.
 
 ## Comments
 
