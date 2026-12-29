@@ -36,9 +36,10 @@ pub enum RunError {
     },
     /// A branched run needs at least one branch.
     NoBranches,
-    /// A checkpoint tick must be a positive multiple of 21 within the run's days.
+    /// A checkpoint tick must be a positive multiple of the experiment's `every` within its days.
     BadCheckpointTick {
         tick: u64,
+        every: u64,
     },
     /// A checkpoint file could not be written.
     Checkpoint {
@@ -84,9 +85,9 @@ impl fmt::Display for RunError {
             Self::Load { run: None, reason } => {
                 write!(f, "the checkpoint cannot be used: {reason}")
             }
-            Self::BadCheckpointTick { tick } => write!(
+            Self::BadCheckpointTick { tick, every } => write!(
                 f,
-                "checkpoint tick {tick} must be a positive multiple of 21 within the run's days"
+                "checkpoint tick {tick} must be a positive multiple of {every} within the run's days"
             ),
             Self::Checkpoint { reason } => write!(f, "cannot write a checkpoint: {reason}"),
             Self::NoBranches => write!(f, "a branched run needs at least one branch"),
@@ -183,9 +184,12 @@ pub fn run_checkpointed(
 ) -> Result<String, RunError> {
     if let Some(&tick) = ticks
         .iter()
-        .find(|&&t| t == 0 || t % 21 != 0 || t > experiment.days)
+        .find(|&&t| t == 0 || !t.is_multiple_of(experiment.every) || t > experiment.days)
     {
-        return Err(RunError::BadCheckpointTick { tick });
+        return Err(RunError::BadCheckpointTick {
+            tick,
+            every: experiment.every,
+        });
     }
     std::fs::create_dir_all(dir).map_err(|e| RunError::Checkpoint {
         reason: format!("{}: {e}", dir.display()),
