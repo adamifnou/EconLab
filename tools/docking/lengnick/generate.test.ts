@@ -4,10 +4,10 @@ import { experiments, hashText, p7c } from "./generate.ts";
 // Ticket 84, criteria 4 and 5: p6 is 50 files, `experiments()["p6/<i>"]`, one per run i.
 describe("p6", () => {
   const all = experiments() as Record<string, any>;
-  const p7h = all["p7h"];
+  const p7h = all["p7h/0"];
 
   it("starts p7h from the helicopter variant", () => {
-    expect(p7h.manifest).toBe("../ic1-helicopter.json");
+    expect(p7h.manifest).toBe("../../ic1-helicopter.json");
   });
 
   it("has the 50 keys p6/0 .. p6/49", () => {
@@ -45,7 +45,7 @@ describe("p6", () => {
 describe("p7c", () => {
   const tick = 21 * 1_061;
   const file = p7c(tick) as any;
-  const p7h = (experiments() as Record<string, any>)["p7h"];
+  const p7h = (experiments() as Record<string, any>)["p7h/0"];
 
   it("runs 125 seeds of base and the drop on the helicopter variant", () => {
     expect(file.manifest).toBe("../ic1-helicopter.json");
@@ -76,13 +76,14 @@ describe("p7c", () => {
   });
 });
 
-// Ticket 100, G1: main, ic2, p8 and every sens-Sx are one file per seed, as p6 is: `<label>/<i>`.
+// Ticket 100, G1: main, ic2, p8, p7h and every sens-Sx are one file per seed, as p6 is: `<label>/<i>`.
 describe("one file per seed", () => {
   const all = experiments() as Record<string, any>;
   const counts: [string, number, string][] = [
     ["main", 100, "ic1.json"],
     ["ic2", 20, "ic2.json"],
     ["p8", 50, "ic1.json"],
+    ["p7h", 20, "ic1-helicopter.json"],
     ...Array.from({ length: 10 }, (_, i): [string, number, string] => [`sens-S${i + 1}`, 20, i === 1 ? "ic2.json" : "ic1.json"]),
   ];
 
@@ -91,7 +92,7 @@ describe("one file per seed", () => {
     const keys = Object.keys(all);
     for (const key of perSeed) expect(keys).toContain(key);
     for (const [label] of counts) expect(keys).not.toContain(label);
-    expect(keys.filter((k) => /^(main|ic2|p8|sens-S\d+)(\/|$)/.test(k)).length).toBe(perSeed.length);
+    expect(keys.filter((k) => /^(main|ic2|p8|p7h|sens-S\d+)(\/|$)/.test(k)).length).toBe(perSeed.length);
   });
 
   it.each(counts.flatMap(([label, n, initial]) => [[label, 0, initial], [label, n - 1, initial]] as const))(
@@ -101,7 +102,7 @@ describe("one file per seed", () => {
       expect(file.manifest).toBe(`../../${initial}`);
       expect(file.seeds).toEqual([`@@${hashText(`lengnick-2013/${label}/${i}`)}@@`]);
       expect(file.every).toBe(21);
-      expect(file.days).toBe(21 * (label === "main" || label === "ic2" ? 7_000 : 2_000));
+      expect(file.days).toBe(21 * (label === "main" || label === "ic2" ? 7_000 : label === "p7h" ? 1_600 : 2_000));
     },
   );
 
@@ -120,7 +121,7 @@ describe("firm_size", () => {
   it("is recorded by main and ic2 only", () => {
     expect(has(all["main/0"])).toBe(true);
     expect(has(all["ic2/0"])).toBe(true);
-    for (const key of ["p8/0", "p7h", "p6/0", "p6/49", ...Array.from({ length: 10 }, (_, i) => `sens-S${i + 1}/0`)]) {
+    for (const key of ["p8/0", "p7h/0", "p6/0", "p6/49", ...Array.from({ length: 10 }, (_, i) => `sens-S${i + 1}/0`)]) {
       expect(has(all[key]), key).toBe(false);
     }
     expect(has(p7c(21 * 1_061))).toBe(false);

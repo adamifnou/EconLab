@@ -572,8 +572,8 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
 /// Protocol 6.2: label, number of seeds, and the initial condition's manifest. Seeds per 6.2 are
 /// `hash_text("lengnick-2013/<label>/<i>")`; run counts are 6.2's table and 7.9 (sens: 20 each).
 /// `p8` has 50 runs per grid point.
-/// Every label but p7h is one file per seed, `<label>/<i>.json` (ticket 100); this table names `<label>/0` and its
-/// count, and the test checks that all `<count>` files exist. p7h stays one file of 20 seeds.
+/// Every label but p7c is one file per seed, `<label>/<i>.json` (ticket 100); this table names `<label>/0` and its
+/// count, and the test checks that all `<count>` files exist.
 /// `p6` is 50 files `p6/<i>` on the helicopter variant (ticket 84); only `p6/0` is in this table,
 /// the other 49 are checked by `every_p6_file_...` below. p7c (ticket 98) is built at run time, not stored:
 /// `p7c_file_...` below checks it.
@@ -581,7 +581,7 @@ const LABELS: [(&str, usize, &str); 15] = [
     ("main/0", 100, "ic1.json"),
     ("ic2/0", 20, "ic2.json"),
     ("p6/0", 1, "ic1-helicopter.json"),
-    ("p7h", 20, "ic1-helicopter.json"), // 6.2: p7h starts from the helicopter variant
+    ("p7h/0", 20, "ic1-helicopter.json"), // 6.2: p7h starts from the helicopter variant
     ("p8/0", 50, "ic1.json"),
     ("sens-S1/0", 20, "ic1.json"),
     ("sens-S2/0", 20, "ic2.json"), // 7.9: S2 (A6) is IC-2
@@ -1761,7 +1761,7 @@ fn p7c_file_for_tick_22281_is_labelled_and_its_drop_gives_five_percent_on_the_ne
         2
     );
     let p7h: Json = serde_json::from_str(
-        &std::fs::read_to_string(format!("{dir}/experiments/p7h.json")).unwrap(),
+        &std::fs::read_to_string(format!("{dir}/experiments/p7h/0.json")).unwrap(),
     )
     .unwrap();
     let names = |metrics: &Json| -> Vec<String> {
