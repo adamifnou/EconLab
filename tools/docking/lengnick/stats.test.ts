@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman } from "./stats.ts";
+import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman, mannWhitney, twoSidedNormalP } from "./stats.ts";
 
 // Hand-worked: [1, 2, 3, 10] has n = 4, mean = 16 / 4 = 4, deviations -3, -2, -1, 6.
 //   m2 = (9 + 4 + 1 + 36) / 4 = 50 / 4 = 12.5
@@ -128,5 +128,49 @@ describe("spearman", () => {
 
   it("refuses samples of different length", () => {
     expect(() => spearman([1, 2, 3], [1, 2])).toThrow();
+  });
+});
+
+describe("twoSidedNormalP", () => {
+  it("is 2 (1 - Phi(|z|)): about 0.01 at z = 2.5758, 1 at 0, symmetric", () => {
+    expect(twoSidedNormalP(2.5758)).toBeCloseTo(0.01, 4); // 2 * 0.0049996 = 0.0100008
+    expect(twoSidedNormalP(0)).toBeCloseTo(1, 12);
+    expect(twoSidedNormalP(-1.96)).toBeCloseTo(0.05, 3); // 0.04999579
+  });
+});
+
+describe("mannWhitney (two-sided, normal approximation, ties corrected, no continuity correction)", () => {
+  it("without ties: x = [1, 3, 5], y = [2, 4, 6, 8]", () => {
+    // n1 = 3, n2 = 4, N = 7. Ranks of x: 1, 3, 5, so R1 = 9 and U = 9 - 3 * 4 / 2 = 3.
+    // Mean n1 n2 / 2 = 6. Variance n1 n2 / 12 * (N + 1) = 12 / 12 * 8 = 8, sigma = 2.82843.
+    // z = (3 - 6) / 2.82843 = -1.06066, p = 2 Phi(-1.06066) = 0.28884.
+    const r = mannWhitney([1, 3, 5], [2, 4, 6, 8], 0.05);
+    expect(r.U).toBe(3);
+    expect(r.z).toBeCloseTo(-1.06066, 4);
+    expect(r.p).toBeCloseTo(0.28884, 4);
+    expect(r.reject).toBe(false);
+    expect(mannWhitney([1, 3, 5], [2, 4, 6, 8], 0.3).reject).toBe(true); // p < alpha
+  });
+
+  it("with ties: x = [1, 2, 2], y = [2, 3, 4, 5]", () => {
+    // N = 7. Sorted 1, 2, 2, 2, 3, 4, 5: the three 2s share positions 2..4, average rank 3.
+    // Ranks of x: 1, 3, 3, so R1 = 7 and U = 7 - 6 = 1. Mean 6.
+    // Tie term sum(t^3 - t) = 27 - 3 = 24, over N (N - 1) = 42 is 0.571429.
+    // Variance 12 / 12 * (8 - 0.571429) = 7.428571, sigma = 2.725541.
+    // z = (1 - 6) / 2.725541 = -1.834498, p = 2 Phi(-1.834498) = 0.066580.
+    const r = mannWhitney([1, 2, 2], [2, 3, 4, 5], 0.1);
+    expect(r.U).toBe(1);
+    expect(r.z).toBeCloseTo(-1.834498, 4);
+    expect(r.p).toBeCloseTo(0.06658, 4);
+    expect(r.reject).toBe(true); // 0.0666 < 0.1
+    expect(mannWhitney([1, 2, 2], [2, 3, 4, 5], 0.05).reject).toBe(false);
+  });
+
+  it("is the mirror image when the samples swap: U' = n1 n2 - U, z' = -z, same p", () => {
+    const a = mannWhitney([1, 3, 5], [2, 4, 6, 8], 0.05);
+    const b = mannWhitney([2, 4, 6, 8], [1, 3, 5], 0.05);
+    expect(b.U).toBe(12 - a.U);
+    expect(b.z).toBeCloseTo(-a.z, 12);
+    expect(b.p).toBeCloseTo(a.p, 12);
   });
 });
