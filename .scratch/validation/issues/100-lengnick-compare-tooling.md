@@ -23,4 +23,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 
 ## Progress
 
+- G1: main, ic2, p8 and sens-S1..S10 are one experiment file per seed (`<label>/<i>.json`); fingerprint.ts reads `main/0.json`; the 120-month fingerprint still matches.
 ## Comments

@@ -43,18 +43,18 @@ const DOCS = `${ROOT}docs/docking/lengnick-2013/`;
 const FINGERPRINT = `${ROOT}tools/docking/lengnick/fingerprint.txt`;
 const BINARY = `${ROOT}target/release/econlab-experiment`;
 
-/** Runs main/0 for `months` months in a temp dir whose layout lets the file's `../ic1.json` resolve. */
+/** Runs main/0 for `months` months in a temp dir whose layout lets the file's `../../ic1.json` resolve. */
 function run(months: number): { rows: unknown[] } {
   // Seeds are 64-bit, beyond a JS number: marked as text while parsed, then written back as digits.
-  const text = readFileSync(`${DOCS}experiments/main.json`, "utf8").replace(/^(\s+)(\d{16,})(,?)$/gm, '$1"@@$2@@"$3');
+  const text = readFileSync(`${DOCS}experiments/main/0.json`, "utf8").replace(/^(\s+)(\d{16,})(,?)$/gm, '$1"@@$2@@"$3');
   const cut = JSON.stringify(experimentFor(JSON.parse(text), months), null, 2).replace(/"@@(\d+)@@"/g, "$1");
   const dir = mkdtempSync(join(tmpdir(), "lengnick-fingerprint-"));
   try {
-    mkdirSync(join(dir, "experiments"));
+    mkdirSync(join(dir, "experiments", "main"), { recursive: true });
     copyFileSync(`${DOCS}ic1.json`, join(dir, "ic1.json"));
-    writeFileSync(join(dir, "experiments", "main.json"), cut);
+    writeFileSync(join(dir, "experiments", "main", "0.json"), cut);
     execFileSync("cargo", ["build", "--release", "--locked", "-p", "econlab-experiment"], { cwd: ROOT, stdio: "inherit" });
-    const r = spawnSync(BINARY, [join(dir, "experiments", "main.json")], { maxBuffer: 2 ** 31 - 1 });
+    const r = spawnSync(BINARY, [join(dir, "experiments", "main", "0.json")], { maxBuffer: 2 ** 31 - 1 });
     if (r.status !== 0) throw new Error(`main/0 failed: ${r.error?.message ?? ""} signal ${r.signal} status ${r.status}: ${r.stderr}`);
     return JSON.parse(r.stdout.toString());
   } finally {

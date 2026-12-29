@@ -2,6 +2,7 @@
 // Run: node tools/docking/lengnick/generate.ts
 
 import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const UNIT = 1_000_000_000; // money: nanos
@@ -296,7 +297,9 @@ export function p7c(tick: number) {
  */
 export function experiments() {
   const base = [{ name: "base", overrides: [] }];
-  const sens = (label: string, overrides: unknown[], initial = "ic1.json", extra: unknown[] = []) => [label, experiment(label, initial, 20, 2_000, [{ name: label, overrides }], [], [...cutAndMoneyMetrics(), ...extra])] as const;
+  // One file per seed, `<label>/<i>`, as p6 does.
+  const perSeed = (label: string, runs: number, build: (file: string) => unknown) => Array.from({ length: runs }, (_, i) => [`${label}/${i}`, build(`${label}/${i}`)] as const);
+  const sens = (label: string, overrides: unknown[], initial = "ic1.json", extra: unknown[] = []) => perSeed(label, 20, (file) => experiment(file, initial, 1, 2_000, [{ name: label, overrides }], [], [...cutAndMoneyMetrics(), ...extra], [file]));
   const pilot = (scenarios: { name: string; overrides: unknown[] }[]) => experiment("pilot", "ic1.json", 3, 600, scenarios, [], [
     { name: "idle_firms", count: "firm", where: { property: "employees", at_most: 0 } },
     { name: "wage_cuts", flow: { change: "events", event: "wage_cut" } },
@@ -311,29 +314,29 @@ export function experiments() {
   });
   return Object.fromEntries([
     ...p6,
-    ["main", experiment("main", "ic1.json", 100, 7_000, base, [], cutAndMoneyMetrics())],
+    ...perSeed("main", 100, (file) => experiment(file, "ic1.json", 1, 7_000, base, [], cutAndMoneyMetrics(), [file])),
     // Ticket 87's pilot, not a 6.2 label: main's first 3 seeds, 600 months.
     ["pilot", pilot(base)],
     // Ticket 92 (protocol amendment 2026-12-28, second): the pilot with the S5 override.
     ["pilot-S5", pilot([{ name: "base", overrides: [override("inventory_pricing", "one_vacancy", yes)] }])],
-    ["ic2", experiment("ic2", "ic2.json", 20, 7_000, base, [], cutAndMoneyMetrics())],
+    ...perSeed("ic2", 20, (file) => experiment(file, "ic2.json", 1, 7_000, base, [], cutAndMoneyMetrics(), [file])),
     ["p7h", experiment("p7h", "ic1-helicopter.json", 20, 1_600, base, [], cutAndMoneyMetrics())],
-    ["p8", experiment("p8", "ic1.json", 50, 2_000, base, [
+    ...perSeed("p8", 50, (file) => experiment(file, "ic1.json", 1, 2_000, base, [
       sweep("kappa", "reservation_wage", "cut_pct", [0, 5, 15, 20, 30, 50]),
       sweep("theta", "inventory_pricing", "adopt_ppm", [100_000, 200_000, 300_000, 500_000, 1_000_000]),
       sweep("k", "planned_shopping", "known", [3, 4, 5, 6, 10]),
-    ], cutAndMoneyMetrics())],
-    sens("sens-S1", [override("planned_shopping", "sold", str("sold")), override("adaptive_expectations", "observed", str("sold"))]),
-    sens("sens-S2", [], "ic2.json"),
+    ], cutAndMoneyMetrics(), [file])),
+    ...sens("sens-S1", [override("planned_shopping", "sold", str("sold")), override("adaptive_expectations", "observed", str("sold"))]),
+    ...sens("sens-S2", [], "ic2.json"),
     // S3 (A7): V and U both at month end, so this label also records V at the end of the month.
-    sens("sens-S3", [], "ic1.json", [{ name: "vacancies_end", total: { entity_type: "firm", property: "vacancies", over: "end" } }]),
-    sens("sens-S4", [override("employment", "cut", str("lasting"))]),
-    sens("sens-S5", [override("inventory_pricing", "one_vacancy", yes)]),
-    sens("sens-S6", [override("vacancy_wage", "reset", yes)]),
-    sens("sens-S7", [override("planned_shopping", "replacement", yes), override("job_search", "replacement", yes)]),
-    sens("sens-S8", [override("planned_shopping", "search_weight_offset", int(1))]),
-    sens("sens-S9", [override("planned_shopping", "known", int(10)), override("planned_shopping", "visits", int(10))]),
-    sens("sens-S10", [override("planned_shopping", "uniform_replacement", yes)]),
+    ...sens("sens-S3", [], "ic1.json", [{ name: "vacancies_end", total: { entity_type: "firm", property: "vacancies", over: "end" } }]),
+    ...sens("sens-S4", [override("employment", "cut", str("lasting"))]),
+    ...sens("sens-S5", [override("inventory_pricing", "one_vacancy", yes)]),
+    ...sens("sens-S6", [override("vacancy_wage", "reset", yes)]),
+    ...sens("sens-S7", [override("planned_shopping", "replacement", yes), override("job_search", "replacement", yes)]),
+    ...sens("sens-S8", [override("planned_shopping", "search_weight_offset", int(1))]),
+    ...sens("sens-S9", [override("planned_shopping", "known", int(10)), override("planned_shopping", "visits", int(10))]),
+    ...sens("sens-S10", [override("planned_shopping", "uniform_replacement", yes)]),
   ]);
 }
 
@@ -355,7 +358,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     writeFileSync(`${dir}ic1.json`, JSON.stringify(ic1(), null, 2) + "\n");
     writeFileSync(`${dir}ic1-helicopter.json`, JSON.stringify(ic1Helicopter(), null, 2) + "\n");
     writeFileSync(`${dir}ic2.json`, JSON.stringify(ic2(), null, 2) + "\n");
-    mkdirSync(`${dir}experiments/p6`, { recursive: true });
-    for (const [label, file] of Object.entries(experiments())) writeFileSync(`${dir}experiments/${label}.json`, fileText(file));
+    for (const [label, file] of Object.entries(experiments())) {
+      const path = `${dir}experiments/${label}.json`;
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, fileText(file));
+    }
   }
 }

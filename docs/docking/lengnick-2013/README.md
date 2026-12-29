@@ -14,7 +14,7 @@ Units: `d_old` is in hundredths of a milli-good (what `adaptive_expectations` wr
 
 ## Fingerprint
 
-`main/0` (the first seed of `experiments/main.json`) is run for a fixed number of months and the SHA-256 of its recorded rows is compared with `tools/docking/lengnick/fingerprint.txt` (`<months> <sha256>` per line). A changed hash means the engine's behaviour changed.
+`main/0` (`experiments/main/0.json`; main, ic2, p8 and each sens label are one file per seed, ticket 100) is run for a fixed number of months and the SHA-256 of its recorded rows is compared with `tools/docking/lengnick/fingerprint.txt` (`<months> <sha256>` per line). A changed hash means the engine's behaviour changed.
 
 - `npm run check:lengnick` runs 120 months (about 18 s) and is part of `npm run check`.
 - `npm run check:fingerprint` runs 7,000 months (1,000 burn-in and 6,000 measured, about 18 minutes) in its own CI job, not in `npm run check`.
