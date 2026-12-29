@@ -604,3 +604,95 @@ describe("report: P8", () => {
     expect(c.pass).toBe(true);
   });
 });
+
+describe("report: sensitivity, reported, circulation", () => {
+  const flat = (x: number) => Array.from({ length: 17 }, (_, l) => x + l);
+  /** A RunStats with the given overrides; the Fig 7 curves are flat(offset + scale) for the four variants. */
+  function stats(o: { p1?: [number, number, number]; p2?: number; p3?: number; first?: RunStats["first1000"]; dP?: number[]; fig?: number; cuts?: [number, number, number] }): RunStats {
+    const [meanU, maxU, p95Unsat] = o.p1 ?? [10, 50, 0.001];
+    const f = o.fig ?? 0;
+    const [c, c5, c10] = o.cuts ?? [0.5, 0.4, 0.3];
+    return {
+      months: 1000,
+      p1: { meanU, maxU, p95Unsat },
+      p2Rho: o.p2 ?? -0.1,
+      p3Rho: o.p3 ?? -0.1,
+      p4G1: 2,
+      p5: { medianShare: 0.09, g1Share: 1 },
+      reported: {
+        meanV: 30, idleShare: 0.01, cutRate: c, cut5Rate: c5, cut10Rate: c10, meanPrice: 1, meanPriceWeighted: 1, minEmployment: 900, cycleLength: 50,
+        fig7: { hp: { unweighted: flat(f), weighted: flat(f + 1000) }, diff: { unweighted: flat(f + 2000), weighted: flat(f + 3000) } },
+        fallbacks: null,
+      },
+      dP: o.dP ?? [0.001],
+      first1000: o.first ?? { meanU: 10, maxU: 40, p95Unsat: 0.001, p2Rho: -0.1, p3Rho: -0.1 },
+    };
+  }
+  const SCENARIOS = ["base", ...[0, 5, 15, 20, 30, 50].map((x) => `kappa=${x}`), ...[100000, 200000, 300000, 500000, 1000000].map((x) => `theta=${x}`), ...[3, 4, 5, 6, 10].map((x) => `k=${x}`)];
+  const circ = { shareByDay: [0.5, 0.6], last63: [0.5], day20BelowDay1: 0.4, conserved: true };
+
+  function directory(withSens = true): string {
+    const files: Record<string, unknown> = { "circ.json": circ };
+    for (let i = 0; i < 20; i++) {
+      // main/0..19: first-1000 values 1..20 (10th sorted = 10), 15 runs with P2 < 0, 12 with P3 < 0; dP pooled over the 20 runs is a
+      // permutation of 0.001..0.100; Fig 7 values and cut rates rise with i
+      files[`main/${i}.json`] = stats({
+        first: { meanU: i + 1, maxU: 100 + i, p95Unsat: 0.001 * (i + 1), p2Rho: i < 15 ? -0.1 : 0.1, p3Rho: i < 12 ? -0.1 : 0.1 },
+        dP: Array.from({ length: 5 }, (_, j) => (((5 * i + j) * 37) % 100 + 1) / 1000),
+        fig: (i + 1) / 20,
+        cuts: [0.05 * (i + 1), 0.005 * (i + 1), 0.0005 * (i + 1)],
+      });
+    }
+    for (let i = 0; i < 10; i++) files[`reference/${i + 1}.json`] = stats({ fig: (i + 1) / 5 });
+    if (withSens) {
+      const rows = (p1: number[][], p2: number[], p3: number[]) => p1.map((p, i) => stats({ p1: p as [number, number, number], p2: p2[i], p3: p3[i] }));
+      const p1 = [[10, 50, 0.001], [12, 60, 0.002], [14, 70, 0.003], [16, 80, 0.004], [18, 90, 0.005]];
+      rows(p1, [-0.1, -0.1, -0.1, 0.1, 0.1], [-0.1, -0.1, 0.1, 0.1, 0.1]).forEach((s, i) => { files[`sens-S1/${i}.json`] = s; files[`sens-S9/${i}.json`] = s; });
+    }
+    for (let i = 0; i < 3; i++) files[`p8/${i}.json`] = Object.fromEntries(SCENARIOS.map((s) => [s, s === "k=10" ? { meanU: 10 + (i - 1), meanUnsat: 0.001 + 0.0001 * (i - 1) } : { meanU: 20, meanUnsat: 0.002 }]));
+    return tempDir(files);
+  }
+
+  test("sensitivity: medians and sign counts beside main/0..19's first 1000 months, S9 also beside k = 10", async () => {
+    const { sensitivity: s } = await report(directory());
+    // n = 5: medians are the 3rd values; P2 < 0 in 3 runs, P3 < 0 in 2
+    expect(s["sens-S1"]).toMatchObject({ n: 5, meanU: 14, maxU: 70, p2Negative: 3, p3Negative: 2 });
+    expect(s["sens-S1"].p95Unsat).toBeCloseTo(0.003, 12);
+    // main first-1000 over 20 runs: 10th sorted values 10, 109, 0.01; sign counts 15 and 12
+    expect(s["sens-S1"].main).toMatchObject({ n: 20, meanU: 10, maxU: 109, p2Negative: 15, p3Negative: 12 });
+    expect(s["sens-S1"].main.p95Unsat).toBeCloseTo(0.01, 12);
+    expect(s["sens-S1"]).not.toHaveProperty("p8k10");
+    expect(s["sens-S9"].p8k10.medianU).toBeCloseTo(10, 12); // runs 9, 10, 11
+    expect(s["sens-S9"].p8k10.medianUnsat).toBeCloseTo(0.001, 12);
+    expect(Object.keys(s["sens-S1"]).some((k) => /pass|verdict/i.test(k))).toBe(false);
+  });
+
+  test("reported: pooled price-change percentiles, Fig 7 median and 5th/95th percentile per lag, cut-rate medians", async () => {
+    const { reported: r } = await report(directory());
+    // 100 pooled values, 0.001..0.100: 1st percentile = rank 1, 99th = rank 99
+    expect(r.dP.p1).toBeCloseTo(0.001, 12);
+    expect(r.dP.p99).toBeCloseTo(0.099, 12);
+    // Variant offsets 0, 1000, 2000, 3000 and lag index l add l. Main: run i has (i+1)/20, so sorted 0.05..1.0: median (10th) 0.5, p5 (1st) 0.05, p95 (19th) 0.95.
+    // Reference: (i+1)/5, 0.2..2.0: median 1.0, p5 0.2, p95 2.0.
+    const variants = { hp: { unweighted: 0, weighted: 1000 }, diff: { unweighted: 2000, weighted: 3000 } } as const;
+    for (const [kind, v] of Object.entries(variants))
+      for (const [weight, off] of Object.entries(v))
+        for (const l of [0, 8, 16]) {
+          const m = r.fig7.main[kind][weight][l];
+          expect([m.median, m.p5, m.p95].map((x: number) => +x.toFixed(9))).toEqual([off + l + 0.5, off + l + 0.05, off + l + 0.95].map((x) => +x.toFixed(9)));
+          const q = r.fig7.reference[kind][weight][l];
+          expect([q.median, q.p5, q.p95].map((x: number) => +x.toFixed(9))).toEqual([off + l + 1, off + l + 0.2, off + l + 2].map((x) => +x.toFixed(9)));
+        }
+    expect(r.fig7.main.hp.unweighted).toHaveLength(17);
+    // cutRate 0.05..1.0, cut5Rate 0.005..0.10, cut10Rate 0.0005..0.010 over 20 runs: 10th sorted
+    expect(r.cutMedians.cutRate).toBeCloseTo(0.5, 12);
+    expect(r.cutMedians.cut5Rate).toBeCloseTo(0.05, 12);
+    expect(r.cutMedians.cut10Rate).toBeCloseTo(0.005, 12);
+  });
+
+  test("circulation is circ.json as written, and a family absent from the directory is absent from the results", async () => {
+    const full = await report(directory());
+    expect(full.circulation).toEqual(circ);
+    expect("sensitivity" in (await report(directory(false)))).toBe(false);
+  });
+});
