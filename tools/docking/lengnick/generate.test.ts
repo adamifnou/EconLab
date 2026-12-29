@@ -126,3 +126,23 @@ describe("firm_size", () => {
     expect(has(p7c(21 * 1_061))).toBe(false);
   });
 });
+
+// Ticket 100, G3: the money-circulation run (amendment 2026-12-29, second): one seed, 1,120 months, daily.
+describe("circ", () => {
+  it("is one seed on ic1, 23,520 days recorded every day, base only, money by type only", () => {
+    const file = (experiments() as Record<string, any>)["circ"];
+    expect(file).toBeDefined();
+    const money = (entity_type: string) => ({ total: { entity_type, property: "money", over: "end" } });
+    expect(file.manifest).toBe("../ic1.json");
+    expect(file.seeds).toEqual([`@@${hashText("lengnick-2013/circ/0")}@@`]);
+    expect(file.days).toBe(1_120 * 21);
+    expect(file.every).toBe(1);
+    expect(file.baseline).toBe("base");
+    expect(file.scenarios).toEqual([{ name: "base", overrides: [] }]);
+    expect(file.sweeps).toEqual([]);
+    expect(file.metrics).toEqual([
+      { name: "money_households", ...money("household") },
+      { name: "money_firms", ...money("firm") },
+    ]);
+  });
+});

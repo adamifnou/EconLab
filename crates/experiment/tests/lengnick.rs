@@ -1875,3 +1875,54 @@ fn p7c_file_for_tick_22281_is_labelled_and_its_drop_gives_five_percent_on_the_ne
     assert!(gains.is_empty(), "nothing issued on tick 22,281");
     assert_eq!(issued, 0);
 }
+
+/// Ticket 100, G3: `circ.json` is the money-circulation run, one seed on IC-1, every day. A two-day
+/// cut of it records exactly the two money totals each day, and together they are 106,000 units.
+#[test]
+fn circ_file_records_money_by_type_every_day_and_money_is_conserved() {
+    use serde_json::Value as Json;
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let text = std::fs::read_to_string(format!("{dir}/experiments/circ.json"))
+        .unwrap_or_else(|e| panic!("experiments/circ.json: {e}"));
+    let manifest = std::fs::read_to_string(format!("{dir}/ic1.json")).expect("ic1");
+    assert_eq!(
+        econlab_experiment::manifest_path(&text).expect("manifest path"),
+        "../ic1.json"
+    );
+    let catalogue = catalogue();
+    let whole = Experiment::from_text(&text, &manifest, &catalogue).expect("circ parses");
+    assert_eq!(
+        whole.seeds(),
+        vec![econlab_kernel::hash_text("lengnick-2013/circ/0")]
+    );
+    assert_eq!(whole.every, 1);
+
+    let mut file: Json = serde_json::from_str(&text).expect("JSON");
+    file["days"] = Json::from(2);
+    let short =
+        Experiment::from_text(&file.to_string(), &manifest, &catalogue).expect("short circ");
+    let output = econlab_experiment::run(&short, &catalogue).expect("runs");
+    let output: Json = serde_json::from_str(&output).expect("output JSON");
+    let rows = output["rows"].as_array().expect("rows");
+    let metrics: BTreeSet<&str> = rows
+        .iter()
+        .map(|r| r["metric"].as_str().expect("metric"))
+        .collect();
+    assert_eq!(metrics, BTreeSet::from(["money_firms", "money_households"]));
+    for tick in [1, 2] {
+        let total: i64 = ["money_households", "money_firms"]
+            .iter()
+            .map(|name| {
+                let row = rows
+                    .iter()
+                    .find(|r| r["metric"] == *name && r["tick"] == tick)
+                    .unwrap_or_else(|| panic!("no {name} at tick {tick}"));
+                row["value"].as_i64().expect("whole number")
+            })
+            .sum();
+        assert_eq!(total, 106_000 * UNIT, "money at day {tick}");
+    }
+}
