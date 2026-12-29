@@ -798,7 +798,7 @@ describe("one run per reduction, and whole documents only (review R3)", () => {
     const text = gunzipSync(readFileSync(FIXTURE)).toString();
     const rowsAt = text.indexOf('"rows":[') + '"rows":['.length;
     const afterFirstRow = text.indexOf("},", rowsAt) + 1; // a complete row, before its comma
-    for (const end of [afterFirstRow, rowsAt + 1_000, text.length - 1]) {
+    for (const end of [afterFirstRow, rowsAt + 1_000, text.trimEnd().length - 1]) {
       await expect(collect(readRows(Readable.from([Buffer.from(text.slice(0, end))])))).rejects.toThrow(/truncated|unexpected end|incomplete/i);
     }
   });
