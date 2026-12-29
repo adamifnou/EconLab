@@ -1,6 +1,6 @@
 # 106: Committed experiment files keep their manifest hashes
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard (protection tests only)
 **Blocked by:** none
 **Blocks:** 51
