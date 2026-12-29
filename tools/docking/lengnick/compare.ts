@@ -313,3 +313,34 @@ export async function reduceP8(rows: AsyncIterable<unknown>, { burnIn = 1000 } =
   }
   return Object.fromEntries(Object.entries(acc).map(([k, a]) => [k, { meanU: a.u / a.n, meanUnsat: a.unsat / a.n }]));
 }
+
+/** Circulation of money: households' share of all money by day of the month after the burn-in, the last months' shares, and whether the total was conserved throughout. */
+export async function reduceCirc(
+  rows: AsyncIterable<unknown>,
+  { days = 21, burnInMonths = 1000, total = 106_000 * 10 ** 9, lastMonths = 3, lateDay = 20, earlyDay = 1 } = {},
+): Promise<{ shareByDay: number[]; last63: number[]; day20BelowDay1: number; conserved: boolean }> {
+  const byDay = Array.from({ length: days }, () => ({ sum: 0, n: 0 }));
+  const last63: number[] = [];
+  let conserved = true;
+  let early = 0; // households' money on earlyDay of the current month
+  let below = 0;
+  let measuredMonths = 0;
+  for await (const { tick, values } of groupTicks(rows)) {
+    const h = values.get("money_households") as number;
+    const f = values.get("money_firms") as number;
+    if (h + f !== total) conserved = false;
+    if (Math.floor((tick - 1) / days) < burnInMonths) continue;
+    const day = ((tick - 1) % days) + 1;
+    const share = h / (h + f);
+    byDay[day - 1].sum += share;
+    byDay[day - 1].n++;
+    last63.push(share);
+    if (last63.length > lastMonths * days) last63.shift();
+    if (day === earlyDay) early = h;
+    if (day === lateDay) {
+      measuredMonths++;
+      if (h < early) below++;
+    }
+  }
+  return { shareByDay: byDay.map((d) => d.sum / d.n), last63, day20BelowDay1: below / measuredMonths, conserved };
+}

@@ -42,4 +42,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - C4b: `reduceP7h` (recession and boom cut ticks by nearest-rank p10/p90 after month 60).
 - C4c: `reduceP7c` (D_j over continuation months 1–36 and their mean).
 - C4d: `reduceP8` (mean U and mean unsatisfied demand per configuration).
+- C4e: `reduceCirc` (household money share by day of month, the last 3 months, day 20 below day 1, conservation on every day).
 ## Comments
