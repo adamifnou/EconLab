@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman, mannWhitney, twoSidedNormalP, hodgesLehmann } from "./stats.ts";
+import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman, mannWhitney, twoSidedNormalP, hodgesLehmann, varghaDelaney } from "./stats.ts";
 
 // Hand-worked: [1, 2, 3, 10] has n = 4, mean = 16 / 4 = 4, deviations -3, -2, -1, 6.
 //   m2 = (9 + 4 + 1 + 36) / 4 = 50 / 4 = 12.5
@@ -221,5 +221,51 @@ describe("hodgesLehmann (shift of x over y, Moses interval)", () => {
     const x = [5, 1], y = [2, 0];
     hodgesLehmann(x, y);
     expect([x, y]).toEqual([[5, 1], [2, 0]]);
+  });
+});
+
+describe("varghaDelaney (A = P(x > y) + P(x = y) / 2, Brunner-Munzel interval)", () => {
+  // x = [1, 2, 2], y = [2, 3, 4, 5]; n1 = 3, n2 = 4, N = 7.
+  // Overall ranks (the three 2s share positions 2..4, average 3): x -> 1, 3, 3 and y -> 3, 5, 6, 7.
+  // R1 = 7, A = (7 / 3 - 4 / 2) / 4 = (1 / 3) / 4 = 1 / 12, the same as U / (n1 n2) = 1 / 12 (mannWhitney: U = 1).
+  // Ranks within each sample: x -> 1, 2.5, 2.5 and y -> 1, 2, 3, 4.
+  // Sample 1: mean overall rank 7 / 3, (n1 + 1) / 2 = 2. Terms R - R(k) - mean + 2:
+  //   1 - 1 - 7/3 + 2 = -1/3;  3 - 2.5 - 7/3 + 2 = 1/6;  1/6.  Squares 1/9 + 1/36 + 1/36 = 1/6, S1^2 = (1/6) / 2 = 1/12.
+  // Sample 2: mean overall rank 21 / 4 = 5.25, (n2 + 1) / 2 = 2.5. Terms:
+  //   3 - 1 - 5.25 + 2.5 = -0.75;  5 - 2 - 5.25 + 2.5 = 0.25;  0.25;  0.25.  Squares 0.5625 + 3 * 0.0625 = 0.75, S2^2 = 0.75 / 3 = 0.25.
+  // sigma^2 = (1/12) / (3 * 16) + 0.25 / (4 * 9) = 1/576 + 4/576 = 5/576, sigma = sqrt(5) / 24 = 0.0931695.
+  const x = [1, 2, 2], y = [2, 3, 4, 5];
+
+  it("A is U / (n1 n2) and the interval is A +- z sigma", () => {
+    const r = varghaDelaney(x, y, 0.5); // z = 0.5: 1/12 -+ 0.0465847, inside [0, 1]
+    expect(r.A).toBeCloseTo(1 / 12, 12);
+    expect(mannWhitney(x, y, 0.05).U / (3 * 4)).toBeCloseTo(r.A, 12);
+    expect(r.lower).toBeCloseTo(0.0367486, 6);
+    expect(r.upper).toBeCloseTo(0.1299181, 6);
+  });
+
+  it("clips the interval to [0, 1] at the default z", () => {
+    // z = 2.5758293: 1/12 - 0.2399888 = -0.1567 -> 0, and 1/12 + 0.2399888 = 0.3233221.
+    const r = varghaDelaney(x, y);
+    expect(r.lower).toBe(0);
+    expect(r.upper).toBeCloseTo(0.3233221, 6);
+    // Swapped, A = 11/12 and the upper end 0.9167 + 0.24 clips to 1; the lower end is 11/12 - 0.2399888 = 0.6766779.
+    const s = varghaDelaney(y, x);
+    expect(s.A).toBeCloseTo(11 / 12, 12);
+    expect(s.upper).toBe(1);
+    expect(s.lower).toBeCloseTo(0.6766779, 6);
+  });
+
+  it("fully separated samples have A = 1 or 0 and sigma = 0, so the interval is a point", () => {
+    // x = [5, 6, 7] over y = [1, 2, 3]: x ranks 4, 5, 6 against within-sample 1, 2, 3 and mean 5, (n+1)/2 = 2:
+    // every term is R - R(k) - mean + 2 = 0 (4-1-5+2, 5-2-5+2, 6-3-5+2); y likewise (1-1-2+2, ...) = 0. So sigma = 0.
+    expect(varghaDelaney([5, 6, 7], [1, 2, 3])).toEqual({ A: 1, lower: 1, upper: 1 });
+    expect(varghaDelaney([1, 2, 3], [5, 6, 7])).toEqual({ A: 0, lower: 0, upper: 0 });
+  });
+
+  it("does not change its inputs", () => {
+    const a = [3, 1], b = [2, 0];
+    varghaDelaney(a, b);
+    expect([a, b]).toEqual([[3, 1], [2, 0]]);
   });
 });
