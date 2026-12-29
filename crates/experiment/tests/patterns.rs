@@ -1,6 +1,9 @@
 //! Pure pattern measures (SRS 16.4, 17.3); worked examples in docs/patterns/pre-registration.md.
 
-use econlab_experiment::{band_log_ratios, baxter_king, change_share, price_dispersion};
+use econlab_experiment::{
+    band_log_ratios, baxter_king, change_share, lag1_autocorrelation, population_sd,
+    price_dispersion,
+};
 
 #[test]
 fn price_dispersion_is_population_sd_over_mean_and_none_without_a_usable_mean() {
@@ -18,10 +21,16 @@ fn price_dispersion_is_population_sd_over_mean_and_none_without_a_usable_mean() 
 #[test]
 fn change_share_pools_transitions_over_sellers_and_is_none_without_any() {
     // [100,100,102,102,102,99]: 2 changes in 5 transitions = 0.4 (pre-registration example).
-    assert_eq!(change_share(&[vec![100, 100, 102, 102, 102, 99]]), Some(0.4));
+    assert_eq!(
+        change_share(&[vec![100, 100, 102, 102, 102, 99]]),
+        Some(0.4)
+    );
     // Pooled, not averaged: that path plus [5, 6] (1 change in 1 transition) gives
     // (2 + 1) / (5 + 1) = 0.5; the mean of the per-seller shares would be 0.7.
-    assert_eq!(change_share(&[vec![100, 100, 102, 102, 102, 99], vec![5, 6]]), Some(0.5));
+    assert_eq!(
+        change_share(&[vec![100, 100, 102, 102, 102, 99], vec![5, 6]]),
+        Some(0.5)
+    );
     // No transitions: no paths, or paths of length 0 or 1.
     assert_eq!(change_share(&[]), None);
     assert_eq!(change_share(&[vec![], vec![7]]), None);
@@ -72,9 +81,41 @@ fn baxter_king_applies_zero_sum_symmetric_weights_and_drops_k_at_each_end() {
     let line = baxter_king(&trend, 18.0, 96.0, 2);
     assert_eq!(constant.len(), 6);
     assert_eq!(line.len(), 6);
-    assert!(constant.iter().chain(&line).all(|v| v.abs() < 1e-9), "{constant:?} {line:?}");
+    assert!(
+        constant.iter().chain(&line).all(|v| v.abs() < 1e-9),
+        "{constant:?} {line:?}"
+    );
 
     // N <= 2k leaves nothing.
     assert!(baxter_king(&[1.0, 2.0, 3.0, 4.0], 2.0, 4.0, 2).is_empty());
     assert!(baxter_king(&[], 2.0, 4.0, 1).is_empty());
+}
+
+#[test]
+fn lag1_autocorrelation_is_the_lagged_cross_product_over_the_variance_sum() {
+    // [1, 2, 3, 4]: mean 2.5, deviations -1.5, -0.5, 0.5, 1.5.
+    // Numerator (-1.5)(-0.5) + (-0.5)(0.5) + (0.5)(1.5) = 0.75 - 0.25 + 0.75 = 1.25.
+    // Denominator 2.25 + 0.25 + 0.25 + 2.25 = 5, so rho = 0.25.
+    let r = lag1_autocorrelation(&[1.0, 2.0, 3.0, 4.0]).expect("defined");
+    assert!((r - 0.25).abs() < 1e-9, "got {r}");
+    // [1, -1, 1, -1]: mean 0. Numerator -1 - 1 - 1 = -3, denominator 4, so rho = -0.75.
+    let r = lag1_autocorrelation(&[1.0, -1.0, 1.0, -1.0]).expect("defined");
+    assert!((r + 0.75).abs() < 1e-9, "got {r}");
+    // Too short, or no variance.
+    assert_eq!(lag1_autocorrelation(&[]), None);
+    assert_eq!(lag1_autocorrelation(&[5.0]), None);
+    assert_eq!(lag1_autocorrelation(&[2.0, 2.0, 2.0]), None);
+}
+
+#[test]
+fn population_sd_divides_by_n_and_is_none_when_empty() {
+    // [1, 2, 3, 4]: sum of squared deviations 5, divided by N = 4 gives 1.25, sd = 1.118034.
+    let sd = population_sd(&[1.0, 2.0, 3.0, 4.0]).expect("defined");
+    assert!((sd - 1.25f64.sqrt()).abs() < 1e-9, "got {sd}");
+    // [1, -1, 1, -1]: mean 0, variance 4 / 4 = 1, sd = 1.
+    let sd = population_sd(&[1.0, -1.0, 1.0, -1.0]).expect("defined");
+    assert!((sd - 1.0).abs() < 1e-9, "got {sd}");
+    // A single value has sd 0; no values have none.
+    assert_eq!(population_sd(&[7.0]), Some(0.0));
+    assert_eq!(population_sd(&[]), None);
 }
