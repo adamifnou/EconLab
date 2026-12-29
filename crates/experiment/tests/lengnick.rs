@@ -573,7 +573,8 @@ fn ic2_has_ic1_modules_and_starts_in_the_protocol_state() {
 /// `hash_text("lengnick-2013/<label>/<i>")`; run counts are 6.2's table and 7.9 (sens: 20 each).
 /// `p8` has 50 runs per grid point.
 /// `p6` is 50 files `p6/<i>` on the helicopter variant (ticket 84); only `p6/0` is in this table,
-/// the other 49 are checked by `every_p6_file_...` below. Left out: p7c (ticket 98).
+/// the other 49 are checked by `every_p6_file_...` below. p7c (ticket 98) is built at run time, not stored:
+/// `p7c_file_...` below checks it.
 const LABELS: [(&str, usize, &str); 15] = [
     ("main", 100, "ic1.json"),
     ("ic2", 20, "ic2.json"),
@@ -1470,8 +1471,7 @@ fn ic1_helicopter_drop_gives_each_holder_its_balance_times_scale_rounded_down() 
     };
     let catalogue = catalogue();
     let start = |m: Manifest| Model::start(m, &catalogue).expect("starts");
-    let whole = |model: &mut Model, id: EntityId, name: &str| match model.world().property(id, name)
-    {
+    let whole = |model: &Model, id: EntityId, name: &str| match model.world().property(id, name) {
         Ok(Value::Integer(v)) => v,
         other => panic!("{name} of {id:?}: {other:?}"),
     };
@@ -1602,4 +1602,235 @@ fn p6_files_drop_x_i_from_the_generator_key_on_the_first_day_of_month_1001() {
             Some(econlab_kernel::hash_text(&format!("lengnick-2013/p6/{i}")))
         );
     }
+}
+
+/// The generator's run-time mode (ticket 98): `generate.ts p7c <tick>` prints the file text.
+fn p7c_text(tick: u64) -> String {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let out = std::process::Command::new("node")
+        .current_dir(root)
+        .args([
+            "tools/docking/lengnick/generate.ts",
+            "p7c",
+            &tick.to_string(),
+        ])
+        .output()
+        .expect("start node");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).expect("UTF-8")
+}
+
+/// A small helicopter economy: 7 firms, their 70 workers, 7 links each, plus a `reserve` that holds
+/// 100·10^9 and trades with nobody, so its 5% is exact whatever else moves.
+fn small_helicopter() -> Manifest {
+    use serde_json::{Value as Json, json};
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let mut m: Json = serde_json::from_str(
+        &std::fs::read_to_string(format!("{dir}/ic1-helicopter.json")).unwrap(),
+    )
+    .unwrap();
+    let (firms, workers) = (7_u64, 70_u64);
+    let initial = m["initial"].as_array().unwrap().clone();
+    let of = |kind: &str| -> Vec<Json> {
+        initial
+            .iter()
+            .filter(|g| g["entity_type"] == kind)
+            .cloned()
+            .collect()
+    };
+    let mut firm_group = of("firm").remove(0);
+    firm_group["count"] = json!(firms);
+    let mut groups: Vec<Json> = vec![firm_group];
+    let mut kept = vec![];
+    for household in of("household") {
+        let employer = household["values"][3][1]["Spread"]["first"]
+            .as_u64()
+            .unwrap();
+        if employer < firms {
+            kept.push(household);
+        }
+    }
+    assert_eq!(kept.len() as u64, workers);
+    groups.extend(kept);
+    for h in 0..workers {
+        for k in 0..firms {
+            groups.push(json!({"entity_type": "link", "count": 1, "stocks": [], "values": [
+                ["buyer", {"Spread": {"entity_type": "household", "first": firms + h, "over": 1}}],
+                ["seller", {"Spread": {"entity_type": "firm", "first": (h + k) % firms, "over": 1}}]]}));
+        }
+    }
+    groups.push(json!({"entity_type": "authority", "count": 1, "values": [], "stocks": []}));
+    groups.push(json!({"entity_type": "reserve", "count": 1, "stocks": [],
+        "values": [["money", {"Integer": 100 * UNIT}]]}));
+    m["initial"] = Json::Array(groups);
+    let money = m["entity_types"][0]["properties"][0].clone();
+    m["entity_types"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "reserve", "version": 1, "properties": [money]}));
+    for module in m["modules"].as_array_mut().unwrap() {
+        if module["id"] == "issued_money" {
+            for (name, value) in module["parameters"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .map(|p| {
+                    let pair = p.as_array_mut().unwrap();
+                    (pair[0].clone(), &mut pair[1])
+                })
+            {
+                if name == "holder" {
+                    *value = json!({"String": "household,firm,reserve"});
+                }
+            }
+        }
+    }
+    Manifest::from_text(&m.to_string()).expect("small manifest")
+}
+
+#[test]
+fn p7c_file_for_tick_22281_is_labelled_and_its_drop_gives_five_percent_on_the_next_tick_only() {
+    use econlab_kernel::Change;
+    use serde_json::Value as Json;
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let catalogue = catalogue();
+    let text = p7c_text(22_281);
+    let file: Json = serde_json::from_str(&text).expect("JSON");
+    let helicopter = std::fs::read_to_string(format!("{dir}/ic1-helicopter.json")).unwrap();
+    let experiment = Experiment::from_text(&text, &helicopter, &catalogue).expect("valid");
+
+    // Labels: the manifest, the grid, the 125 seeds of ADR 0004, the scenarios and the metrics.
+    assert_eq!(file["manifest"], "../ic1-helicopter.json");
+    assert_eq!(file["every"], 21);
+    assert_eq!(file["days"], 1_260);
+    assert_eq!(file["baseline"], "base");
+    let seeds: Vec<u64> = (0..125)
+        .map(|j| econlab_kernel::hash_text(&format!("lengnick-2013/p7c/{j}")))
+        .collect();
+    assert_eq!(experiment.seeds(), seeds);
+    for (j, seed) in seeds.iter().enumerate() {
+        assert_eq!(
+            *seed,
+            econlab_experiment::branch_seed("lengnick-2013/p7c", j as u64)
+        );
+    }
+    assert_eq!(experiment.scenarios(), ["base", "drop"]);
+    assert_eq!(file["scenarios"][0]["overrides"], serde_json::json!([]));
+    let pin = |parameter: &str| {
+        file["scenarios"][1]["overrides"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["module"] == "issued_money" && o["parameter"] == parameter)
+            .unwrap_or_else(|| panic!("no override of {parameter}"))["value"]["Integer"]
+            .as_i64()
+    };
+    assert_eq!(pin("scale_ppm"), Some(50_000));
+    assert_eq!(pin("once"), Some(22_282));
+    assert_eq!(
+        file["scenarios"][1]["overrides"].as_array().unwrap().len(),
+        2
+    );
+    let p7h: Json = serde_json::from_str(
+        &std::fs::read_to_string(format!("{dir}/experiments/p7h.json")).unwrap(),
+    )
+    .unwrap();
+    let names = |metrics: &Json| -> Vec<String> {
+        metrics
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    for series in SERIES {
+        assert!(
+            names(&file["metrics"]).iter().any(|n| n == series),
+            "metric {series}"
+        );
+    }
+    let mut want = names(&p7h["metrics"]);
+    want.push("issued".to_string());
+    assert_eq!(names(&file["metrics"]), want, "p7h's metrics, then issued");
+    assert_eq!(
+        file["metrics"].as_array().unwrap().last().unwrap()["total"],
+        serde_json::json!({"entity_type": "authority", "property": "issued", "over": "end"})
+    );
+
+    // The drop, on a small economy run to tick 22,281 and saved from the model itself.
+    let mut parent = Model::start(small_helicopter(), &catalogue).expect("starts");
+    assert_eq!(parent.step_days(22_280).1, None);
+    let at_22280 = parent.save().expect("saves");
+    assert_eq!(parent.step_days(1).1, None);
+    let at_22281 = parent.save().expect("saves");
+    let whole = |model: &Model, id: EntityId, name: &str| match model.world().property(id, name) {
+        Ok(Value::Integer(v)) => v,
+        other => panic!("{name} of {id:?}: {other:?}"),
+    };
+    let authority = |model: &Model| model.world().living("authority").next().expect("authority");
+    let reserve = |model: &Model| model.world().living("reserve").next().expect("reserve");
+    // One step from the checkpoint (the day after it; the drop's `once` is 22,282): the issuance's own money changes and the authority's issued.
+    let one_tick = |checkpoint: &str, scenario: &str| {
+        let parent = Model::load(checkpoint, &catalogue).expect("loads");
+        let changed = experiment
+            .apply_overrides(scenario, parent.manifest().clone())
+            .expect("overrides apply");
+        let seed = econlab_experiment::branch_seed("lengnick-2013/p7c", 3);
+        let (mut model, _) =
+            Model::branch_changed(checkpoint, &catalogue, seed, &changed).expect("branches");
+        let (r, a) = (reserve(&model), authority(&model));
+        let (reserve_before, issued_before) =
+            (whole(&model, r, "money"), whole(&model, a, "issued"));
+        model.step().expect("steps");
+        let mut gains = vec![];
+        for event in model.take_events() {
+            if event.info.kind == "issue" {
+                for change in &event.changes {
+                    if let Change::Property {
+                        name,
+                        before: Value::Integer(b),
+                        after: Value::Integer(a),
+                        ..
+                    } = change
+                        && name == "money"
+                    {
+                        gains.push(a - b);
+                    }
+                }
+            }
+        }
+        let issued = whole(&model, a, "issued") - issued_before;
+        (reserve_before, whole(&model, r, "money"), gains, issued)
+    };
+
+    let (before, after, gains, issued) = one_tick(&at_22281, "drop");
+    assert_eq!(before, 100 * UNIT);
+    assert_eq!(
+        after - before,
+        5_000_000_000,
+        "the reserve gains 5% of 100·10^9"
+    );
+    assert!(gains.len() > 1, "other holders gain too");
+    assert_eq!(
+        issued,
+        gains.iter().sum::<i64>(),
+        "issued rises by the sum of the gains"
+    );
+    let (_, _, gains, issued) = one_tick(&at_22281, "base");
+    assert!(gains.is_empty(), "base issues nothing");
+    assert_eq!(issued, 0);
+    // From the 22,280 checkpoint the step is day 22,281, the day before `once`: nothing issued.
+    let (_, _, gains, issued) = one_tick(&at_22280, "drop");
+    assert!(gains.is_empty(), "nothing issued on tick 22,281");
+    assert_eq!(issued, 0);
 }
