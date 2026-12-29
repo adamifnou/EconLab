@@ -538,11 +538,11 @@ Still open, for the user and ticket 43: whether to ask the author for the Java s
 *Distributional test against ticket 80.*
 - Samples: the 100 `main` runs against 100 reference runs (`simulate({start: "ic1", seed: 1…100, burnIn: 1000, months: 6000})`, primary rules). Both use 1,000 + 6,000 months, and both are reduced by the same `stats.ts` code. The two samples are independent, not paired.
 - Statistics, one value per run: P1(a) mean U_end; P1(b) max U_end; P1(c) 95th percentile of monthly relative unsatisfied demand; P2 ρ; P3 ρ; P4 g1 of firm demand; P5 median s_t.
-- For each: a two-sided Mann–Whitney test (normal approximation, tie-corrected) at α = 0.01; Vargha–Delaney A with a 99% CI; and the Hodges–Lehmann shift with a 99% CI, also given relative to the reference median.
+- For each: a two-sided Mann–Whitney test (normal approximation, tie-corrected) at α = 0.01; Vargha–Delaney A with a 99% CI A ± 2.576·σ̂, σ̂ from the Brunner–Munzel rank variance estimate (unpooled), clipped to [0, 1]; and the Hodges–Lehmann shift with a 99% CI by Moses's method (normal-approximated rank limits), also given relative to the reference median.
 - No multiplicity correction: a rejection counts against docking, and a correction would make passing easier. The chance of a false fail is at most 1 − 0.99⁷ ≈ 6.8%.
 - A statistic is **consistent** if the test does not reject **and** A's 99% CI lies inside [0.29, 0.71] (no large effect). Non-rejection alone is not equivalence.
 - The engine docks with the reference if all seven are consistent. Otherwise the report says "differs on X" and gives the numbers. A difference leads to investigation, never to tuning.
-- Power: with 100 runs a side the test has 80% power at d ≈ 0.55, and A's 99% CI half-width is about 0.105.
+- Power: with 100 runs a side the test has 80% power at d ≈ 0.50 (Mann–Whitney's efficiency 0.955 against the t test), and A's 99% CI half-width is about 0.105.
 - Reported, not graded: P5 skewness, mean V, idle firm-months, the emergency-cut rate, both price indices, N5 fallbacks.
 
 *§7.1 cycle length (reported only).* From each run's monthly U_end over the 6,000 measured months: subtract the run's mean, then take the periodogram at the frequencies j / 6,000 for j = 5…500 (periods of 12 to 1,200 months). The cycle length is 6,000 / j at the largest power; on a tie, the smaller j. Report the median and the 10th and 90th percentiles (nearest rank) over the 100 `main` runs, beside the same from the 100 reference runs. Not graded.
@@ -552,7 +552,7 @@ Still open, for the user and ticket 43: whether to ask the author for the Java s
 - The price index is the unweighted month-end mean of firm prices (A7). The sales-weighted index (sales_money / sales_goods) is reported beside it, as for P2.
 - Quarters: measured months 1–3 make quarter 1, and so on, giving 2,000 quarters. Output is summed over the three months; the price index is the mean of the three month-end values.
 - Detrending (our choice; the paper's method could not be checked): logs, then an HP filter with λ = 1,600 for each run on its own. A second version, also fixed now, uses log first differences.
-- Lag: r(k) = Pearson corr(y_t, p_{t+k}) over the 2,000 − |k| overlapping quarters, k = −8…+8. Positive k means the price comes after output. This is the one exception to §6.3's Spearman rule: Fig 7 is a standard Pearson cross-correlogram.
+- Lag: r(k) = Pearson corr(y_t, p_{t+k}) over the 2,000 − |k| overlapping quarters (1,999 − |k| for the differenced version), k = −8…+8. Positive k means the price comes after output. This is the one exception to §6.3's Spearman rule: Fig 7 is a standard Pearson cross-correlogram.
 - Pooling: r(k) for each run, then the median and the 5th and 95th percentiles over the 100 runs for each k.
 
 *§7.10 money circulation (reported only).*

@@ -30,4 +30,7 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 
 ## Progress
 
+- Amendment "2026-12-29, second" written from the economist's drafts; the economist's review (one blocking finding: A's CI method; three wording fixes) applied.
+- Schedule differs from the draft above on purpose: `circ` runs first, since it takes minutes and may run before the build is finished; the butterfly run is added last, carried by ticket 102.
+
 ## Comments
