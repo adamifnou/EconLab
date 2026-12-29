@@ -436,3 +436,57 @@ fn a_flow_on_the_vacancy_wage_or_reservation_wage_event_kind_is_accepted() {
         assert!(accepted.is_ok(), "{event}: {:?}", accepted.err());
     }
 }
+
+#[test]
+fn a_metrics_own_every_must_be_a_multiple_of_the_experiments_and_ids_only_goes_on_values() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    ))
+    .expect("example manifest");
+    let prefix = &EXPERIMENT[..EXPERIMENT.find(r#""metrics""#).expect("metrics")]
+        .replace(r#""days": 30,"#, r#""days": 84, "every": 21,"#);
+    let parse = |members: &str| {
+        let text = format!(r#"{prefix}"metrics": [{{"name": "own", {members}}}]}}"#);
+        Experiment::from_text(&text, &manifest, &catalogue())
+    };
+    // A multiple of the experiment's every (21) is accepted, whether or not it divides days (84).
+    for every in [21, 42, 63] {
+        assert!(
+            parse(&format!(r#""count": "household", "every": {every}"#)).is_ok(),
+            "every {every}"
+        );
+    }
+    // Zero, and a number that is no multiple of 21, are refused, and the error names the metric
+    // and the field.
+    for every in [0, 30, 10] {
+        let error = parse(&format!(r#""count": "household", "every": {every}"#))
+            .err()
+            .unwrap_or_else(|| panic!("every {every}: accepted"));
+        let text = error.to_string();
+        assert!(
+            text.contains("own") && text.contains("every"),
+            "every {every}: {text}"
+        );
+    }
+    // `ids` is read by `values` alone: on a count it would be silently ignored, and an
+    // `increases` metric always carries its ids.
+    assert!(
+        parse(r#""values": {"entity_type": "household", "property": "unmet"}, "ids": true"#)
+            .is_ok()
+    );
+    for (what, members) in [
+        ("a count", r#""count": "household", "ids": true"#),
+        (
+            "an increases",
+            r#""increases": {"entity_type": "household", "property": "unmet"}, "ids": true"#,
+        ),
+    ] {
+        let error = parse(members).expect_err(what);
+        let text = error.to_string();
+        assert!(
+            text.contains("own") && text.contains("ids"),
+            "ids on {what}: {text}"
+        );
+    }
+}

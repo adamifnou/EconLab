@@ -1,9 +1,11 @@
 //! Runs every scenario on every seed and records the metrics after every `every`-th tick.
 
-use crate::experiment::{FlowChange, FlowSpec, Kind, Metric, Over, STATISTICS, TotalSpec, Where};
+use crate::experiment::{
+    DistributionSpec, FlowChange, FlowSpec, Kind, Metric, Over, STATISTICS, TotalSpec, Where,
+};
 use crate::output;
 use crate::{Distribution, Experiment, ExperimentError};
-use econlab_kernel::{Change, EntityId, Event, Value, World};
+use econlab_kernel::{Change, EntityId, Event, Status, Value, World};
 use econlab_model::{LoadError, ManifestError, Model, Module};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
@@ -232,6 +234,8 @@ pub(crate) fn observe(
     let (mut rows, mut records) = (vec![], vec![]);
     // Per metric: what it has accumulated since its last row.
     let mut window = vec![0_i64; experiment.metrics.len()];
+    // Per `increases` metric: each entity's raises since its last row.
+    let mut raised = vec![BTreeMap::new(); experiment.metrics.len()];
     for day in 1..=experiment.days {
         let tick = start + day;
         model.step().map_err(|error| RunError::Step {
@@ -254,11 +258,25 @@ pub(crate) fn observe(
                     seed,
                     metric: format!("event {}", event.info.kind),
                 })?;
-                records.push(json!({
+                let mut record = json!({
                     "scenario": scenario, "seed": seed, "tick": event.info.tick,
                     "kind": event.info.kind, "related": event.info.related,
                     "changes": changes,
-                }));
+                });
+                let status: Vec<Json> = event
+                    .changes
+                    .iter()
+                    .filter_map(|change| match change {
+                        Change::Status { entity, after, .. } => {
+                            Some(json!([entity, status_name(*after)]))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                if !status.is_empty() {
+                    record["status"] = json!(status);
+                }
+                records.push(record);
             }
         }
         for (metric, held) in experiment.metrics.iter().zip(&mut window) {
@@ -273,11 +291,23 @@ pub(crate) fn observe(
                 .and_then(|d| held.checked_add(d))
                 .ok_or_else(|| overflow(metric))?;
         }
+        for (metric, raises) in experiment.metrics.iter().zip(&mut raised) {
+            if let Some(Kind::Increases(spec)) = metric.kind()
+                && !accumulate(model.world(), spec, tick, &events, raises)
+            {
+                return Err(overflow(metric));
+            }
+        }
         if !day.is_multiple_of(experiment.every) {
             continue;
         }
-        for (metric, held) in experiment.metrics.iter().zip(&mut window) {
+        for ((metric, held), raises) in experiment.metrics.iter().zip(&mut window).zip(&mut raised)
+        {
+            if !day.is_multiple_of(metric.every.unwrap_or(experiment.every)) {
+                continue;
+            }
             let world = model.world();
+            let mut ids = None;
             let values = match metric.kind() {
                 Some(Kind::Count(entity_type)) => {
                     let kept = kept(world, entity_type, metric.filter.as_ref());
@@ -289,8 +319,22 @@ pub(crate) fn observe(
                 }
                 Some(Kind::Values(spec)) => {
                     let kept = kept(world, &spec.entity_type, metric.filter.as_ref());
-                    let values = whole_numbers(world, &kept, &spec.property);
+                    let (kept_ids, values): (Vec<_>, Vec<_>) =
+                        integers(world, &kept, &spec.property).into_iter().unzip();
+                    if metric.ids {
+                        ids = Some(kept_ids);
+                    }
                     vec![(metric.name.clone(), json!(values))]
+                }
+                Some(Kind::Increases(spec)) => {
+                    let kept = kept(world, &spec.entity_type, metric.filter.as_ref());
+                    let sums: Vec<i64> = kept
+                        .iter()
+                        .map(|id| raises.get(id).copied().unwrap_or(0))
+                        .collect();
+                    raises.clear();
+                    ids = Some(kept);
+                    vec![(metric.name.clone(), json!(sums))]
                 }
                 Some(Kind::Stock(spec)) => {
                     let kept = kept(world, &spec.entity_type, None);
@@ -313,10 +357,14 @@ pub(crate) fn observe(
                 None => vec![],
             };
             for (name, value) in values {
-                rows.push(json!({
+                let mut row = json!({
                     "scenario": scenario, "seed": seed, "tick": tick,
                     "metric": name, "value": value,
-                }));
+                });
+                if let Some(ids) = &ids {
+                    row["ids"] = json!(ids);
+                }
+                rows.push(row);
             }
         }
     }
@@ -473,19 +521,7 @@ fn flow(world: &World, spec: &FlowSpec, tick: u64, events: &[Event]) -> Option<i
                         .filter(|(name, _)| name == spec.target())
                         .try_fold(0_i64, |sum, (_, amount)| sum.checked_add(*amount)),
                 ),
-                (
-                    FlowChange::Increase,
-                    Change::Property {
-                        entity,
-                        name,
-                        before: Value::Integer(before),
-                        after: Value::Integer(after),
-                    },
-                ) => (
-                    entity,
-                    name.as_str(),
-                    after.checked_sub(*before).map(|d| d.max(0)),
-                ),
+                (FlowChange::Increase, change) => increase(change)?,
                 _ => return None,
             };
             let typed = spec
@@ -495,6 +531,49 @@ fn flow(world: &World, spec: &FlowSpec, tick: u64, events: &[Event]) -> Option<i
             (resource == spec.target() && typed).then_some(amount)
         })
         .try_fold(0_i64, |sum, amount| sum.checked_add(amount?))
+}
+
+/// A whole-number property write as (entity, property, amount it raised the value by, 0 if it
+/// lowered it); `None` for any other change or on overflow of the amount.
+fn increase(change: &Change) -> Option<(&EntityId, &str, Option<i64>)> {
+    match change {
+        Change::Property {
+            entity,
+            name,
+            before: Value::Integer(before),
+            after: Value::Integer(after),
+        } => Some((entity, name, after.checked_sub(*before).map(|d| d.max(0)))),
+        _ => None,
+    }
+}
+
+/// Adds this tick's raises of the spec's property on entities of its type to `raises`; `false` on overflow.
+fn accumulate(
+    world: &World,
+    spec: &DistributionSpec,
+    tick: u64,
+    events: &[Event],
+    raises: &mut BTreeMap<EntityId, i64>,
+) -> bool {
+    let writes = events
+        .iter()
+        .filter(|event| event.info.tick == tick)
+        .flat_map(|event| &event.changes)
+        .filter_map(increase)
+        .filter(|&(holder, name, _)| {
+            name == spec.property
+                && world
+                    .type_name(*holder)
+                    .is_ok_and(|name| name == spec.entity_type)
+        });
+    for (holder, _, amount) in writes {
+        let sum = raises.entry(*holder).or_insert(0);
+        let Some(sum_now) = amount.and_then(|a| sum.checked_add(a)) else {
+            return false;
+        };
+        *sum = sum_now;
+    }
+    true
 }
 
 /// The property summed over the kept entities now; `None` on overflow.
@@ -507,12 +586,31 @@ fn total(world: &World, spec: &TotalSpec, filter: Option<&Where>) -> Option<i64>
 
 /// The property's whole-number values over the entities.
 fn whole_numbers(world: &World, ids: &[EntityId], property: &str) -> Vec<i64> {
+    integers(world, ids, property)
+        .into_iter()
+        .map(|(_, n)| n)
+        .collect()
+}
+
+/// The entities that hold a whole number of the property, with it.
+fn integers(world: &World, ids: &[EntityId], property: &str) -> Vec<(EntityId, i64)> {
     ids.iter()
         .filter_map(|&id| match world.property(id, property) {
-            Ok(Value::Integer(n)) => Some(n),
+            Ok(Value::Integer(n)) => Some((id, n)),
             _ => None,
         })
         .collect()
+}
+
+/// The lowercase name a status record reports.
+fn status_name(status: Status) -> &'static str {
+    match status {
+        Status::Created => "created",
+        Status::Active => "active",
+        Status::Inactive => "inactive",
+        Status::Ended => "ended",
+        Status::Archived => "archived",
+    }
 }
 
 /// The ten statistics in Decision 3 order; all null when undefined.

@@ -44,9 +44,13 @@ pub enum ExperimentError {
         scenario: String,
         reason: ManifestError,
     },
-    /// A metric must set exactly one of `count`, `distribution`, `values`, `stock`, `total` and `flow`.
+    /// A metric must set exactly one of `count`, `distribution`, `values`, `increases`, `stock`, `total` and `flow`.
     BadMetric(String),
     RepeatedMetric(String),
+    /// A metric's own `every` is zero or not a multiple of the experiment's.
+    BadMetricEvery(String),
+    /// Only `values` metrics take `ids`.
+    IdsNotAllowed(String),
     /// Two metrics would write rows under the same name.
     RepeatedRow(String),
     /// A distribution needs a value on every entity, which an optional property does not give.
@@ -56,7 +60,7 @@ pub enum ExperimentError {
     },
     UnknownEntityType(String),
     UnknownResource(String),
-    /// Only count, distribution, values and total metrics take a `where`.
+    /// Only count, distribution, values, increases and total metrics take a `where`.
     WhereNotAllowed(String),
     /// A `where` sets exactly one of the bounds, `null` or `differs_from`, and `at_least` may not exceed `at_most`.
     BadWhere(String),
@@ -120,10 +124,17 @@ impl fmt::Display for ExperimentError {
                 f,
                 "property `{property}` of `{entity_type}` is optional, so a distribution over it is undefined"
             ),
+            Self::BadMetricEvery(name) => write!(
+                f,
+                "metric `{name}` has an every that is zero or not a multiple of the experiment's every"
+            ),
+            Self::IdsNotAllowed(name) => {
+                write!(f, "metric `{name}` cannot set ids: only values takes it")
+            }
             Self::BadMetric(name) => {
                 write!(
                     f,
-                    "metric `{name}` must set exactly one of count, distribution, values, stock, total and flow"
+                    "metric `{name}` must set exactly one of count, distribution, values, increases, stock, total and flow"
                 )
             }
             Self::BadFlow { metric, reason } => write!(f, "flow metric `{metric}`: {reason}"),
@@ -134,7 +145,7 @@ impl fmt::Display for ExperimentError {
             Self::WhereNotAllowed(name) => {
                 write!(
                     f,
-                    "metric `{name}` cannot have a where: only count, distribution, values and total take one"
+                    "metric `{name}` cannot have a where: only count, distribution, values, increases and total take one"
                 )
             }
             Self::UnknownResource(name) => {
@@ -303,12 +314,13 @@ pub(crate) enum Kind<'a> {
     Count(&'a str),
     Distribution(&'a DistributionSpec),
     Values(&'a DistributionSpec),
+    Increases(&'a DistributionSpec),
     Stock(&'a StockSpec),
     Total(&'a TotalSpec),
     Flow(&'a FlowSpec),
 }
 
-/// Exactly one of `count`, `distribution`, `values`, `stock`, `total` and `flow` is set.
+/// Exactly one of `count`, `distribution`, `values`, `increases`, `stock`, `total` and `flow` is set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metric {
@@ -324,6 +336,14 @@ pub struct Metric {
     /// order. Takes a `where`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub values: Option<DistributionSpec>,
+    /// On a `values` metric, adds `ids` to the row: the kept entity ids, parallel to `value`.
+    /// Only `values` takes it: an `increases` row always carries its ids.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ids: bool,
+    /// Reports a JSON array, with `ids`, of each kept entity's summed positive writes of the
+    /// whole-number property since the previous row, in entity order. Takes a `where`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub increases: Option<DistributionSpec>,
     /// Reports the summed stock of the resource across all living entities of the type at the row's tick. Takes no `where`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockSpec>,
@@ -334,6 +354,9 @@ pub struct Metric {
     /// Reports the summed amounts of one change kind over the window since the previous row. Takes no `where`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<FlowSpec>,
+    /// Rows for this metric only every this many days (a multiple of the experiment's `every`); its window spans them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every: Option<u64>,
     /// Keeps only the entities that pass one test; applies to the kinds that take a `where`.
     #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
     pub filter: Option<Where>,
@@ -346,6 +369,7 @@ impl Metric {
             self.count.as_deref().map(Kind::Count),
             self.distribution.as_ref().map(Kind::Distribution),
             self.values.as_ref().map(Kind::Values),
+            self.increases.as_ref().map(Kind::Increases),
             self.stock.as_ref().map(Kind::Stock),
             self.total.as_ref().map(Kind::Total),
             self.flow.as_ref().map(Kind::Flow),
@@ -523,13 +547,22 @@ impl Experiment {
     }
 
     fn check_metric(&self, metric: &Metric) -> Result<(), ExperimentError> {
+        if metric
+            .every
+            .is_some_and(|n| n == 0 || !n.is_multiple_of(self.every))
+        {
+            return Err(ExperimentError::BadMetricEvery(metric.name.clone()));
+        }
+        if metric.ids && !matches!(metric.kind(), Some(Kind::Values(_))) {
+            return Err(ExperimentError::IdsNotAllowed(metric.name.clone()));
+        }
         if metric.filter.is_some() && matches!(metric.kind(), Some(Kind::Stock(_) | Kind::Flow(_)))
         {
             return Err(ExperimentError::WhereNotAllowed(metric.name.clone()));
         }
         let (entity_type, property) = match metric.kind() {
             Some(Kind::Count(entity_type)) => (entity_type, None),
-            Some(Kind::Distribution(spec) | Kind::Values(spec)) => {
+            Some(Kind::Distribution(spec) | Kind::Values(spec) | Kind::Increases(spec)) => {
                 (&spec.entity_type[..], Some(&spec.property))
             }
             Some(Kind::Stock(spec)) => {
