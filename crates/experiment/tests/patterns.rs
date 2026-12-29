@@ -1,6 +1,6 @@
 //! Pure pattern measures (SRS 16.4, 17.3); worked examples in docs/patterns/pre-registration.md.
 
-use econlab_experiment::{change_share, price_dispersion};
+use econlab_experiment::{band_log_ratios, change_share, price_dispersion};
 
 #[test]
 fn price_dispersion_is_population_sd_over_mean_and_none_without_a_usable_mean() {
@@ -25,4 +25,28 @@ fn change_share_pools_transitions_over_sellers_and_is_none_without_any() {
     // No transitions: no paths, or paths of length 0 or 1.
     assert_eq!(change_share(&[]), None);
     assert_eq!(change_share(&[vec![], vec![7]]), None);
+}
+
+#[test]
+fn band_log_ratios_compare_cycle_band_power_with_the_low_and_high_bands() {
+    // N = 8, short = 3, long = 6: j=1 (period 8) is low, j=2 (period 4) is cycle,
+    // j=3 (period 2.67) and j=4 (period 2) are high.
+    // x_t = 5 + 2cos(2pi*1t/8) + 4cos(2pi*2t/8) + 1cos(2pi*4t/8); the 5 is removed by demeaning.
+    // I_j = (A*N/2)^2 for 0<j<N/2 and (A*N)^2 at j=N/2, and 0 where no cosine sits:
+    //   I_1 = (2*4)^2 = 64, I_2 = (4*4)^2 = 256, I_3 = 0, I_4 = (1*8)^2 = 64.
+    // Means: low 64, cycle 256, high (0 + 64) / 2 = 32.
+    // Result: [ln(256/64), ln(256/32)] = [ln 4, ln 8].
+    let x: Vec<f64> = (0..8)
+        .map(|t| {
+            let w = 2.0 * std::f64::consts::PI * t as f64 / 8.0;
+            5.0 + 2.0 * w.cos() + 4.0 * (2.0 * w).cos() + (4.0 * w).cos()
+        })
+        .collect();
+    let [low, high] = band_log_ratios(&x, 3.0, 6.0).expect("defined");
+    assert!((low - 4f64.ln()).abs() < 1e-9, "got {low}");
+    assert!((high - 8f64.ln()).abs() < 1e-9, "got {high}");
+    // Empty cycle band: every period (8, 4, 2.67, 2) is below short = 9.
+    assert_eq!(band_log_ratios(&x, 9.0, 20.0), None);
+    // A constant series has zero power in every band.
+    assert_eq!(band_log_ratios(&[3.0; 8], 3.0, 6.0), None);
 }
