@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MonthRecord } from "./reference.ts";
-import { G1Accumulator, clopperPearson, crossCorrelogram, cycleLength, g1, hodgesLehmann, hpCycle, mannWhitney, medianInBand, percentile, spearman, varghaDelaney } from "./stats.ts";
+import { G1Accumulator, clopperPearson, crossCorrelogram, cycleLength, g1, hodgesLehmann, hpCycle, mannWhitney, medianInBand, olsSlope, pairedT, percentile, spearman, varghaDelaney, welchT } from "./stats.ts";
 
 // shortcut: each row must be an object or array, not a bare scalar; upgrade if the runner ever emits those.
 export async function* readRows(stream: AsyncIterable<Buffer | string>): AsyncIterable<unknown> {
@@ -350,6 +350,11 @@ export async function reduceCirc(
 type Spread = { median: number; p10: number; p90: number };
 type Medians = { engineMedian: number; referenceMedian: number };
 
+type Slope = ReturnType<typeof olsSlope> & { pass: boolean };
+type Welch = ReturnType<typeof welchT>;
+type P8Point = { medianU: number; medianUnsat: number; selfOrganises: boolean };
+type P8Sweep = { points: Record<string, P8Point>; pass: boolean };
+
 type Band = { low: number; high: number; pass: boolean };
 type SignCount = { count: number; n: number; interval: { lower: number; upper: number }; pass: boolean };
 
@@ -361,6 +366,9 @@ export interface Results {
     p4: SignCount & { median: number };
     p5: SignCount & { median: number };
   };
+  p6?: { price: Slope; output: Slope; pass: boolean };
+  p7?: { n: number; positive: number; d: number[]; mean: number; t: number; df: number; p: number; pass: boolean };
+  p8?: { a: { violations: Welch[]; decline: Welch; medianU: Record<string, number>; pass: boolean }; b: P8Sweep; c: P8Sweep };
   ic2?: { meanU: ReturnType<typeof mannWhitney>; maxU: ReturnType<typeof mannWhitney>; p95Unsat: ReturnType<typeof mannWhitney>; pass: boolean };
   docking?: {
     statistics: Record<string, Medians & { mannWhitney: ReturnType<typeof mannWhitney>; A: ReturnType<typeof varghaDelaney>; hodgesLehmann: ReturnType<typeof hodgesLehmann>; consistent: boolean }>;
@@ -464,6 +472,62 @@ function ic2(runs: RunStats[], main: RunStats[]): NonNullable<Results["ic2"]> {
   return { meanU, maxU, p95Unsat, pass: !(meanU.reject || maxU.reject || p95Unsat.reject) };
 }
 
+function p6(runs: { dP: number; dY: number; dm: number }[]): NonNullable<Results["p6"]> {
+  const dm = runs.map((r) => r.dm);
+  const slope = (y: number[], target: number, tolerance: number): Slope => {
+    const fit = olsSlope(dm, y, 0.99);
+    return { ...fit, pass: fit.lower <= target && target <= fit.upper && fit.lower >= target - tolerance && fit.upper <= target + tolerance };
+  };
+  const price = slope(runs.map((r) => r.dP), 1, 0.1);
+  const output = slope(runs.map((r) => r.dY), 0, 0.1);
+  return { price, output, pass: price.pass && output.pass };
+}
+
+/** P7: per history, the recession run's mean gap minus the boom run's; histories missing either file are skipped. */
+function p7(dir: string): Results["p7"] {
+  const path = join(dir, "p7c");
+  if (!existsSync(path)) return undefined;
+  const meanD = (h: number, kind: string) => {
+    const file = join(path, `${h}-${kind}.json`);
+    return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as { meanD: number }).meanD : undefined;
+  };
+  const histories = [...new Set(readdirSync(path).map((f) => Number.parseInt(f, 10)))].sort((a, b) => a - b);
+  const d: number[] = [];
+  for (const h of histories) {
+    const rec = meanD(h, "recession");
+    const boom = meanD(h, "boom");
+    if (rec !== undefined && boom !== undefined) d.push(rec - boom);
+  }
+  const t = pairedT(d);
+  return { n: d.length, positive: d.filter((x) => x > 0).length, d, ...t, pass: t.p < 0.01 };
+}
+
+const P8A_CHAIN = ["kappa=0", "kappa=5", "base", "kappa=15", "kappa=20"]; // base is kappa = 10
+const P8B = ["theta=100000", "theta=200000", "theta=300000", "theta=500000", "base", "theta=1000000"]; // base is theta = 0.75
+const P8C = ["k=3", "k=4", "k=5", "k=6", "base", "k=10"]; // base is k = 7
+
+function p8(runs: Record<string, { meanU: number; meanUnsat: number }>[]): NonNullable<Results["p8"]> {
+  const u = (scenario: string) => runs.map((r) => r[scenario].meanU);
+  const sweep = (scenarios: string[], failing: number): P8Sweep => {
+    const points = Object.fromEntries(
+      scenarios.map((s) => {
+        const medianU = median(u(s));
+        const medianUnsat = median(runs.map((r) => r[s].meanUnsat));
+        return [s, { medianU, medianUnsat, selfOrganises: medianU <= 25 && medianUnsat <= 0.008 }];
+      }),
+    );
+    // The first `failing` points must not self-organise, the rest must.
+    return { points, pass: scenarios.every((s, i) => points[s].selfOrganises === i >= failing) };
+  };
+  const violations = P8A_CHAIN.slice(0, -1).map((s, i) => welchT(u(P8A_CHAIN[i + 1]), u(s)));
+  const decline = welchT(u("kappa=0"), u("kappa=20"));
+  return {
+    a: { violations, decline, medianU: { "kappa=30": median(u("kappa=30")), "kappa=50": median(u("kappa=50")) }, pass: violations.every((v) => !(v.p < 0.01)) && decline.p < 0.01 },
+    b: sweep(P8B, 2),
+    c: sweep(P8C, 2),
+  };
+}
+
 /** The comparison's results over a directory of reduced runs; a family missing from the directory leaves its section out. */
 export async function report(dir: string): Promise<Results> {
   const results: Results = {};
@@ -472,6 +536,12 @@ export async function report(dir: string): Promise<Results> {
   if (main && reference) results.docking = docking(main, reference);
   if (main) results.paper = paper(main);
   const ic2Runs = readFamily<RunStats>(dir, "ic2");
+  const p6Runs = readFamily<{ dP: number; dY: number; dm: number }>(dir, "p6");
+  if (p6Runs) results.p6 = p6(p6Runs);
+  const p7Result = p7(dir);
+  if (p7Result) results.p7 = p7Result;
+  const p8Runs = readFamily<Record<string, { meanU: number; meanUnsat: number }>>(dir, "p8");
+  if (p8Runs) results.p8 = p8(p8Runs);
   if (main && ic2Runs) results.ic2 = ic2(ic2Runs, main);
   return results;
 }

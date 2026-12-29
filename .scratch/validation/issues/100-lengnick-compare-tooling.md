@@ -45,4 +45,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - C4e: `reduceCirc` (household money share by day of month, the last 3 months, day 20 below day 1, conservation on every day).
 - C5a: `report(dir)` docking section (Mann–Whitney, A, Hodges–Lehmann per statistic; consistent; docks).
 - C5b: report sections `paper` (P1 median-in-band, P2–P5 sign counts with Clopper–Pearson) and `ic2`.
+- C5c: report sections `p6` (OLS 99% CIs), `p7` (paired t over histories), `p8` (a: Welch violations and decline; b, c: self-organisation).
 ## Comments
