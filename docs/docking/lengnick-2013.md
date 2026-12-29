@@ -343,7 +343,7 @@ All of P1–P5 come from the same 100 `main` runs of 1,000 + 6,000 months. P1–
 | Statistics | For run i: ΔP_i, the relative difference of the mean price index over the last 60 months of the shocked and base copies; ΔY_i, the same for output (employment × 63 goods a month); Δm_i, the exact realised relative money change from the issue record. |
 | Test | Ordinary least squares of ΔP_i on Δm_i, and of ΔY_i on Δm_i. 99% confidence interval for each slope (t, 48 degrees of freedom, α = 0.01). |
 | Pass | The price-slope interval contains 1 and lies inside [0.9, 1.1]. The output-slope interval contains 0 and lies inside [−0.1, 0.1]. A wider interval fails (inconclusive counts as fail). |
-| Cost | 50 × (1,000 + 2 × 600) months |
+| Cost | 50 × 2 × 1,600 months (amendment 2026-12-29; was 50 × (1,000 + 2 × 600)) |
 
 ### 7.7 P7: asymmetry (p.114, Fig 9)
 
@@ -399,7 +399,7 @@ Also report the count and size of emergency wage cuts per run against fn 24 (A8)
 
 ### 7.11 Compute budget
 
-About 3.7 million simulated months in total. P1–P5: 700k. IC-2: 140k. P6: 110k. P7: 640k. P8: 1.7M. Sensitivity: 400k (10 runs × 20 seeds × 2,000 months, counting S2).
+About 3.7 million simulated months in total. P1–P5: 700k. IC-2: 140k. P6: 160k (amendment 2026-12-29). P7: 640k. P8: 1.7M. Sensitivity: 400k (10 runs × 20 seeds × 2,000 months, counting S2).
 
 ## 8. Fixed-point plan
 
@@ -523,3 +523,10 @@ Still open, for the user and ticket 43: whether to ask the author for the Java s
 - The pilot's third run fits this account. Idle firm-months rise between the windows, from 16.6% to 34.0%. With no vacancy, N2 cuts an idle firm's wage every month, by δ/2 = 0.95% on average: 0.9905^300 ≈ 1/17.5 over 300 months, against the 17.3-fold fall in `wage.min` the pilot measured. Idle firms with stock keep cutting price as marginal cost falls, which accounts for most of the excess price changers.
 - No rule changes: A8 (`period`) and N1 stay final under the second 2026-12-28 amendment. S8 (weight = employees + 1) is the pre-registered test of this trap and is reported beside S10. Exploratory runs that are not pre-registered are in ticket 93.
 - The paper says the original Java is available on request (fn 10, p.104), and the sim4edu port (Nardin and Wagner, 2018) describes it as about 2,100 lines. A rule change can only come from the paper's text or the author's code or word.
+
+**2026-12-29 (Master, ticket 84, on the economist's route of 2026-12-27 and 2026-12-29; approved by the user).**
+- §6.1 and §6.2, the helicopter start: P6 and P7's histories run on `ic1-helicopter.json`, IC-1 with `fixed_money` replaced by `issued_money` (issuer: one `authority` entity appended last, holders households and firms, amount 0, so it issues nothing until a drop) and nothing else changed. Under the same seed its series equal IC-1's bit for bit (tested over 12 months of `main/0`). The authority's `issued` starts at the money IC-1 holds, 106,000 units, so total money equals `issued` − `destroyed` at every tick. `p7h` therefore starts from `ic1-helicopter.json`, not `ic1.json`.
+- §7.6 design: both copies of run i start at tick 0 under the shared seed `p6/i` and run 1,600 months. They reach the same state at tick 21,000 deterministically, so no saved state is needed. The shocked copy's drop is `issued_money` `scale_ppm` = x_i, `once` = tick 21,001, the first day of month 1,001, in the policy phase before that month's decisions; each balance gains ⌊balance × x_i / 10⁶⌋.
+- §7.6 x_i: x_i = `hash_text("lengnick-2013/p6/<i>/helicopter")` mod 1,000,001 parts per million, a fixed key per run made by the generator, not a draw from the kernel stream `helicopter`. It is still uniform on {0, 10⁻⁶, …, 1} up to a modulo bias below 10⁻¹².
+- §7.6 Δm_i = (issued at tick 21,021 − issued at tick 21,000) / issued at tick 21,000, from the `issued` series; slightly below x_i because of rounding (at most 1,100 nanos in 1.06·10¹⁴).
+- §7.6 Cost: 50 × 2 × 1,600 = 160k months, replacing 50 × (1,000 + 2 × 600) = 110k. §7.11: P6 160k; the total stays about 3.7 million.
