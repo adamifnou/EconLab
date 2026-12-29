@@ -34,4 +34,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - S6: Student t CDF and quantile for real df, one-sided Welch and paired t, OLS slope with its t interval.
 - S7: exact Clopper–Pearson interval (Beta quantiles by bisection).
 - S8: cycle length T / j* from the periodogram, j = 5..500, ties to the smaller j.
+- S9: HP filter cycle (banded LDLᵀ) and the Pearson cross-correlogram r(k), k = −8..8.
 ## Comments

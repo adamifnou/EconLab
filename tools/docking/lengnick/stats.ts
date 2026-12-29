@@ -293,3 +293,52 @@ export function cycleLength(series: readonly number[], jMin = 5, jMax = 500): nu
   }
   return T / bestJ;
 }
+
+/** Hodrick-Prescott cycle y - tau, tau solving (I + lambda K'K) tau = y (K the second differences), by a banded LDL' in O(n). */
+export function hpCycle(series: readonly number[], lambda: number): number[] {
+  const n = series.length;
+  // Lower bands of the symmetric pentadiagonal A: diag[i] = A[i][i], b1[i] = A[i][i-1], b2[i] = A[i][i-2].
+  const diag = new Array<number>(n).fill(1);
+  const b1 = new Array<number>(n).fill(0);
+  const b2 = new Array<number>(n).fill(0);
+  for (let i = 0; i + 2 < n; i++) {
+    // Row i of K is (1, -2, 1) at columns i..i+2; add lambda times its outer product.
+    diag[i] += lambda;
+    diag[i + 1] += 4 * lambda;
+    diag[i + 2] += lambda;
+    b1[i + 1] -= 2 * lambda;
+    b1[i + 2] -= 2 * lambda;
+    b2[i + 2] += lambda;
+  }
+  const d = new Array<number>(n).fill(0);
+  const l1 = new Array<number>(n).fill(0); // L[i][i-1]
+  const l2 = new Array<number>(n).fill(0); // L[i][i-2]
+  for (let i = 0; i < n; i++) {
+    if (i >= 2) l2[i] = b2[i] / d[i - 2];
+    if (i >= 1) l1[i] = (b1[i] - (i >= 2 ? l2[i] * l1[i - 1] * d[i - 2] : 0)) / d[i - 1];
+    d[i] = diag[i] - (i >= 1 ? l1[i] ** 2 * d[i - 1] : 0) - (i >= 2 ? l2[i] ** 2 * d[i - 2] : 0);
+  }
+  const z = new Array<number>(n);
+  for (let i = 0; i < n; i++) z[i] = series[i] - (i >= 1 ? l1[i] * z[i - 1] : 0) - (i >= 2 ? l2[i] * z[i - 2] : 0);
+  const tau = new Array<number>(n);
+  for (let i = n - 1; i >= 0; i--) tau[i] = z[i] / d[i] - (i + 1 < n ? l1[i + 1] * tau[i + 1] : 0) - (i + 2 < n ? l2[i + 2] * tau[i + 2] : 0);
+  return series.map((v, i) => v - tau[i]);
+}
+
+/** r(k) = Pearson corr(y_t, p_{t+k}) over the n - |k| overlapping pairs, for k = -maxLag..maxLag (index k + maxLag). */
+export function crossCorrelogram(y: readonly number[], p: readonly number[], maxLag = 8): number[] {
+  return Array.from({ length: 2 * maxLag + 1 }, (_, i) => {
+    const k = i - maxLag;
+    const a = k >= 0 ? y.slice(0, y.length - k) : y.slice(-k);
+    const b = k >= 0 ? p.slice(k) : p.slice(0, p.length + k);
+    const ma = mean(a);
+    const mb = mean(b);
+    let sab = 0, saa = 0, sbb = 0;
+    for (let t = 0; t < a.length; t++) {
+      sab += (a[t] - ma) * (b[t] - mb);
+      saa += (a[t] - ma) ** 2;
+      sbb += (b[t] - mb) ** 2;
+    }
+    return sab / Math.sqrt(saa * sbb);
+  });
+}
