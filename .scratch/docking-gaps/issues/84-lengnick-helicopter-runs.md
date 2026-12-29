@@ -38,3 +38,4 @@ Found at ticket 43's step 6 (2026-12-27). Protocol §7.6 (P6) multiplies all bal
 - [x] 2. On the variant, money = authority `issued` − `destroyed` at every row; `issued` starts at 1.06·10¹⁴ (passed at once: engine feature; kept as protection).
 - [x] 3. The drop at scale 123,457 ppm: 100·10⁹ gains 12,345,700,000, 60·10⁹ gains 7,407,420,000, 999,999 gains 123,456; `issued` rises by the sum; only on the `once` tick; base issues nothing (passed at once; kept).
 - [x] 4. `experiments/p6/<i>.json`, i = 0…49: one seed `p6/<i>`, 1,600 months, `base` and `drop` {scale_ppm x_i, once 21,001}, x_i from the generator key (Rust check at i = 0, 49: x_0 = 145,873), authority `issued` recorded.
+- [x] 5. p7h starts from ic1-helicopter (one-line manifest change); ticket 43's label test covers p6/0 (2-month run of base and drop) and a new test covers all 50 p6 files.

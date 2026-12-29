@@ -304,7 +304,7 @@ export function experiments() {
     // Ticket 92 (protocol amendment 2026-12-28, second): the pilot with the S5 override.
     ["pilot-S5", pilot([{ name: "base", overrides: [override("inventory_pricing", "one_vacancy", yes)] }])],
     ["ic2", experiment("ic2", "ic2.json", 20, 7_000, base, [], cutAndMoneyMetrics())],
-    ["p7h", experiment("p7h", "ic1.json", 20, 1_600, base, [], cutAndMoneyMetrics())],
+    ["p7h", experiment("p7h", "ic1-helicopter.json", 20, 1_600, base, [], cutAndMoneyMetrics())],
     ["p8", experiment("p8", "ic1.json", 50, 2_000, base, [
       sweep("kappa", "reservation_wage", "cut_pct", [0, 5, 15, 20, 30, 50]),
       sweep("theta", "inventory_pricing", "adopt_ppm", [100_000, 200_000, 300_000, 500_000, 1_000_000]),
