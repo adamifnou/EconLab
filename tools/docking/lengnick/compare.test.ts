@@ -709,7 +709,7 @@ describe("report: sensitivity, reported, circulation", () => {
     expect(s["sens-S1"]).not.toHaveProperty("p8k10");
     expect(s["sens-S9"].p8k10.medianU).toBeCloseTo(10, 12); // runs 9, 10, 11
     expect(s["sens-S9"].p8k10.medianUnsat).toBeCloseTo(0.001, 12);
-    expect(Object.keys(s["sens-S1"]).some((k) => /pass|verdict/i.test(k))).toBe(false);
+    expect(s["sens-S1"].verdict).toBeNull(); // five runs, not 20: no verdict (R7 tests the 20-run cases)
   });
 
   test("sens-S3 adds the median and the negative count of its four S3 statistics; every sensitivity point adds cut-rate medians (R4)", async () => {
@@ -888,5 +888,50 @@ describe("report: NaN and run length (review R5)", () => {
 
   test("a family whose runs disagree on months is refused", async () => {
     await expect(report(tempDir(files((i) => (i === 3 ? 1000 : 6000))))).rejects.toThrow(/months/i);
+  });
+});
+
+describe("report: sensitivity verdict (review R7, amendment 2026-12-29 third)", () => {
+  const run = (o: { meanU?: number; maxU?: number; p95?: number; p2: number; p3: number }): RunStats => ({
+    months: 1000,
+    p1: { meanU: o.meanU ?? 10, maxU: o.maxU ?? 50, p95Unsat: o.p95 ?? 0.0005 },
+    p2Rho: o.p2, p3Rho: o.p3, p4G1: 2, p5: { medianShare: 0.09, g1Share: 1 },
+    reported: { meanV: 30, idleShare: 0.01, cutRate: 0.5, cut5Rate: 0.4, cut10Rate: 0.3, meanPrice: 1, meanPriceWeighted: 1, minEmployment: 900, cycleLength: 50,
+      fig7: { hp: { unweighted: Array(17).fill(0), weighted: Array(17).fill(0) }, diff: { unweighted: Array(17).fill(0), weighted: Array(17).fill(0) } }, fallbacks: null },
+    dP: [0.001],
+    first1000: { meanU: o.meanU ?? 10, maxU: o.maxU ?? 50, p95Unsat: o.p95 ?? 0.0005, p2Rho: o.p2, p3Rho: o.p3 },
+  });
+  // Negative counts out of n runs: the first `neg` runs have rho < 0.
+  const point = (n: number, p2Neg: number, p3Neg: number, outlier = false) =>
+    Array.from({ length: n }, (_, i) => run({ p2: i < p2Neg ? -0.1 : 0.1, p3: i < p3Neg ? -0.1 : 0.1, ...(outlier && i === n - 1 ? { meanU: 100, maxU: 200, p95: 0.5 } : {}) }));
+  const withPoint = (files: Record<string, unknown>, label: string, runs: RunStats[]) => runs.forEach((r, i) => { files[`${label}/${i}.json`] = r; });
+
+  test("outcomes by the nearest-rank median and the 19-of-20 sign rule, beside main's; the verdict is same, differs, or null", async () => {
+    const files: Record<string, unknown> = {};
+    withPoint(files, "main", point(20, 20, 19)); // main: all five pass (P3 in exactly 19)
+    withPoint(files, "sens-S1", point(20, 19, 19, true)); // one wild run does not move the median: same
+    withPoint(files, "sens-S2", point(20, 20, 18)); // P3 in 18 of 20: fails where main passes
+    withPoint(files, "sens-S4", point(19, 19, 19)); // 19 runs: P2 and P3 undefined
+    const { sensitivity: s } = await report(tempDir(files));
+    const allTrue = { p1a: true, p1b: true, p1c: true, p2: true, p3: true };
+    expect(s["sens-S1"].main.outcomes).toEqual(allTrue);
+    expect(s["sens-S1"].outcomes).toEqual(allTrue);
+    expect(s["sens-S1"].verdict).toBe("same");
+    expect(s["sens-S2"].outcomes).toEqual({ ...allTrue, p3: false });
+    expect(s["sens-S2"].verdict).toBe("differs");
+    expect(s["sens-S4"].outcomes).toEqual({ ...allTrue, p2: null, p3: null });
+    expect(s["sens-S4"].verdict).toBeNull();
+  });
+
+  test("a P1 median outside its band fails that outcome: meanU 20 is above 16, maxU 20 below 30, p95 0.002 above 0.001", async () => {
+    const files: Record<string, unknown> = {};
+    withPoint(files, "main", point(20, 20, 20));
+    for (const [label, over] of [["sens-S1", { meanU: 20 }], ["sens-S2", { maxU: 20 }], ["sens-S3", { p95: 0.002 }]] as const)
+      withPoint(files, label, Array.from({ length: 20 }, () => run({ p2: -0.1, p3: -0.1, ...over })));
+    const { sensitivity: s } = await report(tempDir(files));
+    expect(s["sens-S1"].outcomes).toMatchObject({ p1a: false, p1b: true, p1c: true });
+    expect(s["sens-S2"].outcomes).toMatchObject({ p1a: true, p1b: false, p1c: true });
+    expect(s["sens-S3"].outcomes).toMatchObject({ p1a: true, p1b: true, p1c: false });
+    expect(s["sens-S1"].verdict).toBe("differs");
   });
 });
