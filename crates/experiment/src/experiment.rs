@@ -342,6 +342,9 @@ pub struct Metric {
     /// Reports the summed amounts of one change kind over the window since the previous row. Takes no `where`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<FlowSpec>,
+    /// Rows for this metric only every this many days (a multiple of the experiment's `every`); its window spans them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every: Option<u64>,
     /// Keeps only the entities that pass one test; applies to the kinds that take a `where`.
     #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
     pub filter: Option<Where>,

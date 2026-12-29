@@ -288,6 +288,9 @@ pub(crate) fn observe(
             continue;
         }
         for ((metric, held), pay) in experiment.metrics.iter().zip(&mut window).zip(&mut raised) {
+            if !day.is_multiple_of(metric.every.unwrap_or(experiment.every)) {
+                continue;
+            }
             let world = model.world();
             let mut ids = None;
             let values = match metric.kind() {
