@@ -27,3 +27,7 @@ Generic metric definitions for the spec's four patterns: price dispersion and pr
 3. **The user's decisions (2026-12-29):** split the runner data into ticket 103, delivered first. Both runs use 100 seeds. V's run takes two hours or more, so it moves to ticket 104, after the build.
 
 ## Progress
+
+Plan (Master, 2026-12-29): pure measures in `patterns.rs`, then a per-seed report over the runner's output, then a `patterns` CLI command, then the experiment file for run L, the run, and the report in `docs/patterns/`.
+
+- [x] `price_dispersion`: population CV across sellers.
