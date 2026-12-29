@@ -2,9 +2,10 @@ import { createReadStream, readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { gunzipSync, createGunzip } from "node:zlib";
 import { describe, expect, test } from "vitest";
-import { engineMonths, readRows, reduceMonths } from "./compare.ts";
+import { engineMonths, readRows, reduceMonths, referenceMonths } from "./compare.ts";
 import { hashRows, parseFingerprints } from "./fingerprint.ts";
 import { crossCorrelogram, cycleLength, g1, hpCycle, percentile, spearman } from "./stats.ts";
+import { simulate } from "./reference.ts";
 
 const FIXTURE = new URL("./fixtures/main-0-120.json.gz", import.meta.url);
 const whole = JSON.parse(gunzipSync(readFileSync(FIXTURE)).toString()) as { rows: unknown[] };
@@ -121,5 +122,73 @@ describe("reduceMonths on the engine's rows", () => {
 
   test("a burn-in of 0 is refused: the base price of the first change is the last burn-in month", async () => {
     await expect(Promise.resolve().then(() => reduce(0))).rejects.toThrow(/burn/i);
+  });
+});
+
+describe("reduceMonths on the reference model's records", () => {
+  const records = simulate({ start: "ic1", seed: 1, burnIn: 0, months: 120 });
+  const reduceRef = (rs: typeof records, burnIn: number) => reduceMonths(referenceMonths(rs), { burnIn });
+  const keys = (o: unknown, path = ""): string[] =>
+    o !== null && typeof o === "object" && !Array.isArray(o)
+      ? Object.entries(o).flatMap(([k, v]) => keys(v, `${path}.${k}`))
+      : [path];
+
+  test("equals the statistics computed from the records, with the same keys as the engine's", async () => {
+    const ms = records.slice(BURN_IN);
+    const col = <T,>(f: (r: (typeof records)[number]) => T) => ms.map(f);
+    const uEnd = col((r) => r.unemployedEnd);
+    const price = col((r) => r.priceIndex);
+    const priceW = col((r) => r.priceIndexWeighted);
+    const dP = ms.map((r, i) => r.priceIndex / records[BURN_IN - 1 + i].priceIndex - 1);
+    const share = col((r) => r.priceChangeShare);
+    const firms = sum(col((r) => r.firmSizes.length));
+    const cutsOf = (min: number) => sum(col((r) => r.emergencyCuts.filter((c) => (c.from - c.to) / c.from >= min).length));
+    const m2 = mean(share.map((x) => (x - mean(share)) ** 2));
+    const m3 = mean(share.map((x) => (x - mean(share)) ** 3));
+    const quarters = (x: number[]) => Array.from({ length: Math.floor(x.length / 3) }, (_, q) => x.slice(3 * q, 3 * q + 3));
+    const lo = quarters(uEnd).map((q) => Math.log(sum(q.map((u) => 63 * (1000 - u)))));
+    const d = (x: number[]) => x.slice(1).map((a, i) => a - x[i]);
+    const fig7 = (p: number[]) => {
+      const lp = quarters(p).map((q) => Math.log(mean(q)));
+      return { hp: crossCorrelogram(hpCycle(lo, 1600), hpCycle(lp, 1600), 8), diff: crossCorrelogram(d(lo), d(lp), 8) };
+    };
+
+    const s = await reduceRef(records, BURN_IN);
+    expect(s.months).toBe(100);
+    expect(s.p1.meanU).toBeCloseTo(mean(uEnd), 9);
+    expect(s.p1.maxU).toBe(Math.max(...uEnd));
+    expect(s.p1.p95Unsat).toBeCloseTo(percentile(col((r) => r.unsatisfiedDemand), 95), 12);
+    expect(s.dP).toHaveLength(100);
+    s.dP.forEach((x, i) => expect(x).toBeCloseTo(dP[i], 12));
+    expect(s.p2Rho).toBeCloseTo(spearman(dP, uEnd), 9);
+    expect(s.p3Rho).toBeCloseTo(spearman(col((r) => r.vacancies), col((r) => r.unemployedStart)), 9);
+    expect(s.p4G1).toBeCloseTo(g1(ms.flatMap((r) => r.firmDemand)), 9);
+    expect(s.p5.medianShare).toBeCloseTo(percentile(share, 50), 12);
+    expect(s.p5.g1Share).toBeCloseTo(m3 / m2 ** 1.5, 9);
+    const r = s.reported;
+    expect(r.meanV).toBeCloseTo(mean(col((x) => x.vacancies)), 9);
+    expect(r.idleShare).toBeCloseTo(sum(col((x) => x.firmSizes.filter((n) => n === 0).length)) / firms, 12);
+    expect(r.cutRate).toBeCloseTo(sum(col((x) => x.emergencyCuts.length)) / firms, 12);
+    expect(r.cut5Rate).toBeCloseTo(cutsOf(0.05) / firms, 12);
+    expect(r.cut10Rate).toBeCloseTo(cutsOf(0.1) / firms, 12);
+    expect(r.meanPrice).toBeCloseTo(mean(price), 9);
+    expect(r.meanPriceWeighted).toBeCloseTo(mean(priceW), 9);
+    expect(r.minEmployment).toBe(1000 - Math.max(...uEnd));
+    expect(r.cycleLength).toBeCloseTo(cycleLength(uEnd, 5, 50), 9);
+    expect(r.fallbacks).toBe(sum(col((x) => x.fallbacks)));
+    const fu = fig7(price);
+    const fw = fig7(priceW);
+    for (const [got, want] of [[r.fig7.hp.unweighted, fu.hp], [r.fig7.diff.unweighted, fu.diff], [r.fig7.hp.weighted, fw.hp], [r.fig7.diff.weighted, fw.diff]] as [number[], number[]][]) {
+      got.forEach((x, i) => expect(x).toBeCloseTo(want[i], 9));
+    }
+    expect(s.first1000.p95Unsat).toBeCloseTo(s.p1.p95Unsat, 12);
+
+    const engine = await reduce(BURN_IN);
+    expect(keys({ ...s, dP: 0 }).sort()).toEqual(keys({ ...engine, dP: 0 }).sort());
+  });
+
+  test("a run with burn-in k-1 reduced with 1 equals a run with no burn-in reduced with k", async () => {
+    const shorter = simulate({ start: "ic1", seed: 1, burnIn: BURN_IN - 1, months: 120 - (BURN_IN - 1) });
+    expect(await reduceRef(shorter, 1)).toEqual(await reduceRef(records, BURN_IN));
   });
 });
