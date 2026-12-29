@@ -531,7 +531,7 @@ Still open, for the user and ticket 43: whether to ask the author for the Java s
 - §7.6 Δm_i = (issued at tick 21,021 − issued at tick 21,000) / issued at tick 21,000, from the `issued` series; slightly below x_i because of rounding (at most 1,100 nanos in 1.06·10¹⁴).
 - §7.6 Cost: 50 × 2 × 1,600 = 160k months, replacing 50 × (1,000 + 2 × 600) = 110k. §7.11: P6 160k; the total stays about 3.7 million.
 
-**2026-12-29, second (Master, ticket 99, on the economist's triage of ticket 81 and drafts; user approval pending).** Written before any `main` run and before any comparison with ticket 80.
+**2026-12-29, second (Master, ticket 99, on the economist's triage of ticket 81 and drafts; approved by the user).** Written before any `main` run and before any comparison with ticket 80.
 
 *Two verdicts.* §7.1–§7.8's bands, sign rules and tests stay as written: they are the verdict against the paper. The test below is a second, separate verdict: docking with ticket 80's clean-room reference. Both are reported.
 
