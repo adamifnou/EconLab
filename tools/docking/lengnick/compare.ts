@@ -355,6 +355,9 @@ type Welch = ReturnType<typeof welchT>;
 type P8Point = { medianU: number; medianUnsat: number; selfOrganises: boolean };
 type P8Sweep = { points: Record<string, P8Point>; pass: boolean };
 
+type Fig7 = Record<"hp" | "diff", Record<"unweighted" | "weighted", { median: number; p5: number; p95: number }[]>>;
+type Medians1000 = { n: number; meanU: number; maxU: number; p95Unsat: number; p2Negative: number; p3Negative: number };
+
 type Band = { low: number; high: number; pass: boolean };
 type SignCount = { count: number; n: number; interval: { lower: number; upper: number }; pass: boolean };
 
@@ -369,6 +372,13 @@ export interface Results {
   p6?: { price: Slope; output: Slope; pass: boolean };
   p7?: { n: number; positive: number; d: number[]; mean: number; t: number; df: number; p: number; pass: boolean };
   p8?: { a: { violations: Welch[]; decline: Welch; medianU: Record<string, number>; pass: boolean }; b: P8Sweep; c: P8Sweep };
+  sensitivity?: Record<string, Medians1000 & { main: Medians1000; p8k10?: { medianU: number; medianUnsat: number } }>;
+  reported?: {
+    dP: { p1: number; p99: number };
+    fig7: { main: Fig7; reference?: Fig7 };
+    cutMedians: { cutRate: number; cut5Rate: number; cut10Rate: number };
+  };
+  circulation?: unknown;
   ic2?: { meanU: ReturnType<typeof mannWhitney>; maxU: ReturnType<typeof mannWhitney>; p95Unsat: ReturnType<typeof mannWhitney>; pass: boolean };
   docking?: {
     statistics: Record<string, Medians & { mannWhitney: ReturnType<typeof mannWhitney>; A: ReturnType<typeof varghaDelaney>; hodgesLehmann: ReturnType<typeof hodgesLehmann>; consistent: boolean }>;
@@ -528,6 +538,40 @@ function p8(runs: Record<string, { meanU: number; meanUnsat: number }>[]): NonNu
   };
 }
 
+/** Medians and sign counts of the P1 statistics and P2/P3 correlations, from runs' (first) 1000 measured months. */
+function sensitivityPoint(runs: { meanU: number; maxU: number; p95Unsat: number; p2Rho: number; p3Rho: number }[]): Medians1000 {
+  return {
+    n: runs.length,
+    meanU: median(runs.map((r) => r.meanU)),
+    maxU: median(runs.map((r) => r.maxU)),
+    p95Unsat: median(runs.map((r) => r.p95Unsat)),
+    p2Negative: runs.filter((r) => r.p2Rho < 0).length,
+    p3Negative: runs.filter((r) => r.p3Rho < 0).length,
+  };
+}
+
+function fig7(runs: RunStats[]): Fig7 {
+  const band = (pick: (s: RunStats) => number[]) =>
+    Array.from({ length: 17 }, (_, l) => {
+      const v = runs.map((s) => pick(s)[l]);
+      return { median: median(v), p5: percentile(v, 5), p95: percentile(v, 95) };
+    });
+  return {
+    hp: { unweighted: band((s) => s.reported.fig7.hp.unweighted), weighted: band((s) => s.reported.fig7.hp.weighted) },
+    diff: { unweighted: band((s) => s.reported.fig7.diff.unweighted), weighted: band((s) => s.reported.fig7.diff.weighted) },
+  };
+}
+
+function reported(main: RunStats[], reference: RunStats[] | undefined): NonNullable<Results["reported"]> {
+  const dP = main.flatMap((s) => s.dP);
+  const cut = (pick: (s: RunStats) => number) => median(main.map(pick));
+  return {
+    dP: { p1: percentile(dP, 1), p99: percentile(dP, 99) },
+    fig7: { main: fig7(main), ...(reference && { reference: fig7(reference) }) },
+    cutMedians: { cutRate: cut((s) => s.reported.cutRate), cut5Rate: cut((s) => s.reported.cut5Rate), cut10Rate: cut((s) => s.reported.cut10Rate) },
+  };
+}
+
 /** The comparison's results over a directory of reduced runs; a family missing from the directory leaves its section out. */
 export async function report(dir: string): Promise<Results> {
   const results: Results = {};
@@ -542,6 +586,20 @@ export async function report(dir: string): Promise<Results> {
   if (p7Result) results.p7 = p7Result;
   const p8Runs = readFamily<Record<string, { meanU: number; meanUnsat: number }>>(dir, "p8");
   if (p8Runs) results.p8 = p8(p8Runs);
+  if (main) results.reported = reported(main, reference);
+  const sens = readdirSync(dir).filter((f) => f.startsWith("sens-S")).sort();
+  if (main && sens.length) {
+    const first = sensitivityPoint(main.slice(0, 20).map((s) => ({ ...s.first1000 })));
+    results.sensitivity = {};
+    for (const name of sens) {
+      const runs = readFamily<RunStats>(dir, name)!;
+      const point = sensitivityPoint(runs.map((s) => ({ ...s.p1, p2Rho: s.p2Rho, p3Rho: s.p3Rho })));
+      const k10 = name === "sens-S9" ? p8Runs?.map((r) => r["k=10"]) : undefined;
+      results.sensitivity[name] = { ...point, main: first, ...(k10 && { p8k10: { medianU: median(k10.map((r) => r.meanU)), medianUnsat: median(k10.map((r) => r.meanUnsat)) } }) };
+    }
+  }
+  const circPath = join(dir, "circ.json");
+  if (existsSync(circPath)) results.circulation = JSON.parse(readFileSync(circPath, "utf8"));
   if (main && ic2Runs) results.ic2 = ic2(ic2Runs, main);
   return results;
 }
