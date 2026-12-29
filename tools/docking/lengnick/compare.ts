@@ -2,8 +2,10 @@
 // amendment 2026-12-29 second). The runner's output is one JSON object whose "rows"
 // array is too big to hold, so readRows streams it and yields one parsed row at a time.
 
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { MonthRecord } from "./reference.ts";
-import { G1Accumulator, crossCorrelogram, cycleLength, g1, hpCycle, percentile, spearman } from "./stats.ts";
+import { G1Accumulator, crossCorrelogram, cycleLength, g1, hodgesLehmann, hpCycle, mannWhitney, percentile, spearman, varghaDelaney } from "./stats.ts";
 
 // shortcut: each row must be an object or array, not a bare scalar; upgrade if the runner ever emits those.
 export async function* readRows(stream: AsyncIterable<Buffer | string>): AsyncIterable<unknown> {
@@ -343,4 +345,83 @@ export async function reduceCirc(
     }
   }
   return { shareByDay: byDay.map((d) => d.sum / d.n), last63, day20BelowDay1: below / measuredMonths, conserved };
+}
+
+type Spread = { median: number; p10: number; p90: number };
+type Medians = { engineMedian: number; referenceMedian: number };
+
+export interface Results {
+  docking?: {
+    statistics: Record<string, Medians & { mannWhitney: ReturnType<typeof mannWhitney>; A: ReturnType<typeof varghaDelaney>; hodgesLehmann: ReturnType<typeof hodgesLehmann>; consistent: boolean }>;
+    docks: boolean;
+    reportedOnly: Record<string, Medians | { referenceMedian: number } | { engine: Spread; reference: Spread }>;
+  };
+}
+
+/** The reduced runs of one family directory (files sorted by run index), or undefined if the directory is absent. */
+function readFamily<T>(dir: string, family: string): T[] | undefined {
+  const path = join(dir, family);
+  if (!existsSync(path)) return undefined;
+  const index = (f: string) => Number.parseInt(f, 10);
+  return readdirSync(path)
+    .filter((f) => f.endsWith(".json"))
+    .sort((a, b) => index(a) - index(b))
+    .map((f) => JSON.parse(readFileSync(join(path, f), "utf8")) as T);
+}
+
+const median = (x: readonly number[]) => percentile(x, 50);
+
+const DOCKING_STATISTICS: [string, (s: RunStats) => number][] = [
+  ["p1.meanU", (s) => s.p1.meanU],
+  ["p1.maxU", (s) => s.p1.maxU],
+  ["p1.p95Unsat", (s) => s.p1.p95Unsat],
+  ["p2Rho", (s) => s.p2Rho],
+  ["p3Rho", (s) => s.p3Rho],
+  ["p4G1", (s) => s.p4G1],
+  ["p5.medianShare", (s) => s.p5.medianShare],
+];
+
+const REPORTED_ONLY: [string, (s: RunStats) => number][] = [
+  ["p5.g1Share", (s) => s.p5.g1Share],
+  ["meanV", (s) => s.reported.meanV],
+  ["idleShare", (s) => s.reported.idleShare],
+  ["cutRate", (s) => s.reported.cutRate],
+  ["meanPrice", (s) => s.reported.meanPrice],
+  ["meanPriceWeighted", (s) => s.reported.meanPriceWeighted],
+];
+
+function docking(engine: RunStats[], reference: RunStats[]): NonNullable<Results["docking"]> {
+  const statistics: NonNullable<Results["docking"]>["statistics"] = {};
+  for (const [name, pick] of DOCKING_STATISTICS) {
+    const x = engine.map(pick);
+    const y = reference.map(pick);
+    const test = mannWhitney(x, y, 0.01);
+    const A = varghaDelaney(x, y);
+    statistics[name] = {
+      engineMedian: median(x),
+      referenceMedian: median(y),
+      mannWhitney: test,
+      A,
+      hodgesLehmann: hodgesLehmann(x, y),
+      consistent: !test.reject && A.lower >= 0.29 && A.upper <= 0.71,
+    };
+  }
+  const spread = (runs: RunStats[]): Spread => {
+    const c = runs.map((s) => s.reported.cycleLength);
+    return { median: median(c), p10: percentile(c, 10), p90: percentile(c, 90) };
+  };
+  const reportedOnly: NonNullable<Results["docking"]>["reportedOnly"] = {};
+  for (const [name, pick] of REPORTED_ONLY) reportedOnly[name] = { engineMedian: median(engine.map(pick)), referenceMedian: median(reference.map(pick)) };
+  reportedOnly.fallbacks = { referenceMedian: median(reference.map((s) => s.reported.fallbacks ?? 0)) };
+  reportedOnly.cycleLength = { engine: spread(engine), reference: spread(reference) };
+  return { statistics, docks: Object.values(statistics).every((s) => s.consistent), reportedOnly };
+}
+
+/** The comparison's results over a directory of reduced runs; a family missing from the directory leaves its section out. */
+export async function report(dir: string): Promise<Results> {
+  const results: Results = {};
+  const main = readFamily<RunStats>(dir, "main");
+  const reference = readFamily<RunStats>(dir, "reference");
+  if (main && reference) results.docking = docking(main, reference);
+  return results;
 }
