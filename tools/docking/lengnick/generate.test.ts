@@ -111,3 +111,18 @@ describe("one file per seed", () => {
     expect(f.sweeps.map((s: any) => s.values.length)).toEqual([6, 5, 5]);
   });
 });
+
+// Ticket 100, G2: only main and ic2 record firm_size (P4 reads it); every other label leaves it out.
+describe("firm_size", () => {
+  const all = experiments() as Record<string, any>;
+  const has = (file: any) => file.metrics.some((m: any) => m.name === "firm_size");
+
+  it("is recorded by main and ic2 only", () => {
+    expect(has(all["main/0"])).toBe(true);
+    expect(has(all["ic2/0"])).toBe(true);
+    for (const key of ["p8/0", "p7h", "p6/0", "p6/49", ...Array.from({ length: 10 }, (_, i) => `sens-S${i + 1}/0`)]) {
+      expect(has(all[key]), key).toBe(false);
+    }
+    expect(has(p7c(21 * 1_061))).toBe(false);
+  });
+});

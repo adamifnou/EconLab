@@ -683,59 +683,60 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         let int = |n: i64| json!({"Integer": n});
         let yes = || json!({"Boolean": true});
         // (module, parameter, value; None: any value) the label's variation must set.
-        let pins: Vec<(&str, &str, Option<Json>)> = match (if label == "p6/0" { label } else { base }) {
-            // P6 (ticket 84): the drop scales every balance by x_i at tick 21,001, the first day
-            // of month 1,001 (21,001 mod 21 = 1).
-            "p6/0" => vec![
-                ("issued_money", "scale_ppm", None),
-                ("issued_money", "once", Some(int(21_001))),
-            ],
-            // S1 (A2, ticket 85): d_old counts units sold, not requested.
-            "sens-S1" => vec![
-                ("planned_shopping", "sold", Some(json!({"String": "sold"}))),
-                (
-                    "adaptive_expectations",
-                    "observed",
-                    Some(json!({"String": "sold"})),
-                ),
-            ],
-            // S4 (A8, amendment 2026-12-28): the base is `period`; S4 restores the original `lasting` cut.
-            "sens-S4" => vec![("employment", "cut", Some(json!({"String": "lasting"})))],
-            // S5 (N1, line 186): at most one open vacancy per firm.
-            "sens-S5" => vec![("inventory_pricing", "one_vacancy", Some(yes()))],
-            // S6 (N2): the wage-cut counter resets after each cut.
-            "sens-S6" => vec![("vacancy_wage", "reset", Some(yes()))],
-            // S7 (N4, protocol 4 and 7.9): the 7 shop visits and the beta = 5 job visits are both
-            // with replacement.
-            "sens-S7" => vec![
-                ("planned_shopping", "replacement", Some(yes())),
-                ("job_search", "replacement", Some(yes())),
-            ],
-            // S8 (N5 and N13, protocol 4 and 7.9): the size-proportional draw weighs each firm by
-            // employees + 1. The price and quantity searches share that draw, so one offset of 1
-            // on `search_weight` covers both.
-            "sens-S8" => vec![("planned_shopping", "search_weight_offset", Some(int(1)))],
-            // S9 (N10): k = 10 with n = 10 (n is `visits`).
-            "sens-S9" => vec![
-                ("planned_shopping", "known", Some(int(10))),
-                ("planned_shopping", "visits", Some(int(10))),
-            ],
-            // S10 (N13): uniform replacement firm in quantity search.
-            "sens-S10" => vec![("planned_shopping", "uniform_replacement", Some(yes()))],
-            // 7.8 grid, the shared baseline (kappa 10%, theta 0.75, k 7) being the base scenario:
-            // P8a kappa in {0, 5, 15, 20, 30, 50}% as `cut_pct`; P8b theta in {0.10, 0.20, 0.30,
-            // 0.50, 1.00} as `adopt_ppm` (0.75 is Table 1's value in ic1); P8c k in {3, 4, 5, 6, 10}.
-            "p8" => [0, 5, 15, 20, 30, 50]
-                .map(|k| ("reservation_wage", "cut_pct", Some(int(k))))
-                .into_iter()
-                .chain(
-                    [100_000, 200_000, 300_000, 500_000, 1_000_000]
-                        .map(|t| ("inventory_pricing", "adopt_ppm", Some(int(t)))),
-                )
-                .chain([3, 4, 5, 6, 10].map(|k| ("planned_shopping", "known", Some(int(k)))))
-                .collect(),
-            _ => vec![],
-        };
+        let pins: Vec<(&str, &str, Option<Json>)> =
+            match (if label == "p6/0" { label } else { base }) {
+                // P6 (ticket 84): the drop scales every balance by x_i at tick 21,001, the first day
+                // of month 1,001 (21,001 mod 21 = 1).
+                "p6/0" => vec![
+                    ("issued_money", "scale_ppm", None),
+                    ("issued_money", "once", Some(int(21_001))),
+                ],
+                // S1 (A2, ticket 85): d_old counts units sold, not requested.
+                "sens-S1" => vec![
+                    ("planned_shopping", "sold", Some(json!({"String": "sold"}))),
+                    (
+                        "adaptive_expectations",
+                        "observed",
+                        Some(json!({"String": "sold"})),
+                    ),
+                ],
+                // S4 (A8, amendment 2026-12-28): the base is `period`; S4 restores the original `lasting` cut.
+                "sens-S4" => vec![("employment", "cut", Some(json!({"String": "lasting"})))],
+                // S5 (N1, line 186): at most one open vacancy per firm.
+                "sens-S5" => vec![("inventory_pricing", "one_vacancy", Some(yes()))],
+                // S6 (N2): the wage-cut counter resets after each cut.
+                "sens-S6" => vec![("vacancy_wage", "reset", Some(yes()))],
+                // S7 (N4, protocol 4 and 7.9): the 7 shop visits and the beta = 5 job visits are both
+                // with replacement.
+                "sens-S7" => vec![
+                    ("planned_shopping", "replacement", Some(yes())),
+                    ("job_search", "replacement", Some(yes())),
+                ],
+                // S8 (N5 and N13, protocol 4 and 7.9): the size-proportional draw weighs each firm by
+                // employees + 1. The price and quantity searches share that draw, so one offset of 1
+                // on `search_weight` covers both.
+                "sens-S8" => vec![("planned_shopping", "search_weight_offset", Some(int(1)))],
+                // S9 (N10): k = 10 with n = 10 (n is `visits`).
+                "sens-S9" => vec![
+                    ("planned_shopping", "known", Some(int(10))),
+                    ("planned_shopping", "visits", Some(int(10))),
+                ],
+                // S10 (N13): uniform replacement firm in quantity search.
+                "sens-S10" => vec![("planned_shopping", "uniform_replacement", Some(yes()))],
+                // 7.8 grid, the shared baseline (kappa 10%, theta 0.75, k 7) being the base scenario:
+                // P8a kappa in {0, 5, 15, 20, 30, 50}% as `cut_pct`; P8b theta in {0.10, 0.20, 0.30,
+                // 0.50, 1.00} as `adopt_ppm` (0.75 is Table 1's value in ic1); P8c k in {3, 4, 5, 6, 10}.
+                "p8" => [0, 5, 15, 20, 30, 50]
+                    .map(|k| ("reservation_wage", "cut_pct", Some(int(k))))
+                    .into_iter()
+                    .chain(
+                        [100_000, 200_000, 300_000, 500_000, 1_000_000]
+                            .map(|t| ("inventory_pricing", "adopt_ppm", Some(int(t)))),
+                    )
+                    .chain([3, 4, 5, 6, 10].map(|k| ("planned_shopping", "known", Some(int(k)))))
+                    .collect(),
+                _ => vec![],
+            };
         for (module, parameter, value) in pins {
             assert!(
                 declared.iter().any(|(m, p, v)| m == module
@@ -757,9 +758,12 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         } else {
             &[]
         };
+        // G2 (ticket 100): only main and ic2 record `firm_size`.
+        let has_size = base == "main" || base == "ic2";
         let series: Vec<&str> = SERIES
             .iter()
             .copied()
+            .filter(|n| has_size || *n != "firm_size")
             .chain(["firms"])
             .chain([
                 "money_households",
@@ -781,6 +785,11 @@ fn every_protocol_6_2_label_has_a_seeded_experiment_file_that_runs_and_records_t
         for name in &series {
             assert!(names.contains(name), "{label}: no metric `{name}`");
         }
+        assert_eq!(
+            names.contains(&"firm_size"),
+            has_size,
+            "{label}: firm_size recorded or not"
+        );
         // Ticket 88: money by type, idle firms, wage cuts and their size, and the wage distribution.
         let metric_named = |name: &str| {
             file["metrics"]
