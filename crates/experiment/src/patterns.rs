@@ -207,11 +207,28 @@ pub fn seed_measures(rows: &[Value], seed: u64, r: &PatternRoles) -> Result<Seed
 
 /// `seed_measures` for rows already known to belong to one seed.
 fn measures(rows: &[&Value], r: &PatternRoles) -> Result<SeedMeasures, String> {
-    let mut mine: Vec<&Value> = rows
+    let roles = [
+        &r.prices,
+        &r.output,
+        &r.employment,
+        &r.wealth,
+        &r.income,
+        &r.sizes,
+    ];
+    // Rows of metrics with no role are not examined.
+    let role_rows = rows
         .iter()
         .copied()
-        .filter(|row| tick(row) > r.after_tick)
-        .collect();
+        .filter(|row| roles.iter().any(|name| row["metric"] == name.as_str()));
+    let mut mine: Vec<&Value> = vec![];
+    for row in role_rows {
+        let t = row["tick"]
+            .as_u64()
+            .ok_or_else(|| format!("{} row has no numeric tick: {row}", row["metric"]))?;
+        if t > r.after_tick {
+            mine.push(row);
+        }
+    }
     mine.sort_by_key(|row| tick(row));
     let of = |name: &str| -> Vec<&Value> {
         mine.iter()
@@ -238,6 +255,35 @@ fn measures(rows: &[&Value], r: &PatternRoles) -> Result<SeedMeasures, String> {
             "no rows after tick {} for metrics {missing:?}",
             r.after_tick
         ));
+    }
+
+    for (rows, name) in [(&output, &r.output), (&employment, &r.employment)] {
+        if rows.iter().any(|row| row["value"].as_f64().is_none()) {
+            return Err(format!("{name} has a row whose value is not a number"));
+        }
+    }
+    if prices
+        .iter()
+        .any(|row| ints(&row["ids"]).len() != ints(&row["value"]).len())
+    {
+        return Err(format!(
+            "{} has a row whose ids and values differ in length",
+            r.prices
+        ));
+    }
+    // The gap needs wealth and income of the same year.
+    for (rows, other, name, other_name) in [
+        (&wealth, &income, &r.wealth, &r.income),
+        (&income, &wealth, &r.income, &r.wealth),
+    ] {
+        if rows
+            .iter()
+            .any(|a| other.iter().all(|b| tick(b) != tick(a)))
+        {
+            return Err(format!(
+                "{name} has a row at a tick with no {other_name} row"
+            ));
+        }
     }
 
     let mut paths: BTreeMap<i64, Vec<i64>> = BTreeMap::new();

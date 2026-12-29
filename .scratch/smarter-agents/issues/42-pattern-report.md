@@ -39,3 +39,4 @@ Plan (Master, 2026-12-29): pure measures in `patterns.rs`, then a per-seed repor
 - [x] `seed_measures`: one seed's measures from runner rows after burn-in, price paths keyed by id.
 - [x] `pattern_report`: Summary per measure across seeds and the five pre-registered verdicts.
 - [x] CLI `patterns <roles.json> <output.json>` prints the report.
+- [x] Review: band edges, verdict thresholds and report wiring pinned by tests; malformed role rows refused.
