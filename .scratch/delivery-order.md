@@ -8,17 +8,18 @@ Revised 2026-12-29 (sixth): 84 and 98 resolved and removed; 81 split on the econ
 |---|---|---|---|
 | 1 | 99 Lengnick pre-registration amendment | | Light, a document. Split from 81 (user, 2026-12-29). |
 | 2 | 100 Lengnick comparison tooling, one file per seed | | After 99. Critical. Test runs only, all under two hours. |
-| 3 | 93 Lengnick exploratory runs | | After 81 (101's row); triage may go here. Exploratory, not pre-registered; reported apart from the main result. Needs triage. |
-| 4 | 42 Pattern report | | Not on the docking path. |
-| 5 | 94 Wright protocol | W | Light, a document. Can also go in any gap. |
-| 6 | 95 Wright mechanisms | W | After 94. Critical. |
-| 7 | 96 Wright runs | W | After 95. |
-| 8 | 97 Wright results | W | After 96. One heavy run, alone. |
-| 9 | 52 Runner outflows and inputs | C | |
-| 10 | 51 Runner overrides | C | After 42, as its own note says. |
-| 11 | 50 Newcomer defaults | | Branch `feature/50-varied-village-newcomer-defaults` holds its RED test (3f2187d). Start from it, don't delete it. |
-| 12 | 46 Capital on closure | D | 47 resolved. |
-| 13 | 101 Lengnick full runs (about 3.5 days), then 81 report | | Scheduled by the user (2026-12-29) for when the EconLab build is finished. Then 93, and 96–97 if over two hours. |
+| 3 | 102 Lengnick butterfly run | | After 99. Needs triage. Its mechanism now; any run of two hours or more goes with 101. Raised by the user (2026-12-29). |
+| 4 | 93 Lengnick exploratory runs | | After 81 (101's row); triage may go here. Exploratory, not pre-registered; reported apart from the main result. Needs triage. |
+| 5 | 42 Pattern report | | Not on the docking path. |
+| 6 | 94 Wright protocol | W | Light, a document. Can also go in any gap. |
+| 7 | 95 Wright mechanisms | W | After 94. Critical. |
+| 8 | 96 Wright runs | W | After 95. |
+| 9 | 97 Wright results | W | After 96. One heavy run, alone. |
+| 10 | 52 Runner outflows and inputs | C | |
+| 11 | 51 Runner overrides | C | After 42, as its own note says. |
+| 12 | 50 Newcomer defaults | | Branch `feature/50-varied-village-newcomer-defaults` holds its RED test (3f2187d). Start from it, don't delete it. |
+| 13 | 46 Capital on closure | D | 47 resolved. |
+| 14 | 101 Lengnick full runs (about 3.5 days), then 81 report | | Scheduled by the user (2026-12-29) for when the EconLab build is finished. Then 93, and 96–97 if over two hours. |
 
 Stream C (runner) and stream W (Wright 2005 docking, `.scratch/wright-2005/`) are independent of the Lengnick path. Stream D is lowest priority. Other docking candidates are ranked in `docs/docking/candidates.md`.
 
