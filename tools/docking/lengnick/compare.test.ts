@@ -1,10 +1,12 @@
-import { createReadStream, readFileSync } from "node:fs";
+import { createReadStream, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readable } from "node:stream";
 import { gunzipSync, createGunzip } from "node:zlib";
 import { describe, expect, test } from "vitest";
-import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6, reduceP7h, reduceP7c, reduceP8, reduceCirc } from "./compare.ts";
+import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6, reduceP7h, reduceP7c, reduceP8, reduceCirc, report, type RunStats } from "./compare.ts";
 import { hashRows, parseFingerprints } from "./fingerprint.ts";
-import { crossCorrelogram, cycleLength, g1, hpCycle, percentile, spearman } from "./stats.ts";
+import { crossCorrelogram, cycleLength, g1, hodgesLehmann, hpCycle, mannWhitney, percentile, spearman, varghaDelaney } from "./stats.ts";
 import { simulate } from "./reference.ts";
 
 const FIXTURE = new URL("./fixtures/main-0-120.json.gz", import.meta.url);
@@ -344,5 +346,76 @@ describe("reduceCirc", () => {
 
   test("one burn-in row off the total makes conserved false", async () => {
     expect((await reduceCirc(rows(1), opts)).conserved).toBe(false); // tick 2 is in the burn-in month
+  });
+});
+
+describe("report: docking", () => {
+  const N = 40; // the A interval must fit in [0.29, 0.71]: perfectly interleaved samples of 30 give a lower end of 0.288
+  /** A plausible RunStats whose seven docking statistics are lines in k; engine and reference interleave (k = 2i, 2i + 1). */
+  function runStats(k: number, reference: boolean, shiftMeanU: number): RunStats {
+    const curve = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0, -0.1];
+    return {
+      months: 6000,
+      p1: { meanU: 10 + 0.1 * k + shiftMeanU, maxU: 40 + k, p95Unsat: 0.0005 + 1e-5 * k },
+      p2Rho: -0.3 + 0.001 * k,
+      p3Rho: -0.5 + 0.001 * k,
+      p4G1: 2 + 0.01 * k,
+      p5: { medianShare: 0.09 + 0.0005 * k, g1Share: 1 + 0.01 * k },
+      reported: {
+        meanV: 30 + k, idleShare: 0.01, cutRate: 0.5, cut5Rate: 0.4, cut10Rate: 0.3, meanPrice: 1 + k, meanPriceWeighted: 1 + k,
+        minEmployment: 900, cycleLength: 50 + k,
+        fig7: { hp: { unweighted: curve, weighted: curve }, diff: { unweighted: curve, weighted: curve } },
+        fallbacks: reference ? k : null,
+      },
+      dP: [0.001, -0.001],
+      first1000: { meanU: 10, maxU: 40, p95Unsat: 0.0005, p2Rho: -0.3, p3Rho: -0.5 },
+    };
+  }
+  function directory(opts: { reference: boolean; shift?: number }): string {
+    const dir = mkdtempSync(join(tmpdir(), "lengnick-report-"));
+    mkdirSync(join(dir, "main"));
+    for (let i = 0; i < N; i++) writeFileSync(join(dir, "main", `${i}.json`), JSON.stringify(runStats(2 * i, false, 0)));
+    if (opts.reference) {
+      mkdirSync(join(dir, "reference"));
+      for (let i = 0; i < N; i++) writeFileSync(join(dir, "reference", `${i + 1}.json`), JSON.stringify(runStats(2 * i + 1, true, opts.shift ?? 0)));
+    }
+    return dir;
+  }
+  const STATS: [string, (s: RunStats) => number][] = [
+    ["p1.meanU", (s) => s.p1.meanU], ["p1.maxU", (s) => s.p1.maxU], ["p1.p95Unsat", (s) => s.p1.p95Unsat],
+    ["p2Rho", (s) => s.p2Rho], ["p3Rho", (s) => s.p3Rho], ["p4G1", (s) => s.p4G1], ["p5.medianShare", (s) => s.p5.medianShare],
+  ];
+  const median = (x: number[]) => percentile(x, 50);
+
+  test("per statistic: both medians and the three tests against stats.ts, with the verdicts; all seven agreeing docks", async () => {
+    const r = await report(directory({ reference: true }));
+    for (const [name, pick] of STATS) {
+      const x = Array.from({ length: N }, (_, i) => pick(runStats(2 * i, false, 0)));
+      const y = Array.from({ length: N }, (_, i) => pick(runStats(2 * i + 1, true, 0)));
+      const got = r.docking.statistics[name];
+      expect(got.engineMedian).toBeCloseTo(median(x), 12);
+      expect(got.referenceMedian).toBeCloseTo(median(y), 12);
+      expect(got.mannWhitney).toEqual(mannWhitney(x, y, 0.01));
+      expect(got.A).toEqual(varghaDelaney(x, y));
+      expect(got.hodgesLehmann).toEqual(hodgesLehmann(x, y));
+      const A = varghaDelaney(x, y);
+      expect(got.consistent).toBe(!mannWhitney(x, y, 0.01).reject && A.lower >= 0.29 && A.upper <= 0.71);
+      expect(got.consistent).toBe(true); // interleaved samples: A = 0.5, nothing rejects
+    }
+    expect(r.docking.docks).toBe(true);
+    expect(r.docking.reportedOnly.fallbacks).toBeDefined();
+  });
+
+  test("one clearly shifted statistic is not consistent and the docking fails", async () => {
+    const r = await report(directory({ reference: true, shift: 100 })); // reference meanU 100 above the engine's
+    expect(r.docking.statistics["p1.meanU"].consistent).toBe(false);
+    expect(r.docking.statistics["p1.meanU"].mannWhitney.reject).toBe(true);
+    expect(r.docking.statistics["p1.maxU"].consistent).toBe(true);
+    expect(r.docking.docks).toBe(false);
+  });
+
+  test("without a reference directory there is no docking", async () => {
+    const r = await report(directory({ reference: false }));
+    expect("docking" in r).toBe(false);
   });
 });
