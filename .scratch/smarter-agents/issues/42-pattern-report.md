@@ -35,3 +35,4 @@ Plan (Master, 2026-12-29): pure measures in `patterns.rs`, then a per-seed repor
 - [x] `band_log_ratios`: periodogram power in the cycle band against the low and high bands.
 - [x] `baxter_king`: band-pass filter with zero-sum symmetric weights.
 - [x] `lag1_autocorrelation` and `population_sd` of a series.
+- [x] `share_below_mean` and `top_share` of firm sizes.

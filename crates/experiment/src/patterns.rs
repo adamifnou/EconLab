@@ -99,3 +99,26 @@ pub fn baxter_king(series: &[f64], short: f64, long: f64, k: usize) -> Vec<f64> 
         })
         .collect()
 }
+
+/// Share of values strictly below the mean; `None` when empty.
+pub fn share_below_mean(xs: &[i64]) -> Option<f64> {
+    let n = xs.len() as i128;
+    let sum: i128 = xs.iter().map(|&v| i128::from(v)).sum();
+    // v < sum / n, compared as v * n < sum so no float error enters.
+    let below = xs.iter().filter(|&&v| i128::from(v) * n < sum).count();
+    (n > 0).then(|| below as f64 / n as f64)
+}
+
+/// Share of the total held by the largest `ceil(n * fraction)` values (at least one);
+/// `None` when empty or the total is zero.
+pub fn top_share(xs: &[i64], fraction: f64) -> Option<f64> {
+    let total: i128 = xs.iter().map(|&v| i128::from(v)).sum();
+    if total == 0 {
+        return None;
+    }
+    let count = ((xs.len() as f64 * fraction).ceil() as usize).clamp(1, xs.len());
+    let mut sorted = xs.to_vec();
+    sorted.sort_unstable_by(|a, b| b.cmp(a));
+    let top: i128 = sorted[..count].iter().map(|&v| i128::from(v)).sum();
+    Some(top as f64 / total as f64)
+}
