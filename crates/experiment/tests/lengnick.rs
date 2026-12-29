@@ -1471,3 +1471,40 @@ fn ic1_helicopter_drop_gives_each_holder_its_balance_times_scale_rounded_down() 
         "issued rises by the sum of the gains"
     );
 }
+
+#[test]
+fn p6_files_drop_x_i_from_the_generator_key_on_the_first_day_of_month_1001() {
+    use serde_json::Value as Json;
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/docking/lengnick-2013"
+    );
+    let catalogue = catalogue();
+    for i in [0_u64, 49] {
+        let folder = format!("{dir}/experiments/p6");
+        let text = std::fs::read_to_string(format!("{folder}/{i}.json"))
+            .unwrap_or_else(|e| panic!("p6/{i}.json: {e}"));
+        let file: Json = serde_json::from_str(&text).expect("JSON");
+        let helicopter = std::fs::read_to_string(format!("{dir}/ic1-helicopter.json")).unwrap();
+        Experiment::from_text(&text, &helicopter, &catalogue).expect("p6 file is valid");
+        let x = econlab_kernel::hash_text(&format!("lengnick-2013/p6/{i}/helicopter")) % 1_000_001;
+        let drop = &file["scenarios"][1];
+        assert_eq!(drop["name"], "drop");
+        let value = |parameter: &str| {
+            drop["overrides"]
+                .as_array()
+                .expect("overrides")
+                .iter()
+                .find(|o| o["module"] == "issued_money" && o["parameter"] == parameter)
+                .unwrap_or_else(|| panic!("no override of {parameter}"))["value"]["Integer"]
+                .as_u64()
+                .expect("whole number")
+        };
+        assert_eq!(value("scale_ppm"), x, "x_{i}");
+        assert_eq!(value("once"), 21_001);
+        assert_eq!(
+            file["seeds"][0].as_u64(),
+            Some(econlab_kernel::hash_text(&format!("lengnick-2013/p6/{i}")))
+        );
+    }
+}
