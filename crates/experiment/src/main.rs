@@ -28,8 +28,8 @@ fn main() -> ExitCode {
 
 enum Mode<'a> {
     Run,
-    Checkpoint(u64, &'a String, Vec<u64>),
-    Branch(&'a String, &'a String, u64),
+    Checkpoint(u64, &'a str, Vec<u64>),
+    Branch(&'a str, &'a str, u64),
 }
 
 fn output(args: &[String]) -> Result<String, String> {
@@ -42,11 +42,14 @@ fn output(args: &[String]) -> Result<String, String> {
             (file, Mode::Branch(checkpoint, label, count))
         }
         [cmd, file, seed, dir, ticks @ ..] if cmd == "checkpoint" && !ticks.is_empty() => {
-            let number = |text: &String| {
+            let number = |text: &str| {
                 text.parse::<u64>()
                     .map_err(|_| format!("`{text}` is not a whole number\n{USAGE}"))
             };
-            let ticks = ticks.iter().map(number).collect::<Result<Vec<_>, _>>()?;
+            let ticks = ticks
+                .iter()
+                .map(|t| number(t))
+                .collect::<Result<Vec<_>, _>>()?;
             (file, Mode::Checkpoint(number(seed)?, dir, ticks))
         }
         _ => return Err(USAGE.to_string()),
