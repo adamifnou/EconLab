@@ -6,7 +6,7 @@ import { gunzipSync, createGunzip } from "node:zlib";
 import { describe, expect, test } from "vitest";
 import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6, reduceP7h, reduceP7c, reduceP8, reduceCirc, report, type RunStats } from "./compare.ts";
 import { hashRows, parseFingerprints } from "./fingerprint.ts";
-import { crossCorrelogram, cycleLength, g1, hodgesLehmann, hpCycle, mannWhitney, percentile, spearman, varghaDelaney } from "./stats.ts";
+import { crossCorrelogram, cycleLength, g1, clopperPearson, hodgesLehmann, hpCycle, mannWhitney, percentile, spearman, varghaDelaney } from "./stats.ts";
 import { simulate } from "./reference.ts";
 
 const FIXTURE = new URL("./fixtures/main-0-120.json.gz", import.meta.url);
@@ -417,5 +417,86 @@ describe("report: docking", () => {
   test("without a reference directory there is no docking", async () => {
     const r = await report(directory({ reference: false }));
     expect("docking" in r).toBe(false);
+  });
+});
+
+describe("report: the paper's P1-P5 and IC-2", () => {
+  const v = (i: number) => (i * 37) % 100; // a permutation of 0..99, so file order is not sorted order
+  const curve = Array(17).fill(0.5);
+  /** Run i of main: P1 values rise with v(i); P2 < 0 in 95 runs, P3 in 94, P4 g1 > 0 in 96, P5 g1 > 0 in 99. */
+  function main(i: number, meanUShift = 0): RunStats {
+    return {
+      months: 6000,
+      p1: { meanU: 5 + 0.1 * v(i) + meanUShift, maxU: 40 + 0.5 * v(i), p95Unsat: 0.0005 + 1e-5 * v(i) },
+      p2Rho: i < 95 ? -0.1 : 0.1,
+      p3Rho: i < 94 ? -0.1 : 0.1,
+      p4G1: i < 96 ? 1 + 0.02 * i : -0.5,
+      p5: { medianShare: 0.05 + 0.001 * v(i), g1Share: i < 99 ? 1 : -1 },
+      reported: {
+        meanV: 30, idleShare: 0.01, cutRate: 0.5, cut5Rate: 0.4, cut10Rate: 0.3, meanPrice: 1, meanPriceWeighted: 1,
+        minEmployment: 900, cycleLength: 50, fig7: { hp: { unweighted: curve, weighted: curve }, diff: { unweighted: curve, weighted: curve } }, fallbacks: null,
+      },
+      dP: [0.001],
+      first1000: { meanU: 10, maxU: 40, p95Unsat: 0.0005, p2Rho: -0.1, p3Rho: -0.1 },
+    };
+  }
+  function directory(runs: number, ic2Shift?: number): string {
+    const dir = mkdtempSync(join(tmpdir(), "lengnick-paper-"));
+    mkdirSync(join(dir, "main"));
+    for (let i = 0; i < runs; i++) writeFileSync(join(dir, "main", `${i}.json`), JSON.stringify(main(i)));
+    if (ic2Shift !== undefined) {
+      mkdirSync(join(dir, "ic2"));
+      for (let i = 0; i < 20; i++) writeFileSync(join(dir, "ic2", `${i}.json`), JSON.stringify(main(i, ic2Shift)));
+    }
+    return dir;
+  }
+
+  test("P1 bands by the 42nd and 59th values, P2-P5 sign counts with their exact intervals", async () => {
+    const { paper } = await report(directory(100));
+    // Sorted values are the v = 0..99 line, so the 42nd is v = 41 and the 59th is v = 58.
+    expect(paper.p1.meanU.low).toBeCloseTo(5 + 0.1 * 41, 12); // 9.1
+    expect(paper.p1.meanU.high).toBeCloseTo(5 + 0.1 * 58, 12); // 10.8, inside [4, 16]
+    expect(paper.p1.meanU.pass).toBe(true);
+    expect(paper.p1.maxU.low).toBeCloseTo(60.5, 12);
+    expect(paper.p1.maxU.high).toBeCloseTo(69, 12); // inside [30, 90]
+    expect(paper.p1.maxU.pass).toBe(true);
+    expect(paper.p1.p95Unsat.low).toBeCloseTo(0.0005 + 1e-5 * 41, 12);
+    expect(paper.p1.p95Unsat.high).toBeCloseTo(0.0005 + 1e-5 * 58, 12); // 0.00108 > 0.001
+    expect(paper.p1.p95Unsat.pass).toBe(false);
+    expect(paper.p1.pass).toBe(false);
+
+    const check = (got: { count: number; n: number; interval: { lower: number; upper: number }; pass: boolean }, count: number, pass: boolean) => {
+      expect(got.count).toBe(count);
+      expect(got.n).toBe(100);
+      expect(got.interval).toEqual(clopperPearson(count, 100));
+      expect(got.pass).toBe(pass);
+    };
+    check(paper.p2, 95, true); // exactly 95 of 100 is a pass
+    check(paper.p3, 94, false);
+    check(paper.p4, 96, true);
+    check(paper.p5, 99, true);
+    // p4G1: 4 values of -0.5, then 1 + 0.02 i for i = 0..95; the 50th is i = 45 -> 1.9.
+    expect(paper.p4.median).toBeCloseTo(1.9, 12);
+    // medianShare = 0.05 + 0.001 v; the 50th sorted is v = 49 -> 0.099.
+    expect(paper.p5.median).toBeCloseTo(0.099, 12);
+  });
+
+  test("with 99 main runs the P1 verdict is null", async () => {
+    expect((await report(directory(99))).paper.p1).toBeNull();
+  });
+
+  test("IC-2 against main/0..19: no run rejects passes, a shifted P1 mean rejects", async () => {
+    const same = (await report(directory(100, 0))).ic2;
+    const x = Array.from({ length: 20 }, (_, i) => main(i).p1.meanU);
+    expect(same.meanU).toEqual(mannWhitney(x, x, 0.01));
+    expect(same.meanU.reject).toBe(false);
+    expect(same.maxU.reject).toBe(false);
+    expect(same.p95Unsat.reject).toBe(false);
+    expect(same.pass).toBe(true);
+
+    const shifted = (await report(directory(100, 50))).ic2;
+    expect(shifted.meanU.reject).toBe(true);
+    expect(shifted.maxU.reject).toBe(false);
+    expect(shifted.pass).toBe(false);
   });
 });
