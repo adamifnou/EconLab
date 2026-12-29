@@ -70,7 +70,7 @@ export interface Month {
   v: number;
   price: number; // unweighted price index
   priceWeighted: number;
-  demand: number[]; // firm sizes by demand; fed straight into a G1Accumulator, not kept
+  demand?: number[]; // firm sizes by demand; fed straight into a G1Accumulator, not kept; absent when the run records none
   share: number; // price changers / firms
   unsat: number;
   idle: number; // firms with no employees
@@ -156,7 +156,7 @@ export interface RunStats {
   p1: { meanU: number; maxU: number; p95Unsat: number };
   p2Rho: number;
   p3Rho: number;
-  p4G1: number;
+  p4G1: number | null; // null when the run records no firm sizes
   p5: { medianShare: number; g1Share: number };
   reported: {
     meanV: number;
@@ -185,6 +185,7 @@ const sum = (x: readonly number[]) => x.reduce((a, b) => a + b, 0);
 export async function reduceMonths(months: Iterable<Month> | AsyncIterable<Month>, { burnIn }: { burnIn: number }): Promise<RunStats> {
   if (!(burnIn >= 1)) throw new Error(`burn-in ${burnIn} is below 1: the last burn-in month gives the base price of the first change`);
   const sizes = new G1Accumulator();
+  let sized = false;
   const kept: Month[] = [];
   let basePrice = NaN;
   let i = 0;
@@ -195,7 +196,10 @@ export async function reduceMonths(months: Iterable<Month> | AsyncIterable<Month
       basePrice = m.price;
       continue;
     }
-    for (const d of m.demand) sizes.add(d);
+    for (const d of m.demand ?? []) {
+      sizes.add(d);
+      sized = true;
+    }
     kept.push({ ...m, demand: [] });
   }
   if (kept.length === 0) throw new Error(`burn-in ${burnIn} leaves no months to measure (the run has ${i})`);
@@ -226,7 +230,7 @@ export async function reduceMonths(months: Iterable<Month> | AsyncIterable<Month
     p1: { meanU: mean(uEnd), maxU: Math.max(...uEnd), p95Unsat: percentile(unsat, 95) },
     p2Rho: spearman(dP, uEnd),
     p3Rho: spearman(v, uStart),
-    p4G1: sizes.g1(),
+    p4G1: sized ? sizes.g1() : null,
     p5: { medianShare: percentile(share, 50), g1Share: g1(share) },
     reported: {
       meanV: mean(v),
