@@ -1,6 +1,6 @@
 //! Pure pattern measures (SRS 16.4, 17.3); worked examples in docs/patterns/pre-registration.md.
 
-use econlab_experiment::{band_log_ratios, change_share, price_dispersion};
+use econlab_experiment::{band_log_ratios, baxter_king, change_share, price_dispersion};
 
 #[test]
 fn price_dispersion_is_population_sd_over_mean_and_none_without_a_usable_mean() {
@@ -49,4 +49,32 @@ fn band_log_ratios_compare_cycle_band_power_with_the_low_and_high_bands() {
     assert_eq!(band_log_ratios(&x, 9.0, 20.0), None);
     // A constant series has zero power in every band.
     assert_eq!(band_log_ratios(&[3.0; 8], 3.0, 6.0), None);
+}
+
+#[test]
+fn baxter_king_applies_zero_sum_symmetric_weights_and_drops_k_at_each_end() {
+    // k = 1, long = 4, short = 2: a = pi/2, b = pi.
+    // B_0 = (pi - pi/2) / pi = 1/2; B_1 = (sin pi - sin(pi/2)) / (pi * 1) = -1/pi.
+    // theta = -(B_0 + 2 B_1) / 3 = -(1/2 - 2/pi) / 3.
+    // Adjusted: w_1 = -1/pi + theta = -(1/pi + 1/2) / 3 = -0.27277, and since the three weights
+    // sum to 0, w_0 = -2 w_1 = 0.54554.
+    // x = [1, 2, 4, 8]: y_1 = w_1 (1 + 4) + w_0 * 2 = 5 w_1 - 4 w_1 = w_1,
+    //                   y_2 = w_1 (2 + 8) + w_0 * 4 = 10 w_1 - 8 w_1 = 2 w_1.
+    let w1 = -(1.0 / std::f64::consts::PI + 0.5) / 3.0;
+    let y = baxter_king(&[1.0, 2.0, 4.0, 8.0], 2.0, 4.0, 1);
+    assert_eq!(y.len(), 2);
+    assert!((y[0] - w1).abs() < 1e-9, "got {y:?}");
+    assert!((y[1] - 2.0 * w1).abs() < 1e-9, "got {y:?}");
+
+    // Zero-sum symmetric weights remove a constant and a linear trend (k = 2, N = 10).
+    let constant = baxter_king(&[7.0; 10], 18.0, 96.0, 2);
+    let trend: Vec<f64> = (0..10).map(|t| 3.0 + 0.5 * t as f64).collect();
+    let line = baxter_king(&trend, 18.0, 96.0, 2);
+    assert_eq!(constant.len(), 6);
+    assert_eq!(line.len(), 6);
+    assert!(constant.iter().chain(&line).all(|v| v.abs() < 1e-9), "{constant:?} {line:?}");
+
+    // N <= 2k leaves nothing.
+    assert!(baxter_king(&[1.0, 2.0, 3.0, 4.0], 2.0, 4.0, 2).is_empty());
+    assert!(baxter_king(&[], 2.0, 4.0, 1).is_empty());
 }
