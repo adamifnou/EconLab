@@ -270,10 +270,15 @@ const cutAndMoneyMetrics = () => {
   ];
 };
 
-/** One experiment file of protocol 6.2: `runs` seeds hash_text("lengnick-2013/<label>/<i>"), `months` of 21 days. */
-function experiment(label: string, initial: string, runs: number, months: number, scenarios: { name: string; overrides: unknown[] }[], sweeps: unknown[] = [], extra: unknown[] = [], seedLabel = label) {
-  const seeds = Array.from({ length: runs }, (_, i) => `@@${hashText(`lengnick-2013/${seedLabel}/${i}`)}@@`);
-  return { manifest: `../${initial}`, days: months * 21, every: 21, seeds, baseline: scenarios[0].name, scenarios, sweeps, metrics: [...metrics(), ...extra], events: [] };
+const numbered = (label: string, runs: number) => Array.from({ length: runs }, (_, i) => `${label}/${i}`);
+
+/**
+ * One experiment file of protocol 6.2: `runs` seeds hash_text("lengnick-2013/<label>/<i>") unless `seedTexts` names them,
+ * `months` of 21 days. A label with a slash is a file in a subfolder, one level up per part of the label.
+ */
+function experiment(label: string, initial: string, runs: number, months: number, scenarios: { name: string; overrides: unknown[] }[], sweeps: unknown[] = [], extra: unknown[] = [], seedTexts = numbered(label, runs)) {
+  const seeds = seedTexts.map((text) => `@@${hashText(`lengnick-2013/${text}`)}@@`);
+  return { manifest: `${"../".repeat(label.split("/").length)}${initial}`, days: months * 21, every: 21, seeds, baseline: scenarios[0].name, scenarios, sweeps, metrics: [...metrics(), ...extra], events: [] };
 }
 
 /**
@@ -287,14 +292,14 @@ export function experiments() {
     { name: "idle_firms", count: "firm", where: { property: "employees", at_most: 0 } },
     { name: "wage_cuts", flow: { change: "events", event: "wage_cut" } },
     { name: "wage", distribution: { entity_type: "firm", property: "wage" } },
-  ], "main");
+  ], numbered("main", 3));
   const sweep = (name: string, module: string, parameter: string, values: number[]) => ({ name, module, parameter, values: values.map(int) });
   // p6 (ticket 84): run i is one seed, base and a one-off drop of x_i ppm of money on the first day of month 1001.
   const p6 = Array.from({ length: 50 }, (_, i) => {
     const x = Number(hashText(`lengnick-2013/p6/${i}/helicopter`) % 1_000_001n);
     const drop = { name: "drop", overrides: [override("issued_money", "scale_ppm", int(x)), override("issued_money", "once", int(21_001))] };
-    const file = experiment("p6", "../ic1-helicopter.json", 1, 1_600, [...base, drop], [], [...cutAndMoneyMetrics(), { name: "issued", total: { entity_type: "authority", property: "issued", over: "end" } }]);
-    return [`p6/${i}`, { ...file, seeds: [`@@${hashText(`lengnick-2013/p6/${i}`)}@@`] }] as const;
+    const issued = { name: "issued", total: { entity_type: "authority", property: "issued", over: "end" } };
+    return [`p6/${i}`, experiment(`p6/${i}`, "ic1-helicopter.json", 1, 1_600, [...base, drop], [], [...cutAndMoneyMetrics(), issued], [`p6/${i}`])] as const;
   });
   return Object.fromEntries([
     ...p6,
