@@ -29,4 +29,5 @@ Split from ticket 81 by the economist's triage, approved by the user (2026-12-29
 - S1: `stats.ts` g1, nearest-rank percentile, median-in-band (n = 100), exact streaming g1 (BigInt power sums).
 - S2: average ranks and Spearman ρ (Pearson on average ranks).
 - S3: two-sided Mann–Whitney, tie-corrected normal approximation, accurate erfc.
+- S4: Hodges–Lehmann shift with the Moses 99% interval and the shift relative to the reference median.
 ## Comments

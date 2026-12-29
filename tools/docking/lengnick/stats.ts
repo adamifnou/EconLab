@@ -115,3 +115,17 @@ export function mannWhitney(x: readonly number[], y: readonly number[], alpha: n
   const p = twoSidedNormalP(z);
   return { U, z, p, reject: p < alpha };
 }
+
+const median = (sorted: readonly number[]) => {
+  const m = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
+};
+
+/** Hodges-Lehmann shift of x over y (median of all x_i - y_j) with Moses' interval at z, and the shift over median(y). */
+export function hodgesLehmann(x: readonly number[], y: readonly number[], z = 2.5758293035489): { shift: number; lower: number; upper: number; relative: number } {
+  const n = x.length * y.length;
+  const diffs = x.flatMap((a) => y.map((b) => a - b)).sort((a, b) => a - b);
+  const c = Math.max(1, Math.floor(n / 2 - z * Math.sqrt((n * (x.length + y.length + 1)) / 12)));
+  const shift = median(diffs);
+  return { shift, lower: diffs[c - 1], upper: diffs[n - c], relative: shift / median([...y].sort((a, b) => a - b)) };
+}
