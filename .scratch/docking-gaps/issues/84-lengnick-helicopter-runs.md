@@ -35,3 +35,6 @@ Found at ticket 43's step 6 (2026-12-27). Protocol §7.6 (P6) multiplies all bal
 ## Progress
 
 - [x] 1. `ic1-helicopter.json` generated (`ic1Helicopter()`): `issued_money` in `fixed_money`'s place, `Institutions` no longer absent, `authority` type and one entity last (no values: the module records IC-1's money as `issued` on install). Equals ic1 bit for bit over 12 months of main/0.
+- [x] 2. On the variant, money = authority `issued` − `destroyed` at every row; `issued` starts at 1.06·10¹⁴ (passed at once: engine feature; kept as protection).
+- [x] 3. The drop at scale 123,457 ppm: 100·10⁹ gains 12,345,700,000, 60·10⁹ gains 7,407,420,000, 999,999 gains 123,456; `issued` rises by the sum; only on the `once` tick; base issues nothing (passed at once; kept).
+- [x] 4. `experiments/p6/<i>.json`, i = 0…49: one seed `p6/<i>`, 1,600 months, `base` and `drop` {scale_ppm x_i, once 21,001}, x_i from the generator key (Rust check at i = 0, 49: x_0 = 145,873), authority `issued` recorded.

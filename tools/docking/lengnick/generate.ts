@@ -277,8 +277,8 @@ function experiment(label: string, initial: string, runs: number, months: number
 }
 
 /**
- * The experiment files that can be built from overrides of ic1 and ic2. Missing, for want of an engine
- * feature: p6 and p7c (a proportional helicopter drop).
+ * The experiment files that can be built from overrides of ic1 and ic2, and p6's 50 files on the helicopter
+ * variant. Missing, for want of an engine feature: p7c (a proportional helicopter drop, ticket 98).
  */
 export function experiments() {
   const base = [{ name: "base", overrides: [] }];
@@ -289,7 +289,15 @@ export function experiments() {
     { name: "wage", distribution: { entity_type: "firm", property: "wage" } },
   ], "main");
   const sweep = (name: string, module: string, parameter: string, values: number[]) => ({ name, module, parameter, values: values.map(int) });
+  // p6 (ticket 84): run i is one seed, base and a one-off drop of x_i ppm of money on the first day of month 1001.
+  const p6 = Array.from({ length: 50 }, (_, i) => {
+    const x = Number(hashText(`lengnick-2013/p6/${i}/helicopter`) % 1_000_001n);
+    const drop = { name: "drop", overrides: [override("issued_money", "scale_ppm", int(x)), override("issued_money", "once", int(21_001))] };
+    const file = experiment("p6", "../ic1-helicopter.json", 1, 1_600, [...base, drop], [], [...cutAndMoneyMetrics(), { name: "issued", total: { entity_type: "authority", property: "issued", over: "end" } }]);
+    return [`p6/${i}`, { ...file, seeds: [`@@${hashText(`lengnick-2013/p6/${i}`)}@@`] }] as const;
+  });
   return Object.fromEntries([
+    ...p6,
     ["main", experiment("main", "ic1.json", 100, 7_000, base, [], cutAndMoneyMetrics())],
     // Ticket 87's pilot, not a 6.2 label: main's first 3 seeds, 600 months.
     ["pilot", pilot(base)],
@@ -321,7 +329,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   writeFileSync(`${dir}ic1.json`, JSON.stringify(ic1(), null, 2) + "\n");
   writeFileSync(`${dir}ic1-helicopter.json`, JSON.stringify(ic1Helicopter(), null, 2) + "\n");
   writeFileSync(`${dir}ic2.json`, JSON.stringify(ic2(), null, 2) + "\n");
-  mkdirSync(`${dir}experiments`, { recursive: true });
+  mkdirSync(`${dir}experiments/p6`, { recursive: true });
   for (const [label, file] of Object.entries(experiments())) {
     // Seeds are 64-bit, beyond a JS number: written as marked text, then as bare digits.
     writeFileSync(`${dir}experiments/${label}.json`, JSON.stringify(file, null, 2).replace(/"@@(\d+)@@"/g, "$1") + "\n");
