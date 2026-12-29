@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 **Level:** Critical
-**Blocked by:** 47 (the reference wage and the `worker` and `wage` parameters), 48 (stock metrics for the direction test)
+**Blocked by:** none (47 and 48 resolved)
 **SRS:** 4.6, 8.2, 8.5, 6.5, 17.2, AC-19
 **Test seams:** `business` through `step_days` in `crates/mechanisms/tests/`; direction tests through `crates/experiment` on the flagship fixture (economist, 2026-12-19)
 **Test command:** `cargo test`

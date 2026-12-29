@@ -2,7 +2,7 @@
 
 **Status:** needs-info
 **Level:** Critical
-**Blocked by:** 27
+**Blocked by:** 108 (the accounting ADR; 27 resolved)
 **SRS:** 6.1, 6.4, 16.1, AC-03, 3.2
 **Test seams:** the accounting module through `step_days` in `crates/mechanisms/tests/`; `check:kernel-deps` (Master's proposal: confirm at delivery)
 **Test command:** `cargo test`

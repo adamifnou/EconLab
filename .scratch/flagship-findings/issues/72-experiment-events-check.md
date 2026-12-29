@@ -1,6 +1,10 @@
 # 72: The runner checks the experiment's `events` list
 
 **Status:** ready-for-agent
+**Level:** Standard (the economist said Light, 2026-12-27; raised by the Master, 2026-12-29: refusing an entry is a behaviour change, so it needs a failing test first)
+**Blocked by:** none
+**Test seams:** `Experiment::validate` in `crates/experiment/tests/experiment_file.rs`
+**Test command:** `cargo test`
 **SRS:** 16.5, 16.4
 
 ## Goal
