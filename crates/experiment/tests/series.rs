@@ -351,17 +351,23 @@ fn a_values_metric_with_ids_true_adds_the_kept_entity_ids_parallel_to_its_values
             "baseline": "base", "scenarios": [{"name": "base", "overrides": []}],
             "sweeps": [], "metrics": [metric]});
         let modules = catalogue();
-        let experiment =
-            Experiment::from_text(&study.to_string(), &manifest.to_text(), &modules).expect("valid");
+        let experiment = Experiment::from_text(&study.to_string(), &manifest.to_text(), &modules)
+            .expect("valid");
         let result: Json =
             serde_json::from_str(&run(&experiment, &modules).expect("runs")).unwrap();
         let rows = result["rows"].as_array().unwrap();
-        rows.iter().find(|r| r["metric"] == "v" && r["tick"] == 21).expect("row").clone()
+        rows.iter()
+            .find(|r| r["metric"] == "v" && r["tick"] == 21)
+            .expect("row")
+            .clone()
     };
     // Without the field the row is unchanged: no `ids` key (and the values are as above).
     let plain = row(Json::Null, Json::Null);
     assert_eq!(plain["value"], json!([10, 12]));
-    assert!(plain.get("ids").is_none(), "no ids key without the field: {plain}");
+    assert!(
+        plain.get("ids").is_none(),
+        "no ids key without the field: {plain}"
+    );
 
     // With it, one id per value, two different firms, same row otherwise.
     let with = row(json!(true), Json::Null);
@@ -371,7 +377,10 @@ fn a_values_metric_with_ids_true_adds_the_kept_entity_ids_parallel_to_its_values
     assert_ne!(ids[0], ids[1]);
 
     // A `where` keeps firm B only (12): its id is the second of the unfiltered ids.
-    let high = row(json!(true), json!({"property": "price_seen", "at_least": 11}));
+    let high = row(
+        json!(true),
+        json!({"property": "price_seen", "at_least": 11}),
+    );
     assert_eq!(high["value"], json!([12]));
     assert_eq!(high["ids"], json!([ids[1].clone()]));
 }
@@ -443,7 +452,9 @@ fn pay_village() -> Manifest {
         EntityType {
             name: "firm".to_string(),
             version: 1,
-            properties: ["money", "wage", "employees", "vacancies"].map(whole).to_vec(),
+            properties: ["money", "wage", "employees", "vacancies"]
+                .map(whole)
+                .to_vec(),
         },
         EntityType {
             name: "worker".to_string(),
@@ -502,8 +513,8 @@ fn an_increases_metric_gives_each_kept_workers_gross_pay_in_the_window_since_its
             "baseline": "base", "scenarios": [{"name": "base", "overrides": []}],
             "sweeps": [], "metrics": [metric]});
         let modules = catalogue();
-        let experiment =
-            Experiment::from_text(&study.to_string(), &manifest.to_text(), &modules).expect("valid");
+        let experiment = Experiment::from_text(&study.to_string(), &manifest.to_text(), &modules)
+            .expect("valid");
         let result: Json =
             serde_json::from_str(&run(&experiment, &modules).expect("runs")).unwrap();
         let mut rows: Vec<Json> = result["rows"]
@@ -525,7 +536,11 @@ fn an_increases_metric_gives_each_kept_workers_gross_pay_in_the_window_since_its
     assert_eq!(held[0]["value"], json!([147, 441]));
     assert_eq!(held[1]["value"][0], 153);
     // Worker 2 was taxed (by 70 or 73, by whether the tax comes before or after that day's pay).
-    assert!(held[1]["value"][1].as_i64().unwrap() < 447, "taxed: {}", held[1]["value"]);
+    assert!(
+        held[1]["value"][1].as_i64().unwrap() < 447,
+        "taxed: {}",
+        held[1]["value"]
+    );
 
     let increases = |filter: Json| {
         let mut metric = json!({"name": "m", "increases":
