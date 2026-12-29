@@ -1,9 +1,10 @@
 //! Pure pattern measures (SRS 16.4, 17.3); worked examples in docs/patterns/pre-registration.md.
 
 use econlab_experiment::{
-    band_log_ratios, baxter_king, change_share, lag1_autocorrelation, population_sd,
-    price_dispersion, share_below_mean, top_share,
+    PatternRoles, band_log_ratios, baxter_king, change_share, lag1_autocorrelation, population_sd,
+    price_dispersion, seed_measures, share_below_mean, top_share,
 };
+use serde_json::{Value, json};
 
 #[test]
 fn price_dispersion_is_population_sd_over_mean_and_none_without_a_usable_mean() {
@@ -146,4 +147,166 @@ fn top_share_sums_the_largest_ceil_n_times_fraction_values_over_the_total() {
     // No values, or a zero total.
     assert_eq!(top_share(&[], 0.1), None);
     assert_eq!(top_share(&[0, 0], 0.5), None);
+}
+
+fn roles() -> PatternRoles {
+    PatternRoles {
+        after_tick: 10,
+        prices: "price".into(),
+        output: "out".into(),
+        employment: "emp".into(),
+        wealth: "wealth".into(),
+        income: "inc".into(),
+        sizes: "size".into(),
+        short: 2.5,
+        long: 4.0,
+        k: 1,
+        top: 0.25,
+    }
+}
+
+fn row(seed: u64, tick: u64, metric: &str, value: Value, ids: Option<Value>) -> Value {
+    let mut r =
+        json!({"scenario": "base", "seed": seed, "tick": tick, "metric": metric, "value": value});
+    if let Some(ids) = ids {
+        r["ids"] = ids;
+    }
+    r
+}
+
+/// Seed 1 is the one under test. Its rows at ticks 5 and 10 are burn-in (after_tick is 10) and
+/// seed 2 holds different values everywhere; neither may reach the measures.
+fn rows() -> Vec<Value> {
+    let mut rows = vec![];
+    // Prices: three ids; at tick 30 the ids come in a different order.
+    rows.push(row(
+        1,
+        20,
+        "price",
+        json!([100, 100, 100]),
+        Some(json!([1, 2, 3])),
+    ));
+    rows.push(row(
+        1,
+        30,
+        "price",
+        json!([102, 100, 100]),
+        Some(json!([3, 1, 2])),
+    ));
+    rows.push(row(
+        1,
+        40,
+        "price",
+        json!([100, 100, 102]),
+        Some(json!([1, 2, 3])),
+    ));
+    rows.push(row(
+        1,
+        10,
+        "price",
+        json!([1, 50, 90]),
+        Some(json!([1, 2, 3])),
+    ));
+    rows.push(row(
+        2,
+        20,
+        "price",
+        json!([5, 50, 500]),
+        Some(json!([1, 2, 3])),
+    ));
+    // Output and employment: six months from tick 20, output rows out of tick order.
+    for (tick, v) in [(70, 6), (20, 3), (30, 5), (40, 4), (60, 2), (50, 8)] {
+        rows.push(row(1, tick, "out", json!(v), None));
+    }
+    for (tick, v) in [(20, 10), (30, 12), (40, 9), (50, 13), (60, 11), (70, 15)] {
+        rows.push(row(1, tick, "emp", json!(v), None));
+    }
+    rows.push(row(1, 5, "out", json!(1000), None));
+    rows.push(row(1, 10, "emp", json!(-7), None));
+    rows.push(row(2, 20, "out", json!(77), None));
+    rows.push(row(2, 30, "emp", json!(-3), None));
+    // Wealth and income at two years (ticks 30 and 60).
+    rows.push(row(1, 30, "wealth", json!([1, 3]), Some(json!([1, 2]))));
+    rows.push(row(1, 60, "wealth", json!([0, 4]), Some(json!([1, 2]))));
+    rows.push(row(1, 30, "inc", json!([2, 2]), Some(json!([1, 2]))));
+    rows.push(row(1, 60, "inc", json!([3, 1]), Some(json!([2, 1]))));
+    rows.push(row(1, 10, "wealth", json!([0, 9]), Some(json!([1, 2]))));
+    rows.push(row(2, 30, "inc", json!([0, 9]), Some(json!([1, 2]))));
+    // Firm sizes.
+    rows.push(row(1, 20, "size", json!([1, 1, 2, 8]), None));
+    rows.push(row(1, 30, "size", json!([5, 5, 5, 5]), None));
+    rows.push(row(1, 10, "size", json!([0, 0, 0, 9]), None));
+    rows.push(row(2, 20, "size", json!([1, 2, 3, 9]), None));
+    rows
+}
+
+#[test]
+fn seed_measures_for_prices_inequality_and_sizes_use_only_the_seed_after_burn_in() {
+    let m = seed_measures(&rows(), 1, &roles()).expect("measures");
+    let close = |got: Option<f64>, want: f64, what: &str| {
+        let got = got.unwrap_or_else(|| panic!("{what} is None"));
+        assert!((got - want).abs() < 1e-9, "{what}: got {got}, want {want}");
+    };
+    // Mean CV over the three price rows: 0, cv([102,100,100]), cv([100,100,102]).
+    // The last two are the same multiset, about 0.009366, so the mean is about 0.006244.
+    let cv = price_dispersion(&[102, 100, 100]).unwrap();
+    close(m.price_cv, 2.0 * cv / 3.0, "price_cv");
+    // Paths by id: 1 -> 100,100,100; 2 -> 100,100,100; 3 -> 100,102,102.
+    // One change in 6 transitions. Reading the ids by position would give 3/6.
+    close(m.price_change_share, 1.0 / 6.0, "price_change_share");
+    // Gini of two values [a, b] is |a - b| / (2 (a + b)): wealth [1,3] 0.25 and [0,4] 0.5;
+    // income [2,2] 0 and [3,1] 0.25. Means 0.375 and 0.125, gap mean(0.25, 0.25) = 0.25, ratio 3.
+    close(m.wealth_gini, 0.375, "wealth_gini");
+    close(m.income_gini, 0.125, "income_gini");
+    close(m.gini_gap, 0.25, "gini_gap");
+    close(m.gini_ratio, 3.0, "gini_ratio");
+    // Sizes [1,1,2,8] and [5,5,5,5], top fraction 0.25.
+    // Below mean: 3/4 and 0 -> 0.375. Gini: 11/24 (sum of pairwise gaps 44 / 16 / (2 * 3)) and 0
+    // -> 11/48. Top share: 8/12 and 5/20 -> (2/3 + 1/4) / 2 = 11/24.
+    close(m.size_share_below_mean, 0.375, "size_share_below_mean");
+    close(m.size_gini, 11.0 / 48.0, "size_gini");
+    close(m.size_top_share, 11.0 / 24.0, "size_top_share");
+}
+
+#[test]
+fn seed_measures_for_output_and_employment_filter_the_tick_ordered_series() {
+    let m = seed_measures(&rows(), 1, &roles()).expect("measures");
+    // Output by tick 20..70 is [3, 5, 4, 8, 2, 6]; employment is [10, 12, 9, 13, 11, 15].
+    // Periodogram powers (N = 6, j = 1..3, periods 6, 3, 2): output 7, 13, 100; employment
+    // 19, 1, 100. With short 2.5 and long 4 the bands are low j=1, cycle j=2, high j=3.
+    let bands = |got: Option<[f64; 2]>, series: &[f64]| {
+        let want = band_log_ratios(series, 2.5, 4.0).expect("bands");
+        let got = got.expect("bands");
+        assert!((got[0] - want[0]).abs() < 1e-9 && (got[1] - want[1]).abs() < 1e-9);
+    };
+    bands(m.output_bands, &[3.0, 5.0, 4.0, 8.0, 2.0, 6.0]);
+    bands(m.employment_bands, &[10.0, 12.0, 9.0, 13.0, 11.0, 15.0]);
+    // Baxter-King with k = 1 leaves 4 values; the report holds their sd and lag-1 autocorrelation.
+    let out = baxter_king(&[3.0, 5.0, 4.0, 8.0, 2.0, 6.0], 2.5, 4.0, 1);
+    let emp = baxter_king(&[10.0, 12.0, 9.0, 13.0, 11.0, 15.0], 2.5, 4.0, 1);
+    for (got, want) in [
+        (m.output_bk_sd, population_sd(&out)),
+        (m.output_bk_lag1, lag1_autocorrelation(&out)),
+        (m.employment_bk_sd, population_sd(&emp)),
+        (m.employment_bk_lag1, lag1_autocorrelation(&emp)),
+    ] {
+        let (got, want) = (got.expect("measure"), want.expect("defined"));
+        assert!((got - want).abs() < 1e-9, "got {got}, want {want}");
+    }
+}
+
+#[test]
+fn seed_measures_name_a_metric_with_no_rows_after_burn_in() {
+    // No such metric at all.
+    let mut roles = roles();
+    roles.output = "missing".into();
+    let err = seed_measures(&rows(), 1, &roles).expect_err("no rows");
+    assert!(err.contains("missing"), "{err}");
+    // Rows only inside the burn-in count as none; seed 3 has no rows at all.
+    let burn = vec![row(1, 10, "out", json!(1), None)];
+    let mut roles = roles();
+    roles.output = "out".into();
+    let err = seed_measures(&burn, 1, &roles).expect_err("burn-in only");
+    assert!(err.contains("out"), "{err}");
+    assert!(seed_measures(&rows(), 3, &self::roles()).is_err());
 }
