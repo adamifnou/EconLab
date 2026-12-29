@@ -2,7 +2,7 @@ import { createReadStream, readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { gunzipSync, createGunzip } from "node:zlib";
 import { describe, expect, test } from "vitest";
-import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6, reduceP7h } from "./compare.ts";
+import { engineMonths, readRows, reduceMonths, referenceMonths, reduceP6, reduceP7h, reduceP7c } from "./compare.ts";
 import { hashRows, parseFingerprints } from "./fingerprint.ts";
 import { crossCorrelogram, cycleLength, g1, hpCycle, percentile, spearman } from "./stats.ts";
 import { simulate } from "./reference.ts";
@@ -251,5 +251,34 @@ describe("reduceP7h", () => {
     // E = 5, 5, then 500 x 18: p10 = 2nd smallest = 5, reached only at t = 1, 2 -> null.
     // p90 = 18th = 500, first reached at t = 5 -> tick (3 + 5) x 21 = 168.
     expect(await reduceP7h(rowsFor([5, 5, ...Array(18).fill(500)]), opts)).toEqual({ recessionTick: null, boomTick: 168 });
+  });
+});
+
+describe("reduceP7c", () => {
+  // Three seeds in the order 30, 10, 20, as the runner emits them: scenario-major, so every base run, then every drop run.
+  // Each run continues from a checkpoint: its first row is at tick 22,302, not 21. Five months are recorded, 3 are used.
+  const FIRST = 22_302;
+  const U: Record<string, Record<number, number[]>> = {
+    base: { 30: [100, 200, 300, 0, 0], 10: [0, 0, 0, 0, 0], 20: [500, 500, 500, 0, 0] },
+    drop: { 30: [50, 150, 250, 999, 999], 10: [100, 100, 100, 999, 999], 20: [400, 500, 600, 999, 999] },
+  };
+  async function* rows() {
+    for (const scenario of ["base", "drop"])
+      for (const seed of [30, 10, 20])
+        for (const [i, u] of U[scenario][seed].entries()) {
+          yield { metric: "vacancies", scenario, seed, tick: FIRST + 21 * i, value: 1 };
+          yield { metric: "unemployed_end", scenario, seed, tick: FIRST + 21 * i, value: u };
+        }
+  }
+
+  test("relative output gap of the drop run over the first months, per seed in order of appearance, and its mean", async () => {
+    const r = await reduceP7c(rows(), { months: 3 });
+    // Y = 63 x (1000 - U); the 63 cancels in D. Months 1..3 only.
+    // seed 30: base E = 900, 800, 700 (mean 800); drop 950, 850, 750 (mean 850): D = 50 / 800 = 0.0625
+    // seed 10: base 1000; drop 900: D = -100 / 1000 = -0.1
+    // seed 20: base 500; drop 600, 500, 400 (mean 500): D = 0
+    expect(r.D).toHaveLength(3);
+    [0.0625, -0.1, 0].forEach((d, j) => expect(r.D[j]).toBeCloseTo(d, 12));
+    expect(r.meanD).toBeCloseTo(-0.0125, 12); // (0.0625 - 0.1 + 0) / 3
   });
 });
