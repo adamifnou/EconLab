@@ -1,6 +1,6 @@
 # 103: Runner data for the pattern report
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard
 **Blocked by:** none
 **Blocks:** 42, 104
@@ -14,11 +14,11 @@ Split from ticket 42 on the user's decision (2026-12-29). The measures in `docs/
 
 ## Acceptance criteria
 
-- [ ] **Ids with values.** A `values` row also carries the entity ids, in an array parallel to the values and in the same order.
-- [ ] **Gross increase per entity.** There is a way to report, for each kept entity, the sum of positive changes to one whole-number property over the row's window, with ids. This is the existing `increase` flow, kept per entity instead of summed. The tests show that it counts wages and dividends paid into `money`. It names no model property in code.
-- [ ] **Per-metric interval.** A metric may set its own `every`, a multiple of the experiment's `every`. It is refused otherwise. Per-entity windows run over the metric's own interval.
-- [ ] **Founded entity is visible.** A recorded `found` event lets a reader tell which entity was founded and when, and a `close` event tells which one closed. If either already holds, a test proves it.
-- [ ] Existing fixtures and outputs are unchanged when none of these options is used.
+- [x] **Ids with values.** A `values` row also carries the entity ids, in an array parallel to the values and in the same order.
+- [x] **Gross increase per entity.** There is a way to report, for each kept entity, the sum of positive changes to one whole-number property over the row's window, with ids. This is the existing `increase` flow, kept per entity instead of summed. The tests show that it counts wages and dividends paid into `money`. It names no model property in code.
+- [x] **Per-metric interval.** A metric may set its own `every`, a multiple of the experiment's `every`. It is refused otherwise. Per-entity windows run over the metric's own interval.
+- [x] **Founded entity is visible.** A recorded `found` event lets a reader tell which entity was founded and when, and a `close` event tells which one closed. If either already holds, a test proves it.
+- [x] Existing fixtures and outputs are unchanged when none of these options is used.
 
 ## Decisions
 
