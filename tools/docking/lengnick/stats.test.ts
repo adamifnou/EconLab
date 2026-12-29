@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman, mannWhitney, twoSidedNormalP } from "./stats.ts";
+import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman, mannWhitney, twoSidedNormalP, hodgesLehmann } from "./stats.ts";
 
 // Hand-worked: [1, 2, 3, 10] has n = 4, mean = 16 / 4 = 4, deviations -3, -2, -1, 6.
 //   m2 = (9 + 4 + 1 + 36) / 4 = 50 / 4 = 12.5
@@ -172,5 +172,54 @@ describe("mannWhitney (two-sided, normal approximation, ties corrected, no conti
     expect(b.U).toBe(12 - a.U);
     expect(b.z).toBeCloseTo(-a.z, 12);
     expect(b.p).toBeCloseTo(a.p, 12);
+  });
+});
+
+describe("hodgesLehmann (shift of x over y, Moses interval)", () => {
+  it("n = 10 each, C = 15: x = 11..20, y = 1..10", () => {
+    // Differences x_i - y_j = 10 + d with d = i - j in -9..9, value 10 + d occurring 10 - |d| times.
+    // Counts from the bottom: d = -9: 1, -8: 2, -7: 3, -6: 4, -5: 5, so 1, 3, 6, 10, 15 differences lie at or below d = -5.
+    // C = floor(100 / 2 - 2.5758293 * sqrt(100 * 21 / 12)) = floor(50 - 2.5758293 * 13.228757) = floor(15.92) = 15.
+    // The 15th smallest is 10 - 5 = 5 (lower); the (101 - 15) = 86th smallest is the 15th largest, 10 + 5 = 15 (upper).
+    // The 100 differences are symmetric about 10, so the median (mean of the 50th and 51st) is 10.
+    // median(y) = (5 + 6) / 2 = 5.5, so the shift relative to it is 10 / 5.5.
+    const x = Array.from({ length: 10 }, (_, i) => 11 + i);
+    const y = Array.from({ length: 10 }, (_, j) => 1 + j);
+    const r = hodgesLehmann(x, y);
+    expect(r.shift).toBe(10);
+    expect(r.lower).toBe(5);
+    expect(r.upper).toBe(15);
+    expect(r.relative).toBeCloseTo(10 / 5.5, 12);
+  });
+
+  it("takes z from the third argument: z = 1 on the same data gives C = floor(50 - 13.228757) = 36", () => {
+    // d = -5 held cumulative 15; d = -4: 6 more (21), -3: 7 (28), -2: 8 (36), so the 36th smallest is 10 - 2 = 8;
+    // the 65th smallest (101 - 36) is the 36th largest, 10 + 2 = 12.
+    const x = Array.from({ length: 10 }, (_, i) => 11 + i);
+    const y = Array.from({ length: 10 }, (_, j) => 1 + j);
+    const r = hodgesLehmann(x, y, 1);
+    expect([r.lower, r.upper]).toEqual([8, 12]);
+  });
+
+  it("clamps C to 1 in a small sample: the interval is the smallest and the largest difference", () => {
+    // x = [4, 5, 6], y = [1, 2, 3]: n1 n2 = 9, N = 6; C = floor(4.5 - 2.5758 * sqrt(9 * 7 / 12)) = floor(4.5 - 5.90) = -2, so 1.
+    // Differences, sorted: 1, 2, 2, 3, 3, 3, 4, 4, 5. Lower = 1st = 1, upper = (9 + 1 - 1) = 9th = 5.
+    // Median = 5th = 3; median(y) = 2, so the relative shift is 1.5.
+    const r = hodgesLehmann([4, 5, 6], [1, 2, 3]);
+    expect(r).toEqual({ shift: 3, lower: 1, upper: 5, relative: 1.5 });
+  });
+
+  it("takes the mean of the two middle differences when their count is even", () => {
+    // x = [1, 5], y = [0, 2]: differences 1, -1, 5, 3, sorted -1, 1, 3, 5, median (1 + 3) / 2 = 2; median(y) = 1.
+    const r = hodgesLehmann([1, 5], [0, 2]);
+    expect(r.shift).toBe(2);
+    expect(r.relative).toBe(2);
+    expect([r.lower, r.upper]).toEqual([-1, 5]); // C clamps to 1
+  });
+
+  it("does not change its inputs", () => {
+    const x = [5, 1], y = [2, 0];
+    hodgesLehmann(x, y);
+    expect([x, y]).toEqual([[5, 1], [2, 0]]);
   });
 });
