@@ -1,10 +1,17 @@
 // Lengnick comparison tooling (ticket 100; protocol docs/docking/lengnick-2013.md §7,
 // amendment 2026-12-29 second). The runner's output is one JSON object whose "rows"
 // array is too big to hold, so readRows streams it and yields one parsed row at a time.
+//
+// Usage:
+//   node compare.ts reduce <main|ic2|sens|p6|p7h|p7c|p8|circ> <runner output, .gz allowed> [--burn-in N]
+//   node compare.ts reference <seed> [--burn-in N] [--months M]
+//   node compare.ts --report <dir of reduced runs> [--out <file>]
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import type { MonthRecord } from "./reference.ts";
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createGunzip } from "node:zlib";
+import { simulate, type MonthRecord } from "./reference.ts";
 import { G1Accumulator, clopperPearson, crossCorrelogram, cycleLength, g1, hodgesLehmann, hpCycle, mannWhitney, medianInBand, olsSlope, pairedT, percentile, spearman, varghaDelaney, welchT } from "./stats.ts";
 
 // shortcut: each row must be an object or array, not a bare scalar; upgrade if the runner ever emits those.
@@ -191,6 +198,7 @@ export async function reduceMonths(months: Iterable<Month> | AsyncIterable<Month
     for (const d of m.demand) sizes.add(d);
     kept.push({ ...m, demand: [] });
   }
+  if (kept.length === 0) throw new Error(`burn-in ${burnIn} leaves no months to measure (the run has ${i})`);
   const col = (f: (m: Month) => number) => kept.map(f);
   const uEnd = col((m) => m.uEnd);
   const uStart = col((m) => m.uStart);
@@ -602,4 +610,64 @@ export async function report(dir: string): Promise<Results> {
   if (existsSync(circPath)) results.circulation = JSON.parse(readFileSync(circPath, "utf8"));
   if (main && ic2Runs) results.ic2 = ic2(ic2Runs, main);
   return results;
+}
+
+export const DEFAULT_RESULTS = fileURLToPath(new URL("../../../docs/docking/lengnick-2013/results.json", import.meta.url));
+
+const USAGE = `usage:
+  node compare.ts reduce <main|ic2|sens|p6|p7h|p7c|p8|circ> <runner output, .gz allowed> [--burn-in N]
+  node compare.ts reference <seed> [--burn-in N] [--months M]
+  node compare.ts --report <dir> [--out <file>]`;
+
+async function reduceFile(kind: string, file: string, burnIn: number | undefined): Promise<unknown> {
+  const raw = createReadStream(file);
+  const rows = readRows(file.endsWith(".gz") ? raw.pipe(createGunzip()) : raw);
+  const opt = burnIn === undefined ? {} : { burnIn };
+  switch (kind) {
+    case "main":
+    case "ic2":
+    case "sens":
+      return reduceMonths(engineMonths(rows), { burnIn: burnIn ?? 1000 });
+    case "p6": return reduceP6(rows);
+    case "p7h": return reduceP7h(rows, opt);
+    case "p7c": return reduceP7c(rows);
+    case "p8": return reduceP8(rows, opt);
+    case "circ": return reduceCirc(rows, burnIn === undefined ? {} : { burnInMonths: burnIn });
+    default: throw new UsageError();
+  }
+}
+
+class UsageError extends Error {
+  constructor() {
+    super(USAGE);
+  }
+}
+
+async function main(args: string[]): Promise<void> {
+  const flag = (name: string) => {
+    const i = args.indexOf(name);
+    return i < 0 ? undefined : args[i + 1];
+  };
+  const number = (name: string) => (flag(name) === undefined ? undefined : Number(flag(name)));
+  const [command, a, b] = args;
+  if (command === "reduce" && a && b) {
+    console.log(JSON.stringify(await reduceFile(a, b, number("--burn-in"))));
+  } else if (command === "reference" && a) {
+    const burnIn = number("--burn-in") ?? 1000;
+    const months = number("--months") ?? 6000;
+    const records = simulate({ start: "ic1", seed: Number(a), burnIn: burnIn - 1, months: months + 1 });
+    console.log(JSON.stringify(await reduceMonths(referenceMonths(records), { burnIn: 1 })));
+  } else if (command === "--report" && a) {
+    const out = flag("--out") ?? DEFAULT_RESULTS;
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, JSON.stringify(await report(a), null, 2) + "\n");
+    console.log(out);
+  } else throw new UsageError();
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).catch((e: Error) => {
+    console.error(e.message);
+    process.exit(1);
+  });
 }
