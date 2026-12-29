@@ -91,6 +91,9 @@ export async function* groupTicks(rows: AsyncIterable<unknown>): AsyncIterable<T
   if (cur) yield cur;
 }
 
+/** Share of planned purchases not made (ticket 67 decision 5): sales_goods is in goods, planned in 1/65,536 goods; nothing planned counts as 0. */
+const unsatisfied = (salesGoods: number, planned: number) => (planned === 0 ? 0 : 1 - (salesGoods * 65536) / planned);
+
 /** Groups the runner's long rows by tick into months. */
 export async function* engineMonths(rows: AsyncIterable<unknown>): AsyncIterable<Month> {
   for await (const { values } of groupTicks(rows)) {
@@ -105,7 +108,7 @@ export async function* engineMonths(rows: AsyncIterable<unknown>): AsyncIterable
       priceWeighted: n("sales_goods") === 0 ? price : n("sales_money") / n("sales_goods"),
       demand: values.get("firm_size") as number[],
       share: n("price_changed") / n("firms"),
-      unsat: planned === 0 ? 0 : 1 - (n("sales_goods") * 65536) / planned, // ticket 67 decision 5
+      unsat: unsatisfied(n("sales_goods"), planned),
       idle: n("idle_firms"),
       firms: n("firms"),
       cuts: n("wage_cuts"),
@@ -292,4 +295,21 @@ export async function reduceP7c(rows: AsyncIterable<unknown>, { months = 36 } = 
   }
   const D = [...base].map(([seed, b]) => mean(drop.get(seed)!) / mean(b) - 1);
   return { D, meanD: mean(D) };
+}
+
+/** P8: per scenario, mean unemployment and mean unsatisfied demand over the months after the burn-in. */
+export async function reduceP8(rows: AsyncIterable<unknown>, { burnIn = 1000 } = {}): Promise<Record<string, { meanU: number; meanUnsat: number }>> {
+  const seen = new Map<string, number>(); // months so far per (scenario, seed)
+  const acc: Record<string, { u: number; unsat: number; n: number }> = {};
+  for await (const { scenario, seed, values } of groupTicks(rows)) {
+    const key = `${scenario}\0${seed}`;
+    const month = (seen.get(key) ?? 0) + 1;
+    seen.set(key, month);
+    if (month <= burnIn) continue;
+    const a = (acc[scenario] ??= { u: 0, unsat: 0, n: 0 });
+    a.u += values.get("unemployed_end") as number;
+    a.unsat += unsatisfied(values.get("sales_goods") as number, values.get("planned") as number);
+    a.n++;
+  }
+  return Object.fromEntries(Object.entries(acc).map(([k, a]) => [k, { meanU: a.u / a.n, meanUnsat: a.unsat / a.n }]));
 }
