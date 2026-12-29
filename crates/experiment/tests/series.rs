@@ -570,6 +570,63 @@ fn an_increases_metric_gives_each_kept_workers_gross_pay_in_the_window_since_its
     assert_eq!(rich[0]["ids"], json!([ids[1].clone()]));
 }
 
+#[test]
+fn a_metric_with_its_own_every_has_rows_only_at_its_ticks_and_its_window_spans_them() {
+    let manifest = pay_village();
+    let pay = |name: &str, every: Json| {
+        let mut metric = json!({"name": name, "increases":
+            {"entity_type": "worker", "property": "money"}});
+        if !every.is_null() {
+            metric["every"] = every;
+        }
+        metric
+    };
+    let study = json!({"manifest": "unused", "days": 84, "every": 21, "seeds": [1],
+        "baseline": "base", "scenarios": [{"name": "base", "overrides": []}], "sweeps": [],
+        "metrics": [pay("monthly", Json::Null), pay("bimonthly", json!(42))]});
+    let modules = catalogue();
+    let experiment =
+        Experiment::from_text(&study.to_string(), &manifest.to_text(), &modules).expect("valid");
+    let result: Json = serde_json::from_str(&run(&experiment, &modules).expect("runs")).unwrap();
+    let rows = |name: &str| {
+        let mut rows: Vec<Json> = result["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["metric"] == name)
+            .cloned()
+            .collect();
+        rows.sort_by_key(|r| r["tick"].as_u64().unwrap());
+        rows
+    };
+    let ticks = |rows: &[Json]| {
+        rows.iter()
+            .map(|r| r["tick"].as_u64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    let (monthly, bimonthly) = (rows("monthly"), rows("bimonthly"));
+    // The experiment's every keeps its rows; the metric's own every keeps only its multiples.
+    assert_eq!(ticks(&monthly), [21, 42, 63, 84]);
+    assert_eq!(ticks(&bimonthly), [42, 84]);
+    // Months 1 and 2 pay [107, 201] and [6, 6] (as in the test above): the 42-day window is
+    // their sum, not the last month's alone.
+    assert_eq!(monthly[0]["value"], json!([107, 201]));
+    assert_eq!(monthly[1]["value"], json!([6, 6]));
+    assert_eq!(bimonthly[0]["value"], json!([113, 207]));
+    // And so on over the next window, with the same ids.
+    let sum = |a: &Json, b: &Json| {
+        json!([
+            a[0].as_i64().unwrap() + b[0].as_i64().unwrap(),
+            a[1].as_i64().unwrap() + b[1].as_i64().unwrap()
+        ])
+    };
+    assert_eq!(
+        bimonthly[1]["value"],
+        sum(&monthly[2]["value"], &monthly[3]["value"])
+    );
+    assert_eq!(bimonthly[1]["ids"], monthly[3]["ids"]);
+}
+
 /// A module that only provides an interface, so `adjusting_prices` finds the demand and money it
 /// needs (the stand-ins of `search.rs`).
 fn stub(id: &str, category: Category, interface: &str, version: u32) -> Module {
