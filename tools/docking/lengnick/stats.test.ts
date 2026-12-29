@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman, mannWhitney, twoSidedNormalP, hodgesLehmann, varghaDelaney } from "./stats.ts";
+import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman, mannWhitney, twoSidedNormalP, hodgesLehmann, varghaDelaney, studentTCdf, studentTQuantile, welchT, pairedT, olsSlope } from "./stats.ts";
 
 // Hand-worked: [1, 2, 3, 10] has n = 4, mean = 16 / 4 = 4, deviations -3, -2, -1, 6.
 //   m2 = (9 + 4 + 1 + 36) / 4 = 50 / 4 = 12.5
@@ -267,5 +267,93 @@ describe("varghaDelaney (A = P(x > y) + P(x = y) / 2, Brunner-Munzel interval)",
     const a = [3, 1], b = [2, 0];
     varghaDelaney(a, b);
     expect([a, b]).toEqual([[3, 1], [2, 0]]);
+  });
+});
+
+// References for the Student t block: quantiles at df 48, 19, 1 and 3 are the standard table values
+// (2.682204, 2.539483, 12.7062, 5.840909, 3.182446). scipy is not installed here, so every other
+// reference number (df 7.5, the p-values) comes from a separate Python check: Simpson's rule, 200,000
+// steps, on the t density written with math.lgamma, which reproduces those table values to 6 places.
+describe("student t", () => {
+  it("quantiles match the tables", () => {
+    expect(studentTQuantile(0.995, 48)).toBeCloseTo(2.682204, 5);
+    expect(studentTQuantile(0.99, 19)).toBeCloseTo(2.539483, 5);
+    expect(studentTQuantile(0.975, 1)).toBeCloseTo(12.7062, 4);
+    expect(studentTQuantile(0.995, 3)).toBeCloseTo(5.840909, 5);
+  });
+
+  it("takes a real df: t(0.975; 7.5) = 2.333040", () => {
+    expect(studentTQuantile(0.975, 7.5)).toBeCloseTo(2.33304, 5);
+    expect(studentTCdf(1, 7.5)).toBeCloseTo(0.825762, 6);
+    expect(studentTCdf(2, 7.5)).toBeCloseTo(0.958552, 6);
+  });
+
+  it("has the closed forms at df 1 and 2, is 0.5 at 0, and is symmetric", () => {
+    expect(studentTCdf(0, 5)).toBeCloseTo(0.5, 12);
+    expect(studentTCdf(1, 1)).toBeCloseTo(0.5 + Math.atan(1) / Math.PI, 10); // Cauchy: 0.75
+    expect(studentTCdf(1, 2)).toBeCloseTo(0.5 + 1 / (2 * Math.sqrt(3)), 10); // 0.788675
+    expect(studentTCdf(-2, 7.5)).toBeCloseTo(1 - 0.958552, 6);
+  });
+
+  it("quantile inverts the CDF", () => {
+    expect(studentTCdf(studentTQuantile(0.9, 12.3), 12.3)).toBeCloseTo(0.9, 10);
+    expect(studentTQuantile(0.5, 9)).toBeCloseTo(0, 10);
+  });
+});
+
+describe("welchT (one-sided, H1: mean x > mean y)", () => {
+  it("x = [2, 4, 6, 8], y = [1, 2, 3]", () => {
+    // mean x = 5, var x = (9 + 1 + 1 + 9) / 3 = 20/3, /n1 = 5/3;  mean y = 2, var y = (1 + 0 + 1) / 2 = 1, /n2 = 1/3.
+    // se^2 = 5/3 + 1/3 = 2, t = 3 / sqrt(2) = 2.121320.
+    // df = 2^2 / ((5/3)^2 / 3 + (1/3)^2 / 2) = 4 / (0.925926 + 0.055556) = 4.075472.
+    // p = 1 - CDF(2.121320; 4.075472) = 0.049956 (Python numeric integral).
+    const r = welchT([2, 4, 6, 8], [1, 2, 3]);
+    expect(r.t).toBeCloseTo(2.12132, 5);
+    expect(r.df).toBeCloseTo(4.075472, 5);
+    expect(r.p).toBeCloseTo(0.049956, 5);
+  });
+
+  it("is one-sided: swapping the samples gives 1 - p", () => {
+    expect(welchT([1, 2, 3], [2, 4, 6, 8]).p).toBeCloseTo(1 - 0.049956, 5);
+  });
+});
+
+describe("pairedT (one-sided, H1: mean d > 0)", () => {
+  it("d = [1, 2, 3, 4, 0]", () => {
+    // mean 2; deviations -1, 0, 1, 2, -2, sum of squares 10, var = 10 / 4 = 2.5, se = sqrt(2.5 / 5) = 0.707107.
+    // t = 2 / 0.707107 = 2.828427, df = 4, p = 1 - CDF(2.828427; 4) = 0.023710 (Python numeric integral).
+    const r = pairedT([1, 2, 3, 4, 0]);
+    expect(r.mean).toBe(2);
+    expect(r.t).toBeCloseTo(2.828427, 5);
+    expect(r.df).toBe(4);
+    expect(r.p).toBeCloseTo(0.02371, 5);
+  });
+
+  it("a negative mean gives p above 0.5", () => {
+    expect(pairedT([-1, -2, -3, -4, 0]).p).toBeCloseTo(1 - 0.02371, 5);
+  });
+});
+
+describe("olsSlope", () => {
+  it("x = 1..5, y = [2, 4, 5, 4, 6]", () => {
+    // mean x = 3, mean y = 4.2. Sxx = 10, Sxy = 4.4 + 0.2 + 0 - 0.2 + 3.6 = 8, slope 0.8, intercept 4.2 - 2.4 = 1.8.
+    // Fitted 2.6, 3.4, 4.2, 5.0, 5.8; residuals -0.6, 0.6, 0.8, -1, 0.2; SSE = 0.36 + 0.36 + 0.64 + 1 + 0.04 = 2.4.
+    // s^2 = 2.4 / 3 = 0.8, se = sqrt(0.8 / 10) = 0.282843. t(0.995; 3) = 5.840909: 0.8 -+ 1.652059 = [-0.852059, 2.452059].
+    const r = olsSlope([1, 2, 3, 4, 5], [2, 4, 5, 4, 6]);
+    expect(r.slope).toBeCloseTo(0.8, 12);
+    expect(r.intercept).toBeCloseTo(1.8, 12);
+    expect(r.se).toBeCloseTo(0.282843, 6);
+    expect(r.lower).toBeCloseTo(-0.852059, 5);
+    expect(r.upper).toBeCloseTo(2.452059, 5);
+  });
+
+  it("level 0.95 uses t(0.975; 3) = 3.182446: 0.8 -+ 0.900132", () => {
+    const r = olsSlope([1, 2, 3, 4, 5], [2, 4, 5, 4, 6], 0.95);
+    expect(r.lower).toBeCloseTo(-0.100132, 5);
+    expect(r.upper).toBeCloseTo(1.700132, 5);
+  });
+
+  it("refuses unequal lengths", () => {
+    expect(() => olsSlope([1, 2, 3], [1, 2])).toThrow();
   });
 });
