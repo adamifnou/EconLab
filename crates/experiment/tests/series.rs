@@ -334,6 +334,48 @@ fn a_values_metric_lists_each_kept_firms_whole_number_in_entity_order() {
     assert_eq!(values(high), [json!([12]), json!([])]);
 }
 
+#[test]
+fn a_values_metric_with_ids_true_adds_the_kept_entity_ids_parallel_to_its_values() {
+    let manifest = swinging_manifest();
+    // The whole month-1 row of one `values` metric (not only its value), at tick 21.
+    let row = |extra: Json, filter: Json| {
+        let mut metric = json!({"name": "v", "values":
+            {"entity_type": "firm", "property": "price_seen"}});
+        if !filter.is_null() {
+            metric["where"] = filter;
+        }
+        if !extra.is_null() {
+            metric["ids"] = extra;
+        }
+        let study = json!({"manifest": "unused", "days": 42, "every": 21, "seeds": [1],
+            "baseline": "base", "scenarios": [{"name": "base", "overrides": []}],
+            "sweeps": [], "metrics": [metric]});
+        let modules = catalogue();
+        let experiment =
+            Experiment::from_text(&study.to_string(), &manifest.to_text(), &modules).expect("valid");
+        let result: Json =
+            serde_json::from_str(&run(&experiment, &modules).expect("runs")).unwrap();
+        let rows = result["rows"].as_array().unwrap();
+        rows.iter().find(|r| r["metric"] == "v" && r["tick"] == 21).expect("row").clone()
+    };
+    // Without the field the row is unchanged: no `ids` key (and the values are as above).
+    let plain = row(Json::Null, Json::Null);
+    assert_eq!(plain["value"], json!([10, 12]));
+    assert!(plain.get("ids").is_none(), "no ids key without the field: {plain}");
+
+    // With it, one id per value, two different firms, same row otherwise.
+    let with = row(json!(true), Json::Null);
+    assert_eq!(with["value"], json!([10, 12]));
+    let ids = with["ids"].as_array().expect("an ids array").clone();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
+
+    // A `where` keeps firm B only (12): its id is the second of the unfiltered ids.
+    let high = row(json!(true), json!({"property": "price_seen", "at_least": 11}));
+    assert_eq!(high["value"], json!([12]));
+    assert_eq!(high["ids"], json!([ids[1].clone()]));
+}
+
 /// A module that only provides an interface, so `adjusting_prices` finds the demand and money it
 /// needs (the stand-ins of `search.rs`).
 fn stub(id: &str, category: Category, interface: &str, version: u32) -> Module {
