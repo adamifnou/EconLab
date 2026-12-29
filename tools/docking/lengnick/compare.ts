@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MonthRecord } from "./reference.ts";
-import { G1Accumulator, crossCorrelogram, cycleLength, g1, hodgesLehmann, hpCycle, mannWhitney, percentile, spearman, varghaDelaney } from "./stats.ts";
+import { G1Accumulator, clopperPearson, crossCorrelogram, cycleLength, g1, hodgesLehmann, hpCycle, mannWhitney, medianInBand, percentile, spearman, varghaDelaney } from "./stats.ts";
 
 // shortcut: each row must be an object or array, not a bare scalar; upgrade if the runner ever emits those.
 export async function* readRows(stream: AsyncIterable<Buffer | string>): AsyncIterable<unknown> {
@@ -350,7 +350,18 @@ export async function reduceCirc(
 type Spread = { median: number; p10: number; p90: number };
 type Medians = { engineMedian: number; referenceMedian: number };
 
+type Band = { low: number; high: number; pass: boolean };
+type SignCount = { count: number; n: number; interval: { lower: number; upper: number }; pass: boolean };
+
 export interface Results {
+  paper?: {
+    p1: { meanU: Band; maxU: Band; p95Unsat: Band; pass: boolean } | null; // null unless there are exactly 100 runs
+    p2: SignCount;
+    p3: SignCount;
+    p4: SignCount & { median: number };
+    p5: SignCount & { median: number };
+  };
+  ic2?: { meanU: ReturnType<typeof mannWhitney>; maxU: ReturnType<typeof mannWhitney>; p95Unsat: ReturnType<typeof mannWhitney>; pass: boolean };
   docking?: {
     statistics: Record<string, Medians & { mannWhitney: ReturnType<typeof mannWhitney>; A: ReturnType<typeof varghaDelaney>; hodgesLehmann: ReturnType<typeof hodgesLehmann>; consistent: boolean }>;
     docks: boolean;
@@ -417,11 +428,50 @@ function docking(engine: RunStats[], reference: RunStats[]): NonNullable<Results
   return { statistics, docks: Object.values(statistics).every((s) => s.consistent), reportedOnly };
 }
 
+const P1_BANDS: [keyof RunStats["p1"], number, number][] = [["meanU", 4, 16], ["maxU", 30, 90], ["p95Unsat", 0, 0.001]];
+
+function paper(main: RunStats[]): NonNullable<Results["paper"]> {
+  const sign = (values: number[], hit: (x: number) => boolean): SignCount => {
+    const count = values.filter(hit).length;
+    return { count, n: values.length, interval: clopperPearson(count, values.length), pass: count >= 95 };
+  };
+  let p1: NonNullable<Results["paper"]>["p1"] = null;
+  if (main.length === 100) {
+    const bands = P1_BANDS.map(([key, lo, hi]) => {
+      const values = main.map((s) => s.p1[key]);
+      const sorted = [...values].sort((a, b) => a - b);
+      return [key, { low: sorted[41], high: sorted[58], pass: medianInBand(values, lo, hi) }] as const;
+    });
+    p1 = { ...Object.fromEntries(bands), pass: bands.every(([, b]) => b.pass) } as NonNullable<typeof p1>;
+  }
+  const p4G1 = main.map((s) => s.p4G1);
+  const medianShare = main.map((s) => s.p5.medianShare);
+  return {
+    p1,
+    p2: sign(main.map((s) => s.p2Rho), (x) => x < 0),
+    p3: sign(main.map((s) => s.p3Rho), (x) => x < 0),
+    p4: { ...sign(p4G1, (x) => x > 0), median: median(p4G1) },
+    p5: { ...sign(main.map((s) => s.p5.g1Share), (x) => x > 0), median: median(medianShare) },
+  };
+}
+
+/** IC-2 starts against the first 20 main runs, on the three P1 statistics. */
+function ic2(runs: RunStats[], main: RunStats[]): NonNullable<Results["ic2"]> {
+  const t = (pick: (s: RunStats) => number) => mannWhitney(runs.map(pick), main.slice(0, 20).map(pick), 0.01);
+  const meanU = t((s) => s.p1.meanU);
+  const maxU = t((s) => s.p1.maxU);
+  const p95Unsat = t((s) => s.p1.p95Unsat);
+  return { meanU, maxU, p95Unsat, pass: !(meanU.reject || maxU.reject || p95Unsat.reject) };
+}
+
 /** The comparison's results over a directory of reduced runs; a family missing from the directory leaves its section out. */
 export async function report(dir: string): Promise<Results> {
   const results: Results = {};
   const main = readFamily<RunStats>(dir, "main");
   const reference = readFamily<RunStats>(dir, "reference");
   if (main && reference) results.docking = docking(main, reference);
+  if (main) results.paper = paper(main);
+  const ic2Runs = readFamily<RunStats>(dir, "ic2");
+  if (main && ic2Runs) results.ic2 = ic2(ic2Runs, main);
   return results;
 }
