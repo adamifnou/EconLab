@@ -1,4 +1,4 @@
-use econlab_experiment::{Experiment, run_in_order};
+use econlab_experiment::{Experiment, PatternRoles, pattern_report, run_in_order};
 use econlab_mechanisms::catalogue;
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -330,4 +330,78 @@ fn the_checkpoint_tick_grid_is_the_experiments_every_not_a_fixed_21() {
     );
     assert!(out.join("7.checkpoint").exists());
     assert!(out.join("14.checkpoint").exists());
+}
+
+const ROLES: &str = r#"{
+  "after_tick": 0, "prices": "p", "output": "o", "employment": "e", "wealth": "w",
+  "income": "i", "sizes": "s", "short": 2.5, "long": 4.0, "k": 1, "top": 0.25
+}"#;
+
+/// One seed with every role present: two price rows, three months of output and employment, and
+/// one wealth, income and size row.
+fn pattern_output() -> String {
+    let row = |tick: u64, metric: &str, value: serde_json::Value, ids: bool| {
+        let mut r = serde_json::json!({
+            "scenario": "base", "seed": 1, "tick": tick, "metric": metric, "value": value
+        });
+        if ids {
+            r["ids"] = serde_json::json!([1, 2]);
+        }
+        r
+    };
+    let mut rows = vec![
+        row(1, "p", serde_json::json!([100, 100]), true),
+        row(2, "p", serde_json::json!([100, 150]), true),
+        row(2, "w", serde_json::json!([1, 3]), true),
+        row(2, "i", serde_json::json!([2, 2]), true),
+        row(2, "s", serde_json::json!([1, 1, 2, 8]), false),
+    ];
+    for (tick, out, emp) in [(1, 3, 10), (2, 5, 12), (3, 4, 9)] {
+        rows.push(row(tick, "o", serde_json::json!(out), false));
+        rows.push(row(tick, "e", serde_json::json!(emp), false));
+    }
+    serde_json::json!({"metadata": {"seeds": [1]}, "rows": rows}).to_string()
+}
+
+#[test]
+fn patterns_prints_the_pattern_report_of_the_roles_and_output_files() {
+    let dir = setup("cli-patterns", EXPERIMENT, false);
+    let (roles, output) = (dir.join("roles.json"), dir.join("output.json"));
+    std::fs::write(&roles, ROLES).expect("write roles");
+    std::fs::write(&output, pattern_output()).expect("write output");
+    let result = run_with(&["patterns".as_ref(), roles.as_os_str(), output.as_os_str()]);
+    assert!(result.status.success(), "{:?}", result);
+
+    let printed: serde_json::Value = serde_json::from_slice(&result.stdout).expect("JSON");
+    let roles: PatternRoles = serde_json::from_str(ROLES).expect("roles");
+    let output = serde_json::from_str(&pattern_output()).expect("output");
+    assert_eq!(printed, pattern_report(&output, &roles).expect("report"));
+}
+
+#[test]
+fn patterns_errors_go_to_stderr_with_nothing_on_stdout() {
+    let dir = setup("cli-patterns-bad", EXPERIMENT, false);
+    let (roles, output) = (dir.join("roles.json"), dir.join("output.json"));
+    std::fs::write(&roles, ROLES).expect("write roles");
+    // An unreadable output file, then one that is not JSON, then one with no rows for a role.
+    std::fs::write(dir.join("junk.json"), "not json").expect("write junk");
+    std::fs::write(&output, r#"{"metadata": {"seeds": [1]}, "rows": []}"#).expect("write output");
+    // Each error is reported on stderr rather than as the usage text; the two unreadable files
+    // are named.
+    for (file, cause) in [
+        ("missing.json", "missing.json"),
+        ("junk.json", "junk.json"),
+        ("output.json", ""),
+    ] {
+        let result = run_with(&[
+            "patterns".as_ref(),
+            roles.as_os_str(),
+            dir.join(file).as_os_str(),
+        ]);
+        assert!(!result.status.success(), "{file} must fail");
+        assert!(result.stdout.is_empty(), "{file}: stdout must stay empty");
+        let err = String::from_utf8(result.stderr).expect("UTF-8");
+        assert!(!err.starts_with("usage"), "{file}: {err:?}");
+        assert!(err.contains(cause), "{file}: {err:?}");
+    }
 }
