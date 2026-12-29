@@ -2,7 +2,7 @@
 
 use econlab_experiment::{
     band_log_ratios, baxter_king, change_share, lag1_autocorrelation, population_sd,
-    price_dispersion,
+    price_dispersion, share_below_mean, top_share,
 };
 
 #[test]
@@ -118,4 +118,32 @@ fn population_sd_divides_by_n_and_is_none_when_empty() {
     // A single value has sd 0; no values have none.
     assert_eq!(population_sd(&[7.0]), Some(0.0));
     assert_eq!(population_sd(&[]), None);
+}
+
+#[test]
+fn share_below_mean_counts_values_strictly_below_the_mean() {
+    // [1, 1, 2, 8]: mean 12 / 4 = 3; 1, 1 and 2 are below it, 8 is not: 3 / 4.
+    assert_eq!(share_below_mean(&[1, 1, 2, 8]), Some(0.75));
+    // [5, 5, 5]: every value equals the mean, none is strictly below.
+    assert_eq!(share_below_mean(&[5, 5, 5]), Some(0.0));
+    assert_eq!(share_below_mean(&[]), None);
+}
+
+#[test]
+fn top_share_sums_the_largest_ceil_n_times_fraction_values_over_the_total() {
+    // [1, 1, 2, 8], total 12, fraction 0.25: ceil(4 * 0.25) = 1 value, 8 / 12.
+    let s = top_share(&[1, 1, 2, 8], 0.25).expect("defined");
+    assert!((s - 8.0 / 12.0).abs() < 1e-9, "got {s}");
+    // 1..=12, total 78, fraction 0.1: n * fraction = 1.2, ceil gives 2 values, (12 + 11) / 78.
+    let sizes: Vec<i64> = (1..=12).collect();
+    let s = top_share(&sizes, 0.1).expect("defined");
+    assert!((s - 23.0 / 78.0).abs() < 1e-9, "got {s}");
+    // Any positive fraction takes at least one value: ceil(4 * 0.01) = 1, so 8 / 12.
+    let s = top_share(&[1, 1, 2, 8], 0.01).expect("defined");
+    assert!((s - 8.0 / 12.0).abs() < 1e-9, "got {s}");
+    // The whole population holds everything.
+    assert_eq!(top_share(&[1, 1, 2, 8], 1.0), Some(1.0));
+    // No values, or a zero total.
+    assert_eq!(top_share(&[], 0.1), None);
+    assert_eq!(top_share(&[0, 0], 0.5), None);
 }
