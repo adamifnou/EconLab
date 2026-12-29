@@ -123,6 +123,28 @@ describe("reduceMonths on the engine's rows", () => {
     expect(s.first1000.p3Rho).toBeCloseTo(s.p3Rho, 12);
   });
 
+  test("months with vacancies_end give the S3 statistics; without it s3 is null", async () => {
+    const vEnd = (m: number) => ((m * 37) % 101) + 1;
+    const rows = (whole.rows as Row[]).flatMap((r) => (r.metric === "vacancies" ? [r, { ...r, metric: "vacancies_end", value: vEnd(r.tick / 21) }] : [r]));
+    async function* stream() { yield* rows; }
+    const got = (await reduceMonths(engineMonths(stream()), { burnIn: BURN_IN })).s3;
+
+    const by = new Map<number, Map<string, number>>();
+    for (const r of whole.rows as Row[]) if (typeof r.value === "number") (by.get(r.tick / 21) ?? by.set(r.tick / 21, new Map()).get(r.tick / 21)!).set(r.metric, r.value);
+    const at = (m: number, k: string) => by.get(m)!.get(k)!;
+    const months = Array.from({ length: 100 }, (_, i) => BURN_IN + 1 + i); // 21..120; the bases reach back to months 20, 18 and 9
+    const uEnd = months.map((m) => at(m, "unemployed_end"));
+    const price = (m: number) => at(m, "price_index.mean");
+    const priceW = (m: number) => at(m, "sales_money") / at(m, "sales_goods");
+    const change = (f: (m: number) => number, lag: number) => months.map((m) => f(m) / f(m - lag) - 1);
+    expect(got).not.toBeNull();
+    expect(got!.p2Weighted).toBeCloseTo(spearman(change(priceW, 1), uEnd), 9);
+    expect(got!.p2Delta3).toBeCloseTo(spearman(change(price, 3), uEnd), 9);
+    expect(got!.p2Delta12).toBeCloseTo(spearman(change(price, 12), uEnd), 9);
+    expect(got!.p3End).toBeCloseTo(spearman(months.map(vEnd), uEnd), 9);
+    expect((await reduce(BURN_IN)).s3).toBeNull();
+  });
+
   test("rows without a firm_size metric (sens and p8 runs) give p4G1 null and every other statistic unchanged", async () => {
     const rowsOf = async function* () {
       for await (const row of readRows(createReadStream(FIXTURE).pipe(createGunzip()))) if ((row as { metric: string }).metric !== "firm_size") yield row;
@@ -656,9 +678,14 @@ describe("report: sensitivity, reported, circulation", () => {
     }
     for (let i = 0; i < 10; i++) files[`reference/${i + 1}.json`] = stats({ fig: (i + 1) / 5 });
     if (withSens) {
-      const rows = (p1: number[][], p2: number[], p3: number[]) => p1.map((p, i) => stats({ p1: p as [number, number, number], p2: p2[i], p3: p3[i] }));
+      const rows = (p1: number[][], p2: number[], p3: number[]) => p1.map((p, i) => stats({ p1: p as [number, number, number], p2: p2[i], p3: p3[i], cuts: [0.1 * (i + 1), 0.01 * (i + 1), 0.001 * (i + 1)] }));
       const p1 = [[10, 50, 0.001], [12, 60, 0.002], [14, 70, 0.003], [16, 80, 0.004], [18, 90, 0.005]];
       rows(p1, [-0.1, -0.1, -0.1, 0.1, 0.1], [-0.1, -0.1, 0.1, 0.1, 0.1]).forEach((s, i) => { files[`sens-S1/${i}.json`] = s; files[`sens-S9/${i}.json`] = s; });
+    }
+    if (withSens) {
+      // sens-S3 runs carry the S3 statistics (R4): five values each, median = 3rd sorted
+      const s3 = [[-0.3, -0.5, 0.1, -0.2], [-0.2, -0.4, 0.2, -0.2], [-0.1, -0.3, 0.3, -0.2], [0.1, -0.2, -0.1, -0.2], [0.2, 0.1, 0.4, -0.2]];
+      s3.forEach(([p2Weighted, p2Delta3, p2Delta12, p3End], i) => { files[`sens-S3/${i}.json`] = { ...stats({}), s3: { p2Weighted, p2Delta3, p2Delta12, p3End } }; });
     }
     for (let i = 0; i < 3; i++) files[`p8/${i}.json`] = Object.fromEntries(SCENARIOS.map((s) => [s, s === "k=10" ? { meanU: 10 + (i - 1), meanUnsat: 0.001 + 0.0001 * (i - 1) } : { meanU: 20, meanUnsat: 0.002 }]));
     return tempDir(files);
@@ -676,6 +703,24 @@ describe("report: sensitivity, reported, circulation", () => {
     expect(s["sens-S9"].p8k10.medianU).toBeCloseTo(10, 12); // runs 9, 10, 11
     expect(s["sens-S9"].p8k10.medianUnsat).toBeCloseTo(0.001, 12);
     expect(Object.keys(s["sens-S1"]).some((k) => /pass|verdict/i.test(k))).toBe(false);
+  });
+
+  test("sens-S3 adds the median and the negative count of its four S3 statistics; every sensitivity point adds cut-rate medians (R4)", async () => {
+    const { sensitivity: sens } = await report(directory());
+    expect(sens["sens-S3"].s3).toMatchObject({
+      p2Weighted: { median: -0.1, negative: 3 },
+      p2Delta3: { median: -0.3, negative: 4 },
+      p2Delta12: { median: 0.2, negative: 1 },
+      p3End: { median: -0.2, negative: 5 },
+    });
+    expect(sens["sens-S1"]).not.toHaveProperty("s3");
+    // cutRate 0.1..0.5, cut5Rate 0.01..0.05, cut10Rate 0.001..0.005 over 5 runs: the 3rd
+    for (const point of ["sens-S1", "sens-S9"]) {
+      expect(sens[point].cutMedians.cutRate).toBeCloseTo(0.3, 12);
+      expect(sens[point].cutMedians.cut5Rate).toBeCloseTo(0.03, 12);
+      expect(sens[point].cutMedians.cut10Rate).toBeCloseTo(0.003, 12);
+    }
+    expect(sens["sens-S3"].cutMedians.cutRate).toBeCloseTo(0.5, 12); // default stats
   });
 
   test("reported: pooled price-change percentiles, Fig 7 median and 5th/95th percentile per lag, cut-rate medians", async () => {
