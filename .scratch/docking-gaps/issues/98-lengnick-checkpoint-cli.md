@@ -1,6 +1,6 @@
 # 98: Lengnick checkpoint command line and p7c continuations
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 84
 **Blocks:** 81
