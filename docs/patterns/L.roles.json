@@ -1,0 +1,13 @@
+{
+  "after_tick": 2520,
+  "prices": "prices",
+  "output": "output",
+  "employment": "employment",
+  "wealth": "wealth",
+  "income": "income",
+  "sizes": "sizes",
+  "short": 18,
+  "long": 96,
+  "k": 36,
+  "top": 0.1
+}

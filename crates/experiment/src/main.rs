@@ -2,15 +2,20 @@
 //! `econlab-experiment checkpoint <experiment.json> <seed> <out-dir> <tick>...` runs the
 //! baseline once under that seed, saving a checkpoint after each given tick;
 //! `econlab-experiment branch <experiment.json> <checkpoint-file> <label> <count>` runs
-//! every scenario from that checkpoint under `count` branch seeds.
+//! every scenario from that checkpoint under `count` branch seeds;
+//! `econlab-experiment patterns <roles.json> <output.json>` prints the pattern report of a
+//! run's output.
 
-use econlab_experiment::{Experiment, manifest_path, run, run_branches, run_checkpointed};
+use econlab_experiment::{
+    Experiment, PatternRoles, manifest_path, pattern_report, run, run_branches, run_checkpointed,
+};
 use std::path::Path;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: econlab-experiment <experiment.json>\n       \
 econlab-experiment checkpoint <experiment.json> <seed> <out-dir> <tick>...\n       \
-econlab-experiment branch <experiment.json> <checkpoint-file> <label> <count>";
+econlab-experiment branch <experiment.json> <checkpoint-file> <label> <count>\n       \
+econlab-experiment patterns <roles.json> <output.json>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -32,7 +37,25 @@ enum Mode<'a> {
     Branch(&'a str, &'a str, u64),
 }
 
+fn read(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+}
+
+fn patterns(roles: &str, output: &str) -> Result<String, String> {
+    let parse = |file: &str| {
+        serde_json::from_str(&read(Path::new(file))?).map_err(|e| format!("{file}: {e}"))
+    };
+    let roles: PatternRoles =
+        serde_json::from_value(parse(roles)?).map_err(|e| format!("{roles}: {e}"))?;
+    Ok(pattern_report(&parse(output)?, &roles)?.to_string())
+}
+
 fn output(args: &[String]) -> Result<String, String> {
+    if let [cmd, roles, output] = args
+        && cmd == "patterns"
+    {
+        return patterns(roles, output);
+    }
     let (file, mode) = match args {
         [file] => (file, Mode::Run),
         [cmd, file, checkpoint, label, count] if cmd == "branch" => {
@@ -55,9 +78,6 @@ fn output(args: &[String]) -> Result<String, String> {
         _ => return Err(USAGE.to_string()),
     };
     let file = Path::new(file);
-    let read = |path: &Path| {
-        std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
-    };
     let text = read(file)?;
     let manifest = read(&file.with_file_name(manifest_path(&text).map_err(|e| e.to_string())?))?;
     let catalogue = econlab_mechanisms::catalogue();
