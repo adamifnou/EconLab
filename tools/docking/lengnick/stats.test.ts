@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman, mannWhitney, twoSidedNormalP, hodgesLehmann, varghaDelaney, studentTCdf, studentTQuantile, welchT, pairedT, olsSlope } from "./stats.ts";
+import { G1Accumulator, g1, medianInBand, percentile, ranks, spearman, mannWhitney, twoSidedNormalP, hodgesLehmann, varghaDelaney, studentTCdf, studentTQuantile, welchT, pairedT, olsSlope, clopperPearson } from "./stats.ts";
 
 // Hand-worked: [1, 2, 3, 10] has n = 4, mean = 16 / 4 = 4, deviations -3, -2, -1, 6.
 //   m2 = (9 + 4 + 1 + 36) / 4 = 50 / 4 = 12.5
@@ -355,5 +355,44 @@ describe("olsSlope", () => {
 
   it("refuses unequal lengths", () => {
     expect(() => olsSlope([1, 2, 3], [1, 2])).toThrow();
+  });
+});
+
+// Clopper-Pearson references: k = 5, n = 10 at 95% is the textbook [0.1871, 0.8129]. The other numbers come from
+// a separate Python check that bisects the binomial definition itself (lower: P(X >= k | p) = alpha / 2,
+// upper: P(X <= k | p) = alpha / 2), so they do not use the Beta quantile the code is meant to use.
+describe("clopperPearson (exact two-sided interval)", () => {
+  it("k = 5, n = 10: [0.187086, 0.812914]", () => {
+    const r = clopperPearson(5, 10);
+    expect(r.lower).toBeCloseTo(0.187086, 5);
+    expect(r.upper).toBeCloseTo(0.812914, 5);
+  });
+
+  it("k = 95, n = 100: [0.887165, 0.983568]", () => {
+    const r = clopperPearson(95, 100);
+    expect(r.lower).toBeCloseTo(0.887165, 5);
+    expect(r.upper).toBeCloseTo(0.983568, 5);
+  });
+
+  it("k = 0 has lower 0 and upper 1 - (alpha / 2)^(1 / n); k = n has upper 1 and lower (alpha / 2)^(1 / n)", () => {
+    // n = 20, alpha / 2 = 0.025: 0.025^(1/20) = 0.831567, so upper = 0.168433 for k = 0 and lower = 0.831567 for k = n.
+    const zero = clopperPearson(0, 20);
+    expect(zero.lower).toBe(0);
+    expect(zero.upper).toBeCloseTo(1 - 0.025 ** (1 / 20), 10);
+    expect(zero.upper).toBeCloseTo(0.168433, 6);
+    const all = clopperPearson(20, 20);
+    expect(all.upper).toBe(1);
+    expect(all.lower).toBeCloseTo(0.025 ** (1 / 20), 10);
+  });
+
+  it("takes the level: k = 3, n = 10 at 99% is [0.037007, 0.735114]", () => {
+    const r = clopperPearson(3, 10, 0.99);
+    expect(r.lower).toBeCloseTo(0.037007, 5);
+    expect(r.upper).toBeCloseTo(0.735114, 5);
+  });
+
+  it("refuses k outside 0..n", () => {
+    expect(() => clopperPearson(-1, 10)).toThrow(/k/);
+    expect(() => clopperPearson(11, 10)).toThrow(/k/);
   });
 });
