@@ -24,7 +24,9 @@ fn a_new_business_opens_at_its_founders_value_of_the_entry_price_property() {
         capital: 0,
     };
     let mut manifest = business_manifest(&plan, &bakery);
-    manifest.entity_types[0].properties.push(whole("mean_price", None));
+    manifest.entity_types[0]
+        .properties
+        .push(whole("mean_price", None));
     let mut price = whole("price", None);
     price.default = Value::Integer(1).into();
     manifest.entity_types[1].properties.push(price);

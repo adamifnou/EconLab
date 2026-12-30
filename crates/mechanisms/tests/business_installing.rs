@@ -390,3 +390,74 @@ fn the_labour_market_refuses_a_hiring_property_that_is_missing_or_not_a_whole_nu
         }
     }
 }
+
+/// The base world with `entry_price` set to "mean_price", the household holding a whole-number
+/// `mean_price` and the bakery a whole-number `price` it can change; `change` then spoils it.
+fn entry_priced(change: impl Fn(&mut Manifest)) -> Manifest {
+    let mut manifest = base();
+    set_parameter(&mut manifest, "posted_prices", "hiring", Value::Null);
+    let mut mean = money_as(whole(None), false, true);
+    mean.name = "mean_price".to_string();
+    let mut price = mean.clone();
+    price.name = "price".to_string();
+    manifest.entity_types[0].properties.push(mean);
+    manifest.entity_types[1].properties.push(price);
+    set_parameter(&mut manifest, "business", "entry_price", text("mean_price"));
+    change(&mut manifest);
+    manifest
+}
+
+#[test]
+fn it_refuses_an_entry_price_the_owner_or_the_producer_cannot_supply() {
+    assert_eq!(
+        problem("business", entry_priced(|_| {}), &[]),
+        Some("installed".to_string())
+    );
+    let spoil = |label: &str, change: Change, words: &[&str]| {
+        let manifest = entry_priced(change);
+        problem("business", manifest, words).map(|why| format!("{label}: {why}"))
+    };
+    let failures: Vec<_> = [
+        spoil(
+            "owner lacks the property",
+            Box::new(|m| {
+                m.entity_types[0]
+                    .properties
+                    .retain(|p| p.name != "mean_price")
+            }),
+            &["mean_price"],
+        ),
+        spoil(
+            "owner's property is text",
+            Box::new(|m| {
+                let p = property(m, "household", "mean_price");
+                p.value_type = ValueType::String;
+                p.default = Value::String(String::new()).into();
+            }),
+            &["mean_price"],
+        ),
+        spoil(
+            "producer has no price",
+            Box::new(|m| m.entity_types[1].properties.retain(|p| p.name != "price")),
+            &["price"],
+        ),
+        spoil(
+            "producer's price is text",
+            Box::new(|m| {
+                let p = property(m, "bakery", "price");
+                p.value_type = ValueType::String;
+                p.default = Value::String(String::new()).into();
+            }),
+            &["price"],
+        ),
+        spoil(
+            "producer's price cannot change",
+            Box::new(|m| property(m, "bakery", "price").mutable = false),
+            &["price"],
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    assert!(failures.is_empty(), "{failures:#?}");
+}
