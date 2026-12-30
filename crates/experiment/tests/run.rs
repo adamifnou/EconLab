@@ -769,6 +769,81 @@ fn flow_made_sums_transform_outputs_only_filtered_by_transformer_type_and_event(
     }
 }
 
+// Hand table for tests/trade-village.json (see the transferred test): `used` counts the inputs
+// of transforms. Each day the bakery's "produce" uses 16 labour, so per 3-tick window 48.
+//   flow (used)                          ticks 1-3 (row 3)   ticks 4-6 (row 6)
+//   labour, entity_type bakery                  48                  48
+//   labour, entity_type household                0                   0
+//   labour, event produce                       48                  48
+//   labour, event allocate                       0                   0
+//   bread (only ever an output)                  0                   0
+#[test]
+fn flow_used_sums_transform_inputs_only_filtered_by_transformer_type_and_event() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/trade-village.json"
+    ))
+    .expect("trade-village manifest");
+    let cases = [
+        (
+            "labour_bakery",
+            r#""resource": "labour", "entity_type": "bakery""#,
+            48,
+        ),
+        (
+            "labour_household",
+            r#""resource": "labour", "entity_type": "household""#,
+            0,
+        ),
+        (
+            "labour_produce",
+            r#""resource": "labour", "event": "produce""#,
+            48,
+        ),
+        (
+            "labour_allocate",
+            r#""resource": "labour", "event": "allocate""#,
+            0,
+        ),
+        ("bread", r#""resource": "bread""#, 0),
+    ];
+    let metrics: Vec<String> = cases
+        .iter()
+        .map(|(name, flow, _)| {
+            format!(r#"{{"name": "{name}", "flow": {{"change": "used", {flow}}}}}"#)
+        })
+        .collect();
+    let experiment = format!(
+        r#"{{
+      "manifest": "tests/trade-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{{"name": "base", "overrides": []}}],
+      "sweeps": [],
+      "metrics": [{}]
+    }}"#,
+        metrics.join(",")
+    );
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(&experiment, &manifest, &catalogue).expect("valid");
+    let text = run_in_order(&experiment, &catalogue, &[0]).expect("runs");
+    let output: Value = serde_json::from_str(&text).expect("JSON");
+    let value = |metric: &str, tick: i64| -> Value {
+        output["rows"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|r| r["metric"] == metric && r["tick"] == tick)
+            .unwrap_or_else(|| panic!("no row {metric} at {tick}"))["value"]
+            .clone()
+    };
+    for (name, _, expected) in cases {
+        assert_eq!(value(name, 3), expected, "{name} at 3");
+        assert_eq!(value(name, 6), expected, "{name} at 6");
+    }
+}
+
 // Hand table for tests/increase-village.json (subsistence only). Group A: 2 households, need 2,
 // bread 7, unmet starts at 5; group B: 3 households, need 3, no bread. A bakery holds an unmet
 // property that never changes. Per household, by day:
