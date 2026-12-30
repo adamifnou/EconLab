@@ -543,7 +543,10 @@ fn a_metrics_own_every_must_be_a_multiple_of_the_experiments_and_ids_only_goes_o
 
 #[test]
 fn a_rule_override_switches_rules_off_to_equal_the_separate_nohoard_manifest() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/research/2026-12-19-flagship");
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/research/2026-12-19-flagship"
+    );
     let read = |file: &str| {
         std::fs::read_to_string(format!("{dir}/{file}")).unwrap_or_else(|e| panic!("{file}: {e}"))
     };
@@ -556,7 +559,11 @@ fn a_rule_override_switches_rules_off_to_equal_the_separate_nohoard_manifest() {
 
     // The hand-built expected manifest differs from the base in exactly the two rules' flags.
     let mut switched = base.clone();
-    for rule in switched.rules.iter_mut().filter(|r| r.id == "alarm" || r.id == "calm") {
+    for rule in switched
+        .rules
+        .iter_mut()
+        .filter(|r| r.id == "alarm" || r.id == "calm")
+    {
         rule.active = false;
     }
     let mut seeded = base.clone();
@@ -579,5 +586,8 @@ fn a_rule_override_switches_rules_off_to_equal_the_separate_nohoard_manifest() {
     }"#;
     let experiment = Experiment::from_text(experiment_text, &base_text, &catalogue())
         .expect("rule overrides are accepted");
-    assert_eq!(experiment.manifest_for("nohoard", 1).expect("manifest"), expected);
+    assert_eq!(
+        experiment.manifest_for("nohoard", 1).expect("manifest"),
+        expected
+    );
 }
