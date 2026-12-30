@@ -50,6 +50,13 @@ fn a_new_business_opens_at_its_founders_value_of_the_entry_price_property() {
     );
     assert_eq!(money_of(day.model.world(), founded), STAKE);
     assert_eq!(day.money(0), 50 - STAKE);
+    let total: i64 = day
+        .model
+        .world()
+        .entity_ids()
+        .map(|id| money_of(day.model.world(), id))
+        .sum();
+    assert_eq!(total, 50);
 }
 
 #[test]

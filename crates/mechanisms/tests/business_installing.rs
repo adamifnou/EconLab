@@ -437,6 +437,11 @@ fn it_refuses_an_entry_price_the_owner_or_the_producer_cannot_supply() {
             &["mean_price"],
         ),
         spoil(
+            "owner's property is optional",
+            Box::new(|m| property(m, "household", "mean_price").optional = true),
+            &["mean_price"],
+        ),
+        spoil(
             "producer has no price",
             Box::new(|m| m.entity_types[1].properties.retain(|p| p.name != "price")),
             &["price"],
