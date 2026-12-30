@@ -73,3 +73,4 @@ Groups have no names, and one type can have several groups (the flagship has sev
 - Step 4: a group count override sets `initial[i].count` (hand table row 2).
 - Step 5: a group property override sets or adds a starting value (hand table row 3).
 - Step 6: a group stock override sets or adds a starting stock (hand table row 4).
+- Step 7: refusals of a bad rule or group target name the scenario and target; a group whose `entity_type` differs is refused.

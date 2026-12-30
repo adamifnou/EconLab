@@ -52,6 +52,13 @@ pub enum ExperimentError {
         scenario: String,
         group: usize,
     },
+    /// A group override names a type other than the group's own.
+    WrongGroupType {
+        scenario: String,
+        group: usize,
+        given: String,
+        actual: String,
+    },
     /// The scenario's manifest does not start (unknown parameter, refused value, ...).
     Refused {
         scenario: String,
@@ -141,6 +148,15 @@ impl fmt::Display for ExperimentError {
                     "scenario `{scenario}` overrides group {group}, which the manifest does not have"
                 )
             }
+            Self::WrongGroupType {
+                scenario,
+                group,
+                given,
+                actual,
+            } => write!(
+                f,
+                "scenario `{scenario}` overrides group {group} as `{given}`, but that group is `{actual}`"
+            ),
             Self::Refused { scenario, reason } => {
                 write!(f, "scenario `{scenario}` is refused: {reason}")
             }
@@ -225,14 +241,24 @@ fn group<'a>(
     manifest: &'a mut Manifest,
     scenario: &str,
     index: usize,
+    entity_type: &str,
 ) -> Result<&'a mut EntityGroup, ExperimentError> {
-    manifest
+    let group = manifest
         .initial
         .get_mut(index)
         .ok_or_else(|| ExperimentError::NoSuchGroup {
             scenario: scenario.to_string(),
             group: index,
-        })
+        })?;
+    if group.entity_type != entity_type {
+        return Err(ExperimentError::WrongGroupType {
+            scenario: scenario.to_string(),
+            group: index,
+            given: entity_type.to_string(),
+            actual: group.entity_type.clone(),
+        });
+    }
+    Ok(group)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -840,11 +866,14 @@ impl Experiment {
             let over = match over {
                 Override::Module(over) => over,
                 Override::GroupCount(over) => {
-                    group(&mut manifest, &scenario.name, over.group)?.count = over.count;
+                    group(&mut manifest, &scenario.name, over.group, &over.entity_type)?.count =
+                        over.count;
                     continue;
                 }
                 Override::GroupProperty(over) => {
-                    let values = &mut group(&mut manifest, &scenario.name, over.group)?.values;
+                    let values =
+                        &mut group(&mut manifest, &scenario.name, over.group, &over.entity_type)?
+                            .values;
                     match values.iter_mut().find(|(n, _)| *n == over.property) {
                         Some(slot) => slot.1 = over.value.clone(),
                         None => values.push((over.property.clone(), over.value.clone())),
@@ -852,7 +881,9 @@ impl Experiment {
                     continue;
                 }
                 Override::GroupStock(over) => {
-                    let stocks = &mut group(&mut manifest, &scenario.name, over.group)?.stocks;
+                    let stocks =
+                        &mut group(&mut manifest, &scenario.name, over.group, &over.entity_type)?
+                            .stocks;
                     match stocks.iter_mut().find(|(n, _)| *n == over.resource) {
                         Some(slot) => slot.1 = over.amount,
                         None => stocks.push((over.resource.clone(), over.amount)),
@@ -867,7 +898,7 @@ impl Experiment {
                     let bad = |reason: &str| ExperimentError::BadRuleOverride {
                         scenario: scenario.name.clone(),
                         rule: over.rule.clone(),
-                        reason: reason.to_string(),
+                        reason: format!("field `{}`: {reason}", over.field),
                     };
                     let rule = manifest
                         .rules
