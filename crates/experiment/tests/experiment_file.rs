@@ -284,6 +284,12 @@ fn bad_stock_total_flow_and_where_metrics_are_refused_with_their_own_errors() {
         ("bad change", r#""flow": {"change": "sideways", "resource": "bread"}"#.to_string(), unreadable),
         ("where on a flow", r#""flow": {"change": "added", "resource": "bread"}, "where": {"property": "unmet", "at_least": 1}"#.to_string(), where_not_allowed),
         ("where on a stock", format!(r#""stock": {{{hh}, "resource": "bread"}}, "where": {{"property": "unmet", "at_least": 1}}"#), where_not_allowed),
+        ("sent without resource", r#""flow": {"change": "sent"}"#.to_string(), flow_bad),
+        ("sent with a property", r#""flow": {"change": "sent", "resource": "bread", "property": "money"}"#.to_string(), flow_bad),
+        ("used without resource", r#""flow": {"change": "used"}"#.to_string(), flow_bad),
+        ("used with a property", r#""flow": {"change": "used", "resource": "bread", "property": "money"}"#.to_string(), flow_bad),
+        ("where on a sent flow", r#""flow": {"change": "sent", "resource": "bread"}, "where": {"property": "unmet", "at_least": 1}"#.to_string(), where_not_allowed),
+        ("where on a used flow", r#""flow": {"change": "used", "resource": "bread"}, "where": {"property": "unmet", "at_least": 1}"#.to_string(), where_not_allowed),
     ];
     for (what, members, expect) in cases {
         let text = format!(r#"{prefix}"metrics": [{{"name": "m", {members}}}]}}"#);
