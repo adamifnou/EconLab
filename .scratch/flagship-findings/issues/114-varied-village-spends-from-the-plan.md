@@ -2,26 +2,41 @@
 
 **Status:** ready-for-agent
 **Level:** Critical
-**Blocked by:** none
+**Blocked by:** 116
 **SRS:** 4.3, 8.5, 17.2
 **Test seams:** `examples/varied-village.json` through `crates/bench/tests/varied_village.rs`, plus a 20-seed count (economist, 2026-12-30)
 **Test command:** `cargo test`
 
 ## Goal
 
-Ticket 70 lets households spend from a plan, but `examples/varied-village.json` never turns it on. Households there still buy only need plus reserve (`crates/mechanisms/src/subsistence.rs:172`). A worker earns about 600 a day and spends about 450, so money drains from bakeries into households. On seed 18, bakery money falls from 441,760 to 9,515. Wages then collapse (ticket 113). Switch the example to `planned_spending`, with `random_need` reading the `plan` and a reserve of 0.
+Ticket 70 lets households spend from a plan, but `examples/varied-village.json` never turns it on. Households there still buy only need plus reserve (`crates/mechanisms/src/subsistence.rs:172`). A worker earns about 600 a day and spends about 450, so money drains from bakeries into households. On seed 18, bakery money falls from 441,760 to 9,515. Wages then collapse (ticket 113).
+
+Switch the example to `planned_spending`, with `random_need` reading the `plan` and a reserve of 0. Also turn on `entry_price` = `mean_price` (ticket 116) and `idle_days` 30. Set household starting money from the model, not by tuning:
+
+- The plan buys z^0.9 loaves a month, where z = money / price.
+- At founding, capacity is 75 × 10 × 8 = 6,000 hours a day = 3,000 loaves, which is 3 per household and equals need.
+- So a household needs M with (M/P0)^0.9 = 30 × 3 = 90. At P0 = 150, M = 150 × 90^(1/0.9) ≈ 22,257.
+- For comparison, 5,000 implies P* ≈ 27 (deflation and wage collapse). 30,640 assumes full-time output (4 loaves a day), which the economy cannot make at founding.
 
 ## Acceptance criteria
 
-- [ ] `examples/varied-village.json` uses `planned_spending`, and `random_need` reads `plan` with a reserve of 0. The file is in canonical form.
+- [ ] The example uses `planned_spending` with alpha 9/10, `random_need` reads the plan with a reserve of 0, `entry_price` = `mean_price`, and `idle_days` = 30. `idle_days` also needs `worker`, `wage` and an `idle` property on the bakery type. Household starting money is 22,257 or its rounding. The formula and its assumed output are recorded in this ticket and in `docs/models/varied-village.md`. The file is in canonical form.
 - [ ] Money and goods are conserved over a year's run.
-- [ ] On seeds 1–20, with the current defaults, fewer than 2 runs end with one distinct wage or a median wage of 5 or less (the economist's proposed threshold).
+- [ ] Seeds 1–20, one year: no run stops with an error. (With 5,000 money, 3 of 20 runs stopped. With 30.6k money and no entry price, 5 of 20 stopped.)
+- [ ] Seeds 1–20, one year: fewer than 2 runs end with one distinct wage or a median wage of 5 or less. (Ticket 113's threshold. Variant G22 had a lowest median wage of 34. An entry price of 600 failed it on 13 of 20 seeds.)
+- [ ] Seeds 1–20, on day 361 (the first tick of month 13, after `mean_price` updates): the median `mean_price` of households whose `mean_price` is above 0 is within ½ to 2× the median price of the bakeries with a sell event that day. (This catches an expectation error, in either direction, before it becomes a collapse. The width is a judgement. The measuring code has its own unit test.)
+- [ ] A report, not a test: the year's total `unpriced`, the unmet need of households in their first month, and the 10th and 90th percentiles of household `mean_price` on day 361. Report material numbers to the economist for ticket 121.
 - [ ] Changed fixtures (`tests/fixtures/varied-village-day-20.json`, experiment tests pinned on varied-village) are regenerated, with the reason recorded here. `docs/models/varied-village.md` is regenerated.
 
 ## Decisions
 
 1. Raised from ticket 113's triage by the economist (2026-12-30); approved by the user.
-2. The economist has not checked that spending from the plan stops the collapse. If it does not, stop and report back.
-3. The 20-seed count is heavy: run it alone (CLAUDE.md, Machine load).
+2. The 20-seed count is heavy: run it alone (CLAUDE.md, Machine load).
+3. First delivery stopped (2026-12-30). With the plan on and 5,000 starting money, the 30-year test stopped at tick 1351 ("a household's money buys more than 2^20 goods"). Founded bakeries opened at price 1 and dragged the unweighted `mean_price` down to 2–4. Two economists then debated the fix twice each way. The user approved the resulting plan: ticket 116 first, then this ticket revised as above. 117 is deferred, 118 does not block, and 119, 120 and 121 are follow-ups.
+4. The exact agreed setup (entry price from `mean_price`, money 22,257) is untested until 116 lands. The nearest run is G22, with the entry price fixed at 150: 0 errors and median wages of 34–112 on seeds 1–20. If the 20-seed count fails, stop and report back.
+5. No 30-year criterion until ticket 119 is done: the state leak drains 6–56% of money by year 30.
+6. Dropped: "money ×100" (not neutral unless every nominal parameter scales with it) and "more than one bakery on 18 of 20 seeds" (trivially met with founding on).
 
 ## Progress
+
+- Branch `feature/114-varied-village-plan-spending` has one RED commit (4e4b50d): `households_spend_from_a_plan_with_no_reserve` in `crates/bench/tests/varied_village.rs`. It checks the plan switch and the reserve of 0, not yet `entry_price`, `idle_days` or the starting money. The developer's uncommitted change to the example was discarded. Rebase the branch on develop after 116 merges.
