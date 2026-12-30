@@ -180,52 +180,73 @@ fn names(shown: &str, words: &[&str]) {
 
 #[test]
 fn an_unknown_rule_id_is_refused() {
-    let shown = refusal(
+    let error = refusal_error(
         true,
         r#"{"rule": "ghost", "field": "active", "value": {"Boolean": false}}"#,
     );
-    names(&shown, &["probe", "ghost"]);
+    assert!(
+        matches!(error, ExperimentError::BadRuleOverride { .. }),
+        "{error:?}"
+    );
+    names(&error.to_string(), &["probe", "ghost"]);
 }
 
 #[test]
 fn a_rule_field_other_than_the_four_is_refused() {
-    let shown = refusal(
+    let error = refusal_error(
         true,
         r#"{"rule": "alarm", "field": "colour", "value": {"Integer": 1}}"#,
     );
-    names(&shown, &["probe", "alarm", "colour"]);
+    assert!(
+        matches!(error, ExperimentError::BadRuleOverride { .. }),
+        "{error:?}"
+    );
+    names(&error.to_string(), &["probe", "alarm", "colour"]);
 }
 
 #[test]
 fn a_rule_value_of_the_wrong_type_is_refused() {
-    let shown = refusal(
-        true,
-        r#"{"rule": "alarm", "field": "active", "value": {"Integer": 1}}"#,
-    );
-    names(&shown, &["probe", "alarm", "active"]);
-    let shown = refusal(
-        true,
-        r#"{"rule": "alarm", "field": "priority", "value": {"Boolean": true}}"#,
-    );
-    names(&shown, &["probe", "alarm", "priority"]);
+    for (field, value) in [
+        ("active", r#"{"Integer": 1}"#),
+        ("priority", r#"{"Boolean": true}"#),
+    ] {
+        let overrides = format!(r#"{{"rule": "alarm", "field": "{field}", "value": {value}}}"#);
+        let error = refusal_error(true, &overrides);
+        assert!(
+            matches!(error, ExperimentError::BadRuleOverride { .. }),
+            "{error:?}"
+        );
+        names(&error.to_string(), &["probe", "alarm", field]);
+    }
 }
 
 #[test]
 fn a_group_index_out_of_range_is_refused() {
-    let shown = refusal(
+    let error = refusal_error(
         false,
         r#"{"group": 7, "entity_type": "household", "count": 3}"#,
     );
-    names(&shown, &["probe", "7"]);
+    assert!(
+        matches!(error, ExperimentError::NoSuchGroup { group: 7, .. }),
+        "{error:?}"
+    );
+    names(&error.to_string(), &["probe", "group 7"]);
 }
 
 #[test]
 fn an_entity_type_that_is_not_the_groups_type_is_refused() {
-    let shown = refusal(
+    let error = refusal_error(
         false,
         r#"{"group": 0, "entity_type": "bakery", "count": 3}"#,
     );
-    names(&shown, &["probe", "bakery"]);
+    assert!(
+        matches!(error, ExperimentError::WrongGroupType { group: 0, .. }),
+        "{error:?}"
+    );
+    names(
+        &error.to_string(),
+        &["probe", "group 0", "bakery", "household"],
+    );
 }
 
 #[test]
