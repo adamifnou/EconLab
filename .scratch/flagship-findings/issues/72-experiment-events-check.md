@@ -1,6 +1,6 @@
 # 72: The runner checks the experiment's `events` list
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard (the economist said Light, 2026-12-27; raised by the Master, 2026-12-29: refusing an entry is a behaviour change, so it needs a failing test first)
 **Blocked by:** none
 **Test seams:** `Experiment::validate` in `crates/experiment/tests/experiment_file.rs`
@@ -16,3 +16,7 @@ Also noted (minor): `declared_by` in `crates/mechanisms/tests/event_kinds.rs` me
 ## Comments
 
 **Economist triage (2026-12-27, on the user's request):** Status ready-for-agent, Light, no economic content, no blockers. Criteria: an unknown `events` entry is refused, naming it; known kinds and `[]` pass (the Lengnick files use `[]`). Seam: `Experiment::validate`, tested in `crates/experiment/tests/experiment_file.rs`; command `cargo test -p econlab-experiment --test experiment_file`. The `declared_by` note: wontfix until a fixture pairs two such modules.
+
+## Progress
+
+- 2026-12-30: an unknown `events` entry is refused with `ExperimentError::UnknownEventsEntry`, naming it and the known kinds; a known kind and `[]` pass.

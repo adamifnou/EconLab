@@ -75,6 +75,11 @@ pub enum ExperimentError {
         event: String,
         known: Vec<String>,
     },
+    /// An `events` list entry names an event kind that no scenario's model records.
+    UnknownEventsEntry {
+        event: String,
+        known: Vec<String>,
+    },
     UnknownProperty {
         entity_type: String,
         property: String,
@@ -161,6 +166,11 @@ impl fmt::Display for ExperimentError {
             } => write!(
                 f,
                 "flow metric `{metric}` names event kind `{event}`, which the model never records; known kinds: {}",
+                known.join(", ")
+            ),
+            Self::UnknownEventsEntry { event, known } => write!(
+                f,
+                "events entry `{event}` is an event kind the model never records; known kinds: {}",
                 known.join(", ")
             ),
             Self::UnknownProperty {
@@ -527,6 +537,12 @@ impl Experiment {
                     reason,
                 })?;
             known.extend(model.event_kinds());
+        }
+        if let Some(event) = self.events.iter().find(|e| !known.contains(*e)) {
+            return Err(ExperimentError::UnknownEventsEntry {
+                event: event.clone(),
+                known: known.into_iter().collect(),
+            });
         }
         for metric in &self.metrics {
             let Some(Kind::Flow(FlowSpec {
