@@ -591,3 +591,62 @@ fn a_rule_override_switches_rules_off_to_equal_the_separate_nohoard_manifest() {
         expected
     );
 }
+
+#[test]
+fn an_add_rule_override_appends_the_minimum_wage_rule_to_equal_the_separate_manifests() {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/research/2026-12-19-flagship"
+    );
+    let read = |file: &str| {
+        std::fs::read_to_string(format!("{dir}/{file}")).unwrap_or_else(|e| panic!("{file}: {e}"))
+    };
+    let base_text = read("model.json");
+    let base = econlab_model::Manifest::from_text(&base_text).expect("flagship manifest");
+    let mut scenarios = vec![serde_json::json!({"name": "base", "overrides": []})];
+    let mut expecteds = vec![];
+    for (name, file) in [
+        ("minwage10", "model-minwage-10.json"),
+        ("minwage40", "model-minwage-40.json"),
+    ] {
+        let separate_text = read(file);
+        let json: serde_json::Value = serde_json::from_str(&separate_text).expect("json");
+        let rule = json["rules"]
+            .as_array()
+            .and_then(|rules| rules.iter().find(|r| r["id"] == "minimum-wage"))
+            .unwrap_or_else(|| panic!("{file}: no minimum-wage rule"))
+            .clone();
+        scenarios.push(serde_json::json!({"name": name, "overrides": [{"add_rule": rule}]}));
+
+        let mut expected = econlab_model::Manifest::from_text(&separate_text).expect("manifest");
+        expected.seed = 1;
+        expected.name = "flagship village".to_string();
+        // Name aside, the separate manifest is the base with that one rule appended.
+        let mut appended = base.clone();
+        appended.seed = 1;
+        appended
+            .rules
+            .push(expected.rules.last().expect("rules").clone());
+        assert_eq!(
+            appended.rules.last().map(|r| r.id.as_str()),
+            Some("minimum-wage")
+        );
+        assert_eq!(expected, appended, "{file}");
+        expecteds.push((name, expected));
+    }
+    let experiment_text = serde_json::json!({
+        "manifest": "model.json", "days": 30, "seeds": [1], "baseline": "base",
+        "scenarios": scenarios, "sweeps": [],
+        "metrics": [{"name": "households", "count": "household"}]
+    })
+    .to_string();
+    let experiment = Experiment::from_text(&experiment_text, &base_text, &catalogue())
+        .expect("add_rule overrides are accepted");
+    for (name, expected) in expecteds {
+        assert_eq!(
+            experiment.manifest_for(name, 1).expect("manifest"),
+            expected,
+            "{name}"
+        );
+    }
+}
