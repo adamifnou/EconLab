@@ -140,6 +140,107 @@ fn flagship_base_seed_one_equals_the_probe_results_exactly() {
     );
 }
 
+/// Flagship model, seed 1, 360 days, every 30, through the command-line tool: for each pair, in
+/// each of the 11 windows from ticks 30-60 to 330-360, the closing stock equals the previous
+/// row's stock plus added, transferred and made, minus removed, expired, sent and used.
+#[test]
+fn flagship_flows_reconcile_with_the_stock_in_every_window() {
+    const KINDS: [&str; 7] = [
+        "added",
+        "transferred",
+        "made",
+        "removed",
+        "expired",
+        "sent",
+        "used",
+    ];
+    let pairs = [
+        ("bakery", "bread"),
+        ("bakery", "capital"),
+        ("household", "bread"),
+        ("state", "capital"),
+        ("bakery", "labour"),
+    ];
+    let mut metrics = Vec::new();
+    for (entity_type, resource) in pairs {
+        let on = format!(r#""entity_type": "{entity_type}", "resource": "{resource}""#);
+        metrics.push(format!(
+            r#"{{"name": "{entity_type}_{resource}_stock", "stock": {{{on}}}}}"#
+        ));
+        for kind in KINDS {
+            metrics.push(format!(
+                r#"{{"name": "{entity_type}_{resource}_{kind}", "flow": {{"change": "{kind}", {on}}}}}"#
+            ));
+        }
+    }
+    let experiment = format!(
+        r#"{{
+      "manifest": "{}/../../docs/research/2026-12-19-flagship/model.json",
+      "days": 360, "every": 30,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{{"name": "base", "overrides": []}}],
+      "sweeps": [],
+      "metrics": [{}]
+    }}"#,
+        env!("CARGO_MANIFEST_DIR"),
+        metrics.join(",")
+    );
+    let dir = setup("cli-flagship-reconcile", &experiment, false);
+    let result = run_cli(&dir.join("experiment.json"));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let output: serde_json::Value = serde_json::from_slice(&result.stdout).expect("JSON");
+    let mut got = std::collections::BTreeMap::new();
+    for row in output["rows"].as_array().expect("rows") {
+        let key = (
+            row["metric"].as_str().expect("metric").to_string(),
+            row["tick"].as_i64().expect("tick"),
+        );
+        got.insert(key, row["value"].as_i64().expect("whole value"));
+    }
+    let value = |metric: &str, tick: i64| -> i64 {
+        *got.get(&(metric.to_string(), tick))
+            .unwrap_or_else(|| panic!("no row {metric} at {tick}"))
+    };
+    let mut mismatches = Vec::new();
+    let (mut sent_seen, mut used_seen) = (Vec::new(), Vec::new());
+    for (entity_type, resource) in pairs {
+        let name = |kind: &str| format!("{entity_type}_{resource}_{kind}");
+        for tick in (60..=360).step_by(30) {
+            let [added, transferred, made, removed, expired, sent, used] =
+                KINDS.map(|kind| value(&name(kind), tick));
+            let (open, close) = (value(&name("stock"), tick - 30), value(&name("stock"), tick));
+            let expected = open + added + transferred + made - removed - expired - sent - used;
+            if close != expected {
+                mismatches.push(format!(
+                    "{entity_type} {resource} window ending {tick}: open {open} +added {added} \
+                     +transferred {transferred} +made {made} -removed {removed} -expired {expired} \
+                     -sent {sent} -used {used} = {expected}, close {close}"
+                ));
+            }
+            if sent != 0 {
+                sent_seen.push(format!("{entity_type} {resource} at {tick}"));
+            }
+            if used != 0 {
+                used_seen.push(format!("{entity_type} {resource} at {tick}"));
+            }
+        }
+    }
+    assert!(
+        mismatches.is_empty(),
+        "{} windows do not reconcile, first: {:#?}",
+        mismatches.len(),
+        &mismatches[..mismatches.len().min(5)]
+    );
+    // The identity must not hold only because every flow is zero.
+    assert!(!sent_seen.is_empty(), "no window has a nonzero sent");
+    assert!(!used_seen.is_empty(), "no window has a nonzero used");
+}
+
 const CHECKPOINT_EXPERIMENT: &str = r#"{
   "manifest": "village.json",
   "days": 42,
