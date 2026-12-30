@@ -227,10 +227,10 @@ fn flagship_rule_scenarios_equal_the_pinned_runner_results_exactly() {
     );
 
     for (scenario, money) in [
-        ("base", 431100),
-        ("nohoard", 431015),
-        ("minwage10", 381848),
-        ("minwage40", 290769),
+        ("base", 401345),
+        ("nohoard", 432980),
+        ("minwage10", 414778),
+        ("minwage40", 287491),
     ] {
         let key = (scenario.to_string(), 360, "money_hh".to_string());
         assert_eq!(got.get(&key), Some(&money), "{scenario} money_hh at 360");

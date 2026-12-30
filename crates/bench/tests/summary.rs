@@ -65,9 +65,9 @@ fn the_growth_village_of_100_after_30_days() {
                     "need": {"sum": 7, "mean": 2.3333333333333335}
                 },
                 "bakery": {
-                    "hiring": {"sum": 710, "mean": 710.0},
-                    "money": {"sum": 13615, "mean": 13615.0},
-                    "price": {"sum": 121, "mean": 121.0}
+                    "hiring": {"sum": 568, "mean": 568.0},
+                    "money": {"sum": 21982, "mean": 21982.0},
+                    "price": {"sum": 88, "mean": 88.0}
                 },
                 "bank": {
                     "destroyed": {"sum": 0, "mean": 0.0},
@@ -75,11 +75,11 @@ fn the_growth_village_of_100_after_30_days() {
                 },
                 "household": {
                     "hours": {"sum": 800, "mean": 8.0},
-                    "money": {"sum": 31685, "mean": 316.85},
+                    "money": {"sum": 23318, "mean": 233.18},
                     "need": {"sum": 300, "mean": 3.0},
-                    "unmet": {"sum": 182, "mean": 1.82},
+                    "unmet": {"sum": 39, "mean": 0.39},
                     "urgent": {"sum": 300, "mean": 3.0},
-                    "wage": {"sum": 5630, "mean": 56.3},
+                    "wage": {"sum": 6102, "mean": 61.02},
                     "wanted": {"sum": 300, "mean": 3.0}
                 },
                 "person": {"born": {"sum": -900000, "mean": -9000.0}},

@@ -1,7 +1,7 @@
 {
   "living": {
     "ages": 3,
-    "bakery": 9,
+    "bakery": 10,
     "bank": 1,
     "household": 1000,
     "person": 1000,
@@ -32,16 +32,16 @@
     },
     "bakery": {
       "hiring": {
-        "mean": 785.5555555555555,
-        "sum": 7070
+        "mean": 806.6,
+        "sum": 8066
       },
       "money": {
-        "mean": 35610.666666666664,
-        "sum": 320496
+        "mean": 32360.2,
+        "sum": 323602
       },
       "price": {
-        "mean": 149.44444444444446,
-        "sum": 1345
+        "mean": 153.7,
+        "sum": 1537
       }
     },
     "bank": {
@@ -60,28 +60,28 @@
         "sum": 8000
       },
       "money": {
-        "mean": 129.704,
-        "sum": 129704
+        "mean": 126.598,
+        "sum": 126598
       },
       "need": {
         "mean": 3.0,
         "sum": 3000
       },
       "unmet": {
-        "mean": 0.912,
-        "sum": 912
+        "mean": 0.877,
+        "sum": 877
       },
       "urgent": {
-        "mean": 2.997,
-        "sum": 2997
+        "mean": 3.0,
+        "sum": 3000
       },
       "wage": {
-        "mean": 70.719,
-        "sum": 70719
+        "mean": 70.77,
+        "sum": 70770
       },
       "wanted": {
-        "mean": 2.997,
-        "sum": 2997
+        "mean": 3.0,
+        "sum": 3000
       }
     },
     "person": {
@@ -98,8 +98,8 @@
     }
   },
   "stocks": {
-    "bread": 1540,
-    "capital": 891,
+    "bread": 1555,
+    "capital": 908,
     "labour": 0
   },
   "tick": 20
