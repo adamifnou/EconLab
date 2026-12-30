@@ -736,7 +736,7 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
     if let Price::Own(property, percent) = price {
         // Sellers that sold out rise by one step, the others fall by one. The step is the price
         // times the percentage, rounded down, plus 1 with the chance of the fraction left over,
-        // so low prices still move by different percentages; at least 1 unless the percentage is 0.
+        // so the step averages price times percentage over 100 at every price, and is 0 at 0%.
         // Each seller draws from its own stream, so its step does not depend on the other sellers.
         let draw = tick.random("reprice");
         let mut tx = tick.begin("reprice", None, &[], &[])?;
@@ -749,7 +749,6 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
             {
                 step = step.checked_add(1).ok_or(OVERFLOW)?;
             }
-            let step = step.max(i64::from(percent > 0));
             let next = if sold == offer {
                 price.checked_add(step).ok_or(OVERFLOW)?
             } else {
