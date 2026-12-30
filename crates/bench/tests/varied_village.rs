@@ -279,3 +279,59 @@ fn households_spend_from_a_plan_and_bakeries_open_at_the_market_price_and_close_
         "household starting money is not 22,257"
     );
 }
+
+#[test]
+fn over_a_year_money_changes_only_by_what_the_bank_records_and_goods_balance_their_flows() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    );
+    let manifest = Manifest::from_text(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+
+    let money = |world: &World| {
+        ["household", "bakery", "state"]
+            .iter()
+            .map(|kind| total(world, kind, "money"))
+            .sum::<i64>()
+    };
+    let bank = model.world().living("bank").next().unwrap();
+    let created = |world: &World| whole(world, bank, "issued") - whole(world, bank, "destroyed");
+    let start = money(model.world()) - created(model.world());
+
+    for day in 1..=360 {
+        model
+            .step()
+            .unwrap_or_else(|error| panic!("day {day}: {error}"));
+        model.take_events();
+        let world = model.world();
+        assert_eq!(
+            money(world),
+            start + created(world),
+            "day {day}: money is not the start plus what the bank issued less destroyed"
+        );
+        assert_eq!(world.check_stocks(), Ok(()), "day {day}");
+        for good in ["bread", "capital"] {
+            let held: i64 = ["household", "bakery", "state"]
+                .iter()
+                .flat_map(|kind| world.living(kind))
+                .map(|id| world.stock(id, good).unwrap())
+                .sum();
+            let flow = world.stock_flow(good).unwrap();
+            assert_eq!(
+                held,
+                flow.inflows - flow.outflows,
+                "day {day}: {good} held is not inflows less outflows"
+            );
+        }
+    }
+
+    let world = model.world();
+    assert!(created(world) > 0, "the bank never issued money");
+    for good in ["bread", "capital"] {
+        assert!(
+            world.stock_flow(good).unwrap().outflows > 0,
+            "{good} never flowed"
+        );
+    }
+}
