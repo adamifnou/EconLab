@@ -53,19 +53,20 @@ pub(crate) fn module() -> Module {
             optional_text_parameter("worker"),
             optional_text_parameter("wage"),
             optional_text_parameter("idle"),
+            optional_text_parameter("entry_price"),
             Parameter {
                 default: Some(Value::Null),
                 ..bounded("idle_days", i64::MAX)
             },
         ],
         description: Description {
-            inputs: "Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding. With `idle_days` set, also the wage each worker asks.".to_string(),
-            outputs: "Hiring set for each producer, capital worn out or built, businesses closed and founded, a count of idle runs in a row for each producer, and money paid to owners or the recipient.".to_string(),
+            inputs: "Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding. With `idle_days` set, also the wage each worker asks. With `entry_price` set, also the founder's value of that property.".to_string(),
+            outputs: "Hiring set for each producer, capital worn out or built, businesses closed and founded, a count of idle runs in a row for each producer, and money paid to owners or the recipient. With `entry_price` set, also the price of each new business.".to_string(),
             constraints: "Money is conserved; a business closes when its money falls below a threshold, and all it holds goes to its owner or the recipient. With `idle_days` above 0, a business also closes after that many runs in a row with no good and less money than the lowest wage asked by a worker still holding labour; null or 0 means never.".to_string(),
-            information: "A business sees its own capital, money and sales; a household sees only its own money. With `idle_days` set, a business also sees the posted wages of workers holding labour.".to_string(),
+            information: "A business sees its own capital, money and sales; a household sees only its own money. With `idle_days` set, a business also sees the posted wages of workers holding labour. With `entry_price` set, a founder uses only its own value of that property, and no other prices, though that value may itself come from prices the founder has observed.".to_string(),
             randomness: "Uses the streams `wear` and `found`, each keyed by the business or household, so results do not depend on visiting order.".to_string(),
-            failure: "Refuses to install if types or resources clash, a property is missing or not a valid minimum, or there is not exactly one recipient. Stops the run with an error if an amount overflows or no single active recipient exists when one is needed. With `idle_days` above 0, also refuses if `worker`, `wage` or `idle` is missing, the worker type is unknown, `wage` is not a whole property of it, or `idle` is not a changeable whole number from 0 on the producer. An `at` that is not `start`, `end` or null is refused.".to_string(),
-            rule: "A business hires according to the capital it holds and invests more when it sells out. Each period capital wears out by chance, then (when `idle_days` is set) each idle business counts another run in a row and closes at `idle_days`, a business short of money closes and passes everything on, it pays out what it holds above what tomorrow's hiring needs, and a rich household may found a new one. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it. It moves only this periodic run (wear, closing, paying out and founding), not the daily plan and build.".to_string(),
+            failure: "Refuses to install if types or resources clash, a property is missing or not a valid minimum, or there is not exactly one recipient. Stops the run with an error if an amount overflows or no single active recipient exists when one is needed. With `idle_days` above 0, also refuses if `worker`, `wage` or `idle` is missing, the worker type is unknown, `wage` is not a whole property of it, or `idle` is not a changeable whole number from 0 on the producer. An `at` that is not `start`, `end` or null is refused. With `entry_price` set, it also refuses if the owner's property is not a required whole number or the producer has no changeable whole-number `price`.".to_string(),
+            rule: "A business hires according to the capital it holds and invests more when it sells out. Each period capital wears out by chance, then (when `idle_days` is set) each idle business counts another run in a row and closes at `idle_days`, a business short of money closes and passes everything on, it pays out what it holds above what tomorrow's hiring needs, and a rich household may found a new one. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it. It moves only this periodic run (wear, closing, paying out and founding), not the daily plan and build. With `entry_price` set, a new business opens with its `price` at its founder's value of that property, and a founder whose value is 0 or less does not found that period and keeps its money.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "A business plans its hiring from its capital and invests when it sells out.".to_string()),
@@ -101,6 +102,7 @@ pub(crate) fn module() -> Module {
                 labour_per_capital: whole(setup, "labour_per_capital")?,
                 invest: whole(setup, "invest")?,
                 idle: None,
+                entry_price: optional_text(setup, "entry_price"),
             };
             refuse_unusable(setup, &config, &every)?;
             if idle_days > 0 {
@@ -180,6 +182,10 @@ fn refuse_unusable(setup: &mut Setup<'_>, config: &Run, every: &str) -> Result<(
     });
     if starts_with.is_some_and(|property| property.default != Value::Integer(0).into()) {
         return Err(format!("property {money} of type {producer} must default to 0").into());
+    }
+    if let Some(entry) = &config.entry_price {
+        check::any_whole(world, owner, entry)?;
+        check::changeable_whole(world, producer, "price")?;
     }
     let recipients = active(world, recipient);
     if recipients.len() != 1 {
@@ -278,6 +284,8 @@ struct Run {
     labour_per_capital: i64,
     invest: i64,
     idle: Option<Idle>,
+    /// The household property whose value a new business opens its `price` at.
+    entry_price: Option<String>,
 }
 
 /// What closing idle businesses needs: the worker type and its wage property, the producer's
@@ -331,6 +339,13 @@ fn found(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
         if draw >= config.founding {
             continue;
         }
+        let price = match &config.entry_price {
+            Some(property) => Some(integer(tick, id, property)?),
+            None => None,
+        };
+        if price.is_some_and(|price| price <= 0) {
+            continue;
+        }
         let mut tx = tick.begin("found", Some(id), &[], &[])?;
         let new = tx.create_entity(&config.producer, &[("owner", Value::Reference(id))])?;
         tx.set_status(new, Status::Active)?;
@@ -339,6 +354,9 @@ fn found(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
         set_whole(&mut tx, new, &config.money, total)?;
         let left = integer(&tx, id, &config.money)? - config.stake;
         set_whole(&mut tx, id, &config.money, left)?;
+        if let Some(price) = price {
+            set_whole(&mut tx, new, "price", price)?;
+        }
         commit(tx)?;
     }
     Ok(())

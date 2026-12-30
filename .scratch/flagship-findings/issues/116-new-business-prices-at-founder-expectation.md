@@ -1,6 +1,6 @@
 # 116: A new business prices at what its founder expects
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** none
 **SRS:** 4.3, 8.5
@@ -13,11 +13,11 @@ A founded business gets only `owner` set (`crates/mechanisms/src/business.rs:335
 
 ## Acceptance criteria
 
-- [ ] With `entry_price` set, a new business's price equals its founder's value of that property. Example: founder `mean_price` 187 gives price 187. (This fixes the defect itself.)
-- [ ] A founder whose `entry_price` value is 0 or less does not found that period and keeps its money. (The founder decides from its own information only, `business.rs:65`. A fallback to all sellers' prices would give it global information.)
-- [ ] Money and goods are conserved when founding happens and when it is skipped.
-- [ ] Without `entry_price`, every existing model behaves identically: pinned fixtures and experiment tests are unchanged. (Other models keep docking.)
-- [ ] The module description (inputs, information, rule) states the new parameter and the skip rule.
+- [x] With `entry_price` set, a new business's price equals its founder's value of that property. Example: founder `mean_price` 187 gives price 187. (This fixes the defect itself.)
+- [x] A founder whose `entry_price` value is 0 or less does not found that period and keeps its money. (The founder decides from its own information only, `business.rs:65`. A fallback to all sellers' prices would give it global information.)
+- [x] Money and goods are conserved when founding happens and when it is skipped.
+- [x] Without `entry_price`, every existing model behaves identically: pinned fixtures and experiment tests are unchanged. (Other models keep docking.)
+- [x] The module description (inputs, information, rule) states the new parameter and the skip rule.
 
 ## Decisions
 
@@ -25,3 +25,9 @@ A founded business gets only `owner` set (`crates/mechanisms/src/business.rs:335
 2. A possible follow-up is ticket 121 (new households have no price expectation for their first month).
 
 ## Progress
+- [x] With `entry_price` set, a new business opens at its founder's value of that property (`business_entry_price.rs`). Generated model docs list `entry_price = null`.
+- [x] A founder whose `entry_price` value is 0 or less does not found and keeps its money; total money unchanged.
+- [x] With `entry_price` set, `business` refuses to install if the owner's property is not a whole number or the producer lacks a changeable whole `price`.
+- [x] The module description states `entry_price`, the founder's own information and the skip rule; generated model docs regenerated.
+- [x] Review (reviewer, economist): no blocking findings. Follow-ups: total money checked on founding, optional owner property refused, `check::changeable_whole`, founder-information wording. Left open: a producer `price` whose bounds exclude the founder's value stops the run at founding instead of refusing at install (no current model has such bounds).
+- [x] Fresh QA verify passed; CI fingerprint green on 111225b.

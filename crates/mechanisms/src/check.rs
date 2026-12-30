@@ -159,6 +159,16 @@ pub(crate) fn any_whole(world: &World, name: &str, property: &str) -> Result<(),
     })
 }
 
+/// A required whole number of any bounds, negative included, that can be changed.
+pub(crate) fn changeable_whole(world: &World, name: &str, property: &str) -> Result<(), Failure> {
+    property_ok(world, name, property, |found| match found.value_type {
+        _ if found.optional => Some("is optional"),
+        ValueType::Integer { .. } if !found.mutable => Some("is immutable"),
+        ValueType::Integer { .. } => None,
+        _ => Some("is not a whole number"),
+    })
+}
+
 /// An optional reference that can be changed.
 pub(crate) fn reference(world: &World, name: &str, property: &str) -> Result<(), Failure> {
     property_ok(world, name, property, |found| match found.value_type {
