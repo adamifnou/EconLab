@@ -41,7 +41,8 @@ pub enum ExperimentError {
         scenario: String,
         module: String,
     },
-    /// A rule override names no rule, a field other than `active`, or a value of the wrong type.
+    /// A rule override names no rule, a field other than `active`, `priority`,
+    /// `when.value` or `then.value`, or a value of the wrong type.
     BadRuleOverride {
         scenario: String,
         rule: String,
@@ -296,6 +297,7 @@ pub struct GroupProperty {
 }
 
 /// Sets or adds the starting stock of one resource in `initial[group]`.
+/// The amount must be positive: 0 does not remove a stock, the model refuses it at start (`Refused`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GroupStock {
