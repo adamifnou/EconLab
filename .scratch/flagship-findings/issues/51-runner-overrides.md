@@ -66,3 +66,5 @@ Groups have no names, and one type can have several groups (the flagship has sev
 4. Priority: after 42, and before the policy studies of 45–47 and any flagship rerun. Parameter overrides are enough for the docking path.
 
 ## Progress
+
+- Step 1: `Override` is an untagged enum (module kind serializes as before); a rule override sets `active`. `nohoard` equals `model-nohoard.json`.

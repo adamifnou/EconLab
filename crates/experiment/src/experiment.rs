@@ -39,6 +39,12 @@ pub enum ExperimentError {
         scenario: String,
         module: String,
     },
+    /// A rule override names no rule, a field other than `active`, or a value of the wrong type.
+    BadRuleOverride {
+        scenario: String,
+        rule: String,
+        reason: String,
+    },
     /// The scenario's manifest does not start (unknown parameter, refused value, ...).
     Refused {
         scenario: String,
@@ -117,6 +123,11 @@ impl fmt::Display for ExperimentError {
                     "scenario `{scenario}` overrides module `{module}`, which the manifest lists more than once, so the override cannot tell which entry is meant"
                 )
             }
+            Self::BadRuleOverride {
+                scenario,
+                rule,
+                reason,
+            } => write!(f, "scenario `{scenario}` overrides rule `{rule}`: {reason}"),
             Self::Refused { scenario, reason } => {
                 write!(f, "scenario `{scenario}` is refused: {reason}")
             }
@@ -199,10 +210,26 @@ impl std::error::Error for ExperimentError {}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Override {
+pub struct ModuleOverride {
     pub module: String,
     pub parameter: String,
     pub value: Value,
+}
+
+/// Sets one field of the rule with this id.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleOverride {
+    pub rule: String,
+    pub field: String,
+    pub value: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Override {
+    Module(ModuleOverride),
+    Rule(RuleOverride),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -469,11 +496,11 @@ impl Experiment {
             for value in &sweep.values {
                 scenarios.push(Scenario {
                     name: format!("{}={}", sweep.name, plain(value)),
-                    overrides: vec![Override {
+                    overrides: vec![Override::Module(ModuleOverride {
                         module: sweep.module.clone(),
                         parameter: sweep.parameter.clone(),
                         value: value.clone(),
-                    }],
+                    })],
                 });
             }
         }
@@ -743,6 +770,27 @@ impl Experiment {
             .find(|s| s.name == scenario)
             .ok_or_else(|| ExperimentError::UnknownScenario(scenario.to_string()))?;
         for over in &scenario.overrides {
+            let over = match over {
+                Override::Module(over) => over,
+                Override::Rule(over) => {
+                    let bad = |reason: &str| ExperimentError::BadRuleOverride {
+                        scenario: scenario.name.clone(),
+                        rule: over.rule.clone(),
+                        reason: reason.to_string(),
+                    };
+                    let rule = manifest
+                        .rules
+                        .iter_mut()
+                        .find(|r| r.id == over.rule)
+                        .ok_or_else(|| bad("there is no such rule"))?;
+                    match (over.field.as_str(), &over.value) {
+                        ("active", Value::Boolean(on)) => rule.active = *on,
+                        ("active", _) => return Err(bad("`active` takes a Boolean")),
+                        _ => return Err(bad("the field must be `active`")),
+                    }
+                    continue;
+                }
+            };
             if manifest
                 .modules
                 .iter()
