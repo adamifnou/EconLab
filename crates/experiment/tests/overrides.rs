@@ -124,3 +124,103 @@ fn a_group_stock_override_gives_the_group_a_starting_stock() {
         assert_eq!(at("made"), 24, "tick {tick}");
     }
 }
+
+/// The refusal text of `from_text` for one scenario `probe` with these overrides, on the manifest
+/// `model` of the flagship study (rules) or trade-village (groups).
+fn refusal(flagship: bool, overrides: &str) -> String {
+    let path = if flagship {
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/research/2026-12-19-flagship/model.json"
+        )
+    } else {
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/trade-village.json")
+    };
+    let manifest = std::fs::read_to_string(path).expect("manifest");
+    let text = format!(
+        r#"{{
+      "manifest": "model.json", "days": 6, "seeds": [1], "baseline": "base",
+      "scenarios": [{{"name": "base", "overrides": []}}, {{"name": "probe", "overrides": [{overrides}]}}],
+      "sweeps": [],
+      "metrics": [{{"name": "households", "count": "household"}}]
+    }}"#
+    );
+    match Experiment::from_text(&text, &manifest, &catalogue()) {
+        Ok(_) => panic!("accepted: {overrides}"),
+        Err(e) => e.to_string(),
+    }
+}
+
+fn names(shown: &str, words: &[&str]) {
+    for word in words {
+        assert!(shown.contains(word), "{shown:?} lacks {word:?}");
+    }
+}
+
+#[test]
+fn an_unknown_rule_id_is_refused() {
+    let shown = refusal(
+        true,
+        r#"{"rule": "ghost", "field": "active", "value": {"Boolean": false}}"#,
+    );
+    names(&shown, &["probe", "ghost"]);
+}
+
+#[test]
+fn a_rule_field_other_than_the_four_is_refused() {
+    let shown = refusal(
+        true,
+        r#"{"rule": "alarm", "field": "colour", "value": {"Integer": 1}}"#,
+    );
+    names(&shown, &["probe", "alarm", "colour"]);
+}
+
+#[test]
+fn a_rule_value_of_the_wrong_type_is_refused() {
+    let shown = refusal(
+        true,
+        r#"{"rule": "alarm", "field": "active", "value": {"Integer": 1}}"#,
+    );
+    names(&shown, &["probe", "alarm", "active"]);
+    let shown = refusal(
+        true,
+        r#"{"rule": "alarm", "field": "priority", "value": {"Boolean": true}}"#,
+    );
+    names(&shown, &["probe", "alarm", "priority"]);
+}
+
+#[test]
+fn a_group_index_out_of_range_is_refused() {
+    let shown = refusal(
+        false,
+        r#"{"group": 7, "entity_type": "household", "count": 3}"#,
+    );
+    names(&shown, &["probe", "7"]);
+}
+
+#[test]
+fn an_entity_type_that_is_not_the_groups_type_is_refused() {
+    let shown = refusal(
+        false,
+        r#"{"group": 0, "entity_type": "bakery", "count": 3}"#,
+    );
+    names(&shown, &["probe", "bakery"]);
+}
+
+#[test]
+fn a_property_not_declared_on_the_groups_type_is_refused() {
+    let shown = refusal(
+        false,
+        r#"{"group": 0, "entity_type": "household", "property": "nope", "value": {"Integer": 1}}"#,
+    );
+    names(&shown, &["probe", "nope"]);
+}
+
+#[test]
+fn a_resource_not_in_the_manifest_is_refused() {
+    let shown = refusal(
+        false,
+        r#"{"group": 1, "entity_type": "bakery", "resource": "gold", "amount": 5}"#,
+    );
+    names(&shown, &["probe", "gold"]);
+}
