@@ -335,3 +335,185 @@ fn over_a_year_money_changes_only_by_what_the_bank_records_and_goods_balance_the
         );
     }
 }
+
+/// Per seed: error, wage spread at day 360, and the day-361 price measures.
+#[derive(Default)]
+struct Seed {
+    error: Option<String>,
+    one_wage_or_low: bool,
+    unpriced: i64,
+    first_month_unmet: i64,
+    born_unmet: i64,
+    median_wage: u64,
+    distinct_wages: usize,
+    expected: Vec<i64>,
+    market: Vec<i64>,
+}
+
+fn run_seed(seed: u64) -> Seed {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    );
+    let mut manifest = Manifest::from_text(&std::fs::read_to_string(path).unwrap()).unwrap();
+    manifest.seed = seed;
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let mut out = Seed::default();
+    // Households there at the start; any other is born later.
+    let at_start: BTreeSet<EntityId> = model.world().living("household").collect();
+    // Days lived so far by each household seen; a household's first month is its first 30 ticks.
+    let mut lived = std::collections::BTreeMap::new();
+    // Each household's `unpriced` after the last monthly planned_spending run.
+    let mut seen_unpriced = std::collections::BTreeMap::new();
+    // Tick 361 is the first of month 13 (months are 30 ticks, `mean_price` and `planned_spending`
+    // run at `start`, offset 1, so on ticks 1, 31, ... 361), so after 361 steps the means include
+    // month 13's prices.
+    for day in 1..=361 {
+        if let Err(error) = model.step() {
+            out.error = Some(format!("day {day}: {error}"));
+            return out;
+        }
+        let events = model.take_events();
+        let world = model.world();
+        for id in world.living("household") {
+            let days = lived.entry(id).or_insert(0);
+            if *days < 30 {
+                // Unmet need of a household's first 30 days of life, as left each day.
+                let unmet = whole(world, id, "unmet");
+                match at_start.contains(&id) {
+                    true => out.first_month_unmet += unmet,
+                    false => out.born_unmet += unmet,
+                }
+            }
+            *days += 1;
+        }
+        if day % 30 == 1 && day <= 331 {
+            // The year's months with no price: each household's rise in `unpriced` since the
+            // run before, so a household that later dies still counts for the months it lived.
+            for id in world.living("household") {
+                let now = whole(world, id, "unpriced");
+                out.unpriced += now - seen_unpriced.insert(id, now).unwrap_or(0);
+            }
+        }
+        if day == 360 {
+            let mut wages: Vec<u64> = world
+                .living("household")
+                .map(|id| whole(world, id, "wage") as u64)
+                .collect();
+            wages.sort_unstable();
+            out.median_wage = econlab_bench::median(&wages);
+            wages.dedup();
+            out.distinct_wages = wages.len();
+            out.one_wage_or_low = out.distinct_wages == 1 || out.median_wage <= 5;
+        }
+        if day == 361 {
+            out.expected = world
+                .living("household")
+                .map(|id| whole(world, id, "mean_price"))
+                .collect();
+            // A bakery sold if bread moved from it that day.
+            let sellers: BTreeSet<EntityId> = events
+                .iter()
+                .flat_map(|event| &event.changes)
+                .filter_map(|change| match change {
+                    econlab_kernel::Change::Transferred { from, resource, .. }
+                        if resource == "bread" =>
+                    {
+                        Some(*from)
+                    }
+                    _ => None,
+                })
+                .collect();
+            out.market = world
+                .living("bakery")
+                .filter(|id| sellers.contains(id))
+                .map(|id| whole(world, id, "price"))
+                .collect();
+        }
+    }
+    out
+}
+
+#[test]
+fn twenty_seeds_run_a_year_with_varied_wages_and_expectations_in_the_market_band() {
+    let results: Vec<(u64, Seed)> = (1..=20).map(|seed| (seed, run_seed(seed))).collect();
+
+    let (mut unpriced, mut unmet, mut born) = (0, 0, 0);
+    let mut positive = vec![];
+    eprintln!(
+        "seed unpriced unmet_start unmet_born median_wage distinct_wages p10 p90 exp_median market_median in_band"
+    );
+    for (seed, r) in &results {
+        let mut up: Vec<u64> = r
+            .expected
+            .iter()
+            .filter(|&&e| e > 0)
+            .map(|&e| e as u64)
+            .collect();
+        let (p10, p90) = (
+            econlab_bench::percentile(&up, 10),
+            econlab_bench::percentile(&up, 90),
+        );
+        let med = |xs: &[i64]| {
+            let mut xs = xs.to_vec();
+            xs.sort_unstable();
+            xs.get(xs.len().wrapping_sub(1) / 2).copied()
+        };
+        let positives: Vec<i64> = up.iter().map(|&e| e as i64).collect();
+        eprintln!(
+            "{seed} {} {} {} {} {} {p10} {p90} {:?} {:?} {}",
+            r.unpriced,
+            r.first_month_unmet,
+            r.born_unmet,
+            r.median_wage,
+            r.distinct_wages,
+            med(&positives),
+            med(&r.market),
+            econlab_bench::expectation_in_band(&r.expected, &r.market)
+        );
+        unpriced += r.unpriced;
+        unmet += r.first_month_unmet;
+        born += r.born_unmet;
+        positive.append(&mut up);
+    }
+    eprintln!(
+        "total unpriced {unpriced}; first-month unmet at-start {unmet}, born-later {born}; seeds failing the wage rule {}; day-361 positive mean_price p10 {} p90 {}",
+        results.iter().filter(|(_, r)| r.one_wage_or_low).count(),
+        econlab_bench::percentile(&positive, 10),
+        econlab_bench::percentile(&positive, 90)
+    );
+
+    let errors: Vec<_> = results
+        .iter()
+        .filter_map(|(seed, r)| r.error.as_ref().map(|e| format!("seed {seed}: {e}")))
+        .collect();
+    assert!(errors.is_empty(), "runs stopped: {errors:?}");
+    let flat: Vec<u64> = results
+        .iter()
+        .filter(|(_, r)| r.one_wage_or_low)
+        .map(|(seed, _)| *seed)
+        .collect();
+    assert!(
+        flat.len() < 2,
+        "one wage or median wage <= 5 at day 360: seeds {flat:?}"
+    );
+    let outside: Vec<String> = results
+        .iter()
+        .filter(|(_, r)| !econlab_bench::expectation_in_band(&r.expected, &r.market))
+        .map(|(seed, r)| {
+            let mut e: Vec<i64> = r.expected.iter().copied().filter(|&x| x > 0).collect();
+            let mut m = r.market.clone();
+            e.sort_unstable();
+            m.sort_unstable();
+            format!(
+                "seed {seed}: expected median {:?}, market median {:?}",
+                e.get(e.len().wrapping_sub(1) / 2),
+                m.get(m.len().wrapping_sub(1) / 2)
+            )
+        })
+        .collect();
+    assert!(
+        outside.is_empty(),
+        "expectations outside the band: {outside:?}"
+    );
+}
