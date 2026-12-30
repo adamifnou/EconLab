@@ -1,8 +1,8 @@
 # 50: `varied-village` newcomers start with a realistic wage and price
 
-**Status:** ready-for-agent
+**Status:** needs-info
 **Level:** Standard
-**Blocked by:** none (70 resolved)
+**Blocked by:** 113
 **SRS:** 4.3, 8.5, 17.2
 **Test seams:** `examples/varied-village.json` through `crates/bench/tests/varied_village.rs` (economist, 2026-12-19)
 **Test command:** `cargo test`
@@ -29,7 +29,9 @@ In `examples/varied-village.json`, every household created during a run asks a w
 
 3. Paused by the user (2026-12-20) until 39 and 41 land. With the new ranges, seed 18 collapses to wage 1 by day 180, so `the_varied_village_runs_a_year_with_agents_that_differ` fails on "all wages equal". Seeds 1–6 collapse about as often with the old defaults (3 of 7 runs each way), so the cause is the known deflation fragility, not this change. Keep seed 18 and the test as they are.
 4. Audit (economist and reviewer, 2026-12-24; approved by the user). Blocked by 70 instead of 39 and 41: only 70 makes the villages spend from the plan.
+5. Paused again by the user (2026-12-30). With 39, 41 and 70 resolved, the GREEN still makes seed 18 collapse to wage 1, and `the_varied_village_runs_a_year_with_agents_that_differ` fails on "all wages equal". Ticket 113 diagnoses the collapse first.
 
 ## Progress
 
 - Branch `feature/50-varied-village-newcomer-defaults` holds the RED test `households_and_bakeries_created_during_a_year_start_with_a_wage_and_price_like_the_others` (crates/bench/tests/varied_village.rs). GREEN only needs the two defaults in `examples/varied-village.json` (`docs/models/varied-village.md` does not change), followed by regenerating `tests/fixtures/varied-village-day-20.json`.
+- 2026-12-30: branch rebased onto `develop` (RED 5b12125, still failing at day 6 on wage 1). GREEN 13bc220 sets the two defaults and regenerates `tests/fixtures/varied-village-day-20.json` (a bakery is founded and closed within 20 days). The newcomer test passes, but the year test fails (decision 5). `docs/models/varied-village.md` and the experiment tests are unchanged. The suite and review have not run. The branch is not pushed.
