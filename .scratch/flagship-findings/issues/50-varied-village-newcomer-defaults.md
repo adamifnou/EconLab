@@ -2,7 +2,7 @@
 
 **Status:** needs-info
 **Level:** Standard
-**Blocked by:** 113
+**Blocked by:** 114, 115
 **SRS:** 4.3, 8.5, 17.2
 **Test seams:** `examples/varied-village.json` through `crates/bench/tests/varied_village.rs` (economist, 2026-12-19)
 **Test command:** `cargo test`
@@ -30,6 +30,7 @@ In `examples/varied-village.json`, every household created during a run asks a w
 3. Paused by the user (2026-12-20) until 39 and 41 land. With the new ranges, seed 18 collapses to wage 1 by day 180, so `the_varied_village_runs_a_year_with_agents_that_differ` fails on "all wages equal". Seeds 1–6 collapse about as often with the old defaults (3 of 7 runs each way), so the cause is the known deflation fragility, not this change. Keep seed 18 and the test as they are.
 4. Audit (economist and reviewer, 2026-12-24; approved by the user). Blocked by 70 instead of 39 and 41: only 70 makes the villages spend from the plan.
 5. Paused again by the user (2026-12-30). With 39, 41 and 70 resolved, the GREEN still makes seed 18 collapse to wage 1, and `the_varied_village_runs_a_year_with_agents_that_differ` fails on "all wages equal". Ticket 113 diagnoses the collapse first.
+6. Ticket 113 found a model defect that ticket 50 does not cause. On the user's decision (2026-12-30), ticket 50 waits for 114 (spending from the plan) and 115 (step rounding). Decision 3 stands. After both, rebase the branch, rerun the year test, and regenerate the day-20 fixture.
 
 ## Progress
 
