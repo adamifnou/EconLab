@@ -173,6 +173,13 @@ fn flagship_flows_reconcile_with_the_stock_in_every_window() {
             ));
         }
     }
+    // Foundings, closures and deaths (a death and a closure move the estate to an heir) must occur.
+    const LIFE_EVENTS: [&str; 3] = ["found", "close", "death"];
+    for kind in LIFE_EVENTS {
+        metrics.push(format!(
+            r#"{{"name": "events_{kind}", "flow": {{"change": "events", "event": "{kind}"}}}}"#
+        ));
+    }
     let experiment = format!(
         r#"{{
       "manifest": "{}/../../docs/research/2026-12-19-flagship/model.json",
@@ -236,6 +243,13 @@ fn flagship_flows_reconcile_with_the_stock_in_every_window() {
         mismatches.len(),
         &mismatches[..mismatches.len().min(5)]
     );
+    for kind in LIFE_EVENTS {
+        let name = format!("events_{kind}");
+        assert!(
+            (30..=360).step_by(30).any(|tick| value(&name, tick) != 0),
+            "no window has a {kind} event"
+        );
+    }
     // The identity must not hold only because every flow is zero.
     assert!(!sent_seen.is_empty(), "no window has a nonzero sent");
     assert!(!used_seen.is_empty(), "no window has a nonzero used");
