@@ -1,6 +1,6 @@
 # 52: The runner measures outflows and inputs
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (as ticket 48: it reads every transaction, and reconciling stocks with flows rests on it)
 **Blocked by:** none
 **SRS:** 4.6, 16.4
@@ -26,7 +26,7 @@ Design, settled:
 
 ## Acceptance criteria
 
-- [ ] Hand table on `tests/trade-village.json`, `every` 3, 6 days. The fixture has 2 households (need 3, hours 8) and 1 bakery that turns 8 labour into 4 bread. Each day 16 labour goes to the bakery, which uses it to make 8 bread. 6 bread go to the households, who eat them, and 2 stay with the bakery.
+- [x] Hand table on `tests/trade-village.json`, `every` 3, 6 days. The fixture has 2 households (need 3, hours 8) and 1 bakery that turns 8 labour into 4 bread. Each day 16 labour goes to the bakery, which uses it to make 8 bread. 6 bread go to the households, who eat them, and 2 stay with the bakery.
 
 | flow | row 3 | row 6 |
 |---|---|---|
@@ -43,7 +43,7 @@ Design, settled:
 | used, labour, event allocate | 0 | 0 |
 | used, bread (only ever an output) | 0 | 0 |
 
-- [ ] Reconciliation on the same fixture, both windows. The closing stock comes from a `stock` metric; the opening stock is 0 at tick 0, and the previous row after that.
+- [x] Reconciliation on the same fixture, both windows. The closing stock comes from a `stock` metric; the opening stock is 0 at tick 0, and the previous row after that.
 
 | type, resource, window | open | +added | +transferred | +made | −removed | −expired | −sent | −used | close |
 |---|---|---|---|---|---|---|---|---|---|
@@ -53,10 +53,10 @@ Design, settled:
 | household, labour, each window | 0 | 48 | 0 | 0 | 0 | 0 | 48 | 0 | 0 |
 | bakery, labour, each window | 0 | 0 | 48 | 0 | 0 | 0 | 0 | 48 | 0 |
 
-- [ ] Flagship model (`docs/research/2026-12-19-flagship/model.json`), seed 1, 360 days, `every` 30, through the command-line tool. For (bakery, bread), (bakery, capital), (household, bread) and (state, capital), each of the 11 windows from ticks 30–60 to 330–360 satisfies the identity exactly, between consecutive `stock` rows. This covers foundings, closures, deaths and inheritance.
-- [ ] `sent` and `used` with a property, without a resource, or with a `where` are refused before any run, like the other resource changes.
-- [ ] Existing experiment files give identical output. Output is deterministic and does not depend on run order.
-- [ ] The doc comments on `FlowChange` state each new kind's counting rule and the identity.
+- [x] Flagship model (`docs/research/2026-12-19-flagship/model.json`), seed 1, 360 days, `every` 30, through the command-line tool. For (bakery, bread), (bakery, capital), (household, bread) and (state, capital), each of the 11 windows from ticks 30–60 to 330–360 satisfies the identity exactly, between consecutive `stock` rows. This covers foundings, closures, deaths and inheritance.
+- [x] `sent` and `used` with a property, without a resource, or with a `where` are refused before any run, like the other resource changes.
+- [x] Existing experiment files give identical output. Output is deterministic and does not depend on run order.
+- [x] The doc comments on `FlowChange` state each new kind's counting rule and the identity.
 
 ## Decisions
 
