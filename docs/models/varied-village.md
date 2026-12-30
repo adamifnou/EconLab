@@ -4,7 +4,7 @@ Engine 0.1.0.
 
 ## 1. Purpose and patterns
 
-Not stated in the manifest.
+A bread village whose households and bakeries differ in their own settings, and whose households spend each month from a plan of what to buy. Starting money per household is M = 150 × 90^(1/0.9) ≈ 22,257, so that the plan (M/P0)^0.9 buys 90 loaves a month, 3 a day, at the founding price P0 = 150. 3 a day is the founding output (75 capital × 8 hours × 10 bakeries = 6,000 hours = 3,000 loaves, 3 per household) and equals need.
 
 Deliberately not modelled: ExternalSector.
 

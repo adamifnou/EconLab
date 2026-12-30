@@ -36,7 +36,7 @@ Switch the example to `planned_spending`, with `random_need` reading the `plan` 
 4. The exact agreed setup (entry price from `mean_price`, money 22,257) is untested until 116 lands. The nearest run is G22, with the entry price fixed at 150: 0 errors and median wages of 34–112 on seeds 1–20. If the 20-seed count fails, stop and report back.
 5. No 30-year criterion until ticket 119 is done: the state leak drains 6–56% of money by year 30.
 6. Dropped: "money ×100" (not neutral unless every nominal parameter scales with it) and "more than one bakery on 18 of 20 seeds" (trivially met with founding on).
-7. Starting money in the example: M = 150 × 90^(1/0.9) ≈ 22,257, assuming founding output of 3 loaves per household a day (equal to need) and P0 = 150. The manifest has no description field and `docs/models/varied-village.md` is generated, so the formula lives here only.
+7. Starting money in the example: M = 150 × 90^(1/0.9) ≈ 22,257, assuming founding output of 3 loaves per household a day (equal to need) and P0 = 150. The formula is in the manifest's `purpose` and so in the generated `docs/models/varied-village.md`.
 
 ## Progress
 
