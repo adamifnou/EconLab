@@ -55,7 +55,7 @@ fn the_growth_village_of_100_after_30_days() {
         json!({
             "tick": 30,
             "living": {"ages": 3, "bakery": 1, "bank": 1, "household": 100, "person": 100, "state": 1},
-            "stocks": {"bread": 192, "capital": 71, "labour": 0},
+            "stocks": {"bread": 0, "capital": 71, "labour": 0},
             "properties": {
                 "ages": {
                     "births": {"sum": 1500, "mean": 500.0},
@@ -65,9 +65,9 @@ fn the_growth_village_of_100_after_30_days() {
                     "need": {"sum": 7, "mean": 2.3333333333333335}
                 },
                 "bakery": {
-                    "hiring": {"sum": 568, "mean": 568.0},
-                    "money": {"sum": 34027, "mean": 34027.0},
-                    "price": {"sum": 43, "mean": 43.0}
+                    "hiring": {"sum": 710, "mean": 710.0},
+                    "money": {"sum": 13615, "mean": 13615.0},
+                    "price": {"sum": 121, "mean": 121.0}
                 },
                 "bank": {
                     "destroyed": {"sum": 0, "mean": 0.0},
@@ -75,11 +75,11 @@ fn the_growth_village_of_100_after_30_days() {
                 },
                 "household": {
                     "hours": {"sum": 800, "mean": 8.0},
-                    "money": {"sum": 11273, "mean": 112.73},
+                    "money": {"sum": 31685, "mean": 316.85},
                     "need": {"sum": 300, "mean": 3.0},
-                    "unmet": {"sum": 0, "mean": 0.0},
+                    "unmet": {"sum": 182, "mean": 1.82},
                     "urgent": {"sum": 300, "mean": 3.0},
-                    "wage": {"sum": 2400, "mean": 24.0},
+                    "wage": {"sum": 5630, "mean": 56.3},
                     "wanted": {"sum": 300, "mean": 3.0}
                 },
                 "person": {"born": {"sum": -900000, "mean": -9000.0}},

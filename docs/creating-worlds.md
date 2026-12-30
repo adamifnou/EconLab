@@ -498,7 +498,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // 3. Start it and run ten days, printing the bread price each day.
-#   let expected = [143, 136, 130, 124, 118, 123, 129, 135, 129, 123];
+#   let expected = [142, 135, 128, 122, 116, 110, 115, 121, 127, 133];
     let mut model = Model::start(manifest, &catalogue())?;
     for _ in 0..10 {
         let day = model.step()?;
@@ -512,7 +512,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #               assert_eq!(price, expected[day as usize - 1]);
             }
 #           if day == 1 && world.type_name(id)? == "household" {
-#               assert_eq!(world.property(id, "wage")?, Value::Integer(78));
+#               assert!([Value::Integer(78), Value::Integer(79)].contains(&world.property(id, "wage")?));
 #           }
         }
     }
@@ -523,19 +523,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Save it as `crates/mechanisms/examples/adjusting_prices.rs` and run `cargo run -p econlab-mechanisms --example adjusting_prices`. It prints one line a day:
 
 ```text
-day 1: bread costs 143
-day 2: bread costs 136
-day 3: bread costs 130
-day 4: bread costs 124
-day 5: bread costs 118
-day 6: bread costs 123
-day 7: bread costs 129
-day 8: bread costs 135
-day 9: bread costs 129
-day 10: bread costs 123
+day 1: bread costs 142
+day 2: bread costs 135
+day 3: bread costs 128
+day 4: bread costs 122
+day 5: bread costs 116
+day 6: bread costs 110
+day 7: bread costs 115
+day 8: bread costs 121
+day 9: bread costs 127
+day 10: bread costs 133
 ```
 
-On day 1 every household sold all its hours, so every wage rose from 75 to 78. The bakery kept 10 of its 40 loaves, so its price fell from 150 to 143. Over a year both drift down towards 1, because these people want less bread than they can make.
+On day 1 every household sold all its hours, so every wage rose from 75 by 3.75 on average: some to 78, most to 79, as a step with a fraction is rounded up or down at random. The bakery kept 10 of its 40 loaves, so its price fell from 150 by about 7.5 (here to 142). Over a year both drift down towards 1, because these people want less bread than they can make.
 
 ### `planned_shopping` (version 1, category Allocation)
 

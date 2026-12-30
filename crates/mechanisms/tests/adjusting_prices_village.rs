@@ -15,13 +15,14 @@ fn start(manifest: econlab_model::Manifest) -> Model {
 
 #[test]
 fn the_four_combinations_of_day_1_match_the_table() {
-    // Each eats, wage, price, hours hired, loaves sold, wage after, price after, bakery after,
-    // each household after.
+    // Each eats, wage, price, hours hired, loaves sold, wage after, price after (each the lowest
+    // and highest the random rounding of a fractional step allows), bakery after, each
+    // household after.
     let table = [
-        (5, 75, 150, 80, 40, 78, 157, 6000, 0),
-        (3, 75, 150, 80, 30, 78, 143, 4500, 150),
-        (5, 100, 200, 60, 30, 95, 210, 6000, 0),
-        (2, 100, 200, 60, 20, 95, 190, 4000, 200),
+        (5, 75, 150, 80, 40, (78, 79), (157, 158), 6000, 0),
+        (3, 75, 150, 80, 30, (78, 79), (142, 143), 4500, 150),
+        (5, 100, 200, 60, 30, (95, 95), (210, 210), 6000, 0),
+        (2, 100, 200, 60, 20, (95, 95), (190, 190), 4000, 200),
     ];
     for (eats, wage, price, hired, sold, wage_after, price_after, bakery_after, each_after) in table
     {
@@ -37,10 +38,18 @@ fn the_four_combinations_of_day_1_match_the_table() {
         assert_eq!(moved("sell"), sold, "{row}");
         let count = |kind: &str| kinds(&events, 1).iter().filter(|k| **k == kind).count();
         assert_eq!((count("hire"), count("sell")), (1, 1), "{row}");
-        assert_eq!(number(world, bakery, "price"), price_after, "{row}");
+        let price_now = number(world, bakery, "price");
+        assert!(
+            (price_after.0..=price_after.1).contains(&price_now),
+            "{row}: price {price_now}"
+        );
         assert_eq!(number(world, bakery, "money"), bakery_after, "{row}");
         for id in households {
-            assert_eq!(number(world, id, "wage"), wage_after, "{row}");
+            let wage_now = number(world, id, "wage");
+            assert!(
+                (wage_after.0..=wage_after.1).contains(&wage_now),
+                "{row}: wage {wage_now}"
+            );
             assert_eq!(number(world, id, "money"), each_after, "{row}");
         }
     }

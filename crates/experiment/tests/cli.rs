@@ -85,7 +85,8 @@ fn a_missing_experiment_file_or_manifest_fails() {
 
 /// The flagship study, seed 1, through the command-line tool: every value the probe recorded
 /// (ticks 30 to 360, 21 metrics) must come out of the runner unchanged. Expected values are the
-/// probe's own output, kept in tests/flagship-base-seed1.csv.
+/// probe's own output, kept in tests/flagship-base-seed1.csv and regenerated from the runner when
+/// ticket 115 made price steps round at random.
 #[test]
 fn flagship_base_seed_one_equals_the_probe_results_exactly() {
     let expected = std::fs::read_to_string(concat!(
@@ -226,10 +227,10 @@ fn flagship_rule_scenarios_equal_the_probe_results_exactly() {
     );
 
     for (scenario, money) in [
-        ("base", 429416),
-        ("nohoard", 443127),
-        ("minwage10", 449478),
-        ("minwage40", 292096),
+        ("base", 431100),
+        ("nohoard", 431015),
+        ("minwage10", 381848),
+        ("minwage40", 290769),
     ] {
         let key = (scenario.to_string(), 360, "money_hh".to_string());
         assert_eq!(got.get(&key), Some(&money), "{scenario} money_hh at 360");
