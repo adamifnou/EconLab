@@ -265,3 +265,69 @@ fn an_added_rule_the_model_refuses_comes_back_as_refused() {
     );
     names(&error.to_string(), &["probe", "fresh"]);
 }
+
+#[test]
+fn the_metadata_echoes_each_scenario_as_written_with_the_hash_of_its_own_manifest() {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/research/2026-12-19-flagship"
+    );
+    let read = |file: &str| std::fs::read_to_string(format!("{dir}/{file}")).expect(file);
+    let rule_of = |file: &str| -> Value {
+        let json: Value = serde_json::from_str(&read(file)).expect("JSON");
+        json["rules"]
+            .as_array()
+            .and_then(|rules| rules.iter().find(|r| r["id"] == "minimum-wage"))
+            .expect("minimum-wage rule")
+            .clone()
+    };
+    let scenarios = serde_json::json!([
+        {"name": "base", "overrides": []},
+        {"name": "nohoard", "overrides": [
+            {"rule": "alarm", "field": "active", "value": {"Boolean": false}},
+            {"rule": "calm", "field": "active", "value": {"Boolean": false}}
+        ]},
+        {"name": "minwage10", "overrides": [{"add_rule": rule_of("model-minwage-10.json")}]},
+        {"name": "minwage40", "overrides": [{"add_rule": rule_of("model-minwage-40.json")}]},
+        {"name": "plain", "overrides": [
+            {"module": "recipe", "parameter": "good_per_batch", "value": {"Integer": 4}}
+        ]}
+    ]);
+    let text = serde_json::json!({
+        "manifest": "model.json", "days": 1, "seeds": [1], "baseline": "base",
+        "scenarios": scenarios, "sweeps": [],
+        "metrics": [{"name": "households", "count": "household"}]
+    })
+    .to_string();
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(&text, &read("model.json"), &catalogue).expect("valid");
+    let order: Vec<usize> = (0..5).collect();
+    let output = run_in_order(&experiment, &catalogue, &order).expect("runs");
+    let output: Value = serde_json::from_str(&output).expect("JSON");
+    let echoed = output["metadata"]["scenarios"]
+        .as_array()
+        .expect("scenarios");
+    assert_eq!(echoed.len(), 5);
+    for (echo, written) in echoed.iter().zip(scenarios.as_array().expect("list")) {
+        assert_eq!(echo["name"], written["name"]);
+        assert_eq!(
+            echo["overrides"], written["overrides"],
+            "{}",
+            written["name"]
+        );
+    }
+    // base, nohoard, minwage10, minwage40 each have a manifest of their own; `plain` sets the
+    // recipe parameter to its current value, so it hashes as base does.
+    let hash = |i: usize| {
+        echoed[i]["manifest_hash"]
+            .as_str()
+            .expect("hash text")
+            .to_string()
+    };
+    let distinct: std::collections::BTreeSet<String> = (0..4).map(hash).collect();
+    assert_eq!(
+        distinct.len(),
+        4,
+        "hashes of base, nohoard, minwage10, minwage40"
+    );
+}
