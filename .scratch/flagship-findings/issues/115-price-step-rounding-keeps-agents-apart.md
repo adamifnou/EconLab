@@ -14,7 +14,7 @@
 ## Acceptance criteria
 
 - [ ] 1,000 sellers at a wage of 17, with percentages spread from 1 to 10 and 20% excess supply, do not all land on the same wage after one cut.
-- [ ] The step's expected size is price × percent / 100. It is still at least 1 when the percentage is above 0, and 0 when the percentage is 0.
+- [ ] The step's expected size is price × percent / 100 at every price, with no minimum: below 1 the step is 0 or 1. It is 0 when the percentage is 0. (Amended 2026-12-30, see Decisions 3.)
 - [ ] Any randomness comes from the kernel's seeded source, so runs stay deterministic. Checkpoint, determinism and docking fixtures still hold, or are regenerated with the reason recorded here.
 - [ ] The CI `fingerprint` job is green, or `fingerprint.txt` is updated as the docking README says, with the reason recorded here.
 
@@ -22,6 +22,8 @@
 
 1. Raised from ticket 113's triage by the economist (2026-12-30); approved by the user.
 2. Random rounding is the economist's example, not a requirement. The `reviewer` and `economist` judge the chosen rounding.
+
+3. Criterion 2 amended by the user (2026-12-30): the minimum step of 1 is dropped. Below a step of 1 it made every step exactly 1, so sellers merged again under a price of about 10; in the varied village all wages fell to 1 and both bakeries ended on one price. Random rounding already keeps prices from sticking, which was the minimum's purpose. Side effect: a seller at price 1 with a 1% step rises about one day in 100; ticket 50's newcomer defaults address that.
 
 ## Progress
 - Step rounds down, plus 1 with the chance of the leftover fraction, from the `reprice` stream; at least 1 above 0%, 0 at 0%. Tests: `adjusting_prices_rounding.rs`; exact-step tests in `adjusting_prices.rs` loosened to the two whole numbers around the step.
