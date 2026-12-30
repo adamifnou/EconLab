@@ -1082,11 +1082,23 @@ fn output_with_windowed_total_and_flow_metrics_is_byte_identical_for_any_order_o
             r#""metrics": [
     {"name": "unmet_sum", "total": {"entity_type": "household", "property": "unmet", "over": "sum"}},
     {"name": "bread_made", "flow": {"change": "made", "resource": "bread"}},
+    {"name": "bread_sent", "flow": {"change": "sent", "resource": "bread"}},
+    {"name": "labour_used", "flow": {"change": "used", "resource": "labour"}},
     {"name": "events", "flow": {"change": "events"}},"#,
         );
     let catalogue = catalogue();
     let experiment = Experiment::from_text(&text, &manifest, &catalogue).expect("valid");
     let natural = run_in_order(&experiment, &catalogue, &[0, 1, 2, 3]).expect("natural");
+    // The new flows must carry real values, or the comparison below proves nothing about them.
+    let output: Value = serde_json::from_str(&natural).expect("JSON");
+    for name in ["bread_sent", "labour_used"] {
+        assert!(
+            output["rows"].as_array().expect("rows").iter().any(|r| {
+                r["metric"] == name && r["value"].as_i64().is_some_and(|v| v != 0)
+            }),
+            "{name} is zero in every row"
+        );
+    }
     for order in [[3, 2, 1, 0], [2, 0, 3, 1], [1, 3, 0, 2]] {
         assert_eq!(
             natural,
