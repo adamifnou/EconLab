@@ -540,3 +540,44 @@ fn a_metrics_own_every_must_be_a_multiple_of_the_experiments_and_ids_only_goes_o
         );
     }
 }
+
+#[test]
+fn a_rule_override_switches_rules_off_to_equal_the_separate_nohoard_manifest() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/research/2026-12-19-flagship");
+    let read = |file: &str| {
+        std::fs::read_to_string(format!("{dir}/{file}")).unwrap_or_else(|e| panic!("{file}: {e}"))
+    };
+    let base_text = read("model.json");
+    let base = econlab_model::Manifest::from_text(&base_text).expect("flagship manifest");
+    let mut expected =
+        econlab_model::Manifest::from_text(&read("model-nohoard.json")).expect("nohoard manifest");
+    expected.seed = 1;
+    expected.name = "flagship village".to_string();
+
+    // The hand-built expected manifest differs from the base in exactly the two rules' flags.
+    let mut switched = base.clone();
+    for rule in switched.rules.iter_mut().filter(|r| r.id == "alarm" || r.id == "calm") {
+        rule.active = false;
+    }
+    let mut seeded = base.clone();
+    seeded.seed = 1;
+    assert_ne!(expected, seeded);
+    switched.seed = 1;
+    assert_eq!(expected, switched);
+
+    let experiment_text = r#"{
+      "manifest": "model.json", "days": 30, "seeds": [1], "baseline": "base",
+      "scenarios": [
+        {"name": "base", "overrides": []},
+        {"name": "nohoard", "overrides": [
+          {"rule": "alarm", "field": "active", "value": {"Boolean": false}},
+          {"rule": "calm", "field": "active", "value": {"Boolean": false}}
+        ]}
+      ],
+      "sweeps": [],
+      "metrics": [{"name": "households", "count": "household"}]
+    }"#;
+    let experiment = Experiment::from_text(experiment_text, &base_text, &catalogue())
+        .expect("rule overrides are accepted");
+    assert_eq!(experiment.manifest_for("nohoard", 1).expect("manifest"), expected);
+}
