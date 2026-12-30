@@ -368,3 +368,106 @@ fn override_scenarios_give_byte_identical_output_for_any_order_and_on_repeat() {
     assert_eq!(natural, run(&(0..8).rev().collect::<Vec<_>>()), "reversed");
     assert_eq!(natural, run(&[5, 2, 7, 0, 3, 6, 1, 4]), "shuffled");
 }
+
+/// The flagship manifest text, its parsed manifest and an experiment over it with these scenarios.
+fn flagship_experiment(scenarios: &Value) -> (econlab_model::Manifest, Experiment) {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/research/2026-12-19-flagship/model.json"
+    );
+    let text = std::fs::read_to_string(path).expect("model.json");
+    let base = econlab_model::Manifest::from_text(&text).expect("flagship manifest");
+    let experiment = serde_json::json!({
+        "manifest": "model.json", "days": 1, "seeds": [1], "baseline": "base",
+        "scenarios": scenarios, "sweeps": [],
+        "metrics": [{"name": "households", "count": "household"}]
+    })
+    .to_string();
+    let experiment = Experiment::from_text(&experiment, &text, &catalogue()).expect("valid");
+    (base, experiment)
+}
+
+fn minimum_wage_rule(id: &str) -> Value {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/research/2026-12-19-flagship/model-minwage-10.json"
+    );
+    let json: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("file")).unwrap();
+    let mut rule = json["rules"]
+        .as_array()
+        .and_then(|rules| rules.iter().find(|r| r["id"] == "minimum-wage"))
+        .expect("minimum-wage rule")
+        .clone();
+    rule["id"] = id.into();
+    rule
+}
+
+#[test]
+fn a_stock_override_replaces_a_stock_the_group_already_has() {
+    // Flagship group 1 (bakery) starts with capital 75.
+    let (base, experiment) = flagship_experiment(&serde_json::json!([
+        {"name": "base", "overrides": []},
+        {"name": "more", "overrides": [
+            {"group": 1, "entity_type": "bakery", "resource": "capital", "amount": 90}
+        ]}
+    ]));
+    assert_eq!(base.initial[1].stocks, vec![("capital".to_string(), 75)]);
+    let mut expected = base.clone();
+    expected.seed = 1;
+    expected.initial[1].stocks = vec![("capital".to_string(), 90)];
+    assert_eq!(
+        experiment.manifest_for("more", 1).expect("manifest"),
+        expected
+    );
+}
+
+#[test]
+fn overrides_apply_in_listed_order_to_a_rule_added_earlier() {
+    let (base, experiment) = flagship_experiment(&serde_json::json!([
+        {"name": "base", "overrides": []},
+        {"name": "off", "overrides": [
+            {"add_rule": minimum_wage_rule("floor")},
+            {"rule": "floor", "field": "active", "value": {"Boolean": false}},
+            {"rule": "floor", "field": "priority", "value": {"Integer": 5}}
+        ]}
+    ]));
+    let mut expected = base.clone();
+    expected.seed = 1;
+    let mut rule: econlab_model::Rule = serde_json::from_value(minimum_wage_rule("floor")).unwrap();
+    rule.active = false;
+    rule.priority = 5;
+    expected.rules.push(rule);
+    assert_eq!(
+        experiment.manifest_for("off", 1).expect("manifest"),
+        expected
+    );
+}
+
+#[test]
+fn added_rules_keep_their_listed_order_after_the_manifests_rules() {
+    let (base, experiment) = flagship_experiment(&serde_json::json!([
+        {"name": "base", "overrides": []},
+        {"name": "ab", "overrides": [
+            {"add_rule": minimum_wage_rule("floor-a")},
+            {"add_rule": minimum_wage_rule("floor-b")}
+        ]},
+        {"name": "ba", "overrides": [
+            {"add_rule": minimum_wage_rule("floor-b")},
+            {"add_rule": minimum_wage_rule("floor-a")}
+        ]}
+    ]));
+    let tail = |scenario: &str| -> Vec<String> {
+        let rules = experiment
+            .manifest_for(scenario, 1)
+            .expect("manifest")
+            .rules;
+        assert_eq!(rules.len(), base.rules.len() + 2, "{scenario}");
+        assert_eq!(rules[..base.rules.len()], base.rules[..], "{scenario}");
+        rules[base.rules.len()..]
+            .iter()
+            .map(|r| r.id.clone())
+            .collect()
+    };
+    assert_eq!(tail("ab"), ["floor-a", "floor-b"]);
+    assert_eq!(tail("ba"), ["floor-b", "floor-a"]);
+}
