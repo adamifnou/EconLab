@@ -28,3 +28,4 @@ A founded business gets only `owner` set (`crates/mechanisms/src/business.rs:335
 - [x] With `entry_price` set, a new business opens at its founder's value of that property (`business_entry_price.rs`). Generated model docs list `entry_price = null`.
 - [x] A founder whose `entry_price` value is 0 or less does not found and keeps its money; total money unchanged.
 - [x] With `entry_price` set, `business` refuses to install if the owner's property is not a whole number or the producer lacks a changeable whole `price`.
+- [x] The module description states `entry_price`, the founder's own information and the skip rule; generated model docs regenerated.
