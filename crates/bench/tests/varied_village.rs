@@ -216,7 +216,7 @@ fn parameter(manifest: &Manifest, module: &str, name: &str) -> Option<Value> {
 }
 
 #[test]
-fn households_spend_from_a_plan_with_no_reserve() {
+fn households_spend_from_a_plan_and_bakeries_open_at_the_market_price_and_close_when_idle() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../examples/varied-village.json"
@@ -235,5 +235,47 @@ fn households_spend_from_a_plan_with_no_reserve() {
     assert_eq!(
         parameter(&manifest, "random_need", "reserve"),
         Some(Value::Integer(0))
+    );
+
+    let text = |name: &str| Value::String(name.to_string());
+    for (name, value) in [("alpha_num", 9), ("alpha_den", 10)] {
+        assert_eq!(
+            parameter(&manifest, "planned_spending", name),
+            Some(Value::Integer(value)),
+            "planned_spending {name}"
+        );
+    }
+    for (name, value) in [
+        ("entry_price", text("mean_price")),
+        ("worker", text("household")),
+        ("wage", text("wage")),
+        ("idle", text("idle")),
+        ("idle_days", Value::Integer(30)),
+    ] {
+        assert_eq!(
+            parameter(&manifest, "business", name),
+            Some(value),
+            "business {name}"
+        );
+    }
+    let bakery = manifest
+        .entity_types
+        .iter()
+        .find(|kind| kind.name == "bakery")
+        .unwrap();
+    assert!(
+        bakery.properties.iter().any(|p| p.name == "idle"),
+        "bakery has no idle property"
+    );
+    let household = manifest
+        .initial
+        .iter()
+        .find(|group| group.entity_type == "household")
+        .unwrap();
+    assert!(
+        household
+            .values
+            .contains(&("money".to_string(), Value::Integer(22_257).into())),
+        "household starting money is not 22,257"
     );
 }
