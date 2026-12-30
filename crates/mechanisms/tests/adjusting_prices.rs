@@ -203,29 +203,6 @@ fn run_case(case: &Case, seed: u64) {
         .map(|h| h.3)
         .chain(case.producers.iter().map(|p| p.2))
         .collect();
-    // A seller offering something whose step is below 1 moves by 0 or 1, so whether a reprice
-    // event happens is up to the draw.
-    let offers = case
-        .households
-        .iter()
-        .map(|h| h.2)
-        .chain(case.producers.iter().map(|p| p.1));
-    let may_stay = start.iter().zip(offers).any(|(price, offer)| {
-        let product = price * case.change;
-        offer > 0 && product < 100 && product % 100 != 0
-    });
-    let without_reprice = |kinds: &[&str]| -> Vec<String> {
-        kinds
-            .iter()
-            .filter(|kind| !may_stay || **kind != "reprice")
-            .map(|kind| kind.to_string())
-            .collect()
-    };
-    assert_eq!(
-        without_reprice(&seen),
-        without_reprice(&case.kinds),
-        "{what}"
-    );
     let mut changes = vec![];
     for event in events.iter().filter(|e| e.info.kind == "reprice") {
         assert_eq!(event.info.source, None, "{what}");
@@ -259,9 +236,15 @@ fn run_case(case: &Case, seed: u64) {
             other => panic!("{what}: {other:?}"),
         };
         {
-            // Where price * percent / 100 is not whole, the step may be one more.
+            // Where price * percent / 100 is not whole, the step may be one more; a seller
+            // offering nothing keeps its price exactly.
+            let offer = if at < case.households.len() {
+                case.households[at].2
+            } else {
+                case.producers[at - case.households.len()].1
+            };
             let product = start[at] * case.change;
-            let slack = i64::from(product % 100 != 0);
+            let slack = i64::from(offer > 0 && product % 100 != 0);
             // A rise may go one higher, a fall one lower.
             let rose = case.after[at] > start[at] || case.name.contains("rise");
             let (low, high) = if rose {
@@ -279,6 +262,16 @@ fn run_case(case: &Case, seed: u64) {
         }
     }
     assert_eq!(changes, expected, "{what}");
+    // The case's events in order; a step below 1 may be drawn as 0 or 1, so the reprice the table
+    // lists is dropped if nothing moved, and added after the trade (the only market) if
+    // something did.
+    let mut wanted = case.kinds.clone();
+    if expected.is_empty() {
+        wanted.retain(|kind| *kind != "reprice");
+    } else if !wanted.contains(&"reprice") {
+        wanted.push("reprice");
+    }
+    assert_eq!(seen, wanted, "{what}");
 }
 
 #[test]
