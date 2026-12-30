@@ -650,3 +650,57 @@ fn an_add_rule_override_appends_the_minimum_wage_rule_to_equal_the_separate_mani
         );
     }
 }
+
+#[test]
+fn rule_overrides_set_priority_when_value_and_then_value_and_nothing_else() {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/research/2026-12-19-flagship"
+    );
+    let base_text = std::fs::read_to_string(format!("{dir}/model.json")).expect("model.json");
+    let base = econlab_model::Manifest::from_text(&base_text).expect("flagship manifest");
+    let rule = |manifest: &econlab_model::Manifest| {
+        manifest
+            .rules
+            .iter()
+            .find(|r| r.id == "alarm")
+            .expect("alarm")
+            .clone()
+    };
+    let (priority, when, then) = (77, 78, 79);
+    let before = rule(&base);
+    assert!(before.priority != priority && before.when.value != when && before.then.value != then);
+
+    let mut expected = base.clone();
+    expected.seed = 1;
+    let alarm = expected
+        .rules
+        .iter_mut()
+        .find(|r| r.id == "alarm")
+        .expect("alarm");
+    alarm.priority = priority;
+    alarm.when.value = when;
+    alarm.then.value = then;
+
+    let experiment_text = format!(
+        r#"{{
+      "manifest": "model.json", "days": 30, "seeds": [1], "baseline": "base",
+      "scenarios": [
+        {{"name": "base", "overrides": []}},
+        {{"name": "tuned", "overrides": [
+          {{"rule": "alarm", "field": "priority", "value": {{"Integer": {priority}}}}},
+          {{"rule": "alarm", "field": "when.value", "value": {{"Integer": {when}}}}},
+          {{"rule": "alarm", "field": "then.value", "value": {{"Integer": {then}}}}}
+        ]}}
+      ],
+      "sweeps": [],
+      "metrics": [{{"name": "households", "count": "household"}}]
+    }}"#
+    );
+    let experiment = Experiment::from_text(&experiment_text, &base_text, &catalogue())
+        .expect("rule field overrides are accepted");
+    assert_eq!(
+        experiment.manifest_for("tuned", 1).expect("manifest"),
+        expected
+    );
+}
