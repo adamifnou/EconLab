@@ -45,6 +45,11 @@ pub enum ExperimentError {
         rule: String,
         reason: String,
     },
+    /// A group override names a group the manifest does not have.
+    NoSuchGroup {
+        scenario: String,
+        group: usize,
+    },
     /// The scenario's manifest does not start (unknown parameter, refused value, ...).
     Refused {
         scenario: String,
@@ -128,6 +133,12 @@ impl fmt::Display for ExperimentError {
                 rule,
                 reason,
             } => write!(f, "scenario `{scenario}` overrides rule `{rule}`: {reason}"),
+            Self::NoSuchGroup { scenario, group } => {
+                write!(
+                    f,
+                    "scenario `{scenario}` overrides group {group}, which the manifest does not have"
+                )
+            }
             Self::Refused { scenario, reason } => {
                 write!(f, "scenario `{scenario}` is refused: {reason}")
             }
@@ -223,6 +234,15 @@ pub struct AddRule {
     pub add_rule: Rule,
 }
 
+/// Sets the count of `initial[group]`; `entity_type` must name that group's type.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupCount {
+    pub group: usize,
+    pub entity_type: String,
+    pub count: u32,
+}
+
 /// Sets one field of the rule with this id.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -238,6 +258,7 @@ pub enum Override {
     Module(ModuleOverride),
     Rule(RuleOverride),
     AddRule(AddRule),
+    GroupCount(GroupCount),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -780,6 +801,17 @@ impl Experiment {
         for over in &scenario.overrides {
             let over = match over {
                 Override::Module(over) => over,
+                Override::GroupCount(over) => {
+                    manifest
+                        .initial
+                        .get_mut(over.group)
+                        .ok_or_else(|| ExperimentError::NoSuchGroup {
+                            scenario: scenario.name.clone(),
+                            group: over.group,
+                        })?
+                        .count = over.count;
+                    continue;
+                }
                 Override::AddRule(add) => {
                     manifest.rules.push(add.add_rule.clone());
                     continue;
