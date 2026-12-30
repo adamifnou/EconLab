@@ -269,6 +269,16 @@ pub struct GroupProperty {
     pub value: GroupValue,
 }
 
+/// Sets or adds the starting stock of one resource in `initial[group]`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupStock {
+    pub group: usize,
+    pub entity_type: String,
+    pub resource: String,
+    pub amount: i64,
+}
+
 /// Sets one field of the rule with this id.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -286,6 +296,7 @@ pub enum Override {
     AddRule(AddRule),
     GroupCount(GroupCount),
     GroupProperty(GroupProperty),
+    GroupStock(GroupStock),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -837,6 +848,14 @@ impl Experiment {
                     match values.iter_mut().find(|(n, _)| *n == over.property) {
                         Some(slot) => slot.1 = over.value.clone(),
                         None => values.push((over.property.clone(), over.value.clone())),
+                    }
+                    continue;
+                }
+                Override::GroupStock(over) => {
+                    let stocks = &mut group(&mut manifest, &scenario.name, over.group)?.stocks;
+                    match stocks.iter_mut().find(|(n, _)| *n == over.resource) {
+                        Some(slot) => slot.1 = over.amount,
+                        None => stocks.push((over.resource.clone(), over.amount)),
                     }
                     continue;
                 }

@@ -72,3 +72,4 @@ Groups have no names, and one type can have several groups (the flagship has sev
 - Step 3: rule overrides also set `priority`, `when.value` and `then.value`.
 - Step 4: a group count override sets `initial[i].count` (hand table row 2).
 - Step 5: a group property override sets or adds a starting value (hand table row 3).
+- Step 6: a group stock override sets or adds a starting stock (hand table row 4).
