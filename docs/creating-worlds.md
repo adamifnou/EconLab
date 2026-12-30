@@ -423,7 +423,7 @@ After each market, each seller moves its own price for the next day:
 | `household`, `producer` | the two types |
 | `labour`, `good` | the two resources, both transferable |
 | `money` | the name of the money property, which both types need |
-| `wage_change`, `price_change` | from 0 to 100: the percentage of one step. A step is the price times this percentage over 100, rounded down, plus 1 with a chance equal to the fraction left over (so on average it is exact), and at least 1 above 0. 0 means prices never change. Each may be `{"String": "<property>"}` to read each agent's own value: `wage_change` from the household, `price_change` from the producer. The property must be a required whole number with bounds within 0 to 100. |
+| `wage_change`, `price_change` | from 0 to 100: the percentage of one step. A step is the price times this percentage over 100, rounded down, plus 1 with a chance equal to the fraction left over (so on average it is exact, even where the step is below 1: then it is 0 or 1). 0 means prices never change. Each may be `{"String": "<property>"}` to read each agent's own value: `wage_change` from the household, `price_change` from the producer. The property must be a required whole number with bounds within 0 to 100. |
 | `hiring` | optional: the name of a producer property, a whole number from 0. When set, a producer demands at most that many hours of labour, besides what it can afford. Unset by default, so nothing changes. |
 
 The household type needs a `wage` property, and the producer type needs a `price` property. Each must be a required, mutable whole number with a minimum of 1 and no maximum. You set their starting values in `initial`. The money property can't be called `wage` or `price`.

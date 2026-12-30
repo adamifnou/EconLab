@@ -150,6 +150,35 @@ fn a_sellers_rounding_draw_does_not_depend_on_the_sellers_cheaper_than_it() {
     );
 }
 
+/// 1,000 unsold sellers at `wage` and `percent` whose step is below 1: every step is 0 or 1, and
+/// the mean is `mean`.
+fn steps_below_one(wage: i64, percent: i64, mean: f64) {
+    let mut model = Model::start(world(1000, wage, 0, |_| percent), &market_modules()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.step().unwrap();
+    let steps: Vec<i64> = ids[..1000]
+        .iter()
+        .map(|id| wage - wage_of(&model, *id))
+        .collect();
+    assert!(
+        steps.iter().all(|step| [0, 1].contains(step)),
+        "steps other than 0 and 1: {:?}",
+        steps.iter().collect::<BTreeSet<_>>()
+    );
+    let got = steps.iter().sum::<i64>() as f64 / 1000.0;
+    assert!(
+        (got - mean).abs() < 0.04,
+        "mean step {got}, expected {mean}"
+    );
+}
+
+#[test]
+fn below_a_step_of_1_the_step_is_0_or_1_and_averages_price_times_percent_over_100() {
+    // 17 at 3% is 0.51; 2 at 5% is 0.1. No minimum of 1 lifts either.
+    steps_below_one(17, 3, 0.51);
+    steps_below_one(2, 5, 0.1);
+}
+
 #[test]
 fn a_percentage_of_zero_gives_a_step_of_zero() {
     let mut model = Model::start(world(1000, 150, 0, |_| 0), &market_modules()).unwrap();

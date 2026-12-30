@@ -92,8 +92,8 @@ fn step_cases() -> Vec<Case> {
     let mut cases = vec![];
     for (price, change, rises_to, falls_to) in [
         (150, 5, 157, 143),
-        (3, 10, 4, 2),
-        (1, 5, 2, 1),
+        (3, 10, 3, 3),
+        (1, 5, 1, 1),
         (3, 100, 6, 1),
         (150, 0, 150, 150),
     ] {
@@ -197,13 +197,35 @@ fn run_case(case: &Case, seed: u64) {
         .into_iter()
         .filter(|kind| ["hire", "sell", "reprice"].contains(kind))
         .collect();
-    assert_eq!(seen, case.kinds, "{what}");
     let start: Vec<i64> = case
         .households
         .iter()
         .map(|h| h.3)
         .chain(case.producers.iter().map(|p| p.2))
         .collect();
+    // A seller offering something whose step is below 1 moves by 0 or 1, so whether a reprice
+    // event happens is up to the draw.
+    let offers = case
+        .households
+        .iter()
+        .map(|h| h.2)
+        .chain(case.producers.iter().map(|p| p.1));
+    let may_stay = start.iter().zip(offers).any(|(price, offer)| {
+        let product = price * case.change;
+        offer > 0 && product < 100 && product % 100 != 0
+    });
+    let without_reprice = |kinds: &[&str]| -> Vec<String> {
+        kinds
+            .iter()
+            .filter(|kind| !may_stay || **kind != "reprice")
+            .map(|kind| kind.to_string())
+            .collect()
+    };
+    assert_eq!(
+        without_reprice(&seen),
+        without_reprice(&case.kinds),
+        "{what}"
+    );
     let mut changes = vec![];
     for event in events.iter().filter(|e| e.info.kind == "reprice") {
         assert_eq!(event.info.source, None, "{what}");
@@ -237,15 +259,15 @@ fn run_case(case: &Case, seed: u64) {
             other => panic!("{what}: {other:?}"),
         };
         {
-            // Where price * percent / 100 is above 1 and not whole, the step may be one more.
+            // Where price * percent / 100 is not whole, the step may be one more.
             let product = start[at] * case.change;
-            let slack = i64::from(product >= 100 && product % 100 != 0);
+            let slack = i64::from(product % 100 != 0);
             // A rise may go one higher, a fall one lower.
-            let rose = case.after[at] > start[at];
+            let rose = case.after[at] > start[at] || case.name.contains("rise");
             let (low, high) = if rose {
                 (case.after[at], case.after[at] + slack)
             } else {
-                (case.after[at] - slack, case.after[at])
+                ((case.after[at] - slack).max(1), case.after[at])
             };
             assert!(
                 (low..=high).contains(&now),
@@ -496,14 +518,11 @@ struct Seller {
 }
 
 /// The smallest and largest step the rounding may give: the whole number below price * percent
-/// / 100 or the one above it, and at least 1 unless the percentage is 0.
+/// / 100 or the one above it (0 and 1 below 1; 0 at 0%).
 fn step_range(price: i64, percent: i64) -> (i64, i64) {
-    if percent == 0 {
-        return (0, 0);
-    }
     let product = i128::from(price) * i128::from(percent);
     let low = (product / 100) as i64;
-    (low.max(1), (low + i64::from(product % 100 > 0)).max(1))
+    (low, low + i64::from(product % 100 > 0))
 }
 
 #[test]
@@ -828,7 +847,8 @@ fn amounts_and_prices_near_the_i64_limit_work_exactly_in_both_markets() {
     ));
     assert_eq!((day.money(0), day.money(1)), (0, MAX));
     assert_eq!((day.stock(0, "bread"), day.stock(1, "bread")), (MAX, 0));
-    assert_eq!(number(&day, 1, "price"), Ok(Value::Integer(2)));
+    // A step of 0.05 is 0 or 1.
+    assert!([Ok(Value::Integer(1)), Ok(Value::Integer(2))].contains(&number(&day, 1, "price")));
     let day = run(adjusting_manifest(
         (27, 27),
         1,
@@ -846,7 +866,7 @@ fn amounts_and_prices_near_the_i64_limit_work_exactly_in_both_markets() {
     ));
     assert_eq!((day.money(0), day.money(1)), (MAX, 0));
     assert_eq!(day.got("hire")[1], MAX);
-    assert_eq!(number(&day, 0, "wage"), Ok(Value::Integer(2)));
+    assert!([Ok(Value::Integer(1)), Ok(Value::Integer(2))].contains(&number(&day, 0, "wage")));
     let day = run(adjusting_manifest(
         (27, 27),
         1,
