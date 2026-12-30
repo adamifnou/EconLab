@@ -32,16 +32,16 @@
     },
     "bakery": {
       "hiring": {
-        "mean": 590.4,
-        "sum": 5904
+        "mean": 806.6,
+        "sum": 8066
       },
       "money": {
-        "mean": 40614.0,
-        "sum": 406140
+        "mean": 32360.2,
+        "sum": 323602
       },
       "price": {
-        "mean": 66.0,
-        "sum": 660
+        "mean": 153.7,
+        "sum": 1537
       }
     },
     "bank": {
@@ -60,24 +60,24 @@
         "sum": 8000
       },
       "money": {
-        "mean": 44.06,
-        "sum": 44060
+        "mean": 126.598,
+        "sum": 126598
       },
       "need": {
         "mean": 3.0,
         "sum": 3000
       },
       "unmet": {
-        "mean": 0.016,
-        "sum": 16
+        "mean": 0.877,
+        "sum": 877
       },
       "urgent": {
         "mean": 3.0,
         "sum": 3000
       },
       "wage": {
-        "mean": 34.0,
-        "sum": 34000
+        "mean": 70.77,
+        "sum": 70770
       },
       "wanted": {
         "mean": 3.0,
@@ -98,8 +98,8 @@
     }
   },
   "stocks": {
-    "bread": 3016,
-    "capital": 738,
+    "bread": 1555,
+    "capital": 908,
     "labour": 0
   },
   "tick": 20

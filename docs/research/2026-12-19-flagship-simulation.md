@@ -2,6 +2,8 @@
 
 *Written by the `economist` agent on 2026-12-19, from `develop` at 1240273 (engine 0.1.0). Every number below comes from files in `docs/research/2026-12-19-flagship/`. The commands to reproduce it are in section 9.*
 
+*Note (ticket 115): the `results/*.csv.gz` files predate ticket 115, which made price and wage steps round at random, and no longer reproduce on current `develop`; the runner's own pinned results are in `crates/experiment/tests/flagship-*-seed1.csv`.*
+
 ## Summary
 
 We built the richest economy the current module catalogue can express. It has 1,000 households with an approximately stationary age pyramid (about 1,840 people), births and deaths, money issued by a bank, wages and prices that each seller sets for itself, bakeries that invest, wear out, close and are founded, needs that move at random, and per-agent heterogeneity. On top of that, households form an adaptive expectation of their own food shortfall, and two declarative rules make alarmed households hoard. We ran it for 30 years (10,800 days) on 24 paired seeds, in nine scenarios: a baseline, four doses of "helicopter" money paid to households, a ban on dividends, two minimum wages, and an ablation that removes the expectation-driven hoarding.

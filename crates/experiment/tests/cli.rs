@@ -83,11 +83,12 @@ fn a_missing_experiment_file_or_manifest_fails() {
     assert!(result.stdout.is_empty());
 }
 
-/// The flagship study, seed 1, through the command-line tool: every value the probe recorded
-/// (ticks 30 to 360, 21 metrics) must come out of the runner unchanged. Expected values are the
-/// probe's own output, kept in tests/flagship-base-seed1.csv.
+/// The flagship study, seed 1, through the command-line tool: every pinned value (ticks 30 to 360,
+/// 21 metrics) must come out of the runner unchanged. Expected values are the runner's own output,
+/// kept in tests/flagship-base-seed1.csv. They matched the probe's until ticket 115 made price
+/// steps round at random, and were regenerated from the runner then.
 #[test]
-fn flagship_base_seed_one_equals_the_probe_results_exactly() {
+fn flagship_base_seed_one_equals_the_pinned_runner_results_exactly() {
     let expected = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/flagship-base-seed1.csv"
@@ -141,10 +142,10 @@ fn flagship_base_seed_one_equals_the_probe_results_exactly() {
 }
 
 /// Ticket 51: one flagship experiment with the rule scenarios in it. Each scenario's rows (seed 1,
-/// ticks 30 to 360, the 21 metrics of tests/flagship-check.json) equal the probe's output for it,
+/// ticks 30 to 360, the 21 metrics of tests/flagship-check.json) equal the runner's pinned output for it,
 /// kept in tests/flagship-{base,nohoard,minwage10,minwage40}-seed1.csv.
 #[test]
-fn flagship_rule_scenarios_equal_the_probe_results_exactly() {
+fn flagship_rule_scenarios_equal_the_pinned_runner_results_exactly() {
     let tests = concat!(env!("CARGO_MANIFEST_DIR"), "/tests");
     let flagship = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -226,10 +227,10 @@ fn flagship_rule_scenarios_equal_the_probe_results_exactly() {
     );
 
     for (scenario, money) in [
-        ("base", 429416),
-        ("nohoard", 443127),
-        ("minwage10", 449478),
-        ("minwage40", 292096),
+        ("base", 401345),
+        ("nohoard", 432980),
+        ("minwage10", 414778),
+        ("minwage40", 287491),
     ] {
         let key = (scenario.to_string(), 360, "money_hh".to_string());
         assert_eq!(got.get(&key), Some(&money), "{scenario} money_hh at 360");

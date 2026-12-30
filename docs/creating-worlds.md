@@ -423,7 +423,7 @@ After each market, each seller moves its own price for the next day:
 | `household`, `producer` | the two types |
 | `labour`, `good` | the two resources, both transferable |
 | `money` | the name of the money property, which both types need |
-| `wage_change`, `price_change` | from 0 to 100: the percentage of one step. A step is rounded down, but is at least 1. 0 means prices never change. Each may be `{"String": "<property>"}` to read each agent's own value: `wage_change` from the household, `price_change` from the producer. The property must be a required whole number with bounds within 0 to 100. |
+| `wage_change`, `price_change` | from 0 to 100: the percentage of one step. A step is the price times this percentage over 100, rounded down, plus 1 with a chance equal to the fraction left over (so on average it is exact, even where the step is below 1: then it is 0 or 1). 0 means prices never change. Each may be `{"String": "<property>"}` to read each agent's own value: `wage_change` from the household, `price_change` from the producer. The property must be a required whole number with bounds within 0 to 100. |
 | `hiring` | optional: the name of a producer property, a whole number from 0. When set, a producer demands at most that many hours of labour, besides what it can afford. Unset by default, so nothing changes. |
 
 The household type needs a `wage` property, and the producer type needs a `price` property. Each must be a required, mutable whole number with a minimum of 1 and no maximum. You set their starting values in `initial`. The money property can't be called `wage` or `price`.
@@ -498,7 +498,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // 3. Start it and run ten days, printing the bread price each day.
-#   let expected = [143, 136, 130, 124, 118, 123, 129, 135, 129, 123];
+#   let expected = [143, 136, 129, 122, 116, 110, 116, 122, 128, 135];
     let mut model = Model::start(manifest, &catalogue())?;
     for _ in 0..10 {
         let day = model.step()?;
@@ -512,7 +512,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #               assert_eq!(price, expected[day as usize - 1]);
             }
 #           if day == 1 && world.type_name(id)? == "household" {
-#               assert_eq!(world.property(id, "wage")?, Value::Integer(78));
+#               assert!([Value::Integer(78), Value::Integer(79)].contains(&world.property(id, "wage")?));
 #           }
         }
     }
@@ -525,17 +525,17 @@ Save it as `crates/mechanisms/examples/adjusting_prices.rs` and run `cargo run -
 ```text
 day 1: bread costs 143
 day 2: bread costs 136
-day 3: bread costs 130
-day 4: bread costs 124
-day 5: bread costs 118
-day 6: bread costs 123
-day 7: bread costs 129
-day 8: bread costs 135
-day 9: bread costs 129
-day 10: bread costs 123
+day 3: bread costs 129
+day 4: bread costs 122
+day 5: bread costs 116
+day 6: bread costs 110
+day 7: bread costs 116
+day 8: bread costs 122
+day 9: bread costs 128
+day 10: bread costs 135
 ```
 
-On day 1 every household sold all its hours, so every wage rose from 75 to 78. The bakery kept 10 of its 40 loaves, so its price fell from 150 to 143. Over a year both drift down towards 1, because these people want less bread than they can make.
+On day 1 every household sold all its hours, so every wage rose from 75 by 3.75 on average: some to 78, most to 79, as a step with a fraction is rounded up or down at random. The bakery kept 10 of its 40 loaves, so its price fell from 150 by about 7.5 (here to 143). Over a year both drift down towards 1, because these people want less bread than they can make.
 
 ### `planned_shopping` (version 1, category Allocation)
 
