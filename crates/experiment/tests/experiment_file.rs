@@ -376,7 +376,7 @@ fn an_events_entry_no_model_records_is_refused_naming_the_known_kinds() {
         "/tests/trade-village.json"
     ))
     .expect("trade-village manifest");
-    let with_events = |event: &str| {
+    let with_events = |list: &str| {
         format!(
             r#"{{
       "manifest": "tests/trade-village.json",
@@ -386,11 +386,11 @@ fn an_events_entry_no_model_records_is_refused_naming_the_known_kinds() {
       "scenarios": [{{"name": "base", "overrides": []}}],
       "sweeps": [],
       "metrics": [],
-      "events": ["{event}"]
+      "events": {list}
     }}"#
         )
     };
-    let error = Experiment::from_text(&with_events("consme"), &manifest, &catalogue())
+    let error = Experiment::from_text(&with_events(r#"["consme"]"#), &manifest, &catalogue())
         .expect_err("refused");
     assert_eq!(
         error,
@@ -407,8 +407,10 @@ fn an_events_entry_no_model_records_is_refused_naming_the_known_kinds() {
     for word in ["consme", "consume"] {
         assert!(shown.contains(word), "{shown:?} lacks {word:?}");
     }
-    let accepted = Experiment::from_text(&with_events("consume"), &manifest, &catalogue());
-    assert!(accepted.is_ok(), "{:?}", accepted.err());
+    for list in [r#"["consume"]"#, "[]"] {
+        let accepted = Experiment::from_text(&with_events(list), &manifest, &catalogue());
+        assert!(accepted.is_ok(), "{list}: {:?}", accepted.err());
+    }
 }
 
 /// `firms_manifest` plus `reservation_wage` over one worker.
