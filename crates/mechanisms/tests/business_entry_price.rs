@@ -94,3 +94,29 @@ fn a_founder_whose_entry_price_value_is_0_or_less_does_not_found_and_keeps_its_m
         assert_eq!(total, 50, "value {value}");
     }
 }
+
+#[test]
+fn the_description_of_business_states_entry_price_and_the_skip_rule() {
+    let catalogue = econlab_mechanisms::catalogue();
+    let d = &catalogue
+        .iter()
+        .find(|module| module.id == "business")
+        .unwrap()
+        .description;
+    // (field, text, substrings it must contain)
+    let checks: [(&str, &str, &[&str]); 4] = [
+        ("inputs", &d.inputs, &["`entry_price`"]),
+        ("information", &d.information, &["`entry_price`", "own"]),
+        (
+            "rule",
+            &d.rule,
+            &["`entry_price`", "0 or less", "not found"],
+        ),
+        ("failure", &d.failure, &["`entry_price`"]),
+    ];
+    for (field, text, words) in checks {
+        for word in words {
+            assert!(text.contains(word), "{field} lacks {word:?}: {text}");
+        }
+    }
+}
