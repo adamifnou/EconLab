@@ -73,3 +73,4 @@ Design, settled:
 - Reconciliation on trade-village: every column and the identity, both windows (passed at once).
 - Flagship reconciliation through the CLI: the four pairs plus (bakery, labour), 11 windows, nonzero sent and used seen (passed at once).
 - Output order independence covers `sent` and `used` with nonzero values (passed at once).
+- Review fixes: lifecycle guard on the flagship test; made and used share one arm; the identity's assumptions documented.

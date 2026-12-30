@@ -520,21 +520,22 @@ fn flow(world: &World, spec: &FlowSpec, tick: u64, events: &[Event]) -> Option<i
                 (
                     FlowChange::Made,
                     Change::Transformed {
-                        entity, outputs, ..
+                        entity,
+                        outputs: list,
+                        ..
+                    },
+                )
+                | (
+                    FlowChange::Used,
+                    Change::Transformed {
+                        entity,
+                        inputs: list,
+                        ..
                     },
                 ) => (
                     entity,
                     spec.target(),
-                    outputs
-                        .iter()
-                        .filter(|(name, _)| name == spec.target())
-                        .try_fold(0_i64, |sum, (_, amount)| sum.checked_add(*amount)),
-                ),
-                (FlowChange::Used, Change::Transformed { entity, inputs, .. }) => (
-                    entity,
-                    spec.target(),
-                    inputs
-                        .iter()
+                    list.iter()
                         .filter(|(name, _)| name == spec.target())
                         .try_fold(0_i64, |sum, (_, amount)| sum.checked_add(*amount)),
                 ),

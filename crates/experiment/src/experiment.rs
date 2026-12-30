@@ -277,7 +277,8 @@ pub struct TotalSpec {
 /// Identity: for living entities of type T and resource R over a window, closing stock =
 /// opening + added + transferred + made - removed - expired - sent - used (each filtered by T and
 /// R). A transfer within T appears in both `transferred` and `sent` and nets out. It is exact
-/// because an entity cannot end while holding stock.
+/// because an entity cannot end while holding stock, its type never changes, and expiry is
+/// recorded in the tick it closes.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FlowChange {
