@@ -70,3 +70,4 @@ Design, settled:
 - `sent`: sums transfers by the sender's type and event (hand table rows).
 - `used`: sums transform inputs by the transformer's type and event; the identity is in `FlowChange`'s doc comment.
 - Refusals: `sent` and `used` with a property, without a resource or with a `where` (passed at once; shared validation).
+- Reconciliation on trade-village: every column and the identity, both windows (passed at once).

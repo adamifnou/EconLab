@@ -844,6 +844,98 @@ fn flow_used_sums_transform_inputs_only_filtered_by_transformer_type_and_event()
     }
 }
 
+// Reconciliation on tests/trade-village.json (see the transferred test): per type and resource,
+// close = open + added + transferred + made - removed - expired - sent - used, each window.
+// Opening stock is 0 before tick 1, then the previous row's stock.
+//   (type, resource, window)      open added transferred made removed expired sent used close
+//   bakery, bread, ticks 1-3        0     0       0       24     0       0     18    0    6
+//   bakery, bread, ticks 4-6        6     0       0       24     0       0     18    0   12
+//   household, bread, each          0     0      18        0    18       0      0    0    0
+//   household, labour, each         0    48       0        0     0       0     48    0    0
+//   bakery, labour, each            0     0      48        0     0       0      0   48    0
+#[test]
+fn flows_reconcile_with_the_closing_stock_in_every_window() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/trade-village.json"
+    ))
+    .expect("trade-village manifest");
+    const KINDS: [&str; 7] = [
+        "added",
+        "transferred",
+        "made",
+        "removed",
+        "expired",
+        "sent",
+        "used",
+    ];
+    // (entity_type, resource, flows per window in KINDS order, closing stock at rows 3 and 6)
+    let table: [(&str, &str, [i64; 7], [i64; 2]); 4] = [
+        ("bakery", "bread", [0, 0, 24, 0, 0, 18, 0], [6, 12]),
+        ("household", "bread", [0, 18, 0, 18, 0, 0, 0], [0, 0]),
+        ("household", "labour", [48, 0, 0, 0, 0, 48, 0], [0, 0]),
+        ("bakery", "labour", [0, 48, 0, 0, 0, 0, 48], [0, 0]),
+    ];
+    let mut metrics = Vec::new();
+    for (entity_type, resource, _, _) in table {
+        let on = format!(r#""entity_type": "{entity_type}", "resource": "{resource}""#);
+        metrics.push(format!(
+            r#"{{"name": "{entity_type}_{resource}_stock", "stock": {{{on}}}}}"#
+        ));
+        for kind in KINDS {
+            metrics.push(format!(
+                r#"{{"name": "{entity_type}_{resource}_{kind}", "flow": {{"change": "{kind}", {on}}}}}"#
+            ));
+        }
+    }
+    let experiment = format!(
+        r#"{{
+      "manifest": "tests/trade-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{{"name": "base", "overrides": []}}],
+      "sweeps": [],
+      "metrics": [{}]
+    }}"#,
+        metrics.join(",")
+    );
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(&experiment, &manifest, &catalogue).expect("valid");
+    let text = run_in_order(&experiment, &catalogue, &[0]).expect("runs");
+    let output: Value = serde_json::from_str(&text).expect("JSON");
+    let value = |metric: &str, tick: i64| -> i64 {
+        output["rows"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|r| r["metric"] == metric && r["tick"] == tick)
+            .unwrap_or_else(|| panic!("no row {metric} at {tick}"))["value"]
+            .as_i64()
+            .unwrap_or_else(|| panic!("{metric} at {tick} is not an integer"))
+    };
+    for (entity_type, resource, flows, closes) in table {
+        let name = |kind: &str| format!("{entity_type}_{resource}_{kind}");
+        let mut open = 0;
+        for (tick, close) in [3, 6].into_iter().zip(closes) {
+            let label = format!("{entity_type} {resource} at {tick}");
+            for (kind, expected) in KINDS.iter().zip(flows) {
+                assert_eq!(value(&name(kind), tick), expected, "{label}: {kind}");
+            }
+            let stock = value(&name("stock"), tick);
+            assert_eq!(stock, close, "{label}: closing stock");
+            let [added, transferred, made, removed, expired, sent, used] =
+                KINDS.map(|kind| value(&name(kind), tick));
+            assert_eq!(
+                stock,
+                open + added + transferred + made - removed - expired - sent - used,
+                "{label}: identity"
+            );
+            open = stock;
+        }
+    }
+}
+
 // Hand table for tests/increase-village.json (subsistence only). Group A: 2 households, need 2,
 // bread 7, unmet starts at 5; group B: 3 households, need 3, no bread. A bakery holds an unmet
 // property that never changes. Per household, by day:
