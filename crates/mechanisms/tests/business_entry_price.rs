@@ -49,3 +49,46 @@ fn a_new_business_opens_at_its_founders_value_of_the_entry_price_property() {
     assert_eq!(money_of(day.model.world(), founded), STAKE);
     assert_eq!(day.money(0), 50 - STAKE);
 }
+
+#[test]
+fn a_founder_whose_entry_price_value_is_0_or_less_does_not_found_and_keeps_its_money() {
+    for value in [0, -3] {
+        let plan = Plan {
+            hours_per_capital: 2,
+            labour_per_capital: 2,
+            invest: 25,
+        };
+        let bakery = Bakery {
+            money: 0,
+            bread: 0,
+            capital: 0,
+        };
+        let mut manifest = business_manifest(&plan, &bakery);
+        let mut expected = whole("mean_price", None);
+        expected.value_type = econlab_kernel::ValueType::Integer {
+            min: None,
+            max: None,
+        };
+        manifest.entity_types[0].properties.push(expected);
+        let mut price = whole("price", None);
+        price.default = Value::Integer(1).into();
+        manifest.entity_types[1].properties.push(price);
+        manifest.initial[0].values = vec![
+            ("money".to_string(), Value::Integer(50).into()),
+            ("mean_price".to_string(), Value::Integer(value).into()),
+        ];
+        for (name, setting) in [
+            ("stake", Value::Integer(STAKE)),
+            ("founding", Value::Integer(100_000)),
+            ("entry_price", Value::String("mean_price".to_string())),
+        ] {
+            set_parameter(&mut manifest, "business", name, setting);
+        }
+        let day = run(manifest);
+        assert_eq!(day.count("found"), 0, "value {value}");
+        assert_eq!(day.model.world().entity_ids().count(), 3, "value {value}");
+        assert_eq!(day.money(0), 50, "value {value}");
+        let total: i64 = (0..3).map(|at| day.money(at)).sum();
+        assert_eq!(total, 50, "value {value}");
+    }
+}
