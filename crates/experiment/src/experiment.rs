@@ -273,6 +273,11 @@ pub struct TotalSpec {
 }
 
 /// Which kind of resource change a flow adds up.
+///
+/// Identity: for living entities of type T and resource R over a window, closing stock =
+/// opening + added + transferred + made - removed - expired - sent - used (each filtered by T and
+/// R). A transfer within T appears in both `transferred` and `sent` and nets out. It is exact
+/// because an entity cannot end while holding stock.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FlowChange {
@@ -287,6 +292,9 @@ pub enum FlowChange {
     Sent,
     /// Transformation outputs only (inputs are not counted), by the transforming entity's type.
     Made,
+    /// The amount of the resource among Transformed inputs, by the transforming entity's type;
+    /// mirrors `made`.
+    Used,
     /// The sum of positive per-write changes of a whole-number property, so it is gross if a
     /// mechanism writes twice in one event, and starting values at creation are not counted.
     /// For a level property it measures rises in the level, not a flow.

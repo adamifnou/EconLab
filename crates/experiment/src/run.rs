@@ -530,6 +530,14 @@ fn flow(world: &World, spec: &FlowSpec, tick: u64, events: &[Event]) -> Option<i
                         .filter(|(name, _)| name == spec.target())
                         .try_fold(0_i64, |sum, (_, amount)| sum.checked_add(*amount)),
                 ),
+                (FlowChange::Used, Change::Transformed { entity, inputs, .. }) => (
+                    entity,
+                    spec.target(),
+                    inputs
+                        .iter()
+                        .filter(|(name, _)| name == spec.target())
+                        .try_fold(0_i64, |sum, (_, amount)| sum.checked_add(*amount)),
+                ),
                 (FlowChange::Increase, change) => increase(change)?,
                 _ => return None,
             };

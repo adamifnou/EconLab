@@ -68,3 +68,4 @@ Design, settled:
 
 ## Progress
 - `sent`: sums transfers by the sender's type and event (hand table rows).
+- `used`: sums transform inputs by the transformer's type and event; the identity is in `FlowChange`'s doc comment.
