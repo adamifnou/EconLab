@@ -74,3 +74,4 @@ Groups have no names, and one type can have several groups (the flagship has sev
 - Step 5: a group property override sets or adds a starting value (hand table row 3).
 - Step 6: a group stock override sets or adds a starting stock (hand table row 4).
 - Step 7: refusals of a bad rule or group target name the scenario and target; a group whose `entity_type` differs is refused.
+- Steps 8–11: add_rule refusals, metadata echo and distinct hashes, flagship rule scenarios equal the probe through the CLI, run-order independence: tests pass (behaviour already present). Existing experiment files (flagship check, plan village, p8, trimmed) give byte-identical output on develop and on this branch (Master, one-off).
