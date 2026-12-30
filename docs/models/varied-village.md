@@ -6,7 +6,7 @@ Engine 0.1.0.
 
 Not stated in the manifest.
 
-Deliberately not modelled: Information, ExternalSector.
+Deliberately not modelled: ExternalSector.
 
 ## 2. Entities, state variables and scales
 
@@ -23,6 +23,10 @@ Deliberately not modelled: Information, ExternalSector.
 - need_swing: Integer, unit none, changes
 - reserve_own: Integer, unit none, changes
 - wage_change_own: Integer, unit none, changes
+- mean_price: Integer, unit none, changes
+- plan: Integer, unit none, changes
+- unpriced: Integer, unit none, changes
+- fixed_plan: Integer, unit none, changes
 
 ### bakery (version 1)
 
@@ -31,6 +35,7 @@ Deliberately not modelled: Information, ExternalSector.
 - owner: Reference, unit none, changes
 - hiring: Integer, unit none, changes
 - price_change_own: Integer, unit none, changes
+- idle: Integer, unit none, changes
 
 ### bank (version 1)
 
@@ -79,16 +84,19 @@ Each tick runs the phases in this order, and the processes of a phase in the ord
 
 ### information
 
+- mean_price/mean_price
 
 ### planning
 
 - random_need/draw
 - random_need/work
+- planned_spending/planned_spending
 - adjusting_prices/labour
 - business/build
 
 ### production
 
+- random_need/plan
 - recipe/produce
 
 ### allocation
@@ -109,12 +117,12 @@ Each tick runs the phases in this order, and the processes of a phase in the ord
 
 ## 4. Design concepts
 
-- Background: random_need: EconLab design; no published source. issued_money: EconLab design; no published source. recipe: EconLab design; no published source. adjusting_prices: EconLab design; no published source. business: EconLab design; no published source. population: Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.
+- Background: random_need: EconLab design; no published source. mean_price: Lengnick, M. (2013), "Agent-based macroeconomics: A baseline model", Journal of Economic Behavior & Organization 86, p.108, eq 11 (the mean over the household's known sellers, with `link`); the full-information mode and the whole-number round-half-to-even rounding, in both modes, are EconLab design. Running it in planning after pricing and search follows Lengnick's protocol order (§2.2, A10, Fig 3 p.108). planned_spending: Lengnick, M. (2013), "Agent-based macroeconomics: A baseline model", Journal of Economic Behavior & Organization 86, p.108, eq 12; the fixed-point arithmetic is the docking spec, docs/docking/lengnick-2013.md 8.1 and 8.2. issued_money: EconLab design; no published source. recipe: EconLab design; no published source. adjusting_prices: EconLab design; no published source. business: EconLab design; no published source. population: Age-specific birth and death rates are the standard demographic life-table approach; this module is EconLab's own implementation, with no single published source.
 - Decision-making: random_need: As in subsistence, a household decides how much of the good to want: today's need plus a reserve, less what it holds, or, with a plan, its share of the period's plan. adjusting_prices: Each seller sets its own wage or price and raises it after selling out, lowers it otherwise. business: A business plans its hiring from its capital and invests when it sells out.
 - Learning: not modelled
-- Sensing: random_need: Each household sees only its own need and its own random draw; the shocks are independent between households. issued_money: The policy sees every holder's money and the issuer's totals. recipe: Only the producer's own labour stock. adjusting_prices: With `link`, each household also knows the sellers it has a link entity to. Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price. business: A business sees its own capital, money and sales; a household sees only its own money. With `idle_days` set, a business also sees the posted wages of workers holding labour. With `entry_price` set, a founder uses only its own value of that property, and no other prices, though that value may itself come from prices the founder has observed. population: Each person's age and age row, and who lives in each household.
-- Prediction: not modelled
-- Interaction: adjusting_prices: Buyers and sellers trade, cheapest price first.
+- Sensing: random_need: Each household sees only its own need and its own random draw; the shocks are independent between households. mean_price: Without `link`, full information: every agent sees the price of every active seller. With `link`, an agent sees only the active sellers that a living link with it as `buyer` names as `seller`. planned_spending: Reads only the agent's own money and mean price. It never reads need and does not require `subsistence`. issued_money: The policy sees every holder's money and the issuer's totals. recipe: Only the producer's own labour stock. adjusting_prices: With `link`, each household also knows the sellers it has a link entity to. Each seller sees only whether it sold out, and each buyer sees the sellers' posted prices; there is no market-wide price. business: A business sees its own capital, money and sales; a household sees only its own money. With `idle_days` set, a business also sees the posted wages of workers holding labour. With `entry_price` set, a founder uses only its own value of that property, and no other prices, though that value may itself come from prices the founder has observed. population: Each person's age and age row, and who lives in each household.
+- Prediction: mean_price: The mean price is what an agent can expect to pay. planned_spending: A household plans what it expects its money to buy at the mean price.
+- Interaction: mean_price: Every agent's information comes from the sellers: all of them, or with `link` the ones it knows. adjusting_prices: Buyers and sellers trade, cheapest price first.
 - Collectives: population: People live in households, which close when no adult remains.
 - Heterogeneity: random_need: Reserve and variation can be set per household. adjusting_prices: Price-change percentages can be set per agent. population: People differ by age, and their chances follow their age row.
 - Stochasticity: random_need: Each household's need is shocked by an independent random draw every day. issued_money: Who gets the units that do not divide evenly is drawn by chance. adjusting_prices: The long side of a market is rationed by chance. business: Wear of capital and the founding of businesses are drawn by chance. population: Births, deaths and the homes of orphans are drawn by chance.
@@ -129,7 +137,7 @@ Seed: 18.
 - hours = 8
 - wanted = 0
 - unmet = 0
-- money = 0
+- money = 22257
 - wage = 75
 - need = 3
 - need_swing = each drawn at random from 0 to 2, both included, every whole number equally likely
@@ -194,12 +202,12 @@ None beyond the manifest.
 - household = household
 - labour = labour
 - good = bread
-- reserve = reserve_own
+- reserve = 0
 - variation = need_swing
-- plan = null
-- fixed_plan = null
-- plan_period = null
-- plan_scale = null
+- plan = plan
+- fixed_plan = fixed_plan
+- plan_period = month
+- plan_scale = 65536
 
 **Inputs.** As subsistence, plus each household's variation, and the optional `plan`, `fixed_plan`, `plan_scale` and `plan_period`, which work as in subsistence. When the plan comes from `planned_spending`, `plan_scale` is 65536 times its `plan_unit`.
 
@@ -216,6 +224,63 @@ None beyond the manifest.
 **Rule.** Each day a household's need is its normal need plus a random whole number from minus to plus its variation, clipped at 0; it then works and eats as in subsistence, so demand moves with the shock. With a plan it wants its share of the plan as in subsistence, whatever the shock, and eats everything it holds.
 
 **Source.** EconLab design; no published source.
+
+### mean_price v1
+
+- agent = household
+- seller = bakery
+- price = price
+- mean = mean_price
+- every = month
+- at = start
+- link = null
+- phase = null
+
+**Inputs.** The names of the agent and seller types, the seller property `price`, the agent property `mean`, the period `every`, and optionally `at` (`start` or `end`, default `end`), `phase` (`information` or `planning`, default `information`) and `link`, a link type with Reference properties `buyer` and `seller`.
+
+**Outputs.** Each active agent's `mean`, set once each period.
+
+**Constraints.** The price must be a whole number from 0 and the mean a mutable whole number from 0 with no maximum. The mean is a whole number of the price's unit.
+
+**Information.** Without `link`, full information: every agent sees the price of every active seller. With `link`, an agent sees only the active sellers that a living link with it as `buyer` names as `seller`.
+
+**Randomness.** Uses no random streams.
+
+**Failure.** Refuses to install if a type or property (including the `link` type's `buyer` and `seller`) is missing or invalid, `every` is omitted or not a unit or period of the calendar, `at` is not valid, or `phase` is not `information` or `planning`. Stops the run with an error if an amount overflows.
+
+**Rule.** Each period, over all active sellers (with `link`, over each agent's known active sellers), the mean is the sum of their prices divided by their number, rounded to the nearest whole unit with ties going to the even number. Every active agent takes its mean. With no such sellers an agent keeps its value. With `phase` = `planning` it runs in the planning phase in manifest order, so listed after this month's pricing and search it uses their prices and sellers.
+
+**Source.** Lengnick, M. (2013), "Agent-based macroeconomics: A baseline model", Journal of Economic Behavior & Organization 86, p.108, eq 11 (the mean over the household's known sellers, with `link`); the full-information mode and the whole-number round-half-to-even rounding, in both modes, are EconLab design. Running it in planning after pricing and search follows Lengnick's protocol order (§2.2, A10, Fig 3 p.108).
+
+### planned_spending v1
+
+- agent = household
+- money = money
+- price = mean_price
+- plan = plan
+- unpriced = unpriced
+- every = month
+- at = start
+- alpha_num = 9
+- alpha_den = 10
+- price_unit = 1
+- plan_unit = 1
+
+**Inputs.** The agent type and its properties `money` (a whole number of money sub-units), `price` (the mean price P, money sub-units per 1/`price_unit` of a good), the outputs `plan` and `unpriced`, the period `every`, optionally `at` (`start` or `end`, default `end`), the exponent alpha as `alpha_num` / `alpha_den` (0 < num <= den), `price_unit` (goods sub-units per price unit, 1000 for milli-goods) and `plan_unit` (the plan is in 1/`plan_unit` goods with 16 fraction bits, 1000 for docking).
+
+**Outputs.** Each active agent's `plan`, set once each period, and `unpriced`, which counts the periods in which its price was 0 or less.
+
+**Constraints.** `money`, `plan` and `unpriced` must be whole numbers from 0, and `price` any whole number; `plan` and `unpriced` must be mutable with no maximum. The parameters `alpha_num`, `alpha_den`, `price_unit` and `plan_unit` are whole numbers of 1 or more, with `alpha_num` no more than `alpha_den`. Alpha is not neutral to the good unit: the share of money spent is z^(alpha-1) with z in goods (docking protocol A11), so `price_unit` fixes what a good is. A market that reads the plan, such as `adjusting_prices` with `visits` (ticket 63) or `planned_shopping`, whose inventory unit is 1/k of a good reads it with plan_scale = 65536 * `plan_unit` / k (65536 in the docking, where both are 1000); `subsistence` and `random_need` with `plan` read it the same way, with plan_scale = 65536 * `plan_unit` (their goods are whole); `market` and `posted_prices` cannot read it. With a reader that copies the plan at the period's start (`subsistence`, `random_need`) this module should run with `at: start` and the same period as the reader's `plan_period`; with `at: end` the plan uses money one tick earlier, and the first period splits the starting value of `fixed_plan` (nothing if 0). With `adjusting_prices` it should run with `at: start`.
+
+**Information.** Reads only the agent's own money and mean price. It never reads need and does not require `subsistence`.
+
+**Randomness.** Uses no random streams.
+
+**Failure.** Refuses to install if a type or property is missing or invalid, `every` is omitted or not a unit or period of the calendar, `at` is not valid, alpha is not in (0, 1], or a unit is below 1. Stops the run with an error if z is above 2^20 goods or an amount overflows.
+
+**Rule.** Each period, for each active agent with price P above 0, z = money / (`price_unit` * P) goods, rounded down at 32 fraction bits. If z is below 1 good the plan is z; otherwise it is z^alpha, never more than z, rounded down in 1/`plan_unit` goods with 16 fraction bits, so the planned cost never exceeds the money. With P of 0 or less the plan is 0 and `unpriced` rises by 1.
+
+**Source.** Lengnick, M. (2013), "Agent-based macroeconomics: A baseline model", Journal of Economic Behavior & Organization 86, p.108, eq 12; the fixed-point arithmetic is the docking spec, docs/docking/lengnick-2013.md 8.1 and 8.2.
 
 ### issued_money v1
 
@@ -335,11 +400,11 @@ None beyond the manifest.
 - founding = 100
 - every = day
 - at = null
-- worker = null
-- wage = null
-- idle = null
-- entry_price = null
-- idle_days = null
+- worker = household
+- wage = wage
+- idle = idle
+- entry_price = mean_price
+- idle_days = 30
 
 **Inputs.** Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding. With `idle_days` set, also the wage each worker asks. With `entry_price` set, also the founder's value of that property.
 

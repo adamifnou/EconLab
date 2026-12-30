@@ -36,7 +36,9 @@ Switch the example to `planned_spending`, with `random_need` reading the `plan` 
 4. The exact agreed setup (entry price from `mean_price`, money 22,257) is untested until 116 lands. The nearest run is G22, with the entry price fixed at 150: 0 errors and median wages of 34–112 on seeds 1–20. If the 20-seed count fails, stop and report back.
 5. No 30-year criterion until ticket 119 is done: the state leak drains 6–56% of money by year 30.
 6. Dropped: "money ×100" (not neutral unless every nominal parameter scales with it) and "more than one bakery on 18 of 20 seeds" (trivially met with founding on).
+7. Starting money in the example: M = 150 × 90^(1/0.9) ≈ 22,257, assuming founding output of 3 loaves per household a day (equal to need) and P0 = 150. The manifest has no description field and `docs/models/varied-village.md` is generated, so the formula lives here only.
 
 ## Progress
 
 - Branch `feature/114-varied-village-plan-spending` has one RED commit (4e4b50d): `households_spend_from_a_plan_with_no_reserve` in `crates/bench/tests/varied_village.rs`. It checks the plan switch and the reserve of 0, not yet `entry_price`, `idle_days` or the starting money. The developer's uncommitted change to the example was discarded. Rebase the branch on develop after 116 merges.
+- Behaviour 1 done: the example uses the agreed setup (plan, reserve 0, alpha 9/10, `entry_price` = `mean_price`, `idle_days` 30, household money 22,257). It also installs `mean_price` (monthly, at start, every bakery's price), so `Information` is no longer listed as absent. Fixtures regenerated because the example changed: `tests/fixtures/varied-village-day-20.json` (day 20 now has 30 bakeries, not 8) and the module list in `crates/experiment/tests/run.rs`. `docs/models/varied-village.md` regenerated.
