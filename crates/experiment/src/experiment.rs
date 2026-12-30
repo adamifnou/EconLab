@@ -1,7 +1,7 @@
 //! The experiment file: scenarios, sweeps, seeds and metrics over one manifest.
 
 use econlab_kernel::{EntityType, Value, ValueType};
-use econlab_model::{Manifest, ManifestError, ManifestFileError, Model, Module};
+use econlab_model::{Manifest, ManifestError, ManifestFileError, Model, Module, Rule};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fmt;
@@ -216,6 +216,13 @@ pub struct ModuleOverride {
     pub value: Value,
 }
 
+/// Appends a rule, written as in manifest files, after the manifest's rules.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddRule {
+    pub add_rule: Rule,
+}
+
 /// Sets one field of the rule with this id.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -230,6 +237,7 @@ pub struct RuleOverride {
 pub enum Override {
     Module(ModuleOverride),
     Rule(RuleOverride),
+    AddRule(AddRule),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -772,6 +780,10 @@ impl Experiment {
         for over in &scenario.overrides {
             let over = match over {
                 Override::Module(over) => over,
+                Override::AddRule(add) => {
+                    manifest.rules.push(add.add_rule.clone());
+                    continue;
+                }
                 Override::Rule(over) => {
                     let bad = |reason: &str| ExperimentError::BadRuleOverride {
                         scenario: scenario.name.clone(),

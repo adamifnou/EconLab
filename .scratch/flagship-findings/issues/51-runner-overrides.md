@@ -68,3 +68,4 @@ Groups have no names, and one type can have several groups (the flagship has sev
 ## Progress
 
 - Step 1: `Override` is an untagged enum (module kind serializes as before); a rule override sets `active`. `nohoard` equals `model-nohoard.json`.
+- Step 2: `add_rule` appends a rule. `minwage10` and `minwage40` equal their separate manifests.
