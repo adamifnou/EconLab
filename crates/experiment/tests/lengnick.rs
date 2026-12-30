@@ -1251,20 +1251,24 @@ fn p8_runs_at_k_3_4_5_6_10_and_the_base_with_exactly_k_links_per_household() {
     let experiment = Experiment::from_text(&text, &initial, &catalogue()).expect("p8");
     let mut checked = vec![];
     for scenario in experiment.definitions() {
-        let known = scenario
+        let overrides: Vec<serde_json::Value> = scenario
             .overrides
             .iter()
-            .find(|o| o.module == "planned_shopping" && o.parameter == "known");
+            .map(|o| serde_json::to_value(o).expect("override"))
+            .collect();
+        let known = overrides
+            .iter()
+            .find(|o| o["module"] == "planned_shopping" && o["parameter"] == "known");
         let k = match known {
-            Some(over) => match over.value {
-                Value::Integer(k) => k as usize,
-                ref other => panic!("{}: known is {other:?}", scenario.name),
+            Some(over) => match over["value"]["Integer"].as_i64() {
+                Some(k) => k as usize,
+                None => panic!("{}: known is {}", scenario.name, over["value"]),
             },
             None if scenario.name == "base" => 7,
             None => continue,
         };
         assert!(
-            scenario.overrides.iter().all(|o| o.parameter != "visits"),
+            overrides.iter().all(|o| o["parameter"] != "visits"),
             "{}: no visits override",
             scenario.name
         );
