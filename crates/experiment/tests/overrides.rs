@@ -1,6 +1,6 @@
 //! Ticket 51: scenario overrides of rules and starting groups, through `run_in_order`.
 
-use econlab_experiment::{Experiment, run_in_order};
+use econlab_experiment::{Experiment, ExperimentError, run_in_order};
 use econlab_mechanisms::catalogue;
 use serde_json::Value;
 
@@ -127,7 +127,7 @@ fn a_group_stock_override_gives_the_group_a_starting_stock() {
 
 /// The refusal text of `from_text` for one scenario `probe` with these overrides, on the manifest
 /// `model` of the flagship study (rules) or trade-village (groups).
-fn refusal(flagship: bool, overrides: &str) -> String {
+fn refusal_error(flagship: bool, overrides: &str) -> ExperimentError {
     let path = if flagship {
         concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -147,8 +147,29 @@ fn refusal(flagship: bool, overrides: &str) -> String {
     );
     match Experiment::from_text(&text, &manifest, &catalogue()) {
         Ok(_) => panic!("accepted: {overrides}"),
-        Err(e) => e.to_string(),
+        Err(e) => e,
     }
+}
+
+fn refusal(flagship: bool, overrides: &str) -> String {
+    refusal_error(flagship, overrides).to_string()
+}
+
+/// The flagship's `alarm` rule as JSON, with `change` applied.
+fn alarm_rule(change: impl FnOnce(&mut serde_json::Value)) -> String {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/research/2026-12-19-flagship/model.json"
+    );
+    let manifest: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("manifest")).expect("JSON");
+    let mut rule = manifest["rules"]
+        .as_array()
+        .and_then(|rules| rules.iter().find(|r| r["id"] == "alarm"))
+        .expect("alarm rule")
+        .clone();
+    change(&mut rule);
+    format!(r#"{{"add_rule": {rule}}}"#)
 }
 
 fn names(shown: &str, words: &[&str]) {
@@ -223,4 +244,24 @@ fn a_resource_not_in_the_manifest_is_refused() {
         r#"{"group": 1, "entity_type": "bakery", "resource": "gold", "amount": 5}"#,
     );
     names(&shown, &["probe", "gold"]);
+}
+
+#[test]
+fn an_added_rule_whose_id_already_exists_is_refused() {
+    let shown = refusal(true, &alarm_rule(|_| {}));
+    names(&shown, &["probe", "alarm"]);
+}
+
+#[test]
+fn an_added_rule_the_model_refuses_comes_back_as_refused() {
+    let rule = alarm_rule(|rule| {
+        rule["id"] = "fresh".into();
+        rule["when"]["property"] = "no-such-property".into();
+    });
+    let error = refusal_error(true, &rule);
+    assert!(
+        matches!(error, ExperimentError::Refused { .. }),
+        "{error:?}"
+    );
+    names(&error.to_string(), &["probe", "fresh"]);
 }
