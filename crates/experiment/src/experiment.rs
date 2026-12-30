@@ -798,7 +798,17 @@ impl Experiment {
                     match (over.field.as_str(), &over.value) {
                         ("active", Value::Boolean(on)) => rule.active = *on,
                         ("active", _) => return Err(bad("`active` takes a Boolean")),
-                        _ => return Err(bad("the field must be `active`")),
+                        ("priority", Value::Integer(n)) => rule.priority = *n,
+                        ("when.value", Value::Integer(n)) => rule.when.value = *n,
+                        ("then.value", Value::Integer(n)) => rule.then.value = *n,
+                        ("priority" | "when.value" | "then.value", _) => {
+                            return Err(bad("this field takes an Integer"));
+                        }
+                        _ => {
+                            return Err(bad(
+                                "the field must be `active`, `priority`, `when.value` or `then.value`",
+                            ));
+                        }
                     }
                     continue;
                 }
