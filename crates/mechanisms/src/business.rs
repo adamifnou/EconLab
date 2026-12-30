@@ -53,6 +53,7 @@ pub(crate) fn module() -> Module {
             optional_text_parameter("worker"),
             optional_text_parameter("wage"),
             optional_text_parameter("idle"),
+            optional_text_parameter("entry_price"),
             Parameter {
                 default: Some(Value::Null),
                 ..bounded("idle_days", i64::MAX)
@@ -101,6 +102,7 @@ pub(crate) fn module() -> Module {
                 labour_per_capital: whole(setup, "labour_per_capital")?,
                 invest: whole(setup, "invest")?,
                 idle: None,
+                entry_price: optional_text(setup, "entry_price"),
             };
             refuse_unusable(setup, &config, &every)?;
             if idle_days > 0 {
@@ -278,6 +280,8 @@ struct Run {
     labour_per_capital: i64,
     invest: i64,
     idle: Option<Idle>,
+    /// The household property whose value a new business opens its `price` at.
+    entry_price: Option<String>,
 }
 
 /// What closing idle businesses needs: the worker type and its wage property, the producer's
@@ -339,6 +343,10 @@ fn found(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
         set_whole(&mut tx, new, &config.money, total)?;
         let left = integer(&tx, id, &config.money)? - config.stake;
         set_whole(&mut tx, id, &config.money, left)?;
+        if let Some(property) = &config.entry_price {
+            let price = integer(&tx, id, property)?;
+            set_whole(&mut tx, new, "price", price)?;
+        }
         commit(tx)?;
     }
     Ok(())

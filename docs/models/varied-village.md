@@ -338,6 +338,7 @@ None beyond the manifest.
 - worker = null
 - wage = null
 - idle = null
+- entry_price = null
 - idle_days = null
 
 **Inputs.** Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding. With `idle_days` set, also the wage each worker asks.

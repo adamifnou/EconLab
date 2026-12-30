@@ -25,3 +25,4 @@ A founded business gets only `owner` set (`crates/mechanisms/src/business.rs:335
 2. A possible follow-up is ticket 121 (new households have no price expectation for their first month).
 
 ## Progress
+- [x] With `entry_price` set, a new business opens at its founder's value of that property (`business_entry_price.rs`). Generated model docs list `entry_price = null`.
