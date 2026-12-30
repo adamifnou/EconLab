@@ -331,3 +331,40 @@ fn the_metadata_echoes_each_scenario_as_written_with_the_hash_of_its_own_manifes
         "hashes of base, nohoard, minwage10, minwage40"
     );
 }
+
+#[test]
+fn override_scenarios_give_byte_identical_output_for_any_order_and_on_repeat() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/trade-village.json"
+    ))
+    .expect("trade-village manifest");
+    let text = r#"{
+      "manifest": "tests/trade-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1, 2],
+      "baseline": "base",
+      "scenarios": [
+        {"name": "base", "overrides": []},
+        {"name": "count", "overrides": [{"group": 0, "entity_type": "household", "count": 3}]},
+        {"name": "property", "overrides": [
+          {"group": 0, "entity_type": "household", "property": "hours", "value": {"Integer": 4}}
+        ]},
+        {"name": "stock", "overrides": [
+          {"group": 1, "entity_type": "bakery", "resource": "bread", "amount": 5}
+        ]}
+      ],
+      "sweeps": [],
+      "metrics": [
+        {"name": "households", "count": "household"},
+        {"name": "bread", "stock": {"entity_type": "bakery", "resource": "bread"}}
+      ]
+    }"#;
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(text, &manifest, &catalogue).expect("valid");
+    let run = |order: &[usize]| run_in_order(&experiment, &catalogue, order).expect("runs");
+    let natural = run(&(0..8).collect::<Vec<_>>());
+    assert_eq!(natural, run(&(0..8).collect::<Vec<_>>()), "repeat");
+    assert_eq!(natural, run(&(0..8).rev().collect::<Vec<_>>()), "reversed");
+    assert_eq!(natural, run(&[5, 2, 7, 0, 3, 6, 1, 4]), "shuffled");
+}
