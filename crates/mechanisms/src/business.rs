@@ -335,6 +335,13 @@ fn found(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
         if draw >= config.founding {
             continue;
         }
+        let price = match &config.entry_price {
+            Some(property) => Some(integer(tick, id, property)?),
+            None => None,
+        };
+        if price.is_some_and(|price| price <= 0) {
+            continue;
+        }
         let mut tx = tick.begin("found", Some(id), &[], &[])?;
         let new = tx.create_entity(&config.producer, &[("owner", Value::Reference(id))])?;
         tx.set_status(new, Status::Active)?;
@@ -343,8 +350,7 @@ fn found(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
         set_whole(&mut tx, new, &config.money, total)?;
         let left = integer(&tx, id, &config.money)? - config.stake;
         set_whole(&mut tx, id, &config.money, left)?;
-        if let Some(property) = &config.entry_price {
-            let price = integer(&tx, id, property)?;
+        if let Some(price) = price {
             set_whole(&mut tx, new, "price", price)?;
         }
         commit(tx)?;
