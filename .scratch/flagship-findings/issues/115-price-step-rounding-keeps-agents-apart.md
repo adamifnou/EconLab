@@ -1,6 +1,6 @@
 # 115: Price and wage steps keep agents' percentages apart at low values
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** none
 **SRS:** 4.3, 8.5, 17.2
@@ -13,10 +13,10 @@
 
 ## Acceptance criteria
 
-- [ ] 1,000 sellers at a wage of 17, with percentages spread from 1 to 10 and 20% excess supply, do not all land on the same wage after one cut.
-- [ ] The step's expected size is price × percent / 100 at every price, with no minimum: below 1 the step is 0 or 1. It is 0 when the percentage is 0. (Amended 2026-12-30, see Decisions 3.)
-- [ ] Any randomness comes from the kernel's seeded source, so runs stay deterministic. Checkpoint, determinism and docking fixtures still hold, or are regenerated with the reason recorded here.
-- [ ] The CI `fingerprint` job is green, or `fingerprint.txt` is updated as the docking README says, with the reason recorded here.
+- [x] 1,000 sellers at a wage of 17, with percentages spread from 1 to 10 and 20% excess supply, do not all land on the same wage after one cut.
+- [x] The step's expected size is price × percent / 100 at every price, with no minimum: below 1 the step is 0 or 1. It is 0 when the percentage is 0. (Amended 2026-12-30, see Decisions 3.)
+- [x] Any randomness comes from the kernel's seeded source, so runs stay deterministic. Checkpoint, determinism and docking fixtures still hold, or are regenerated with the reason recorded here.
+- [x] The CI `fingerprint` job is green, or `fingerprint.txt` is updated as the docking README says, with the reason recorded here.
 
 ## Decisions
 
