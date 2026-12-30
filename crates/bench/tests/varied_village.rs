@@ -237,6 +237,13 @@ fn households_spend_from_a_plan_and_bakeries_open_at_the_market_price_and_close_
         Some(Value::Integer(0))
     );
 
+    let purpose = manifest.purpose.as_deref().unwrap_or_default();
+    for derivation in ["22,257", "90^(1/0.9)"] {
+        assert!(
+            purpose.contains(derivation),
+            "purpose does not explain the starting money ({derivation} missing): {purpose:?}"
+        );
+    }
     let text = |name: &str| Value::String(name.to_string());
     for (name, value) in [("alpha_num", 9), ("alpha_den", 10)] {
         assert_eq!(
@@ -258,6 +265,23 @@ fn households_spend_from_a_plan_and_bakeries_open_at_the_market_price_and_close_
             "business {name}"
         );
     }
+    assert_eq!(
+        parameter(&manifest, "random_need", "plan_period"),
+        Some(text("month"))
+    );
+    assert_eq!(
+        parameter(&manifest, "random_need", "plan_scale"),
+        Some(Value::Integer(65_536))
+    );
+    assert_eq!(
+        parameter(&manifest, "planned_spending", "every"),
+        parameter(&manifest, "random_need", "plan_period"),
+        "the plan is made on a different period from the one it is spent over"
+    );
+    assert_eq!(
+        parameter(&manifest, "mean_price", "mean"),
+        Some(text("mean_price"))
+    );
     let bakery = manifest
         .entity_types
         .iter()
