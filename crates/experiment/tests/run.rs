@@ -599,6 +599,99 @@ fn flow_transferred_sums_the_window_filtered_by_the_receivers_type_and_event() {
     }
 }
 
+// Hand table for tests/trade-village.json (see the transferred test): `sent` counts the same
+// Transferred changes, filtered by the sender's (from) type instead of the receiver's.
+//   flow (sent)                                      ticks 1-3 (row 3)   ticks 4-6 (row 6)
+//   bread, entity_type bakery (sender)                     18                  18
+//   bread, entity_type household (receiver, not sender)     0                   0
+//   labour, entity_type household (sender)                 48                  48
+//   labour, entity_type bakery (receiver, not sender)       0                   0
+//   labour, no entity_type                                 48                  48
+//   labour, event assign                                   48                  48
+//   labour, event allocate                                  0                   0
+#[test]
+fn flow_sent_sums_the_window_filtered_by_the_senders_type_and_event() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/trade-village.json"
+    ))
+    .expect("trade-village manifest");
+    let cases = [
+        (
+            "bread_from_bakery",
+            r#""resource": "bread", "entity_type": "bakery""#,
+            18,
+            18,
+        ),
+        (
+            "bread_from_household",
+            r#""resource": "bread", "entity_type": "household""#,
+            0,
+            0,
+        ),
+        (
+            "labour_from_household",
+            r#""resource": "labour", "entity_type": "household""#,
+            48,
+            48,
+        ),
+        (
+            "labour_from_bakery",
+            r#""resource": "labour", "entity_type": "bakery""#,
+            0,
+            0,
+        ),
+        ("labour_any", r#""resource": "labour""#, 48, 48),
+        (
+            "labour_assign",
+            r#""resource": "labour", "event": "assign""#,
+            48,
+            48,
+        ),
+        (
+            "labour_allocate",
+            r#""resource": "labour", "event": "allocate""#,
+            0,
+            0,
+        ),
+    ];
+    let metrics: Vec<String> = cases
+        .iter()
+        .map(|(name, flow, _, _)| {
+            format!(r#"{{"name": "{name}", "flow": {{"change": "sent", {flow}}}}}"#)
+        })
+        .collect();
+    let experiment = format!(
+        r#"{{
+      "manifest": "tests/trade-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{{"name": "base", "overrides": []}}],
+      "sweeps": [],
+      "metrics": [{}]
+    }}"#,
+        metrics.join(",")
+    );
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(&experiment, &manifest, &catalogue).expect("valid");
+    let text = run_in_order(&experiment, &catalogue, &[0]).expect("runs");
+    let output: Value = serde_json::from_str(&text).expect("JSON");
+    let value = |metric: &str, tick: i64| -> Value {
+        output["rows"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|r| r["metric"] == metric && r["tick"] == tick)
+            .unwrap_or_else(|| panic!("no row {metric} at {tick}"))["value"]
+            .clone()
+    };
+    for (name, _, at3, at6) in cases {
+        assert_eq!(value(name, 3), at3, "{name} at 3");
+        assert_eq!(value(name, 6), at6, "{name} at 6");
+    }
+}
+
 // Hand table for tests/trade-village.json (see the transferred test): each day the bakery's
 // "produce" transforms 16 labour (input) into 8 bread (output), so per 3-tick window bread made is 24.
 //   flow (made)                          ticks 1-3 (row 3)   ticks 4-6 (row 6)
@@ -673,6 +766,173 @@ fn flow_made_sums_transform_outputs_only_filtered_by_transformer_type_and_event(
     for (name, _, expected) in cases {
         assert_eq!(value(name, 3), expected, "{name} at 3");
         assert_eq!(value(name, 6), expected, "{name} at 6");
+    }
+}
+
+// Hand table for tests/trade-village.json (see the transferred test): `used` counts the inputs
+// of transforms. Each day the bakery's "produce" uses 16 labour, so per 3-tick window 48.
+//   flow (used)                          ticks 1-3 (row 3)   ticks 4-6 (row 6)
+//   labour, entity_type bakery                  48                  48
+//   labour, entity_type household                0                   0
+//   labour, event produce                       48                  48
+//   labour, event allocate                       0                   0
+//   bread (only ever an output)                  0                   0
+#[test]
+fn flow_used_sums_transform_inputs_only_filtered_by_transformer_type_and_event() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/trade-village.json"
+    ))
+    .expect("trade-village manifest");
+    let cases = [
+        (
+            "labour_bakery",
+            r#""resource": "labour", "entity_type": "bakery""#,
+            48,
+        ),
+        (
+            "labour_household",
+            r#""resource": "labour", "entity_type": "household""#,
+            0,
+        ),
+        (
+            "labour_produce",
+            r#""resource": "labour", "event": "produce""#,
+            48,
+        ),
+        (
+            "labour_allocate",
+            r#""resource": "labour", "event": "allocate""#,
+            0,
+        ),
+        ("bread", r#""resource": "bread""#, 0),
+    ];
+    let metrics: Vec<String> = cases
+        .iter()
+        .map(|(name, flow, _)| {
+            format!(r#"{{"name": "{name}", "flow": {{"change": "used", {flow}}}}}"#)
+        })
+        .collect();
+    let experiment = format!(
+        r#"{{
+      "manifest": "tests/trade-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{{"name": "base", "overrides": []}}],
+      "sweeps": [],
+      "metrics": [{}]
+    }}"#,
+        metrics.join(",")
+    );
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(&experiment, &manifest, &catalogue).expect("valid");
+    let text = run_in_order(&experiment, &catalogue, &[0]).expect("runs");
+    let output: Value = serde_json::from_str(&text).expect("JSON");
+    let value = |metric: &str, tick: i64| -> Value {
+        output["rows"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|r| r["metric"] == metric && r["tick"] == tick)
+            .unwrap_or_else(|| panic!("no row {metric} at {tick}"))["value"]
+            .clone()
+    };
+    for (name, _, expected) in cases {
+        assert_eq!(value(name, 3), expected, "{name} at 3");
+        assert_eq!(value(name, 6), expected, "{name} at 6");
+    }
+}
+
+// Reconciliation on tests/trade-village.json (see the transferred test): per type and resource,
+// close = open + added + transferred + made - removed - expired - sent - used, each window.
+// Opening stock is 0 before tick 1, then the previous row's stock.
+//   (type, resource, window)      open added transferred made removed expired sent used close
+//   bakery, bread, ticks 1-3        0     0       0       24     0       0     18    0    6
+//   bakery, bread, ticks 4-6        6     0       0       24     0       0     18    0   12
+//   household, bread, each          0     0      18        0    18       0      0    0    0
+//   household, labour, each         0    48       0        0     0       0     48    0    0
+//   bakery, labour, each            0     0      48        0     0       0      0   48    0
+#[test]
+fn flows_reconcile_with_the_closing_stock_in_every_window() {
+    let manifest = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/trade-village.json"
+    ))
+    .expect("trade-village manifest");
+    const KINDS: [&str; 7] = [
+        "added",
+        "transferred",
+        "made",
+        "removed",
+        "expired",
+        "sent",
+        "used",
+    ];
+    // (entity_type, resource, flows per window in KINDS order, closing stock at rows 3 and 6)
+    let table: [(&str, &str, [i64; 7], [i64; 2]); 4] = [
+        ("bakery", "bread", [0, 0, 24, 0, 0, 18, 0], [6, 12]),
+        ("household", "bread", [0, 18, 0, 18, 0, 0, 0], [0, 0]),
+        ("household", "labour", [48, 0, 0, 0, 0, 48, 0], [0, 0]),
+        ("bakery", "labour", [0, 48, 0, 0, 0, 0, 48], [0, 0]),
+    ];
+    let mut metrics = Vec::new();
+    for (entity_type, resource, _, _) in table {
+        let on = format!(r#""entity_type": "{entity_type}", "resource": "{resource}""#);
+        metrics.push(format!(
+            r#"{{"name": "{entity_type}_{resource}_stock", "stock": {{{on}}}}}"#
+        ));
+        for kind in KINDS {
+            metrics.push(format!(
+                r#"{{"name": "{entity_type}_{resource}_{kind}", "flow": {{"change": "{kind}", {on}}}}}"#
+            ));
+        }
+    }
+    let experiment = format!(
+        r#"{{
+      "manifest": "tests/trade-village.json",
+      "days": 6, "every": 3,
+      "seeds": [1],
+      "baseline": "base",
+      "scenarios": [{{"name": "base", "overrides": []}}],
+      "sweeps": [],
+      "metrics": [{}]
+    }}"#,
+        metrics.join(",")
+    );
+    let catalogue = catalogue();
+    let experiment = Experiment::from_text(&experiment, &manifest, &catalogue).expect("valid");
+    let text = run_in_order(&experiment, &catalogue, &[0]).expect("runs");
+    let output: Value = serde_json::from_str(&text).expect("JSON");
+    let value = |metric: &str, tick: i64| -> i64 {
+        output["rows"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|r| r["metric"] == metric && r["tick"] == tick)
+            .unwrap_or_else(|| panic!("no row {metric} at {tick}"))["value"]
+            .as_i64()
+            .unwrap_or_else(|| panic!("{metric} at {tick} is not an integer"))
+    };
+    for (entity_type, resource, flows, closes) in table {
+        let name = |kind: &str| format!("{entity_type}_{resource}_{kind}");
+        let mut open = 0;
+        for (tick, close) in [3, 6].into_iter().zip(closes) {
+            let label = format!("{entity_type} {resource} at {tick}");
+            for (kind, expected) in KINDS.iter().zip(flows) {
+                assert_eq!(value(&name(kind), tick), expected, "{label}: {kind}");
+            }
+            let stock = value(&name("stock"), tick);
+            assert_eq!(stock, close, "{label}: closing stock");
+            let [added, transferred, made, removed, expired, sent, used] =
+                KINDS.map(|kind| value(&name(kind), tick));
+            assert_eq!(
+                stock,
+                open + added + transferred + made - removed - expired - sent - used,
+                "{label}: identity"
+            );
+            open = stock;
+        }
     }
 }
 
@@ -822,11 +1082,25 @@ fn output_with_windowed_total_and_flow_metrics_is_byte_identical_for_any_order_o
             r#""metrics": [
     {"name": "unmet_sum", "total": {"entity_type": "household", "property": "unmet", "over": "sum"}},
     {"name": "bread_made", "flow": {"change": "made", "resource": "bread"}},
+    {"name": "bread_sent", "flow": {"change": "sent", "resource": "bread"}},
+    {"name": "labour_used", "flow": {"change": "used", "resource": "labour"}},
     {"name": "events", "flow": {"change": "events"}},"#,
         );
     let catalogue = catalogue();
     let experiment = Experiment::from_text(&text, &manifest, &catalogue).expect("valid");
     let natural = run_in_order(&experiment, &catalogue, &[0, 1, 2, 3]).expect("natural");
+    // The new flows must carry real values, or the comparison below proves nothing about them.
+    let output: Value = serde_json::from_str(&natural).expect("JSON");
+    for name in ["bread_sent", "labour_used"] {
+        assert!(
+            output["rows"]
+                .as_array()
+                .expect("rows")
+                .iter()
+                .any(|r| { r["metric"] == name && r["value"].as_i64().is_some_and(|v| v != 0) }),
+            "{name} is zero in every row"
+        );
+    }
     for order in [[3, 2, 1, 0], [2, 0, 3, 1], [1, 3, 0, 2]] {
         assert_eq!(
             natural,
