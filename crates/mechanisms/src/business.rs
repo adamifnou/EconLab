@@ -183,6 +183,19 @@ fn refuse_unusable(setup: &mut Setup<'_>, config: &Run, every: &str) -> Result<(
     if starts_with.is_some_and(|property| property.default != Value::Integer(0).into()) {
         return Err(format!("property {money} of type {producer} must default to 0").into());
     }
+    if let Some(entry) = &config.entry_price {
+        check::any_whole(world, owner, entry)?;
+        check::any_whole(world, producer, "price")?;
+        let mutable = world.entity_type(producer).is_some_and(|found| {
+            found
+                .properties
+                .iter()
+                .any(|property| property.name == "price" && property.mutable)
+        });
+        if !mutable {
+            return Err(format!("property price of type {producer} is immutable").into());
+        }
+    }
     let recipients = active(world, recipient);
     if recipients.len() != 1 {
         let found = recipients.len();
