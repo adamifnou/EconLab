@@ -55,7 +55,7 @@ fn world(
     manifest
 }
 
-fn wage(model: &Model, id: econlab_kernel::EntityId) -> i64 {
+fn wage_of(model: &Model, id: econlab_kernel::EntityId) -> i64 {
     match model.world().property(id, "wage") {
         Ok(Value::Integer(n)) => n,
         other => panic!("{other:?}"),
@@ -76,7 +76,7 @@ fn a_cut_at_a_low_wage_does_not_put_sellers_with_different_percentages_on_one_wa
     let cut: BTreeSet<i64> = ids[..1000]
         .iter()
         .filter(|id| !hired.contains(id))
-        .map(|id| wage(&model, *id))
+        .map(|id| wage_of(&model, *id))
         .collect();
     assert!(
         cut.len() >= 2,
@@ -84,24 +84,70 @@ fn a_cut_at_a_low_wage_does_not_put_sellers_with_different_percentages_on_one_wa
     );
 }
 
-#[test]
-fn the_average_step_is_price_times_percent_over_100_and_each_step_is_one_of_the_two_whole_numbers_around_it()
- {
-    // 1,000 unsold sellers at 150 and 3%: 4.5 on average, so every step is 4 or 5.
-    let mut model = Model::start(world(1000, 150, 0, |_| 3), &market_modules()).unwrap();
+/// 1,000 unsold sellers at `wage` and `percent`: every step is `low` or `low + 1`, and the mean
+/// is `mean`.
+fn average_step(wage: i64, percent: i64, low: i64, mean: f64) {
+    let mut model = Model::start(world(1000, wage, 0, |_| percent), &market_modules()).unwrap();
     let ids: Vec<_> = model.world().entity_ids().collect();
     model.step().unwrap();
     let steps: Vec<i64> = ids[..1000]
         .iter()
-        .map(|id| 150 - wage(&model, *id))
+        .map(|id| wage - wage_of(&model, *id))
         .collect();
     assert!(
-        steps.iter().all(|step| [4, 5].contains(step)),
-        "steps other than 4 and 5: {:?}",
+        steps.iter().all(|step| [low, low + 1].contains(step)),
+        "steps other than {low} and {}: {:?}",
+        low + 1,
         steps.iter().collect::<BTreeSet<_>>()
     );
-    let mean = steps.iter().sum::<i64>() as f64 / 1000.0;
-    assert!((mean - 4.5).abs() < 0.1, "mean step {mean}, expected 4.5");
+    let got = steps.iter().sum::<i64>() as f64 / 1000.0;
+    assert!((got - mean).abs() < 0.1, "mean step {got}, expected {mean}");
+}
+
+#[test]
+fn the_average_step_is_price_times_percent_over_100_and_each_step_is_one_of_the_two_whole_numbers_around_it()
+ {
+    // At 150 and 3% the step is 4.5: 4 or 5.
+    average_step(150, 3, 4, 4.5);
+}
+
+#[test]
+fn a_lopsided_remainder_gives_the_lower_step_more_often_than_the_higher() {
+    // At 110 and 3% the step is 3.3: 3 seven times in ten, so a fair coin (3.5) would fail.
+    average_step(110, 3, 3, 3.3);
+}
+
+#[test]
+fn a_sellers_rounding_draw_does_not_depend_on_the_sellers_cheaper_than_it() {
+    // The same seed and 200 shops at 150 (step 4.5) with one loaf unsold each; the second world
+    // adds one cheaper shop (step 3.3), created last, which sorts first among the sellers.
+    let prices_after = |extra: bool| -> Vec<i64> {
+        let mut producers = vec![(0, 1, 150); 200];
+        if extra {
+            producers.push((0, 1, 110));
+        }
+        let manifest = adjusting_manifest((0, 3), 7, &[], &producers);
+        let mut model = Model::start(manifest, &market_modules()).unwrap();
+        let ids: Vec<_> = model.world().entity_ids().collect();
+        model.step().unwrap();
+        ids[..200]
+            .iter()
+            .map(|id| match model.world().property(*id, "price") {
+                Ok(Value::Integer(n)) => n,
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    };
+    let alone = prices_after(false);
+    assert!(
+        alone.contains(&145) && alone.contains(&146),
+        "setup: rounding goes both ways"
+    );
+    assert_eq!(
+        alone,
+        prices_after(true),
+        "an extra cheaper seller changed other sellers' new prices"
+    );
 }
 
 #[test]
@@ -109,5 +155,5 @@ fn a_percentage_of_zero_gives_a_step_of_zero() {
     let mut model = Model::start(world(1000, 150, 0, |_| 0), &market_modules()).unwrap();
     let ids: Vec<_> = model.world().entity_ids().collect();
     model.step().unwrap();
-    assert!(ids[..1000].iter().all(|id| wage(&model, *id) == 150));
+    assert!(ids[..1000].iter().all(|id| wage_of(&model, *id) == 150));
 }

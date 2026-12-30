@@ -240,10 +240,16 @@ fn run_case(case: &Case, seed: u64) {
             // Where price * percent / 100 is above 1 and not whole, the step may be one more.
             let product = start[at] * case.change;
             let slack = i64::from(product >= 100 && product % 100 != 0);
+            // A rise may go one higher, a fall one lower.
+            let rose = case.after[at] > start[at];
+            let (low, high) = if rose {
+                (case.after[at], case.after[at] + slack)
+            } else {
+                (case.after[at] - slack, case.after[at])
+            };
             assert!(
-                (now - case.after[at]).abs() <= slack,
-                "{what}: entity {at} is {now}, expected {} give or take {slack}",
-                case.after[at]
+                (low..=high).contains(&now),
+                "{what}: entity {at} is {now}, expected {low}..={high}"
             );
             if now != start[at] {
                 expected.push((at, name.to_string(), start[at], now));
@@ -759,7 +765,7 @@ fn inactive_entities_take_no_part_and_keep_their_money_and_prices() {
         [number(0, "wage"), number(1, "wage"), number(2, "wage")],
         [3, 2, 3].map(|n| Ok(Value::Integer(n)))
     );
-    // Prices: the active shop kept 3 loaves and fell by 1; the inactive ones kept theirs.
+    // Prices: the active shop kept 3 loaves and fell by a step of 1 or 2; the inactive ones kept theirs.
     assert_eq!(
         [number(4, "price"), number(5, "price")],
         [3, 3].map(|n| Ok(Value::Integer(n)))
