@@ -473,7 +473,7 @@ fn flow(world: &World, spec: &FlowSpec, tick: u64, events: &[Event]) -> Option<i
     events
         .flat_map(|event| &event.changes)
         .filter_map(|change| {
-            // The holder whose type the metric filters on: the receiver of a transfer.
+            // The holder whose type the metric filters on: the receiver of a transfer, the sender for `sent`.
             let (holder, resource, amount) = match (spec.change, change) {
                 (
                     FlowChange::Added,
@@ -503,6 +503,15 @@ fn flow(world: &World, spec: &FlowSpec, tick: u64, events: &[Event]) -> Option<i
                     FlowChange::Transferred,
                     Change::Transferred {
                         to: entity,
+                        resource,
+                        amount,
+                        ..
+                    },
+                )
+                | (
+                    FlowChange::Sent,
+                    Change::Transferred {
+                        from: entity,
                         resource,
                         amount,
                         ..

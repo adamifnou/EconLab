@@ -282,6 +282,9 @@ pub enum FlowChange {
     Expired,
     /// Gross volume moved, counted by the receiver's type.
     Transferred,
+    /// The amounts of transfers of the resource, counted by the sender's type; without
+    /// `entity_type` it equals `transferred` without one, i.e. gross volume.
+    Sent,
     /// Transformation outputs only (inputs are not counted), by the transforming entity's type.
     Made,
     /// The sum of positive per-write changes of a whole-number property, so it is gross if a

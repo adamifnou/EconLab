@@ -67,3 +67,4 @@ Design, settled:
 5. Audit (economist and reviewer, 2026-12-24; approved by the user). The note "before 37 and 42" is stale; see `.scratch/delivery-order.md`.
 
 ## Progress
+- `sent`: sums transfers by the sender's type and event (hand table rows).
