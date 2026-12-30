@@ -220,7 +220,10 @@ fn flagship_flows_reconcile_with_the_stock_in_every_window() {
         for tick in (60..=360).step_by(30) {
             let [added, transferred, made, removed, expired, sent, used] =
                 KINDS.map(|kind| value(&name(kind), tick));
-            let (open, close) = (value(&name("stock"), tick - 30), value(&name("stock"), tick));
+            let (open, close) = (
+                value(&name("stock"), tick - 30),
+                value(&name("stock"), tick),
+            );
             let expected = open + added + transferred + made - removed - expired - sent - used;
             if close != expected {
                 mismatches.push(format!(

@@ -1093,9 +1093,11 @@ fn output_with_windowed_total_and_flow_metrics_is_byte_identical_for_any_order_o
     let output: Value = serde_json::from_str(&natural).expect("JSON");
     for name in ["bread_sent", "labour_used"] {
         assert!(
-            output["rows"].as_array().expect("rows").iter().any(|r| {
-                r["metric"] == name && r["value"].as_i64().is_some_and(|v| v != 0)
-            }),
+            output["rows"]
+                .as_array()
+                .expect("rows")
+                .iter()
+                .any(|r| { r["metric"] == name && r["value"].as_i64().is_some_and(|v| v != 0) }),
             "{name} is zero in every row"
         );
     }
