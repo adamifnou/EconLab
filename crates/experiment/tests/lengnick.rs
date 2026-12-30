@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use econlab_experiment::Experiment;
+use econlab_experiment::{Experiment, ModuleOverride, Override};
 use econlab_kernel::{EntityId, Value};
 use econlab_mechanisms::catalogue;
 use econlab_model::{Manifest, Model};
@@ -1251,8 +1251,15 @@ fn p8_runs_at_k_3_4_5_6_10_and_the_base_with_exactly_k_links_per_household() {
     let experiment = Experiment::from_text(&text, &initial, &catalogue()).expect("p8");
     let mut checked = vec![];
     for scenario in experiment.definitions() {
-        let known = scenario
+        let modules: Vec<&ModuleOverride> = scenario
             .overrides
+            .iter()
+            .filter_map(|o| match o {
+                Override::Module(m) => Some(m),
+                _ => None,
+            })
+            .collect();
+        let known = modules
             .iter()
             .find(|o| o.module == "planned_shopping" && o.parameter == "known");
         let k = match known {
@@ -1264,7 +1271,7 @@ fn p8_runs_at_k_3_4_5_6_10_and_the_base_with_exactly_k_links_per_household() {
             None => continue,
         };
         assert!(
-            scenario.overrides.iter().all(|o| o.parameter != "visits"),
+            modules.iter().all(|o| o.parameter != "visits"),
             "{}: no visits override",
             scenario.name
         );

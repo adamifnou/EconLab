@@ -540,3 +540,167 @@ fn a_metrics_own_every_must_be_a_multiple_of_the_experiments_and_ids_only_goes_o
         );
     }
 }
+
+#[test]
+fn a_rule_override_switches_rules_off_to_equal_the_separate_nohoard_manifest() {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/research/2026-12-19-flagship"
+    );
+    let read = |file: &str| {
+        std::fs::read_to_string(format!("{dir}/{file}")).unwrap_or_else(|e| panic!("{file}: {e}"))
+    };
+    let base_text = read("model.json");
+    let base = econlab_model::Manifest::from_text(&base_text).expect("flagship manifest");
+    let mut expected =
+        econlab_model::Manifest::from_text(&read("model-nohoard.json")).expect("nohoard manifest");
+    expected.seed = 1;
+    expected.name = "flagship village".to_string();
+
+    // The hand-built expected manifest differs from the base in exactly the two rules' flags.
+    let mut switched = base.clone();
+    for rule in switched
+        .rules
+        .iter_mut()
+        .filter(|r| r.id == "alarm" || r.id == "calm")
+    {
+        rule.active = false;
+    }
+    let mut seeded = base.clone();
+    seeded.seed = 1;
+    assert_ne!(expected, seeded);
+    switched.seed = 1;
+    assert_eq!(expected, switched);
+
+    let experiment_text = r#"{
+      "manifest": "model.json", "days": 30, "seeds": [1], "baseline": "base",
+      "scenarios": [
+        {"name": "base", "overrides": []},
+        {"name": "nohoard", "overrides": [
+          {"rule": "alarm", "field": "active", "value": {"Boolean": false}},
+          {"rule": "calm", "field": "active", "value": {"Boolean": false}}
+        ]}
+      ],
+      "sweeps": [],
+      "metrics": [{"name": "households", "count": "household"}]
+    }"#;
+    let experiment = Experiment::from_text(experiment_text, &base_text, &catalogue())
+        .expect("rule overrides are accepted");
+    assert_eq!(
+        experiment.manifest_for("nohoard", 1).expect("manifest"),
+        expected
+    );
+}
+
+#[test]
+fn an_add_rule_override_appends_the_minimum_wage_rule_to_equal_the_separate_manifests() {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/research/2026-12-19-flagship"
+    );
+    let read = |file: &str| {
+        std::fs::read_to_string(format!("{dir}/{file}")).unwrap_or_else(|e| panic!("{file}: {e}"))
+    };
+    let base_text = read("model.json");
+    let base = econlab_model::Manifest::from_text(&base_text).expect("flagship manifest");
+    let mut scenarios = vec![serde_json::json!({"name": "base", "overrides": []})];
+    let mut expecteds = vec![];
+    for (name, file) in [
+        ("minwage10", "model-minwage-10.json"),
+        ("minwage40", "model-minwage-40.json"),
+    ] {
+        let separate_text = read(file);
+        let json: serde_json::Value = serde_json::from_str(&separate_text).expect("json");
+        let rule = json["rules"]
+            .as_array()
+            .and_then(|rules| rules.iter().find(|r| r["id"] == "minimum-wage"))
+            .unwrap_or_else(|| panic!("{file}: no minimum-wage rule"))
+            .clone();
+        scenarios.push(serde_json::json!({"name": name, "overrides": [{"add_rule": rule}]}));
+
+        let mut expected = econlab_model::Manifest::from_text(&separate_text).expect("manifest");
+        expected.seed = 1;
+        expected.name = "flagship village".to_string();
+        // Name aside, the separate manifest is the base with that one rule appended.
+        let mut appended = base.clone();
+        appended.seed = 1;
+        appended
+            .rules
+            .push(expected.rules.last().expect("rules").clone());
+        assert_eq!(
+            appended.rules.last().map(|r| r.id.as_str()),
+            Some("minimum-wage")
+        );
+        assert_eq!(expected, appended, "{file}");
+        expecteds.push((name, expected));
+    }
+    let experiment_text = serde_json::json!({
+        "manifest": "model.json", "days": 30, "seeds": [1], "baseline": "base",
+        "scenarios": scenarios, "sweeps": [],
+        "metrics": [{"name": "households", "count": "household"}]
+    })
+    .to_string();
+    let experiment = Experiment::from_text(&experiment_text, &base_text, &catalogue())
+        .expect("add_rule overrides are accepted");
+    for (name, expected) in expecteds {
+        assert_eq!(
+            experiment.manifest_for(name, 1).expect("manifest"),
+            expected,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn rule_overrides_set_priority_when_value_and_then_value_and_nothing_else() {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/research/2026-12-19-flagship"
+    );
+    let base_text = std::fs::read_to_string(format!("{dir}/model.json")).expect("model.json");
+    let base = econlab_model::Manifest::from_text(&base_text).expect("flagship manifest");
+    let rule = |manifest: &econlab_model::Manifest| {
+        manifest
+            .rules
+            .iter()
+            .find(|r| r.id == "alarm")
+            .expect("alarm")
+            .clone()
+    };
+    let (priority, when, then) = (77, 78, 79);
+    let before = rule(&base);
+    assert!(before.priority != priority && before.when.value != when && before.then.value != then);
+
+    let mut expected = base.clone();
+    expected.seed = 1;
+    let alarm = expected
+        .rules
+        .iter_mut()
+        .find(|r| r.id == "alarm")
+        .expect("alarm");
+    alarm.priority = priority;
+    alarm.when.value = when;
+    alarm.then.value = then;
+
+    let experiment_text = format!(
+        r#"{{
+      "manifest": "model.json", "days": 30, "seeds": [1], "baseline": "base",
+      "scenarios": [
+        {{"name": "base", "overrides": []}},
+        {{"name": "tuned", "overrides": [
+          {{"rule": "alarm", "field": "priority", "value": {{"Integer": {priority}}}}},
+          {{"rule": "alarm", "field": "when.value", "value": {{"Integer": {when}}}}},
+          {{"rule": "alarm", "field": "then.value", "value": {{"Integer": {then}}}}}
+        ]}}
+      ],
+      "sweeps": [],
+      "metrics": [{{"name": "households", "count": "household"}}]
+    }}"#
+    );
+    let experiment = Experiment::from_text(&experiment_text, &base_text, &catalogue())
+        .expect("rule field overrides are accepted");
+    assert_eq!(
+        experiment.manifest_for("tuned", 1).expect("manifest"),
+        expected
+    );
+}

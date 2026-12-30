@@ -8,7 +8,10 @@ mod run;
 mod statistics;
 
 pub use branch::{branch_seed, run_branches};
-pub use experiment::{Experiment, ExperimentError, Override, Scenario, manifest_path};
+pub use experiment::{
+    AddRule, Experiment, ExperimentError, GroupCount, GroupProperty, GroupStock, ModuleOverride,
+    Override, RuleOverride, Scenario, manifest_path,
+};
 pub use patterns::{
     PatternRoles, SeedMeasures, band_log_ratios, baxter_king, change_share, lag1_autocorrelation,
     pattern_report, population_sd, price_dispersion, seed_measures, share_below_mean, top_share,

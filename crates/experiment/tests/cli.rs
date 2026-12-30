@@ -140,6 +140,102 @@ fn flagship_base_seed_one_equals_the_probe_results_exactly() {
     );
 }
 
+/// Ticket 51: one flagship experiment with the rule scenarios in it. Each scenario's rows (seed 1,
+/// ticks 30 to 360, the 21 metrics of tests/flagship-check.json) equal the probe's output for it,
+/// kept in tests/flagship-{base,nohoard,minwage10,minwage40}-seed1.csv.
+#[test]
+fn flagship_rule_scenarios_equal_the_probe_results_exactly() {
+    let tests = concat!(env!("CARGO_MANIFEST_DIR"), "/tests");
+    let flagship = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/research/2026-12-19-flagship"
+    );
+    let json = |path: String| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(&path).expect(&path)).expect("JSON")
+    };
+    let rule_of = |file: &str| {
+        json(format!("{flagship}/{file}"))["rules"]
+            .as_array()
+            .and_then(|rules| rules.iter().find(|r| r["id"] == "minimum-wage"))
+            .expect("minimum-wage rule")
+            .clone()
+    };
+    let check = json(format!("{tests}/flagship-check.json"));
+    let experiment = serde_json::json!({
+        "manifest": format!("{flagship}/model.json"),
+        "days": 360, "every": 30, "seeds": [1], "baseline": "base",
+        "scenarios": [
+            {"name": "base", "overrides": []},
+            {"name": "nohoard", "overrides": [
+                {"rule": "alarm", "field": "active", "value": {"Boolean": false}},
+                {"rule": "calm", "field": "active", "value": {"Boolean": false}}
+            ]},
+            {"name": "minwage10", "overrides": [{"add_rule": rule_of("model-minwage-10.json")}]},
+            {"name": "minwage40", "overrides": [{"add_rule": rule_of("model-minwage-40.json")}]}
+        ],
+        "sweeps": [],
+        "metrics": check["metrics"],
+    });
+    let dir = setup("cli-flagship-rules", &experiment.to_string(), false);
+    let result = run_cli(&dir.join("experiment.json"));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let output: serde_json::Value = serde_json::from_slice(&result.stdout).expect("JSON");
+    let mut got = std::collections::BTreeMap::new();
+    for row in output["rows"].as_array().expect("rows") {
+        let key = (
+            row["scenario"].as_str().expect("scenario").to_string(),
+            row["tick"].as_i64().expect("tick"),
+            row["metric"].as_str().expect("metric").to_string(),
+        );
+        got.insert(key, row["value"].as_i64().expect("whole value"));
+    }
+    assert_eq!(got.len(), 4 * 12 * 21);
+
+    let mut wrong = Vec::new();
+    for scenario in ["base", "nohoard", "minwage10", "minwage40"] {
+        let expected = std::fs::read_to_string(format!("{tests}/flagship-{scenario}-seed1.csv"))
+            .expect("expected values");
+        let mut lines = expected.lines().filter(|l| !l.starts_with('#'));
+        let header: Vec<&str> = lines.next().expect("header").split(',').collect();
+        let mut checked = 0;
+        for line in lines {
+            let cells: Vec<i64> = line.split(',').map(|c| c.parse().expect("whole")).collect();
+            for (metric, want) in header.iter().zip(&cells).skip(1) {
+                let key = (scenario.to_string(), cells[0], metric.to_string());
+                checked += 1;
+                if got.get(&key) != Some(want) {
+                    wrong.push(format!(
+                        "{scenario} {metric} at {}: want {want}, got {:?}",
+                        cells[0],
+                        got.get(&key)
+                    ));
+                }
+            }
+        }
+        assert_eq!(checked, 12 * 21, "{scenario}");
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} mismatches, first: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(8)]
+    );
+
+    for (scenario, money) in [
+        ("base", 429416),
+        ("nohoard", 443127),
+        ("minwage10", 449478),
+        ("minwage40", 292096),
+    ] {
+        let key = (scenario.to_string(), 360, "money_hh".to_string());
+        assert_eq!(got.get(&key), Some(&money), "{scenario} money_hh at 360");
+    }
+}
+
 /// Flagship model, seed 1, 360 days, every 30, through the command-line tool: for each pair, in
 /// each of the 11 windows from ticks 30-60 to 330-360, the closing stock equals the previous
 /// row's stock plus added, transferred and made, minus removed, expired, sent and used.

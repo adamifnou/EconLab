@@ -1,7 +1,9 @@
 //! The experiment file: scenarios, sweeps, seeds and metrics over one manifest.
 
 use econlab_kernel::{EntityType, Value, ValueType};
-use econlab_model::{Manifest, ManifestError, ManifestFileError, Model, Module};
+use econlab_model::{
+    EntityGroup, GroupValue, Manifest, ManifestError, ManifestFileError, Model, Module, Rule,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fmt;
@@ -38,6 +40,25 @@ pub enum ExperimentError {
     ModuleListedTwice {
         scenario: String,
         module: String,
+    },
+    /// A rule override names no rule, a field other than `active`, `priority`,
+    /// `when.value` or `then.value`, or a value of the wrong type.
+    BadRuleOverride {
+        scenario: String,
+        rule: String,
+        reason: String,
+    },
+    /// A group override names a group the manifest does not have.
+    NoSuchGroup {
+        scenario: String,
+        group: usize,
+    },
+    /// A group override names a type other than the group's own.
+    WrongGroupType {
+        scenario: String,
+        group: usize,
+        given: String,
+        actual: String,
     },
     /// The scenario's manifest does not start (unknown parameter, refused value, ...).
     Refused {
@@ -117,6 +138,26 @@ impl fmt::Display for ExperimentError {
                     "scenario `{scenario}` overrides module `{module}`, which the manifest lists more than once, so the override cannot tell which entry is meant"
                 )
             }
+            Self::BadRuleOverride {
+                scenario,
+                rule,
+                reason,
+            } => write!(f, "scenario `{scenario}` overrides rule `{rule}`: {reason}"),
+            Self::NoSuchGroup { scenario, group } => {
+                write!(
+                    f,
+                    "scenario `{scenario}` overrides group {group}, which the manifest does not have"
+                )
+            }
+            Self::WrongGroupType {
+                scenario,
+                group,
+                given,
+                actual,
+            } => write!(
+                f,
+                "scenario `{scenario}` overrides group {group} as `{given}`, but that group is `{actual}`"
+            ),
             Self::Refused { scenario, reason } => {
                 write!(f, "scenario `{scenario}` is refused: {reason}")
             }
@@ -197,12 +238,93 @@ impl fmt::Display for ExperimentError {
 
 impl std::error::Error for ExperimentError {}
 
+fn group<'a>(
+    manifest: &'a mut Manifest,
+    scenario: &str,
+    index: usize,
+    entity_type: &str,
+) -> Result<&'a mut EntityGroup, ExperimentError> {
+    let group = manifest
+        .initial
+        .get_mut(index)
+        .ok_or_else(|| ExperimentError::NoSuchGroup {
+            scenario: scenario.to_string(),
+            group: index,
+        })?;
+    if group.entity_type != entity_type {
+        return Err(ExperimentError::WrongGroupType {
+            scenario: scenario.to_string(),
+            group: index,
+            given: entity_type.to_string(),
+            actual: group.entity_type.clone(),
+        });
+    }
+    Ok(group)
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Override {
+pub struct ModuleOverride {
     pub module: String,
     pub parameter: String,
     pub value: Value,
+}
+
+/// Appends a rule, written as in manifest files, after the manifest's rules.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddRule {
+    pub add_rule: Rule,
+}
+
+/// Sets the count of `initial[group]`; `entity_type` must name that group's type.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupCount {
+    pub group: usize,
+    pub entity_type: String,
+    pub count: u32,
+}
+
+/// Sets or adds the starting value of one property of `initial[group]`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupProperty {
+    pub group: usize,
+    pub entity_type: String,
+    pub property: String,
+    pub value: GroupValue,
+}
+
+/// Sets or adds the starting stock of one resource in `initial[group]`.
+/// The amount must be positive: 0 does not remove a stock, the model refuses it at start (`Refused`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupStock {
+    pub group: usize,
+    pub entity_type: String,
+    pub resource: String,
+    pub amount: i64,
+}
+
+/// Sets one field of the rule with this id.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleOverride {
+    pub rule: String,
+    pub field: String,
+    pub value: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Override {
+    Module(ModuleOverride),
+    Rule(RuleOverride),
+    AddRule(AddRule),
+    GroupCount(GroupCount),
+    GroupProperty(GroupProperty),
+    GroupStock(GroupStock),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -469,11 +591,11 @@ impl Experiment {
             for value in &sweep.values {
                 scenarios.push(Scenario {
                     name: format!("{}={}", sweep.name, plain(value)),
-                    overrides: vec![Override {
+                    overrides: vec![Override::Module(ModuleOverride {
                         module: sweep.module.clone(),
                         parameter: sweep.parameter.clone(),
                         value: value.clone(),
-                    }],
+                    })],
                 });
             }
         }
@@ -743,6 +865,66 @@ impl Experiment {
             .find(|s| s.name == scenario)
             .ok_or_else(|| ExperimentError::UnknownScenario(scenario.to_string()))?;
         for over in &scenario.overrides {
+            let over = match over {
+                Override::Module(over) => over,
+                Override::GroupCount(over) => {
+                    group(&mut manifest, &scenario.name, over.group, &over.entity_type)?.count =
+                        over.count;
+                    continue;
+                }
+                Override::GroupProperty(over) => {
+                    let values =
+                        &mut group(&mut manifest, &scenario.name, over.group, &over.entity_type)?
+                            .values;
+                    match values.iter_mut().find(|(n, _)| *n == over.property) {
+                        Some(slot) => slot.1 = over.value.clone(),
+                        None => values.push((over.property.clone(), over.value.clone())),
+                    }
+                    continue;
+                }
+                Override::GroupStock(over) => {
+                    let stocks =
+                        &mut group(&mut manifest, &scenario.name, over.group, &over.entity_type)?
+                            .stocks;
+                    match stocks.iter_mut().find(|(n, _)| *n == over.resource) {
+                        Some(slot) => slot.1 = over.amount,
+                        None => stocks.push((over.resource.clone(), over.amount)),
+                    }
+                    continue;
+                }
+                Override::AddRule(add) => {
+                    manifest.rules.push(add.add_rule.clone());
+                    continue;
+                }
+                Override::Rule(over) => {
+                    let bad = |reason: &str| ExperimentError::BadRuleOverride {
+                        scenario: scenario.name.clone(),
+                        rule: over.rule.clone(),
+                        reason: format!("field `{}`: {reason}", over.field),
+                    };
+                    let rule = manifest
+                        .rules
+                        .iter_mut()
+                        .find(|r| r.id == over.rule)
+                        .ok_or_else(|| bad("there is no such rule"))?;
+                    match (over.field.as_str(), &over.value) {
+                        ("active", Value::Boolean(on)) => rule.active = *on,
+                        ("active", _) => return Err(bad("`active` takes a Boolean")),
+                        ("priority", Value::Integer(n)) => rule.priority = *n,
+                        ("when.value", Value::Integer(n)) => rule.when.value = *n,
+                        ("then.value", Value::Integer(n)) => rule.then.value = *n,
+                        ("priority" | "when.value" | "then.value", _) => {
+                            return Err(bad("this field takes an Integer"));
+                        }
+                        _ => {
+                            return Err(bad(
+                                "the field must be `active`, `priority`, `when.value` or `then.value`",
+                            ));
+                        }
+                    }
+                    continue;
+                }
+            };
             if manifest
                 .modules
                 .iter()
