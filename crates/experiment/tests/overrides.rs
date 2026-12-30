@@ -102,3 +102,25 @@ fn a_group_property_override_sets_the_starting_value_of_that_group() {
         assert_eq!(at("made"), 12, "tick {tick}");
     }
 }
+
+// Ticket 51 hand table, row "group 1 (bakery) bread stock 5": the bakery starts with no bread
+// stock, so the override adds one. Households 2, bakery bread 11 / 17, labour added 48, bread
+// made 24 per window.
+#[test]
+fn a_group_stock_override_gives_the_group_a_starting_stock() {
+    let output = run_trade_village(
+        r#"[
+        {"name": "base", "overrides": []},
+        {"name": "stocked", "overrides": [
+          {"group": 1, "entity_type": "bakery", "resource": "bread", "amount": 5}
+        ]}
+      ]"#,
+    );
+    for (tick, bread) in [(3, 11), (6, 17)] {
+        let at = |metric| value(&output, "stocked", metric, tick);
+        assert_eq!(at("households"), 2, "tick {tick}");
+        assert_eq!(at("bread"), bread, "tick {tick}");
+        assert_eq!(at("labour"), 48, "tick {tick}");
+        assert_eq!(at("made"), 24, "tick {tick}");
+    }
+}
