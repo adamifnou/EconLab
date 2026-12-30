@@ -204,3 +204,36 @@ fn after_30_years_the_ranged_settings_still_look_like_draws_from_their_declared_
         );
     }
 }
+
+/// A module's parameter, by name.
+fn parameter(manifest: &Manifest, module: &str, name: &str) -> Option<Value> {
+    let module = manifest.modules.iter().find(|m| m.id == module)?;
+    module
+        .parameters
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.clone())
+}
+
+#[test]
+fn households_spend_from_a_plan_with_no_reserve() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    );
+    let manifest = Manifest::from_text(&std::fs::read_to_string(path).unwrap()).unwrap();
+
+    let planner = parameter(&manifest, "planned_spending", "plan")
+        .expect("planned_spending is not installed with a plan property");
+    assert_eq!(
+        parameter(&manifest, "random_need", "plan"),
+        Some(planner),
+        "random_need reads a different plan property"
+    );
+    assert!(parameter(&manifest, "random_need", "fixed_plan").is_some());
+    assert!(parameter(&manifest, "random_need", "plan_period").is_some());
+    assert_eq!(
+        parameter(&manifest, "random_need", "reserve"),
+        Some(Value::Integer(0))
+    );
+}
