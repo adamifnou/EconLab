@@ -1,7 +1,9 @@
 //! The experiment file: scenarios, sweeps, seeds and metrics over one manifest.
 
 use econlab_kernel::{EntityType, Value, ValueType};
-use econlab_model::{Manifest, ManifestError, ManifestFileError, Model, Module, Rule};
+use econlab_model::{
+    EntityGroup, GroupValue, Manifest, ManifestError, ManifestFileError, Model, Module, Rule,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fmt;
@@ -219,6 +221,20 @@ impl fmt::Display for ExperimentError {
 
 impl std::error::Error for ExperimentError {}
 
+fn group<'a>(
+    manifest: &'a mut Manifest,
+    scenario: &str,
+    index: usize,
+) -> Result<&'a mut EntityGroup, ExperimentError> {
+    manifest
+        .initial
+        .get_mut(index)
+        .ok_or_else(|| ExperimentError::NoSuchGroup {
+            scenario: scenario.to_string(),
+            group: index,
+        })
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModuleOverride {
@@ -243,6 +259,16 @@ pub struct GroupCount {
     pub count: u32,
 }
 
+/// Sets or adds the starting value of one property of `initial[group]`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupProperty {
+    pub group: usize,
+    pub entity_type: String,
+    pub property: String,
+    pub value: GroupValue,
+}
+
 /// Sets one field of the rule with this id.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -259,6 +285,7 @@ pub enum Override {
     Rule(RuleOverride),
     AddRule(AddRule),
     GroupCount(GroupCount),
+    GroupProperty(GroupProperty),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -802,14 +829,15 @@ impl Experiment {
             let over = match over {
                 Override::Module(over) => over,
                 Override::GroupCount(over) => {
-                    manifest
-                        .initial
-                        .get_mut(over.group)
-                        .ok_or_else(|| ExperimentError::NoSuchGroup {
-                            scenario: scenario.name.clone(),
-                            group: over.group,
-                        })?
-                        .count = over.count;
+                    group(&mut manifest, &scenario.name, over.group)?.count = over.count;
+                    continue;
+                }
+                Override::GroupProperty(over) => {
+                    let values = &mut group(&mut manifest, &scenario.name, over.group)?.values;
+                    match values.iter_mut().find(|(n, _)| *n == over.property) {
+                        Some(slot) => slot.1 = over.value.clone(),
+                        None => values.push((over.property.clone(), over.value.clone())),
+                    }
                     continue;
                 }
                 Override::AddRule(add) => {
