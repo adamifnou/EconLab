@@ -24,3 +24,5 @@
 2. Random rounding is the economist's example, not a requirement. The `reviewer` and `economist` judge the chosen rounding.
 
 ## Progress
+- Step rounds down, plus 1 with the chance of the leftover fraction, from the `reprice` stream; at least 1 above 0%, 0 at 0%. Tests: `adjusting_prices_rounding.rs`; exact-step tests in `adjusting_prices.rs` loosened to the two whole numbers around the step.
+- Regenerated, because they pinned results of the old floor step: `tests/fixtures/{growth,varied}-village-day-20.json`, `crates/experiment/tests/flagship-*-seed1.csv`, the day-1 table in `adjusting_prices_village.rs`, `crates/bench/tests/summary.rs` and the example in `docs/creating-worlds.md`. Checkpoint and determinism fixtures hold unchanged.

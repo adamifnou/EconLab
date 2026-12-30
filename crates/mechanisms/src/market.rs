@@ -734,13 +734,19 @@ pub(crate) fn market(tick: &mut Tick<'_>, market: &Market) -> Result<(), Failure
     }
 
     if let Price::Own(property, percent) = price {
-        // Sellers that sold out rise by one step, the others fall by one; the rest keep theirs.
+        // Sellers that sold out rise by one step, the others fall by one. The step is the price
+        // times the percentage, rounded down, plus 1 with the chance of the fraction left over,
+        // so low prices still move by different percentages; at least 1 unless the percentage is 0.
+        let mut draw = tick.random("reprice");
         let mut tx = tick.begin("reprice", None, &[], &[])?;
         for ((price, id, offer), sold) in sellers.iter().zip(&sold) {
             let percent = percent.of(&tx, *id)?;
-            // At least 1, unless the percentage is 0.
-            let step = i64::try_from(i128::from(*price) * i128::from(percent) / 100)?
-                .max(i64::from(percent > 0));
+            let product = i128::from(*price) * i128::from(percent);
+            let mut step = i64::try_from(product / 100)?;
+            if product % 100 != 0 && draw.between(0, 99)? < i64::try_from(product % 100)? {
+                step = step.checked_add(1).ok_or(OVERFLOW)?;
+            }
+            let step = step.max(i64::from(percent > 0));
             let next = if sold == offer {
                 price.checked_add(step).ok_or(OVERFLOW)?
             } else {
