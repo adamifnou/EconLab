@@ -2,7 +2,7 @@
 
 **Status:** needs-info
 **Level:** Standard
-**Blocked by:** 114, 115
+**Blocked by:** 114, 115 (115 resolved; 114 now waits for 116)
 **SRS:** 4.3, 8.5, 17.2
 **Test seams:** `examples/varied-village.json` through `crates/bench/tests/varied_village.rs` (economist, 2026-12-19)
 **Test command:** `cargo test`
