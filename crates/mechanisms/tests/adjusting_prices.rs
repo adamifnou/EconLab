@@ -237,7 +237,14 @@ fn run_case(case: &Case, seed: u64) {
             other => panic!("{what}: {other:?}"),
         };
         {
-            assert_eq!(now, case.after[at], "{what}: entity {at}");
+            // Where price * percent / 100 is above 1 and not whole, the step may be one more.
+            let product = start[at] * case.change;
+            let slack = i64::from(product >= 100 && product % 100 != 0);
+            assert!(
+                (now - case.after[at]).abs() <= slack,
+                "{what}: entity {at} is {now}, expected {} give or take {slack}",
+                case.after[at]
+            );
             if now != start[at] {
                 expected.push((at, name.to_string(), start[at], now));
             }
@@ -482,11 +489,15 @@ struct Seller {
     start_money: i64,
 }
 
-fn step_of(price: i64, percent: i64) -> i64 {
+/// The smallest and largest step the rounding may give: the whole number below price * percent
+/// / 100 or the one above it, and at least 1 unless the percentage is 0.
+fn step_range(price: i64, percent: i64) -> (i64, i64) {
     if percent == 0 {
-        return 0;
+        return (0, 0);
     }
-    ((i128::from(price) * i128::from(percent) / 100) as i64).max(1)
+    let product = i128::from(price) * i128::from(percent);
+    let low = (product / 100) as i64;
+    (low.max(1), (low + i64::from(product % 100 > 0)).max(1))
 }
 
 #[test]
@@ -611,23 +622,25 @@ fn both_markets_keep_the_rule_and_reprice_over_many_random_worlds() {
                 }
             }
             // Sold out rises by a step, kept falls by one but not below 1, nothing offered stays.
-            let step = step_of(seller.price, percent);
-            let expected = if seller.offer == 0 {
-                seller.price
+            let (low, high) = step_range(seller.price, percent);
+            let (lowest, highest) = if seller.offer == 0 {
+                (seller.price, seller.price)
             } else if sold[seller.at] == seller.offer {
-                seller.price + step
+                (seller.price + low, seller.price + high)
             } else {
-                (seller.price - step).max(1)
+                ((seller.price - high).max(1), (seller.price - low).max(1))
             };
             let name = if goods { "price" } else { "wage" };
             let now = day.model.world().property(day.ids[seller.at], name);
-            assert_eq!(
-                now,
-                Ok(Value::Integer(expected)),
-                "{context}: price of {}",
+            let Ok(Value::Integer(now)) = now else {
+                panic!("{context}: {now:?}");
+            };
+            assert!(
+                (lowest..=highest).contains(&now),
+                "{context}: price of {} is {now}, not in {lowest}..={highest}",
                 seller.at
             );
-            price_changes += usize::from(expected != seller.price);
+            price_changes += usize::from(now != seller.price);
         }
         // The other side's prices do not move, as it offers nothing in this world.
         let others = if goods {
@@ -748,9 +761,11 @@ fn inactive_entities_take_no_part_and_keep_their_money_and_prices() {
     );
     // Prices: the active shop kept 3 loaves and fell by 1; the inactive ones kept theirs.
     assert_eq!(
-        [number(3, "price"), number(4, "price"), number(5, "price")],
-        [2, 3, 3].map(|n| Ok(Value::Integer(n)))
+        [number(4, "price"), number(5, "price")],
+        [3, 3].map(|n| Ok(Value::Integer(n)))
     );
+    // A step of 1.5 is 1 or 2.
+    assert!([Ok(Value::Integer(1)), Ok(Value::Integer(2))].contains(&number(3, "price")));
     assert_eq!((day.count("hire"), day.count("sell")), (1, 1));
     assert_eq!(day.count("reprice"), 2);
 }
@@ -790,12 +805,13 @@ fn a_day_completes_without_producers_households_labour_bread_or_money() {
 
 // ---- Amounts at the limit ----
 
-/// The most a price can be one step of 1% below the limit: it rises to exactly `MAX`.
-const LAST_PRICE: i64 = 9_132_051_521_638_391_889;
+/// The most a price can be one step of 27% below the limit: a whole multiple of 100, so the
+/// step is exact, and it rises to exactly `MAX`.
+const LAST_PRICE: i64 = 7_262_497_666_814_784_100;
 
 #[test]
 fn amounts_and_prices_near_the_i64_limit_work_exactly_in_both_markets() {
-    assert_eq!(LAST_PRICE + LAST_PRICE / 100, MAX);
+    assert_eq!(LAST_PRICE + LAST_PRICE / 100 * 27, MAX);
     let number = |day: &Day, at: usize, name: &str| day.model.world().property(day.ids[at], name);
     // Goods: the most loaves at a price of 1 (rising to 2), then a price rising to exactly MAX.
     let day = run(adjusting_manifest(
@@ -808,7 +824,7 @@ fn amounts_and_prices_near_the_i64_limit_work_exactly_in_both_markets() {
     assert_eq!((day.stock(0, "bread"), day.stock(1, "bread")), (MAX, 0));
     assert_eq!(number(&day, 1, "price"), Ok(Value::Integer(2)));
     let day = run(adjusting_manifest(
-        (1, 1),
+        (27, 27),
         1,
         &[(1, LAST_PRICE, 0, 1)],
         &[(0, 1, LAST_PRICE)],
@@ -826,7 +842,7 @@ fn amounts_and_prices_near_the_i64_limit_work_exactly_in_both_markets() {
     assert_eq!(day.got("hire")[1], MAX);
     assert_eq!(number(&day, 0, "wage"), Ok(Value::Integer(2)));
     let day = run(adjusting_manifest(
-        (1, 1),
+        (27, 27),
         1,
         &[(0, 0, 1, LAST_PRICE)],
         &[(LAST_PRICE, 0, 1)],
