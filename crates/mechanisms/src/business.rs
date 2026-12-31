@@ -525,7 +525,7 @@ fn close_idle(
     recipient: &Result<EntityId, String>,
     mut reached: Option<&mut Vec<EntityId>>,
 ) -> Result<(), Failure> {
-    let lowest = lowest_wage(tick, config, worker, wage)?;
+    let lowest = lowest_wage(tick, &config.labour, worker, wage)?;
     for id in active(tick, &config.producer) {
         let unable = match lowest {
             Some(low) => {
@@ -552,16 +552,16 @@ fn close_idle(
 }
 
 /// The lowest wage asked by an active worker holding labour, if any.
-fn lowest_wage(
-    tick: &Tick<'_>,
-    config: &Run,
+pub(crate) fn lowest_wage(
+    world: &World,
+    labour: &str,
     worker: &str,
     wage: &str,
 ) -> Result<Option<i64>, Failure> {
     let mut lowest: Option<i64> = None;
-    for id in active(tick, worker) {
-        if tick.stock(id, &config.labour)? > 0 {
-            let asked = integer(tick, id, wage)?;
+    for id in active(world, worker) {
+        if world.stock(id, labour)? > 0 {
+            let asked = integer(world, id, wage)?;
             lowest = Some(lowest.map_or(asked, |low| low.min(asked)));
         }
     }
@@ -587,7 +587,7 @@ fn liquidate(
             closing.push(id);
         }
     }
-    let price = match lowest_wage(tick, config, &liquidation.worker, &liquidation.wage)? {
+    let price = match lowest_wage(tick, &config.labour, &liquidation.worker, &liquidation.wage)? {
         Some(wage) => {
             let cost = i128::from(liquidation.percent) * i128::from(config.labour_per_capital);
             Some(i64::try_from(cost * i128::from(wage) / 100)?.max(1))

@@ -53,6 +53,7 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 - [x] 1. `accounting` in the catalogue; `balance_sheet` money row, net worth and economy under `fixed_money`.
 - [x] 2. Lending existing money: the `claims` row, creditor +principal, debtor −principal.
 - [x] 3. Issuer column −(issued − destroyed) on the `money` row under `issued_money`; the row is exempt with no issuer.
+- [x] 4. Exempt `real_assets` row at replacement cost (`labour_per_capital` × lowest wage asked by a worker holding labour); 0 with no such worker.
 
 ## Comments
 
