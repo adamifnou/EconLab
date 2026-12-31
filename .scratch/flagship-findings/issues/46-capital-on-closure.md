@@ -37,5 +37,12 @@ Design, settled:
    - Fire sales go to firms in the same industry at a discount, and fail when those firms are themselves constrained (Shleifer & Vishny 1992). In a slump with no sold-out firms, nothing sells, as the model implies.
    - A discount makes buying cheaper than building, so a sold-out firm prefers to buy.
    - Ramey & Shapiro (2001) find displaced capital sells far below replacement cost. 30 is a reasonable model value; tests may use any value.
+3. Details fixed by the Master at delivery (2026-12-31):
+   - With `liquidation` set, the run first decides who closes: idle businesses that reach `idle_days`, and businesses with money below `close_below`, both judged before any sale. Those are the closing businesses; a buyer that falls below `close_below` by buying closes next run at the earliest.
+   - The reference wage w is read once, after idle counting and before any closure.
+   - A buyer's want is fixed once per run, from its holdings before any sale, and is the total it buys that run from all closing businesses.
+   - `liquidation` needs `worker` and `wage`, refused like `idle_days` without them. Sales are events of kind `liquidate`, declared only when `liquidation` is set.
+   - With `liquidation` null, the run's code path is left exactly as it is today.
+   - The direction test adds `worker` = household and `wage` = wage to the flagship override, and a metric for capital held by bakeries.
 
 ## Progress
