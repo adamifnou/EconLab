@@ -2,10 +2,13 @@
 
 use std::error::Error;
 
-use econlab_kernel::{EntityId, Value};
+use econlab_kernel::{EntityId, Value, ValueType};
 use econlab_model::{Category, Description, Model, Module};
 
-use crate::{OVERFLOW, integer, optional_text_parameter, text_parameter, whole_parameter};
+use crate::{
+    Failure, OVERFLOW, integer, optional_text, optional_text_parameter, text_parameter,
+    whole_parameter,
+};
 
 /// One kind of holding across the economy.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,17 +74,37 @@ pub(crate) fn module() -> Module {
         ],
         description: Description {
             inputs: "The money property and its holder types, and optionally the issuer type, the claim type, the capital resource with its labour need and the worker's wage and labour properties.".to_string(),
-            outputs: "A balance sheet read on demand: a money row with one cell per holder.".to_string(),
+            outputs: "A balance sheet read on demand: a money row with one cell per holder, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
             constraints: "Reading changes nothing. Holdings are whole numbers added with checked arithmetic.".to_string(),
             information: "Sees every holder's money.".to_string(),
             randomness: "None.".to_string(),
-            failure: "A balance whose sum overflows is an error. The claims, real assets, issuer column, checks and flows are not built yet.".to_string(),
-            rule: "The money row holds each living holder's money; its total is the money in the economy, and an entity's net worth is the sum of its cells.".to_string(),
+            failure: "Refuses to install if the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. The real assets, issuer column, checks and flows are not built yet.".to_string(),
+            rule: "The money row holds each living holder's money. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. An entity's net worth is the sum of its cells.".to_string(),
             source: "EconLab design; ADR 0015.".to_string(),
             concepts: vec![],
         },
         repeatable: false,
-        install: |_| Ok(()),
+        install: |setup| {
+            if let Some(claim) = optional_text(setup, "claim") {
+                let Some(found) = setup.world().entity_type(&claim) else {
+                    return Err(format!("type {claim} does not exist").into());
+                };
+                for (name, want) in [
+                    ("creditor", ValueType::Reference),
+                    ("debtor", ValueType::Reference),
+                    ("principal", ValueType::Integer { min: None, max: None }),
+                ] {
+                    let ok = found.properties.iter().any(|p| {
+                        p.name == name
+                            && std::mem::discriminant(&p.value_type) == std::mem::discriminant(&want)
+                    });
+                    if !ok {
+                        return Err(format!("type {claim} needs property {name} of the right kind").into());
+                    }
+                }
+            }
+            Ok(())
+        },
     }
 }
 
@@ -110,16 +133,41 @@ pub fn balance_sheet(model: &Model) -> Result<Sheet, Box<dyn Error>> {
     }
     cells.sort_by_key(|(id, _)| *id);
     cells.retain(|(_, amount)| *amount != 0);
-    let total = cells
+    let mut rows = vec![row("money", cells)?];
+    if let Some((_, Value::String(claim))) = used.parameters.iter().find(|(n, _)| n == "claim") {
+        let mut cells: Vec<(EntityId, i64)> = Vec::new();
+        for id in world.living(claim) {
+            let principal = integer(world, id, "principal")?;
+            for (party, sign) in [("creditor", 1), ("debtor", -1)] {
+                if let Value::Reference(who) = world.property(id, party)? {
+                    cells.push((who, sign * principal));
+                }
+            }
+        }
+        rows.push(row("claims", cells)?);
+    }
+    Ok(Sheet { rows })
+}
+
+/// A row from raw cells: merged per entity in id order, zeros left out, total checked.
+fn row(name: &str, mut cells: Vec<(EntityId, i64)>) -> Result<Row, Failure> {
+    cells.sort_by_key(|(id, _)| *id);
+    let mut merged: Vec<(EntityId, i64)> = Vec::new();
+    for (id, amount) in cells {
+        match merged.last_mut() {
+            Some((last, sum)) if *last == id => *sum = sum.checked_add(amount).ok_or(OVERFLOW)?,
+            _ => merged.push((id, amount)),
+        }
+    }
+    merged.retain(|(_, amount)| *amount != 0);
+    let total = merged
         .iter()
         .try_fold(0_i64, |sum, (_, amount)| sum.checked_add(*amount))
         .ok_or(OVERFLOW)?;
-    Ok(Sheet {
-        rows: vec![Row {
-            name: "money".to_string(),
-            cells,
-            total,
-            exempt: false,
-        }],
+    Ok(Row {
+        name: name.to_string(),
+        cells: merged,
+        total,
+        exempt: false,
     })
 }

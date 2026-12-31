@@ -51,6 +51,7 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 ## Progress
 
 - [x] 1. `accounting` in the catalogue; `balance_sheet` money row, net worth and economy under `fixed_money`.
+- [x] 2. Lending existing money: the `claims` row, creditor +principal, debtor −principal.
 
 ## Comments
 
