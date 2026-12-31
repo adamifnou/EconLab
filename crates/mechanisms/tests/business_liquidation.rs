@@ -143,9 +143,11 @@ fn buyer(money: i64, capital: i64) -> EntityGroup {
 }
 
 /// Entities: 0 household (owner), 1 closing bakery (3 money, 10 capital, below `close_below`
-/// 5), 2 buyer A (100 money, 40 capital = 80 hours), 3 buyer B (60 money, 200 capital = 400
+/// 5), 2 buyer A (144 money, 40 capital = 80 hours), 3 buyer B (548 money, 200 capital = 400
 /// hours), 4 state, 5 labourer asking 2 and holding labour. labour_per_capital 40, invest 25,
-/// liquidation 30: p = 24; A wants 1 unit, B wants 2.
+/// keep_per_hour 1, liquidation 30: p = 24; A wants 1 unit, B wants 2. Tomorrow's hiring before
+/// any sale is 80 + 40 = 120 for A and 400 + 100 = 500 for B, so each holds exactly its wage
+/// fund plus its purchase (144 = 120 + 24, 548 = 500 + 48) and ends with exactly its wage fund.
 fn closing_world() -> Manifest {
     let mut manifest = with_liquidation(world(), Value::Integer(30));
     for (name, value) in [("labour_per_capital", 40), ("close_below", 5)] {
@@ -156,8 +158,8 @@ fn closing_world() -> Manifest {
         ("money".to_string(), Value::Integer(3).into()),
         ("owner".to_string(), Value::Reference(id(0)).into()),
     ];
-    manifest.initial.insert(2, buyer(100, 40));
-    manifest.initial.insert(3, buyer(60, 200));
+    manifest.initial.insert(2, buyer(144, 40));
+    manifest.initial.insert(3, buyer(548, 200));
     manifest.initial[5].values = vec![("wage".to_string(), Value::Integer(2).into())];
     manifest
 }
@@ -171,10 +173,14 @@ fn a_closing_business_sells_its_capital_at_30_percent_of_replacement_cost_to_sol
         3 + 24 + 48,
         "the heir gets the money and the proceeds"
     );
-    assert_eq!((day.money(2), day.stock(2, "capital")), (76, 41), "buyer A");
+    assert_eq!(
+        (day.money(2), day.stock(2, "capital")),
+        (120, 41),
+        "buyer A"
+    );
     assert_eq!(
         (day.money(3), day.stock(3, "capital")),
-        (12, 202),
+        (500, 202),
         "buyer B"
     );
     assert_eq!(day.stock(1, "capital"), 0);
@@ -227,26 +233,30 @@ fn a_business_closing_this_run_does_not_buy_from_another_closing_business() {
         .values
         .push(("owner".to_string(), Value::Reference(id(0)).into()));
     manifest.initial[2] = second;
-    manifest.initial[3] = buyer(100, 200);
+    manifest.initial[3] = buyer(548, 200);
     let day = run_with(manifest, &modules());
     let ended = |at: usize| day.model.world().status(day.ids[at]);
     assert_eq!((ended(1), ended(2)), (Ok(Status::Ended), Ok(Status::Ended)));
     assert_eq!(day.money(0), 3 + 99 + 48, "only B paid, for 2 units");
     assert_eq!(
         (day.money(3), day.stock(3, "capital")),
-        (52, 202),
+        (500, 202),
         "buyer B"
     );
     assert_eq!(day.stock(4, "capital"), 18);
 }
 
 #[test]
-fn a_buyer_buys_only_what_its_money_covers_and_keeps_the_rest() {
+fn a_buyer_buys_only_what_its_money_above_its_wage_fund_covers() {
     let mut manifest = closing_world();
     manifest.initial[2] = stocked(buyer(60, 40));
-    manifest.initial[3] = buyer(30, 200); // wants 2, can pay for 1 at 24
+    manifest.initial[3] = buyer(525, 200); // wants 2; 25 above its wage fund of 500 pays for 1
     let day = run_with(manifest, &modules());
-    assert_eq!((day.money(3), day.stock(3, "capital")), (6, 201), "buyer B");
+    assert_eq!(
+        (day.money(3), day.stock(3, "capital")),
+        (501, 201),
+        "buyer B"
+    );
     assert_eq!((day.money(2), day.stock(2, "capital")), (60, 40), "buyer A");
     assert_eq!(day.money(0), 3 + 24);
     assert_eq!(day.stock(4, "capital"), 9);
@@ -256,15 +266,16 @@ fn a_buyer_buys_only_what_its_money_covers_and_keeps_the_rest() {
 fn nothing_is_sold_when_no_worker_holds_labour() {
     let mut manifest = closing_world();
     manifest.modules.retain(|used| used.id != "unsold_labour");
+    // No capital is bought; each buyer's money above its wage fund is paid out as usual.
     let day = run_with(manifest, &modules());
     assert_eq!(
         (day.money(2), day.stock(2, "capital")),
-        (100, 40),
+        (120, 40),
         "buyer A"
     );
     assert_eq!(
         (day.money(3), day.stock(3, "capital")),
-        (60, 200),
+        (500, 200),
         "buyer B"
     );
     assert_eq!(day.money(0), 3);
@@ -274,8 +285,8 @@ fn nothing_is_sold_when_no_worker_holds_labour() {
 
 #[test]
 fn two_identical_buyers_that_could_each_buy_everything_each_come_first_about_half_the_time() {
-    // The closer has 1 unit; each buyer (money 100, 200 capital = 400 hours) wants 2 and can
-    // pay for 4, so whoever is drawn first takes it. Over 1,000 seeds, a fair draw gives A the
+    // The closer has 1 unit; each buyer (money 600, 200 capital = 400 hours) wants 2 and can
+    // pay for 4 above its wage fund of 500, so whoever is drawn first takes it. Over 1,000 seeds, a fair draw gives A the
     // unit X ~ Binomial(1000, 0.5) times. The two-sided 99.9% interval is 448..=552: the exact
     // tail P(X <= 447) = 0.000445 is under 0.0005, and P(X <= 448) = 0.000558 is over it.
     let mut first = [0; 2];
@@ -283,8 +294,8 @@ fn two_identical_buyers_that_could_each_buy_everything_each_come_first_about_hal
         let mut manifest = closing_world();
         manifest.seed = seed;
         manifest.initial[1].stocks = vec![("capital".to_string(), 1)];
-        manifest.initial[2] = buyer(100, 200);
-        manifest.initial[3] = buyer(100, 200);
+        manifest.initial[2] = buyer(600, 200);
+        manifest.initial[3] = buyer(600, 200);
         let day = run_with(manifest, &modules());
         match (day.stock(2, "capital"), day.stock(3, "capital")) {
             (201, 200) => first[0] += 1,
@@ -470,4 +481,28 @@ fn the_description_names_liquidation_the_recipient_and_the_liquidation_stream() 
         "{}",
         description.randomness
     );
+}
+
+#[test]
+fn a_buyer_spends_only_money_above_what_tomorrows_hiring_needs() {
+    // A holds 119, one short of its wage fund of 120 (keep_per_hour 1 times hiring 120), though
+    // that pays for 4 units at 24: it buys nothing. B holds 547, 47 above its wage fund of 500,
+    // enough for 1 unit of the 2 it wants.
+    let mut manifest = closing_world();
+    manifest.initial[2] = buyer(119, 40);
+    manifest.initial[3] = buyer(547, 200);
+    let day = run_with(manifest, &modules());
+    assert_eq!(
+        (day.money(2), day.stock(2, "capital")),
+        (119, 40),
+        "buyer A"
+    );
+    assert_eq!(day.stock(3, "capital"), 201, "buyer B buys 1 unit");
+    assert!(
+        day.money(3) >= 500,
+        "buyer B keeps its wage fund: {}",
+        day.money(3)
+    );
+    assert_eq!(day.money(0), 3 + 24);
+    assert_eq!(day.stock(4, "capital"), 9);
 }
