@@ -1,6 +1,6 @@
 # 44: Balance sheets with debt, checked as a stock-flow consistent matrix
 
-**Status:** needs-info
+**Status:** ready-for-agent
 **Level:** Critical
 **Blocked by:** none (108 and 27 resolved)
 **SRS:** 6.1, 6.4, 16.1, AC-03, AC-13, 3.2; ADR 0015
@@ -10,8 +10,6 @@
 ## Goal
 
 An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every claim is an entity, one entity's asset and another's liability. Each transaction is checked on the entities it touches, and each tick end the balance-sheet and transaction-flow matrices are checked exactly (Godley and Lavoie 2007). This unblocks banks, loans, interest, insolvency and taxes.
-
-**Needs the user:** answers to the questions below, and approval of the criteria and seams.
 
 ## Scope
 
@@ -33,9 +31,9 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 - [ ] **Order does not matter.** The result does not depend on the order entities are visited; rows are checked in a fixed order.
 - [ ] **AC-13.** Without the module, the AC-01 minimal economy, `growth_village` and `check:fingerprint` are unchanged byte for byte.
 - [ ] **Kernel unchanged.** `git diff develop...HEAD -- crates/kernel` is empty and `check:kernel-deps` passes.
-- [ ] The user approves the criteria and seams.
+- [x] The user approves the criteria and seams.
 
-## Questions for the user
+## Questions for the user (answered: decisions 4 and 5)
 
 1. **Valuing goods** such as bread stock: ADR 0015 values only capital. *Default:* goods show in units at value 0 until a model needs them.
 2. **No worker holds labour,** so replacement cost is undefined. *Default:* capital is valued at 0, as `business.rs` sells nothing then.
@@ -45,6 +43,10 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 1. Triage by the economist on the user's delegation (2026-12-18), from the roadmap in `docs/research/2026-12-18-econlab-assessment.md` §6.
 2. The user (2026-12-23): the Phase 3 accounting ADR is drafted after the docking (ticket 43), not before. Replaced on 2026-12-29: the ADR came first.
 3. The user (2026-12-31): ADR 0015 approved; it binds this ticket.
+
+4. **The user (2026-12-31):** goods such as bread stock count at value 0 until a model needs them.
+5. **The user (2026-12-31):** with no worker holding labour, capital counts at value 0.
+6. **The user (2026-12-31):** criteria and seams approved; ready-for-agent.
 
 ## Progress
 
