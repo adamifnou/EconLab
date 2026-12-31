@@ -91,6 +91,9 @@ pub(crate) fn module() -> Module {
             if idle_days > 0 {
                 setup.declare_events(&["idle"]);
             }
+            if matches!(setup.parameter("liquidation"), Some(Value::Integer(_))) {
+                setup.declare_events(&["liquidate"]);
+            }
             let offset = period_offset(setup)?;
             let every = text(setup, "every")?;
             let mut config = Run {
@@ -356,9 +359,12 @@ fn run(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
         _ => Err(format!("need one active {}", config.recipient)),
     };
     wear(tick, config)?;
-    if let Some(idle) = &config.idle {
-        close_idle(tick, config, idle, &recipient)?;
+    if let Some(liquidation) = &config.liquidation {
+        liquidate(tick, config, liquidation, &recipient)?;
+    } else if let Some(idle) = &config.idle {
+        close_idle(tick, config, idle, &recipient, None)?;
     }
+    // With `liquidation` set, every closing business has already been closed.
     for id in active(tick, &config.producer) {
         if integer(tick, id, &config.money)? < config.close_below {
             close(tick, config, &recipient, id)?;
@@ -508,14 +514,9 @@ fn close_idle(
         days: limit,
     }: &Idle,
     recipient: &Result<EntityId, String>,
+    mut reached: Option<&mut Vec<EntityId>>,
 ) -> Result<(), Failure> {
-    let mut lowest: Option<i64> = None;
-    for id in active(tick, worker) {
-        if tick.stock(id, &config.labour)? > 0 {
-            let asked = integer(tick, id, wage)?;
-            lowest = Some(lowest.map_or(asked, |low| low.min(asked)));
-        }
-    }
+    let lowest = lowest_wage(tick, config, worker, wage)?;
     for id in active(tick, &config.producer) {
         let unable = match lowest {
             Some(low) => {
@@ -532,8 +533,107 @@ fn close_idle(
         set_whole(&mut tx, id, idle, days)?;
         commit(tx)?;
         if days >= *limit {
-            close(tick, config, recipient, id)?;
+            match reached.as_deref_mut() {
+                Some(closing) => closing.push(id),
+                None => close(tick, config, recipient, id)?,
+            }
         }
     }
     Ok(())
+}
+
+/// The lowest wage asked by an active worker holding labour, if any.
+fn lowest_wage(
+    tick: &Tick<'_>,
+    config: &Run,
+    worker: &str,
+    wage: &str,
+) -> Result<Option<i64>, Failure> {
+    let mut lowest: Option<i64> = None;
+    for id in active(tick, worker) {
+        if tick.stock(id, &config.labour)? > 0 {
+            let asked = integer(tick, id, wage)?;
+            lowest = Some(lowest.map_or(asked, |low| low.min(asked)));
+        }
+    }
+    Ok(lowest)
+}
+
+/// Decides who closes (idle businesses reaching `idle_days`, and those with money below
+/// `close_below`), then, in random order, sells each one's capital at `percent` of replacement
+/// cost to the businesses that hold no good, and closes it. A buyer's want is fixed before any
+/// sale and is the most it buys this run. With no worker holding labour, nothing is sold.
+fn liquidate(
+    tick: &mut Tick<'_>,
+    config: &Run,
+    liquidation: &Liquidation,
+    recipient: &Result<EntityId, String>,
+) -> Result<(), Failure> {
+    let mut closing = vec![];
+    if let Some(idle) = &config.idle {
+        close_idle(tick, config, idle, recipient, Some(&mut closing))?;
+    }
+    for id in active(tick, &config.producer) {
+        if integer(tick, id, &config.money)? < config.close_below && !closing.contains(&id) {
+            closing.push(id);
+        }
+    }
+    let price = match lowest_wage(tick, config, &liquidation.worker, &liquidation.wage)? {
+        Some(wage) => {
+            let cost = i128::from(liquidation.percent) * i128::from(config.labour_per_capital);
+            Some(i64::try_from(cost * i128::from(wage) / 100)?.max(1))
+        }
+        None => None,
+    };
+    let mut buyers = vec![];
+    for id in active(tick, &config.producer) {
+        if !closing.contains(&id) && tick.stock(id, &config.good)? == 0 {
+            let more = hiring(tick, config, id)? - capacity(tick, config, id)?;
+            buyers.push((id, more / config.labour_per_capital));
+        }
+    }
+    tick.random("liquidation").shuffle(&mut closing);
+    for seller in closing {
+        if let Some(price) = price {
+            tick.random("liquidation")
+                .for_entity(seller)
+                .shuffle(&mut buyers);
+            for (buyer, want) in &mut buyers {
+                let left = tick.stock(seller, &config.capital)?;
+                let affordable = integer(tick, *buyer, &config.money)?.max(0) / price;
+                let units = (*want).min(left).min(affordable);
+                if units > 0 {
+                    sell(tick, config, recipient, (seller, *buyer), (units, price))?;
+                    *want -= units;
+                }
+            }
+        }
+        close(tick, config, recipient, seller)?;
+    }
+    Ok(())
+}
+
+/// Moves `units` of capital from the seller to the buyer, and the money for them from the buyer
+/// to the seller's heir.
+fn sell(
+    tick: &mut Tick<'_>,
+    config: &Run,
+    recipient: &Result<EntityId, String>,
+    (seller, buyer): (EntityId, EntityId),
+    (units, price): (i64, i64),
+) -> Result<(), Failure> {
+    let heir = heir(tick, config, recipient, seller)?;
+    let mut tx = tick.begin("liquidate", Some(seller), &[buyer, heir], &[])?;
+    tx.transfer(seller, buyer, &config.capital, units)?;
+    let paid = units.checked_mul(price).ok_or(OVERFLOW)?;
+    let had = integer(&tx, heir, &config.money)?;
+    set_whole(
+        &mut tx,
+        heir,
+        &config.money,
+        had.checked_add(paid).ok_or(OVERFLOW)?,
+    )?;
+    let left = integer(&tx, buyer, &config.money)? - paid;
+    set_whole(&mut tx, buyer, &config.money, left)?;
+    commit(tx)
 }

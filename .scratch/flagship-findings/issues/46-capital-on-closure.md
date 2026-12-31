@@ -48,3 +48,4 @@ Design, settled:
 ## Progress
 
 - [x] 1. `liquidation` parameter, 1–100, default null; needs `worker` and `wage`.
+- [x] 2. Worked example: sale at 30% of replacement cost, proceeds to heir, rest to recipient.
