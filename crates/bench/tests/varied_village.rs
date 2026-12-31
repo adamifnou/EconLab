@@ -4,9 +4,9 @@
 
 use std::collections::BTreeSet;
 
-use econlab_kernel::{DefaultValue, EntityId, Value, World};
+use econlab_kernel::{Change, DefaultValue, EntityId, Value, World};
 use econlab_mechanisms::catalogue;
-use econlab_model::{GroupValue, Manifest, Model};
+use econlab_model::{EntityGroup, GroupValue, Manifest, Model, Spread};
 
 fn whole(world: &World, id: EntityId, property: &str) -> i64 {
     match world.property(id, property) {
@@ -458,4 +458,67 @@ fn twenty_seeds_run_a_year_with_varied_wages_and_expectations_in_the_market_band
         outside.is_empty(),
         "expectations outside the band: {outside:?}"
     );
+}
+
+#[test]
+fn households_created_during_a_year_start_with_a_wage_like_the_others() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/varied-village.json"
+    );
+    let mut manifest = Manifest::from_text(&std::fs::read_to_string(path).unwrap()).unwrap();
+    // Ten persons born 7195 days ago turn 20 (7200 days) within five days. Each joins one of the
+    // first ten households, so that home holds two adults and the newcomer leaves to found one.
+    manifest.initial.push(EntityGroup {
+        entity_type: "person".to_string(),
+        count: 10,
+        values: vec![
+            ("born".to_string(), GroupValue::Plain(Value::Integer(-7195))),
+            (
+                "home".to_string(),
+                GroupValue::Spread(Spread {
+                    entity_type: "household".to_string(),
+                    first: 0,
+                    over: 10,
+                }),
+            ),
+        ],
+        stocks: vec![],
+    });
+
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    model.take_events();
+
+    let mut households = 0;
+    for day in 1..=360 {
+        model
+            .step()
+            .unwrap_or_else(|error| panic!("day {day}: {error}"));
+        let events = model.take_events();
+        let changes: Vec<&Change> = events.iter().flat_map(|e| &e.changes).collect();
+        for change in &changes {
+            let Change::Created { entity } = change else {
+                continue;
+            };
+            if model.world().type_name(*entity).unwrap() != "household" {
+                continue;
+            }
+            let first = changes.iter().find_map(|c| match c {
+                Change::Property {
+                    entity: e,
+                    name,
+                    before: Value::Integer(before),
+                    ..
+                } if e == entity && name == "wage" => Some(*before),
+                _ => None,
+            });
+            let start = first.unwrap_or_else(|| whole(model.world(), *entity, "wage"));
+            assert!(
+                (60..=90).contains(&start),
+                "day {day}: new wage of {entity:?} starts at {start}, not in 60..=90"
+            );
+            households += 1;
+        }
+    }
+    assert!(households > 0, "no household created");
 }

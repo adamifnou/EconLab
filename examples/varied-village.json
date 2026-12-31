@@ -606,7 +606,10 @@
           },
           "optional": false,
           "default": {
-            "Integer": 1
+            "Between": {
+              "low": 60,
+              "high": 90
+            }
           },
           "unit": null,
           "mutable": true
