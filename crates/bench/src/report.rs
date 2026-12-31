@@ -20,12 +20,12 @@ use crate::{live_bytes, median, peak_bytes, percentile, reset_peak};
 const TARGET_MICROS: u64 = 3_600_000_000;
 const DECADES_PEOPLE: usize = 10_000;
 const DECADES_YEARS: u64 = 50;
-const NOT_RUN: &str = "not run in --quick";
+const NOT_RUN: &str = "not run in this plan";
 
 /// A tier: its name, people and days.
 type Tier = (&'static str, usize, u64);
 
-/// What to run. The full benchmark and `--quick` differ only by plan.
+/// What to run: the full benchmark, `--quick` or `--scale`. They differ only by plan.
 pub struct Plan {
     tiers: Vec<Tier>,
     decades: bool,
@@ -48,12 +48,41 @@ impl Plan {
         }
     }
 
+    /// SRS 19.1: one tier of 300,000 people for a year. It runs for minutes, so it reports progress.
+    pub fn scale() -> Self {
+        Self {
+            tiers: vec![("Scale target", 300_000, YEAR as u64)],
+            decades: false,
+            progress: true,
+        }
+    }
+
+    pub fn tiers(&self) -> &[Tier] {
+        &self.tiers
+    }
+
+    pub fn decades(&self) -> bool {
+        self.decades
+    }
+
     pub fn quick() -> Self {
         Self {
             tiers: vec![("Development", 100, 30)],
             decades: false,
             progress: false,
         }
+    }
+}
+
+/// Picks the plan and output file from the command-line flags: `--scale`, `--quick`, else full.
+pub fn choose(args: &[String]) -> (Plan, &'static str) {
+    let has = |flag: &str| args.iter().any(|arg| arg == flag);
+    if has("--scale") {
+        (Plan::scale(), "target/benchmarks/scale.md")
+    } else if has("--quick") {
+        (Plan::quick(), "target/benchmarks/quick.md")
+    } else {
+        (Plan::full(), "docs/benchmarks/phase-2.md")
     }
 }
 

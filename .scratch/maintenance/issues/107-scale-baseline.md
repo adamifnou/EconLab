@@ -1,6 +1,6 @@
 # 107: Scale baseline before Phase 3
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Standard (the economist said Light, 2026-12-31; raised by the Master with the user's approval, 2026-12-31: the `--scale` flag is production code, so it needs a failing test first)
 **Blocked by:** none
 **SRS:** 19.1, 22
@@ -15,10 +15,10 @@ SRS 19.1 (`ECONLAB_SRS.md:1511`): "Proposed target: 50 years of daily ticks, sta
 
 ## Acceptance criteria
 
-- [ ] `econlab-bench --scale` runs `Plan::scale()`: one tier, "Scale target", 300,000 people, 360 days, no Decades, writing to its own file. Seen failing first.
-- [ ] `docs/benchmarks/before-44.md` gives 10,000 people for 50 years (`Plan::full()`) and 300,000 people for 1 year. For each it records release times, p95, peak heap and peak RSS (`/usr/bin/time -l`), plus the commit, chip, OS, rustc and `CARGO_BUILD_JOBS=4`, and confirms that no other job was running. It compares the results with `docs/benchmarks/phase-2.md`. `phase-2.md` stays unchanged (`docs/phase-2-exit.md` cites it).
-- [ ] 300,000 people over 50 years is given as an extrapolation, with its method stated.
-- [ ] Each run is alone on the machine and under 2 hours (CLAUDE.md "Machine load").
+- [x] `econlab-bench --scale` runs `Plan::scale()`: one tier, "Scale target", 300,000 people, 360 days, no Decades, writing to its own file. Seen failing first.
+- [x] `docs/benchmarks/before-44.md` gives 10,000 people for 50 years (`Plan::full()`) and 300,000 people for 1 year. For each it records release times, p95, peak heap and peak RSS (`/usr/bin/time -l`), plus the commit, chip, OS, rustc and `CARGO_BUILD_JOBS=4`, and confirms that no other job was running. It compares the results with `docs/benchmarks/phase-2.md`. `phase-2.md` stays unchanged (`docs/phase-2-exit.md` cites it).
+- [x] 300,000 people over 50 years is given as an extrapolation, with its method stated.
+- [x] Each run is alone on the machine and under 2 hours (CLAUDE.md "Machine load").
 
 ## Commands
 
@@ -46,3 +46,7 @@ First check `pgrep -fl "cargo|rustc|econlab-experiment|nextest"`. Then, from the
 **Master (2026-12-31):** level raised to Standard with the user's approval, because `--scale` is a behaviour change.
 
 ## Progress
+
+- 2026-12-31: `Plan::scale()` is one tier, "Scale target", 300,000 people, 360 days, no Decades (test `scale_plan_is_one_tier_of_300_000_people_for_a_year_with_no_decades_run`).
+- 2026-12-31: `choose(args)` picks the plan and file: `--scale` writes `target/benchmarks/scale.md`; `main.rs` uses it (test `command_line_flag_chooses_the_plan_and_the_output_file`).
+- 2026-12-31: review fixes: the not-run label reads "not run in this plan" (test `not_run_label_names_no_flag`); `choose` test also checks `decades()`. Baseline in `docs/benchmarks/before-44.md`.

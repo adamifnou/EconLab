@@ -67,3 +67,41 @@ fn quick_report_has_a_wear_section_with_the_loop_the_step_and_the_speed_up() {
         "report is missing {missing:?}:\n{report}"
     );
 }
+
+/// The scale plan (ticket 107, SRS 19.1) is one tier of 300,000 people for a year, no Decades run.
+/// It is not rendered: that takes minutes.
+#[test]
+fn scale_plan_is_one_tier_of_300_000_people_for_a_year_with_no_decades_run() {
+    let plan = econlab_bench::Plan::scale();
+    assert_eq!(plan.tiers(), [("Scale target", 300_000, 360)]);
+    assert!(!plan.decades());
+}
+
+/// The command-line flag picks the plan and the output file (ticket 107).
+#[test]
+fn command_line_flag_chooses_the_plan_and_the_output_file() {
+    let args = |flag: &[&str]| -> Vec<String> { flag.iter().map(|s| s.to_string()).collect() };
+
+    let (plan, path) = econlab_bench::choose(&args(&["--scale"]));
+    assert_eq!(plan.tiers(), [("Scale target", 300_000, 360)]);
+    assert_eq!(path, "target/benchmarks/scale.md");
+    assert!(!plan.decades());
+
+    let (plan, path) = econlab_bench::choose(&args(&["--quick"]));
+    assert_eq!(plan.tiers(), [("Development", 100, 30)]);
+    assert_eq!(path, "target/benchmarks/quick.md");
+    assert!(!plan.decades());
+
+    let (plan, path) = econlab_bench::choose(&args(&[]));
+    assert_eq!(plan.tiers().len(), 4);
+    assert_eq!(path, "docs/benchmarks/phase-2.md");
+    assert!(plan.decades());
+}
+
+/// The "not run" label names no flag, because `--scale` reports share it (ticket 107).
+#[test]
+fn not_run_label_names_no_flag() {
+    let report = quick_report();
+    assert!(report.contains("not run in this plan"), "{report}");
+    assert!(!report.contains("--quick"), "{report}");
+}
