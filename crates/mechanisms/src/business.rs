@@ -58,6 +58,14 @@ pub(crate) fn module() -> Module {
                 default: Some(Value::Null),
                 ..bounded("idle_days", i64::MAX)
             },
+            Parameter {
+                value_type: ValueType::Integer {
+                    min: None,
+                    max: None,
+                },
+                default: Some(Value::Null),
+                ..whole_parameter("liquidation", 1, None)
+            },
         ],
         description: Description {
             inputs: "Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding. With `idle_days` set, also the wage each worker asks. With `entry_price` set, also the founder's value of that property.".to_string(),
@@ -102,11 +110,25 @@ pub(crate) fn module() -> Module {
                 labour_per_capital: whole(setup, "labour_per_capital")?,
                 invest: whole(setup, "invest")?,
                 idle: None,
+                liquidation: None,
                 entry_price: optional_text(setup, "entry_price"),
             };
             refuse_unusable(setup, &config, &every)?;
             if idle_days > 0 {
                 config.idle = Some(idle_setup(setup, &config.producer, idle_days)?);
+            }
+            if let Some(Value::Integer(percent)) = setup.parameter("liquidation") {
+                let percent = *percent;
+                // Checked here, not by the declared range, so the refusal names the parameter.
+                if !(1..=100).contains(&percent) {
+                    return Err(format!("liquidation must be from 1 to 100, not {percent}").into());
+                }
+                let (worker, wage) = worker_wage(setup, "liquidation")?;
+                config.liquidation = Some(Liquidation {
+                    percent,
+                    worker,
+                    wage,
+                });
             }
             let (building, planning) = (config.clone(), config.clone());
             setup.add_process(daily("build", "planning", move |tick| {
@@ -198,17 +220,11 @@ fn refuse_unusable(setup: &mut Setup<'_>, config: &Run, every: &str) -> Result<(
 /// With `idle_days` above 0, the idle settings, or a refusal of a missing `worker`, `wage` or
 /// `idle`, or of a property that cannot hold what the module reads or writes.
 fn idle_setup(setup: &mut Setup<'_>, producer: &str, days: i64) -> Result<Idle, Failure> {
-    let names = ["worker", "wage", "idle"].map(|name| (name, optional_text(setup, name)));
-    let missing: Vec<_> = names
-        .iter()
-        .filter(|(_, value)| value.is_none())
-        .map(|(name, _)| *name)
-        .collect();
-    let [(_, Some(worker)), (_, Some(wage)), (_, Some(idle))] = names else {
-        return Err(format!("idle_days needs {}", missing.join(", ")).into());
+    let (worker, wage) = worker_wage(setup, "idle_days")?;
+    let Some(idle) = optional_text(setup, "idle") else {
+        return Err("idle_days needs idle".into());
     };
     let world = setup.world();
-    check::entity_type(world, &worker, &[&wage], &[])?;
     check::entity_type(world, producer, &[&idle], &[&idle])?;
     check::minimum(world, producer, &idle, 0)?;
     Ok(Idle {
@@ -217,6 +233,22 @@ fn idle_setup(setup: &mut Setup<'_>, producer: &str, days: i64) -> Result<Idle, 
         idle,
         days,
     })
+}
+
+/// The `worker` type and its `wage` property, or a refusal naming the parameter `by` that needs
+/// them and each one missing, or of a worker type that cannot hold the wage.
+fn worker_wage(setup: &mut Setup<'_>, by: &str) -> Result<(String, String), Failure> {
+    let names = ["worker", "wage"].map(|name| (name, optional_text(setup, name)));
+    let missing: Vec<_> = names
+        .iter()
+        .filter(|(_, value)| value.is_none())
+        .map(|(name, _)| *name)
+        .collect();
+    let [(_, Some(worker)), (_, Some(wage))] = names else {
+        return Err(format!("{by} needs {}", missing.join(", ")).into());
+    };
+    check::entity_type(setup.world(), &worker, &[&wage], &[])?;
+    Ok((worker, wage))
 }
 
 /// The hours of labour the capital of a business employs each day.
@@ -284,6 +316,7 @@ struct Run {
     labour_per_capital: i64,
     invest: i64,
     idle: Option<Idle>,
+    liquidation: Option<Liquidation>,
     /// The household property whose value a new business opens its `price` at.
     entry_price: Option<String>,
 }
@@ -296,6 +329,15 @@ struct Idle {
     wage: String,
     idle: String,
     days: i64,
+}
+
+/// What selling the capital of a closing business needs: the percent of its value asked, and the
+/// worker type and wage property that value comes from.
+#[derive(Clone)]
+struct Liquidation {
+    percent: i64,
+    worker: String,
+    wage: String,
 }
 
 /// One run: Wear, then Idle, Close, Pay and Found. Idle: with `idle_days` set, a business with no

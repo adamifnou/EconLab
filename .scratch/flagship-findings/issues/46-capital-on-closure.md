@@ -46,3 +46,5 @@ Design, settled:
    - The direction test adds `worker` = household and `wage` = wage to the flagship override, and a metric for capital held by bakeries.
 
 ## Progress
+
+- [x] 1. `liquidation` parameter, 1–100, default null; needs `worker` and `wage`.

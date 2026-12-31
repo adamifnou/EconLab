@@ -405,6 +405,7 @@ None beyond the manifest.
 - idle = idle
 - entry_price = mean_price
 - idle_days = 30
+- liquidation = null
 
 **Inputs.** Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding. With `idle_days` set, also the wage each worker asks. With `entry_price` set, also the founder's value of that property.
 
