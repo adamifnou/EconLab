@@ -50,6 +50,8 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 
 ## Progress
 
+- [x] 1. `accounting` in the catalogue; `balance_sheet` money row, net worth and economy under `fixed_money`.
+
 ## Comments
 
 **Master, 2026-12-19:** The flagship simulation (`docs/research/2026-12-19-flagship-simulation.md`, §4.3 and §8.5) found no endogenous business cycle in any scenario, and bakeries hire only 78% of the hours their capital could employ, because their cash runs out first. Credit that lets firms borrow through a cash shortfall is the report's candidate source of both cycles and recovery.

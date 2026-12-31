@@ -1,5 +1,6 @@
 //! The economic modules a manifest can choose from: SRS 3.1's Layer 4.
 
+pub mod accounting;
 mod adaptive_expectations;
 mod adjusting_prices;
 mod administrative_allocation;
@@ -47,6 +48,7 @@ const OVERFLOW: &str = "an amount is too large";
 pub fn catalogue() -> Vec<Module> {
     vec![
         subsistence::module(),
+        accounting::module(),
         recipe::module(),
         materials_recipe::module(),
         administrative_allocation::module(),
