@@ -1,9 +1,12 @@
 //! A manifest shared by the experiment tests on the wage modules.
 #![allow(dead_code)]
 
+use econlab_experiment::{Experiment, run};
 use econlab_kernel::{EntityType, Period, Property, Value, ValueType};
+use econlab_mechanisms::catalogue;
 use econlab_mechanisms::village;
 use econlab_model::{Category, EntityGroup, Manifest, ModuleUse};
+use serde_json::{Value as Json, json};
 
 pub const FIRMS: u32 = 40;
 pub const START_WAGE: i64 = 1_000_000;
@@ -66,4 +69,30 @@ pub fn firms_manifest() -> Manifest {
         stocks: vec![],
     }];
     manifest
+}
+
+/// The flagship study's metrics, which the experiments on the flagship reuse.
+const STUDY: &str = include_str!("../flagship-check.json");
+
+/// The flagship study's metrics over these scenarios, seeds and days, as an experiment's JSON.
+pub fn flagship_study(scenarios: Vec<Json>, seeds: &[u64], days: u64) -> Json {
+    let mut study: Json = serde_json::from_str(STUDY).expect("study");
+    study["days"] = json!(days);
+    study["seeds"] = json!(seeds);
+    study["baseline"] = scenarios[0]["name"].clone();
+    study["scenarios"] = json!(scenarios);
+    study
+}
+
+/// Runs a study on a model, as a result's JSON.
+pub fn run_study(study: &Json, model: &str) -> Json {
+    let catalogue = catalogue();
+    let experiment =
+        Experiment::from_text(&study.to_string(), model, &catalogue).expect("valid experiment");
+    serde_json::from_str(&run(&experiment, &catalogue).expect("runs")).expect("JSON")
+}
+
+/// The flagship study's metrics over these scenarios, seeds and days, as a result's JSON.
+pub fn flagship(model: &str, scenarios: Vec<Json>, seeds: &[u64], days: u64) -> Json {
+    run_study(&flagship_study(scenarios, seeds, days), model)
 }

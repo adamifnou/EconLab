@@ -222,6 +222,21 @@ fn idle_days_above_0_refuses_when_worker_wage_or_idle_is_missing_naming_each() {
     }
 }
 
+#[test]
+fn idle_days_above_0_with_worker_wage_and_idle_all_missing_names_all_three() {
+    let mut manifest = world();
+    for name in ["worker", "wage", "idle"] {
+        set_parameter(&mut manifest, "business", name, Value::Null);
+    }
+    match Model::start(manifest, &modules()) {
+        Err(ManifestError::Install { module, reason }) => {
+            assert_eq!(module, "business");
+            assert_eq!(reason, "idle_days needs worker, wage, idle");
+        }
+        other => panic!("expected an install refusal, got {:?}", other.map(|_| ())),
+    }
+}
+
 /// A refusal case: what is wrong, the word the refusal must contain, and the change.
 type Case = (&'static str, &'static str, Box<dyn Fn(&mut Manifest)>);
 
