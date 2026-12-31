@@ -48,6 +48,23 @@ impl Plan {
         }
     }
 
+    /// SRS 19.1: one tier of 300,000 people for a year. It runs for minutes, so it reports progress.
+    pub fn scale() -> Self {
+        Self {
+            tiers: vec![("Scale target", 300_000, YEAR as u64)],
+            decades: false,
+            progress: true,
+        }
+    }
+
+    pub fn tiers(&self) -> &[Tier] {
+        &self.tiers
+    }
+
+    pub fn decades(&self) -> bool {
+        self.decades
+    }
+
     pub fn quick() -> Self {
         Self {
             tiers: vec![("Development", 100, 30)],

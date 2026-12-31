@@ -46,3 +46,5 @@ First check `pgrep -fl "cargo|rustc|econlab-experiment|nextest"`. Then, from the
 **Master (2026-12-31):** level raised to Standard with the user's approval, because `--scale` is a behaviour change.
 
 ## Progress
+
+- 2026-12-31: `Plan::scale()` is one tier, "Scale target", 300,000 people, 360 days, no Decades (test `scale_plan_is_one_tier_of_300_000_people_for_a_year_with_no_decades_run`).
