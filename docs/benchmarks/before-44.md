@@ -28,10 +28,10 @@ These are measured results, not supported capacities (SRS 19.1).
 | Wall time (`time -l`, whole run) | 391.0 s | 336.7 s |
 | Tick time | 375.4 s total over 18,000 ticks | 294.0 s (median x 360; the report gives no total) |
 | Median tick | 23,263 us (Medium tier, 10,000 people, year 1) | 816,724 us |
-| p95 tick | 25,058 us (Medium tier) | 884,082 us |
+| p95 tick | 25,058 us (Medium tier); in the 50-year run the worst yearly p95 is 29,052 us (year 4) | 884,082 us |
 | Max tick | 30,423 us (Medium tier) | 915,595 us |
 | Peak heap (counting allocator) | 24,966,359 bytes (Medium tier, 1 year) | 793,855,437 bytes |
-| Peak RSS (`maximum resident set size`) | 228,048,896 bytes (whole run, every tier) | 1,006,780,416 bytes |
+| Peak RSS (`maximum resident set size`) | 228,048,896 bytes (whole run, every tier: likely set by the 50,000-person Advanced tier, not the 10,000-person 50-year run) | 1,006,780,416 bytes |
 | Peak memory footprint (`time -l`) | 85,509,504 bytes | 649,104,128 bytes |
 | Checkpoint save, load, size | 9,262 us, 19,857 us, 2,894,871 bytes | 305,314 us, 643,329 us, 87,113,576 bytes |
 | AC-20 (50 years under one hour) | PASS, 376 s | not run (one year only) |
@@ -40,14 +40,14 @@ Per tick, 30 times the people costs 35 times the median time (816,724 / 23,263):
 
 ## 300,000 people over 50 years: an extrapolation
 
-This is an estimate, not a measurement. A 50-year run at 300,000 would take hours (CLAUDE.md "Machine load" allows experiments under 2 hours until the build is done).
+This is an estimate, not a measurement. A 50-year run at 300,000 would take hours (the project allows experiments under 2 hours only until the build is done).
 
 **Time.** Year-1 tick time x 50 x the 10,000-person ratio of the 50-year total to 50 x year 1.
 
 - Year 1 at 300,000: 294.0 s (median x 360).
 - Ratio at 10,000, on the same median x 360 basis: 375.4 s / (23,263 us x 360 x 50 = 418.7 s) = 0.90.
 - Estimate: 294.0 x 50 x 0.90 = 13,200 s, about **3.7 hours**, against the one-hour target.
-- Range: using instead the Decades year-1 total (9.35 s) as the base gives ratio 0.80 and 3.3 h; using the `phase-2.md` ratio (1.08, from 462 s / (8.56 s x 50)) gives 4.4 h. Every choice misses the one-hour target by a factor of 3 to 4.5.
+- Range: using instead the Decades year-1 total (9.35 s) as the base gives ratio 0.80 and 3.3 h; the triage method's `phase-2.md` ratio (1.08, from 462 s / (8.56 s x 50)) gives 4.4 h, but mixes bases; on the median x 360 basis `phase-2.md` gives 462.4 s / (21,087 us x 360 x 50) = 1.22 and 5.0 h. Every choice misses the one-hour target by a factor of 3 to 5.
 
 **Memory.** Year-1 peak heap x the 10,000-person heap growth over 50 years.
 
