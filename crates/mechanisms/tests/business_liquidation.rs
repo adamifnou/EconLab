@@ -97,7 +97,10 @@ fn liquidation_refuses_when_worker_or_wage_is_missing_naming_each() {
             Err(ManifestError::Install { module, reason }) => {
                 assert_eq!(module, "business", "{missing:?}: {reason}");
                 for word in missing {
-                    assert!(reason.contains(word), "{missing:?}: {reason:?} lacks {word:?}");
+                    assert!(
+                        reason.contains(word),
+                        "{missing:?}: {reason:?} lacks {word:?}"
+                    );
                 }
             }
             Err(other) => panic!("{missing:?}: expected an install refusal, got {other:?}"),
@@ -163,10 +166,22 @@ fn closing_world() -> Manifest {
 fn a_closing_business_sells_its_capital_at_30_percent_of_replacement_cost_to_sold_out_buyers() {
     let day = run_with(closing_world(), &modules());
     assert_eq!(day.model.world().status(day.ids[1]), Ok(Status::Ended));
-    assert_eq!(day.money(0), 3 + 24 + 48, "the heir gets the money and the proceeds");
+    assert_eq!(
+        day.money(0),
+        3 + 24 + 48,
+        "the heir gets the money and the proceeds"
+    );
     assert_eq!((day.money(2), day.stock(2, "capital")), (76, 41), "buyer A");
-    assert_eq!((day.money(3), day.stock(3, "capital")), (12, 202), "buyer B");
+    assert_eq!(
+        (day.money(3), day.stock(3, "capital")),
+        (12, 202),
+        "buyer B"
+    );
     assert_eq!(day.stock(1, "capital"), 0);
-    assert_eq!(day.stock(4, "capital"), 7, "the recipient gets the unsold units");
+    assert_eq!(
+        day.stock(4, "capital"),
+        7,
+        "the recipient gets the unsold units"
+    );
     assert!(day.count("liquidate") > 0, "no liquidate event");
 }
