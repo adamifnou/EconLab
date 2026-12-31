@@ -23,3 +23,4 @@ Either is a design change, not parameter tuning.
 ## Decisions
 
 1. Filed by the Master at the end of ticket 46 (2026-12-31), on the user's choice.
+2. From the economist's review of 46: a buyer still holds no good after buying, so the next `hiring` adds the investment step again. Bought capital comes on top of building instead of replacing it, so a sold-out buyer invests about twice in that period. Keep this in mind when re-registering the direction test.
