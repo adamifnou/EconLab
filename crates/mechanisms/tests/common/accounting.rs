@@ -268,3 +268,55 @@ pub fn capital_world(labour_held: bool) -> Manifest {
         .retain(|(name, value)| !(name == "capital" && *value == Value::Null));
     manifest
 }
+
+/// A test module: on tick 2 it ends the household at position `victim`, first handing all its
+/// money to the first household in the same transaction (so `fixed_money` has no objection).
+pub fn ender() -> Module {
+    let mut ender = module("ender", vec![], vec![], vec![], |setup| {
+        let Some(Value::Integer(victim)) = setup.parameter("victim").cloned() else {
+            return Err("victim must be a whole number".into());
+        };
+        setup.add_process(daily("end", "settlement", move |tick| {
+            if tick.number() != 2 {
+                return Ok(());
+            }
+            let ids: Vec<_> = tick.entity_ids().collect();
+            let (first, last) = (ids[0], ids[victim as usize]);
+            let money = |tick: &econlab_kernel::Tick<'_>, id| match tick.property(id, "money") {
+                Ok(Value::Integer(n)) => n,
+                other => panic!("{other:?}"),
+            };
+            let (a, v) = (money(tick, first), money(tick, last));
+            let mut tx = tick.begin("end", None, &[], &[])?;
+            if v > 0 {
+                tx.set_property(first, "money", Value::Integer(a + v))?;
+                tx.set_property(last, "money", Value::Integer(0))?;
+            }
+            tx.set_status(last, Status::Ended)?;
+            super::finish(tx)
+        }));
+        Ok(())
+    });
+    ender.parameters = vec![Parameter {
+        name: "victim".to_string(),
+        value_type: ValueType::Integer {
+            min: Some(0),
+            max: None,
+        },
+        default: None,
+        unit: None,
+        per_agent: false,
+    }];
+    ender
+}
+
+/// The lending world with a third household C (0 money) in which `ender` ends the household at
+/// position `victim` on tick 2.
+pub fn ending_world(victim: i64) -> (Manifest, Vec<Module>) {
+    let (mut manifest, mut modules) = lending_world(&[1500, 200, 0]);
+    let mut used = uses("ender");
+    used.parameters = vec![("victim".to_string(), Value::Integer(victim))];
+    manifest.modules.push(used);
+    modules.push(ender());
+    (manifest, modules)
+}

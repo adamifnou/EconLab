@@ -1,12 +1,13 @@
 //! The module `accounting`: balance sheets and the checks that keep them honest.
 
+use econlab_kernel::Status;
 use econlab_mechanisms::accounting::balance_sheet;
 use econlab_mechanisms::catalogue;
 use econlab_model::Model;
 
 mod common;
 use common::accounting::{
-    capital_world, fixed_money_world, issued_world, lending_world, lending_world_of,
+    capital_world, ending_world, fixed_money_world, issued_world, lending_world, lending_world_of,
     lending_world_with,
 };
 
@@ -118,4 +119,26 @@ fn a_claim_without_a_debtor_stops_the_step_naming_the_claim() {
     assert!(error.contains("debtor"), "{error}");
     assert_eq!(model.tick(), 0);
     assert_eq!(model.world().entity_ids().count(), 2);
+}
+
+#[test]
+fn ending_the_debtor_of_an_open_claim_is_refused_but_ending_anyone_else_is_not() {
+    let (manifest, modules) = ending_world(1);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    assert_eq!(model.step(), Ok(1));
+    let error = model.step().unwrap_err().to_string();
+    assert!(error.contains("EntityId(3)"), "{error}");
+    assert!(error.contains("debtor"), "{error}");
+    assert_eq!(model.tick(), 1);
+    assert_eq!(model.world().status(ids[1]), Ok(Status::Active));
+    assert_eq!(common::money_of(model.world(), ids[1]), 1200);
+
+    // Control: C owes nothing, so ending it is fine.
+    let (manifest, modules) = ending_world(2);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(model.step(), Ok(2));
+    assert_eq!(model.world().status(ids[2]), Ok(Status::Ended));
 }
