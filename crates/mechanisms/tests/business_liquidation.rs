@@ -447,3 +447,27 @@ fn liquidating_village_conserves_money_and_capital_and_repeats_and_resumes() {
         );
     }
 }
+
+#[test]
+fn the_description_names_liquidation_the_recipient_and_the_liquidation_stream() {
+    let module = econlab_mechanisms::catalogue()
+        .into_iter()
+        .find(|module| module.id == "business")
+        .unwrap();
+    let description = &module.description;
+    assert!(
+        description.constraints.contains("liquidation"),
+        "{}",
+        description.constraints
+    );
+    assert!(
+        description.constraints.contains("unsold"),
+        "{}",
+        description.constraints
+    );
+    assert!(
+        description.randomness.contains("`liquidation`"),
+        "{}",
+        description.randomness
+    );
+}
