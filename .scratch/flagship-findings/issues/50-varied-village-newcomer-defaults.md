@@ -1,8 +1,8 @@
-# 50: `varied-village` newcomers start with a realistic wage and price
+# 50: `varied-village` newcomers start with a realistic wage
 
-**Status:** needs-info
+**Status:** ready-for-agent
 **Level:** Standard
-**Blocked by:** 114, 115 (115 resolved; 114 now waits for 116)
+**Blocked by:** 114, 115, 116 (all resolved)
 **SRS:** 4.3, 8.5, 17.2
 **Test seams:** `examples/varied-village.json` through `crates/bench/tests/varied_village.rs` (economist, 2026-12-19)
 **Test command:** `cargo test`
@@ -13,8 +13,8 @@ In `examples/varied-village.json`, every household created during a run asks a w
 
 ## Acceptance criteria
 
-- [ ] `household.wage` defaults to Between {60, 90} and `bakery.price` to Between {120, 180}. The file is in canonical form, and the starting groups keep 75 and 150.
-- [ ] A 360-day run of the example, with ten persons about to turn 20 added in the test to starting households so that some leave home: every household and bakery created during the run starts within 60..=90 or 120..=180. Its starting value is the `before` of its first change to `wage` or `price` that tick, or else its end-of-tick value. At least one of each kind is observed.
+- [ ] `household.wage` defaults to Between {60, 90}. The file is in canonical form, and the starting groups keep 75. `bakery.price` is unchanged (decision 7).
+- [ ] A 360-day run of the example, with ten persons about to turn 20 added in the test to starting households so that some leave home: every household created during the run starts within 60..=90. Its starting value is the `before` of its first change to `wage` that tick, or else its end-of-tick value. At least one is observed.
 - [ ] Changed fixtures (`tests/fixtures/varied-village-day-20.json`, experiment tests pinned on varied-village) are regenerated, with the reason recorded here. `docs/models/varied-village.md` is regenerated.
 
 ## Decisions
@@ -31,6 +31,8 @@ In `examples/varied-village.json`, every household created during a run asks a w
 4. Audit (economist and reviewer, 2026-12-24; approved by the user). Blocked by 70 instead of 39 and 41: only 70 makes the villages spend from the plan.
 5. Paused again by the user (2026-12-30). With 39, 41 and 70 resolved, the GREEN still makes seed 18 collapse to wage 1, and `the_varied_village_runs_a_year_with_agents_that_differ` fails on "all wages equal". Ticket 113 diagnoses the collapse first.
 6. Ticket 113 found a model defect that ticket 50 does not cause. On the user's decision (2026-12-30), ticket 50 waits for 114 (spending from the plan) and 115 (step rounding). Decision 3 stands. After both, rebase the branch, rerun the year test, and regenerate the day-20 fixture.
+
+7. Scope cut to the wage only by the user (2026-12-31). Since ticket 116, `examples/varied-village.json` sets `business.entry_price` to the founder's `mean_price`, so a founded bakery no longer opens at the `bakery.price` default. The old RED (5b12125) and GREEN (13bc220) were dropped, not rebased; the new RED is written fresh on `develop`.
 
 ## Progress
 
