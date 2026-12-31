@@ -44,6 +44,7 @@ Design, settled:
    - `liquidation` needs `worker` and `wage`, refused like `idle_days` without them. Sales are events of kind `liquidate`, declared only when `liquidation` is set.
    - With `liquidation` null, the run's code path is left exactly as it is today.
    - The direction test adds `worker` = household and `wage` = wage to the flagship override, and a metric for capital held by bakeries.
+4. The pre-registered direction test first failed (state capital lower in 15/24 seeds, bakery capital higher in 14/24): buyers spent their wage fund on capital, then could not hire and closed, in cascades. Economist ruling (2026-12-31, on the user's delegation): a buyer spends only money above what tomorrow's hiring needs, as `pay` judges it: units ≤ floor(max(0, money − keep_per_hour × hiring) / p), with hiring taken before any sale. It spends only what `pay` would hand to the heir that run (Myers & Majluf 1984; Fazzari, Hubbard & Petersen 1988; Shleifer & Vishny 1992). The direction test is rerun unchanged; if it still fails, the user decides on a corrected criterion.
 
 ## Progress
 
