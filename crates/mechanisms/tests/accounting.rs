@@ -5,7 +5,10 @@ use econlab_mechanisms::catalogue;
 use econlab_model::Model;
 
 mod common;
-use common::accounting::{capital_world, fixed_money_world, issued_world, lending_world};
+use common::accounting::{
+    capital_world, fixed_money_world, issued_world, lending_world, lending_world_of,
+    lending_world_with,
+};
 
 #[test]
 fn money_row_sums_each_holder_and_the_economy_is_their_total() {
@@ -91,4 +94,28 @@ fn capital_is_valued_at_labour_needed_times_the_lowest_wage_asked_by_a_worker_ho
     assert!(assets.cells.is_empty());
     assert_eq!(assets.total, 0);
     assert_eq!(sheet.economy(), 300);
+}
+
+#[test]
+fn a_claim_with_a_negative_principal_stops_the_step_naming_the_claim() {
+    let (manifest, modules) = lending_world_of(&[1500, 200], -5);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let error = model.step().unwrap_err().to_string();
+    // The refused claim would have been the third entity: id 2.
+    assert!(error.contains("EntityId(2)"), "{error}");
+    assert!(error.contains("principal"), "{error}");
+    // Nothing of the refused transaction remains.
+    assert_eq!(model.tick(), 0);
+    assert_eq!(model.world().entity_ids().count(), 2);
+}
+
+#[test]
+fn a_claim_without_a_debtor_stops_the_step_naming_the_claim() {
+    let (manifest, modules) = lending_world_with(&[1500, 200], 1000, true);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let error = model.step().unwrap_err().to_string();
+    assert!(error.contains("EntityId(2)"), "{error}");
+    assert!(error.contains("debtor"), "{error}");
+    assert_eq!(model.tick(), 0);
+    assert_eq!(model.world().entity_ids().count(), 2);
 }

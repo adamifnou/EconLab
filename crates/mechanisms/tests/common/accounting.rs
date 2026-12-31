@@ -2,7 +2,7 @@
 
 use econlab_kernel::{EntityType, Property, Resource, ResourceNature, Status, Value, ValueType};
 use econlab_mechanisms::{catalogue, village};
-use econlab_model::{EntityGroup, Manifest, Module};
+use econlab_model::{EntityGroup, Manifest, Module, Parameter};
 
 use super::{ALL_CATEGORIES, daily, holder_type, holders, module, uses};
 
@@ -78,8 +78,12 @@ fn claim_type() -> EntityType {
 /// A test module: on tick 1 the first household lends the second 1,000, creating a claim
 /// entity and moving the money in one transaction.
 pub fn lend() -> Module {
-    module("lend", vec![], vec![], vec![], |setup| {
-        setup.add_process(daily("lend", "settlement", |tick| {
+    let mut lend = module("lend", vec![], vec![], vec![], |setup| {
+        let Some(Value::Integer(principal)) = setup.parameter("principal").cloned() else {
+            return Err("principal must be a whole number".into());
+        };
+        let no_debtor = matches!(setup.parameter("no_debtor"), Some(Value::Integer(1)));
+        setup.add_process(daily("lend", "settlement", move |tick| {
             if tick.number() != 1 {
                 return Ok(());
             }
@@ -97,26 +101,78 @@ pub fn lend() -> Module {
                 "claim",
                 &[
                     ("creditor", Value::Reference(creditor)),
-                    ("debtor", Value::Reference(debtor)),
-                    ("principal", Value::Integer(1000)),
+                    (
+                        "debtor",
+                        if no_debtor {
+                            Value::Null
+                        } else {
+                            Value::Reference(debtor)
+                        },
+                    ),
+                    ("principal", Value::Integer(principal)),
                 ],
             )?;
             tx.set_status(claim, Status::Active)?;
             super::finish(tx)
         }));
         Ok(())
-    })
+    });
+    lend.parameters = vec![
+        Parameter {
+            name: "no_debtor".to_string(),
+            value_type: ValueType::Integer {
+                min: Some(0),
+                max: Some(1),
+            },
+            default: Some(Value::Integer(0)),
+            unit: None,
+            per_agent: false,
+        },
+        Parameter {
+            name: "principal".to_string(),
+            value_type: ValueType::Integer {
+                min: None,
+                max: None,
+            },
+            default: Some(Value::Integer(1000)),
+            unit: None,
+            per_agent: false,
+        },
+    ];
+    lend
 }
 
 /// `fixed_money_world` with the `claim` type named to `accounting` and `lend` listed last.
 pub fn lending_world(balances: &[i64]) -> (Manifest, Vec<Module>) {
+    lending_world_of(balances, 1000)
+}
+
+/// The same, the claim written with this `principal` (the money moved is still 1,000).
+pub fn lending_world_of(balances: &[i64], principal: i64) -> (Manifest, Vec<Module>) {
+    lending_world_with(balances, principal, false)
+}
+
+/// The same, the claim written with no debtor if `no_debtor`.
+pub fn lending_world_with(
+    balances: &[i64],
+    principal: i64,
+    no_debtor: bool,
+) -> (Manifest, Vec<Module>) {
     let mut manifest = fixed_money_world(balances);
     for (name, value) in &mut manifest.modules[1].parameters {
         if name == "claim" {
             *value = Value::String("claim".to_string());
         }
     }
-    manifest.modules.push(uses("lend"));
+    let mut used = uses("lend");
+    used.parameters = vec![
+        ("principal".to_string(), Value::Integer(principal)),
+        (
+            "no_debtor".to_string(),
+            Value::Integer(i64::from(no_debtor)),
+        ),
+    ];
+    manifest.modules.push(used);
     manifest.entity_types.push(claim_type());
     let mut modules = catalogue();
     modules.push(lend());
