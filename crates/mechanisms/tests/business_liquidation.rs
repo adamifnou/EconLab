@@ -109,10 +109,13 @@ fn liquidation_refuses_when_worker_or_wage_is_missing_naming_each() {
     }
 }
 
-/// Gives the labourer (entity 5) one hour of labour every day, which nobody buys.
+/// Gives the labourer one hour of labour every day, which nobody buys.
 fn install_unsold_labour(setup: &mut econlab_model::Setup<'_>) -> Installed {
     setup.add_process(daily("offer", "demographics", |tick| {
-        let labourer = tick.entity_ids().nth(5).unwrap();
+        let labourer = tick
+            .entity_ids()
+            .find(|id| tick.type_name(*id).is_ok_and(|name| name == "labourer"))
+            .unwrap();
         let mut tx = tick.begin("offer", None, &[], &[])?;
         tx.add(labourer, "labour", 1)?;
         common::finish(tx)
@@ -147,7 +150,8 @@ fn buyer(money: i64, capital: i64) -> EntityGroup {
 /// hours), 4 state, 5 labourer asking 2 and holding labour. labour_per_capital 40, invest 25,
 /// keep_per_hour 1, liquidation 30: p = 24; A wants 1 unit, B wants 2. Tomorrow's hiring before
 /// any sale is 80 + 40 = 120 for A and 400 + 100 = 500 for B, so each holds exactly its wage
-/// fund plus its purchase (144 = 120 + 24, 548 = 500 + 48) and ends with exactly its wage fund.
+/// fund plus its purchase (144 = 120 + 24, 548 = 500 + 48). The wage fund is judged before the
+/// purchase: each ends with exactly that much, a little below its new one (hiring rises).
 fn closing_world() -> Manifest {
     let mut manifest = with_liquidation(world(), Value::Integer(30));
     for (name, value) in [("labour_per_capital", 40), ("close_below", 5)] {
@@ -500,9 +504,93 @@ fn a_buyer_spends_only_money_above_what_tomorrows_hiring_needs() {
     assert_eq!(day.stock(3, "capital"), 201, "buyer B buys 1 unit");
     assert!(
         day.money(3) >= 500,
-        "buyer B keeps its wage fund: {}",
+        "buyer B keeps at least its wage fund from before the purchase: {}",
         day.money(3)
     );
     assert_eq!(day.money(0), 3 + 24);
     assert_eq!(day.stock(4, "capital"), 9);
+}
+
+/// A closing bakery group: little money, this much capital, owned by the household.
+fn closer(capital: i64) -> EntityGroup {
+    let mut group = buyer(3, capital);
+    group
+        .values
+        .push(("owner".to_string(), Value::Reference(id(0)).into()));
+    group
+}
+
+#[test]
+fn a_buyer_that_falls_below_close_below_by_buying_is_not_closed_this_run_but_may_be_next() {
+    // A holds 144 and ends the run with 120, under `close_below` 130, but it was above it when
+    // closures were decided.
+    let mut manifest = closing_world();
+    set_parameter(
+        &mut manifest,
+        "business",
+        "close_below",
+        Value::Integer(130),
+    );
+    let mut day = run_with(manifest, &modules());
+    assert_eq!(day.money(2), 120);
+    assert_eq!(day.model.world().status(day.ids[2]), Ok(Status::Active));
+    day.model.step().unwrap();
+    assert_eq!(day.model.world().status(day.ids[2]), Ok(Status::Ended));
+}
+
+/// Two closing sellers with 10 units each, and one buyer (entity 2) with this much money, a
+/// want of 2 units and a wage fund of 500; the sale price is 24. Returns the buyer's capital.
+fn bought_from_two_sellers(money: i64) -> i64 {
+    let mut manifest = closing_world();
+    manifest.initial[1] = closer(10);
+    manifest.initial[2] = closer(10);
+    manifest.initial[3] = buyer(money, 200);
+    let day = run_with(manifest, &modules());
+    day.stock(3, "capital")
+}
+
+#[test]
+fn a_buyer_buys_its_want_in_total_across_sellers_not_from_each() {
+    assert_eq!(bought_from_two_sellers(5_000), 202);
+}
+
+#[test]
+fn a_buyers_spendable_money_is_used_up_across_sellers() {
+    // 530 is 30 above its wage fund: one unit at 24, with 6 left, though it wants 2.
+    assert_eq!(bought_from_two_sellers(530), 201);
+}
+
+/// The buyer (entity 2 to 5) that holds the 1 unit of capital sold by a bakery that closes, with
+/// four identical buyers; with `earlier`, another closing bakery with no capital is added after
+/// everything, so that the entities before it keep their ids.
+fn who_got_it(seed: u64, earlier: bool) -> Vec<i64> {
+    let mut manifest = closing_world();
+    manifest.seed = seed;
+    manifest.initial[1].stocks = vec![("capital".to_string(), 1)];
+    for at in 2..6 {
+        let group = buyer(600, 200);
+        if at < 4 {
+            manifest.initial[at] = group;
+        } else {
+            manifest.initial.insert(at, group);
+        }
+    }
+    if earlier {
+        let mut other = closer(1);
+        other.stocks.clear();
+        manifest.initial.insert(6, other);
+    }
+    let day = run_with(manifest, &modules());
+    (2..6).map(|at| day.stock(at, "capital")).collect()
+}
+
+#[test]
+fn the_order_of_buyers_for_a_seller_does_not_depend_on_another_seller_closing_this_run() {
+    for seed in 1..=50 {
+        assert_eq!(
+            who_got_it(seed, true),
+            who_got_it(seed, false),
+            "seed {seed}"
+        );
+    }
 }
