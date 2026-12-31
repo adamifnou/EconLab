@@ -299,3 +299,151 @@ fn two_identical_buyers_that_could_each_buy_everything_each_come_first_about_hal
         );
     }
 }
+
+/// Every day moves up to 25 money from each active bakery to the household (entity 0), so
+/// that bakeries go broke on different days.
+fn install_drain(setup: &mut econlab_model::Setup<'_>) -> Installed {
+    setup.add_process(daily("drain", "demographics", |tick| {
+        let household = tick.entity_ids().next().unwrap();
+        let mut tx = tick.begin("drain", None, &[], &[])?;
+        let bakeries: Vec<_> = tx
+            .entity_ids()
+            .filter(|id| tx.type_name(*id).is_ok_and(|name| name == "bakery"))
+            .filter(|id| tx.status(*id) == Ok(Status::Active))
+            .collect();
+        for id in bakeries {
+            let Ok(Value::Integer(money)) = tx.property(id, "money") else {
+                panic!("money")
+            };
+            let Ok(Value::Integer(held)) = tx.property(household, "money") else {
+                panic!("money")
+            };
+            let taken = money.min(25);
+            tx.set_property(id, "money", Value::Integer(money - taken))?;
+            tx.set_property(household, "money", Value::Integer(held + taken))?;
+        }
+        common::finish(tx)
+    }));
+    Ok(())
+}
+
+/// The labourer is the last entity; the bakeries run from entity 1 to 12.
+fn install_labour_to_the_last(setup: &mut econlab_model::Setup<'_>) -> Installed {
+    setup.add_process(daily("offer", "demographics", |tick| {
+        let labourer = tick.entity_ids().last().unwrap();
+        let mut tx = tick.begin("offer", None, &[], &[])?;
+        tx.add(labourer, "labour", 1)?;
+        common::finish(tx)
+    }));
+    Ok(())
+}
+
+fn village_modules() -> Vec<econlab_model::Module> {
+    let mut modules = market_modules();
+    modules.push(module("drain", vec![], vec![], vec![], install_drain));
+    modules.push(module(
+        "unsold_labour",
+        vec![],
+        vec![],
+        vec![],
+        install_labour_to_the_last,
+    ));
+    modules
+}
+
+/// Twelve bakeries with money 30, 50, ... 250 and capital 5 to 16, drained 25 a day, closing
+/// below 40: they go broke on different days, and the others buy their capital.
+fn draining_village(seed: u64) -> Manifest {
+    let mut manifest = with_liquidation(world(), Value::Integer(30));
+    set_parameter(&mut manifest, "business", "close_below", Value::Integer(40));
+    set_parameter(
+        &mut manifest,
+        "business",
+        "labour_per_capital",
+        Value::Integer(4),
+    );
+    manifest.seed = seed;
+    manifest.modules.push(uses("drain"));
+    manifest.modules.push(uses("unsold_labour"));
+    let household = manifest.initial.remove(0);
+    let state = manifest.initial.remove(1);
+    let labourer = manifest.initial.remove(1);
+    manifest.initial = vec![household];
+    for i in 0..12 {
+        let mut bakery = buyer(30 + 20 * i, 5 + i);
+        if i % 2 == 0 {
+            bakery
+                .values
+                .push(("owner".to_string(), Value::Reference(id(0)).into()));
+        }
+        manifest.initial.push(bakery);
+    }
+    manifest.initial.push(state);
+    manifest.initial.push(labourer);
+    let last = manifest.initial.len() - 1;
+    manifest.initial[last].values = vec![("wage".to_string(), Value::Integer(2).into())];
+    manifest
+}
+
+/// Per entity: money, capital and status, then the day's events.
+fn observed(model: &mut Model) -> (Vec<String>, String, i64, i64) {
+    let world = model.world();
+    let (mut money, mut capital) = (0, 0);
+    let state = world
+        .entity_ids()
+        .map(|id| {
+            let held = match world.property(id, "money") {
+                Ok(Value::Integer(held)) => held,
+                _ => 0,
+            };
+            assert!(held >= 0, "entity {id:?} holds {held}");
+            let units = world.stock(id, "capital").unwrap();
+            (money, capital) = (money + held, capital + units);
+            format!("{held} {units} {:?}", world.status(id))
+        })
+        .collect();
+    (state, format!("{:?}", model.take_events()), money, capital)
+}
+
+const VILLAGE_DAYS: u64 = 12;
+
+fn straight(seed: u64) -> Vec<(Vec<String>, String, i64, i64)> {
+    let mut model = Model::start(draining_village(seed), &village_modules()).unwrap();
+    (1..=VILLAGE_DAYS)
+        .map(|_| {
+            model.step().unwrap();
+            observed(&mut model)
+        })
+        .collect()
+}
+
+#[test]
+fn liquidating_village_conserves_money_and_capital_and_repeats_and_resumes() {
+    let days = straight(7);
+    let (money, capital) = (days[0].2, days[0].3);
+    let sales: usize = days.iter().map(|d| d.1.matches("liquidate").count()).sum();
+    assert!(sales > 0, "no liquidate event in {VILLAGE_DAYS} days");
+    assert!(
+        days.iter().all(|d| (d.2, d.3) == (money, capital)),
+        "conservation"
+    );
+    assert_eq!(money, 12 * 30 + 20 * 66, "money in the world");
+    assert_eq!(capital, (5..17).sum::<i64>(), "capital in the world");
+    assert_eq!(days, straight(7), "same seed");
+
+    let mut model = Model::start(draining_village(7), &village_modules()).unwrap();
+    for _ in 0..VILLAGE_DAYS / 2 {
+        model.step().unwrap();
+    }
+    let text = model.save().unwrap();
+    let mut resumed = Model::load(&text, &village_modules()).unwrap();
+    for day in VILLAGE_DAYS / 2..VILLAGE_DAYS {
+        resumed.step().unwrap();
+        assert_eq!(
+            observed(&mut resumed),
+            days[day as usize],
+            "day {}",
+            day + 1
+        );
+    }
+}
