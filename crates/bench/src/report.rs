@@ -20,12 +20,12 @@ use crate::{live_bytes, median, peak_bytes, percentile, reset_peak};
 const TARGET_MICROS: u64 = 3_600_000_000;
 const DECADES_PEOPLE: usize = 10_000;
 const DECADES_YEARS: u64 = 50;
-const NOT_RUN: &str = "not run in --quick";
+const NOT_RUN: &str = "not run in this plan";
 
 /// A tier: its name, people and days.
 type Tier = (&'static str, usize, u64);
 
-/// What to run. The full benchmark and `--quick` differ only by plan.
+/// What to run: the full benchmark, `--quick` or `--scale`. They differ only by plan.
 pub struct Plan {
     tiers: Vec<Tier>,
     decades: bool,
