@@ -78,7 +78,7 @@ pub(crate) fn module() -> Module {
             constraints: "Reading changes nothing; the claims check refuses bad changes only. Holdings are whole numbers added with checked arithmetic.".to_string(),
             information: "Sees every holder's money.".to_string(),
             randomness: "None.".to_string(),
-            failure: "A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends the debtor of a claim with a whole number above 0 (principal or arrears), is refused, which stops the run with an error naming the claim. Refuses to install if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. The checks and flows are not built yet.".to_string(),
+            failure: "A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends the debtor of a claim whose `principal` or `arrears` is above 0, is refused, which stops the run with an error naming the claim. Refuses to install if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. The checks and flows are not built yet.".to_string(),
             rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. An entity's net worth is the sum of its cells.".to_string(),
             source: "EconLab design; ADR 0015.".to_string(),
             concepts: vec![],
@@ -176,7 +176,7 @@ fn claims(world: &World, changes: &[Change], kind: &str) -> Result<(), Failure> 
                 continue;
             }
             for property in properties {
-                let open = matches!(property.value_type, ValueType::Integer { .. })
+                let open = ["principal", "arrears"].contains(&property.name.as_str())
                     && matches!(world.property(id, &property.name)?, Value::Integer(n) if n > 0);
                 if open {
                     return Err(format!(
