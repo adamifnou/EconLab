@@ -18,6 +18,25 @@ pub fn median(xs: &[u64]) -> u64 {
     percentile(xs, 50)
 }
 
+/// The lower-middle median of `xs` (the lower of the two middles for an even count), or `None`
+/// when empty.
+pub fn lower_middle(xs: &[i64]) -> Option<i64> {
+    let mut sorted = xs.to_vec();
+    sorted.sort_unstable();
+    sorted.get(sorted.len().checked_sub(1)? / 2).copied()
+}
+
+/// Whether the median positive `expected` is within half to twice the median `market` price,
+/// both ends included. False when either side has nothing to take a median of.
+pub fn expectation_in_band(expected: &[i64], market: &[i64]) -> bool {
+    let positive: Vec<i64> = expected.iter().copied().filter(|&e| e > 0).collect();
+    let (Some(e), Some(m)) = (lower_middle(&positive), lower_middle(market)) else {
+        return false;
+    };
+    // i128 so doubling an i64 cannot overflow.
+    2 * i128::from(e) >= i128::from(m) && i128::from(e) <= 2 * i128::from(m)
+}
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 

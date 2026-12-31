@@ -102,6 +102,8 @@ fn metadata_records_engine_modules_manifest_hash_prng_environment_and_seeds() {
         meta["modules"],
         serde_json::json!([
             {"id": "random_need", "version": 1},
+            {"id": "mean_price", "version": 1},
+            {"id": "planned_spending", "version": 1},
             {"id": "issued_money", "version": 1},
             {"id": "recipe", "version": 1},
             {"id": "adjusting_prices", "version": 1},
