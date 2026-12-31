@@ -48,3 +48,4 @@ First check `pgrep -fl "cargo|rustc|econlab-experiment|nextest"`. Then, from the
 ## Progress
 
 - 2026-12-31: `Plan::scale()` is one tier, "Scale target", 300,000 people, 360 days, no Decades (test `scale_plan_is_one_tier_of_300_000_people_for_a_year_with_no_decades_run`).
+- 2026-12-31: `choose(args)` picks the plan and file: `--scale` writes `target/benchmarks/scale.md`; `main.rs` uses it (test `command_line_flag_chooses_the_plan_and_the_output_file`).

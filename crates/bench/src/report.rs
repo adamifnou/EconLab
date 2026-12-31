@@ -74,6 +74,18 @@ impl Plan {
     }
 }
 
+/// Picks the plan and output file from the command-line flags: `--scale`, `--quick`, else full.
+pub fn choose(args: &[String]) -> (Plan, &'static str) {
+    let has = |flag: &str| args.iter().any(|arg| arg == flag);
+    if has("--scale") {
+        (Plan::scale(), "target/benchmarks/scale.md")
+    } else if has("--quick") {
+        (Plan::quick(), "target/benchmarks/quick.md")
+    } else {
+        (Plan::full(), "docs/benchmarks/phase-2.md")
+    }
+}
+
 struct Tick {
     micros: u64,
     events: u64,
