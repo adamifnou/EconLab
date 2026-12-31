@@ -12,10 +12,8 @@ fn install_newcomer(setup: &mut Setup<'_>) -> Installed {
     setup.add_process(daily("newcomer", "demographics", |tick| {
         if tick.number() == 2 {
             let mut tx = tick.begin("newcomer", None, &[], &[])?;
-            let seller = tx.create_entity(
-                "seller",
-                &[("limits", Value::String("50".to_string()))],
-            )?;
+            let seller =
+                tx.create_entity("seller", &[("limits", Value::String("50".to_string()))])?;
             tx.set_status(seller, Status::Active)?;
             finish(tx)?;
         }
@@ -60,7 +58,11 @@ fn a_seller_created_after_install_with_valid_limits_trades_from_the_next_period(
     assert_eq!(sellers.len(), 1);
     let seller = sellers[0];
     assert_eq!(model.world().status(seller), Ok(Status::Active));
-    assert_eq!(number(&model, seller, "surplus"), 50, "the newcomer's surplus");
+    assert_eq!(
+        number(&model, seller, "surplus"),
+        50,
+        "the newcomer's surplus"
+    );
     assert_eq!(number(&model, seller, "money"), 200, "the newcomer's money");
     assert_eq!(number(&model, buyer, "surplus"), 50, "the buyer's surplus");
     assert_eq!(number(&model, buyer, "money"), 800, "the buyer's money");
