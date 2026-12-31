@@ -163,3 +163,25 @@ fn only_principal_or_arrears_keep_a_claim_open_so_the_debtor_may_end_without_the
     assert!(error.contains("arrears"), "{error}");
     assert_eq!(model.world().status(ids[1]), Ok(Status::Active));
 }
+
+#[test]
+fn accounting_refuses_to_install_unless_its_phase_is_the_last() {
+    let last = fixed_money_world(&[5]).phases.last().unwrap().clone();
+    assert_eq!(last, "consumption");
+    for phase in ["demographics", "settlement", "nowhere"] {
+        let mut manifest = fixed_money_world(&[5]);
+        for (name, value) in &mut manifest.modules[1].parameters {
+            if name == "phase" {
+                *value = econlab_kernel::Value::String(phase.to_string());
+            }
+        }
+        match Model::start(manifest, &catalogue()).err() {
+            Some(econlab_model::ManifestError::Install { module, reason }) => {
+                assert_eq!(module, "accounting", "{phase}: {reason}");
+                assert!(reason.contains(phase), "{phase}: {reason}");
+                assert!(reason.contains("last"), "{phase}: {reason}");
+            }
+            other => panic!("{phase}: expected an install refusal, got {other:?}"),
+        }
+    }
+}
