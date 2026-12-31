@@ -2,7 +2,7 @@
 
 use std::error::Error;
 
-use econlab_kernel::{EntityId, Value, ValueType};
+use econlab_kernel::{Change, EntityId, Invariant, Value, ValueType, World};
 use econlab_model::{Category, Description, Model, Module};
 
 use crate::{
@@ -75,10 +75,10 @@ pub(crate) fn module() -> Module {
         description: Description {
             inputs: "The money property and its holder types, and optionally the issuer type, the claim type, the capital resource with its labour need and the worker's wage and labour properties.".to_string(),
             outputs: "A balance sheet read on demand, with a real assets row last: a money row with one cell per holder and, with an issuer, its liability, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
-            constraints: "Reading changes nothing. Holdings are whole numbers added with checked arithmetic.".to_string(),
+            constraints: "Reading changes nothing; the claims check refuses bad changes only. Holdings are whole numbers added with checked arithmetic.".to_string(),
             information: "Sees every holder's money.".to_string(),
             randomness: "None.".to_string(),
-            failure: "Refuses to install if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. The checks and flows are not built yet.".to_string(),
+            failure: "A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, is refused, which stops the run with an error naming the claim. Refuses to install if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. The checks and flows are not built yet.".to_string(),
             rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. An entity's net worth is the sum of its cells.".to_string(),
             source: "EconLab design; ADR 0015.".to_string(),
             concepts: vec![],
@@ -98,6 +98,11 @@ pub(crate) fn module() -> Module {
                 check::entity_type(world, &worker, &[&wage], &[])?;
             }
             if let Some(claim) = optional_text(setup, "claim") {
+                let kind = claim.clone();
+                setup.add_invariant(Invariant {
+                    name: "claims".to_string(),
+                    check: Box::new(move |world, changes| claims(world, changes, &kind)),
+                })?;
                 let Some(found) = setup.world().entity_type(&claim) else {
                     return Err(format!("type {claim} does not exist").into());
                 };
@@ -118,6 +123,42 @@ pub(crate) fn module() -> Module {
             Ok(())
         },
     }
+}
+
+/// Every claim the changes created or altered has a creditor and a debtor that exist, and no
+/// negative whole number.
+fn claims(world: &World, changes: &[Change], kind: &str) -> Result<(), Failure> {
+    let mut touched: Vec<EntityId> = changes
+        .iter()
+        .filter_map(|change| match change {
+            Change::Created { entity } | Change::Property { entity, .. } => Some(*entity),
+            _ => None,
+        })
+        .filter(|id| world.type_name(*id).is_ok_and(|name| name == kind))
+        .collect();
+    touched.sort();
+    touched.dedup();
+    let properties = &world
+        .entity_type(kind)
+        .ok_or("the claim type is missing")?
+        .properties;
+    for id in touched {
+        for property in properties {
+            match (&property.value_type, world.property(id, &property.name)?) {
+                (ValueType::Reference, Value::Reference(to)) if world.status(to).is_err() => {
+                    return Err(format!("claim {id:?}: {} does not exist", property.name).into());
+                }
+                (ValueType::Reference, Value::Null) => {
+                    return Err(format!("claim {id:?} has no {}", property.name).into());
+                }
+                (ValueType::Integer { .. }, Value::Integer(n)) if n < 0 => {
+                    return Err(format!("claim {id:?}: {} is negative", property.name).into());
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The balance sheet of the model's present state, read with the accounting module's parameters.
