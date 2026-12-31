@@ -60,3 +60,4 @@ Design, settled:
 - [x] 6. Description: inputs, constraints, information, randomness, failure and rule name liquidation.
 - [x] 7. Decision 4: buyers spend only money above their wage fund.
 - [x] 8. Matched flagship test (Decision 5): identical until the first sale, then the state holds fewer units by exactly those sold; 12 of 24 seeds have a sale.
+- [x] 9. Review: buyer order keyed by the seller alone; checked arithmetic; wage-fund wording; protection tests for next-run closing and totals across sellers.
