@@ -54,3 +54,4 @@ Design, settled:
 - [x] 4. Fairness: two identical buyers each first within the 99.9% interval over 1,000 closures (passed on first run).
 - [x] 5. Conservation, no negative money, determinism and checkpoint resume with liquidation set (passed on first run).
 - [x] 6. Description: inputs, constraints, information, randomness, failure and rule name liquidation.
+- [x] 7. Decision 4: buyers spend only money above their wage fund.
