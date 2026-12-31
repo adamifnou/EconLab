@@ -33,6 +33,8 @@ The ADR, under `docs/adr/`, decides each point below, weighing the options named
 ## Decisions
 
 1. **The user (2026-12-29):** build before docking, so the ADR moves ahead of docking. This replaces the decision of 2026-12-23 to draft it after the docking.
+2. **The user (2026-12-31):** one bank first; several banks, with reserves and settlement (SRS 6.3), come in a later ticket.
+3. **The user (2026-12-31):** bank money sits alongside state-issued money from the first credit model (the hybrid regime, SRS 6.2 item 4), against the economist's default of bank money only. The ADR must settle how the two interact: whether state money is held as bank reserves or by households directly, and how both appear in the money check and the balance-sheet matrix.
 
 ## Comments
 
