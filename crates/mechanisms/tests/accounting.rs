@@ -5,7 +5,7 @@ use econlab_mechanisms::catalogue;
 use econlab_model::Model;
 
 mod common;
-use common::accounting::fixed_money_world;
+use common::accounting::{fixed_money_world, lending_world};
 
 #[test]
 fn money_row_sums_each_holder_and_the_economy_is_their_total() {
@@ -16,6 +16,26 @@ fn money_row_sums_each_holder_and_the_economy_is_their_total() {
     let money = sheet.rows.iter().find(|row| row.name == "money").unwrap();
     assert_eq!(money.total, 1700);
     assert_eq!(money.cells, [(ids[0], 1500), (ids[1], 200)]);
+    assert_eq!(sheet.net_worth(ids[0]), 1500);
+    assert_eq!(sheet.net_worth(ids[1]), 200);
+    assert_eq!(sheet.economy(), 1700);
+}
+
+#[test]
+fn lending_existing_money_moves_it_and_makes_offsetting_claims() {
+    let (manifest, modules) = lending_world(&[1500, 200]);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.step().unwrap();
+    assert_eq!(common::money_of(model.world(), ids[0]), 500);
+    assert_eq!(common::money_of(model.world(), ids[1]), 1200);
+    let sheet = balance_sheet(&model).unwrap();
+    let row = |name: &str| sheet.rows.iter().find(|row| row.name == name).unwrap();
+    assert_eq!(row("money").total, 1700);
+    let claims = row("claims");
+    assert_eq!(claims.cells, [(ids[0], 1000), (ids[1], -1000)]);
+    assert_eq!(claims.total, 0);
+    assert!(!claims.exempt);
     assert_eq!(sheet.net_worth(ids[0]), 1500);
     assert_eq!(sheet.net_worth(ids[1]), 200);
     assert_eq!(sheet.economy(), 1700);
