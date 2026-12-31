@@ -38,8 +38,9 @@ fn number(model: &Model, id: econlab_kernel::EntityId, name: &str) -> i64 {
 
 #[test]
 fn a_seller_created_after_install_with_valid_limits_trades_from_the_next_period() {
-    // Only a buyer (value 150) at the start: with no seller, nothing can trade. The newcomer's
-    // cost is 50 and every trade is at 100, so the trade gives each side a surplus of 50.
+    // Only a buyer (value 150) at the start: with no seller, nothing can trade. The newcomer
+    // (cost 50) is created on day 2 before allocation, so it trades on days 2 and 3, each at 100:
+    // surplus is 50 each period (it resets) and money accumulates.
     let mut manifest = manifest(&[buyers(1, "150", 1000)], "zi_unconstrained", 100, 100);
     manifest.modules.insert(0, uses("newcomer"));
     let mut modules = catalogue();
@@ -47,16 +48,20 @@ fn a_seller_created_after_install_with_valid_limits_trades_from_the_next_period(
     let mut model = Model::start(manifest, &modules).expect("starts");
     assert!(of_type(model.world(), "seller").is_empty());
 
-    let (_, error) = model.step_days(3);
+    let (_, error) = model.step_days(1);
+    assert_eq!(error, None);
+    assert!(of_type(model.world(), "seller").is_empty());
+    let buyer = of_type(model.world(), "buyer")[0];
+    assert_eq!(number(&model, buyer, "money"), 1000);
+    let (_, error) = model.step_days(2);
     assert_eq!(error, None);
 
-    let buyer = of_type(model.world(), "buyer")[0];
     let sellers = of_type(model.world(), "seller");
     assert_eq!(sellers.len(), 1);
     let seller = sellers[0];
     assert_eq!(model.world().status(seller), Ok(Status::Active));
     assert_eq!(number(&model, seller, "surplus"), 50, "the newcomer's surplus");
-    assert_eq!(number(&model, seller, "money"), 100, "the newcomer's money");
+    assert_eq!(number(&model, seller, "money"), 200, "the newcomer's money");
     assert_eq!(number(&model, buyer, "surplus"), 50, "the buyer's surplus");
-    assert_eq!(number(&model, buyer, "money"), 900, "the buyer's money");
+    assert_eq!(number(&model, buyer, "money"), 800, "the buyer's money");
 }
