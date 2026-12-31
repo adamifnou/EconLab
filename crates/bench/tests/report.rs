@@ -67,3 +67,12 @@ fn quick_report_has_a_wear_section_with_the_loop_the_step_and_the_speed_up() {
         "report is missing {missing:?}:\n{report}"
     );
 }
+
+/// The scale plan (ticket 107, SRS 19.1) is one tier of 300,000 people for a year, no Decades run.
+/// It is not rendered: that takes minutes.
+#[test]
+fn scale_plan_is_one_tier_of_300_000_people_for_a_year_with_no_decades_run() {
+    let plan = econlab_bench::Plan::scale();
+    assert_eq!(plan.tiers(), [("Scale target", 300_000, 360)]);
+    assert!(!plan.decades());
+}
