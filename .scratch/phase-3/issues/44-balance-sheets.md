@@ -57,6 +57,7 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 - [x] 5. Per-transaction `claims` invariant: a touched claim with a null or missing creditor or debtor, or a negative amount, is refused, naming the claim.
 - [x] 6. Ending the debtor of an open claim is refused, naming the claim; ending anyone else is not.
 - [x] 6b. Only `principal` or `arrears` above 0 keep a claim open (ADR 0015).
+- [x] 7. Install refuses unless `phase` is the manifest's last phase (`Setup::phases()` added to econlab-model).
 
 ## Comments
 

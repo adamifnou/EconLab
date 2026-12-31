@@ -130,6 +130,7 @@ pub struct Setup<'a> {
     pub(crate) seed: u64,
     pub(crate) module: &'a str,
     pub(crate) calendar: &'a Calendar,
+    pub(crate) phases: &'a [String],
     /// The module's declared parameters.
     pub(crate) declared: &'a [Parameter],
     /// Every declared parameter's value, in declared order.
@@ -242,6 +243,11 @@ impl Setup<'_> {
         }
         let period = calendar.periods.iter().find(|p| p.name == name);
         period.map(|p| p.ticks)
+    }
+
+    /// The model's phases, in the order they run.
+    pub fn phases(&self) -> &[String] {
+        self.phases
     }
 
     /// The world, for changes at tick 0.
