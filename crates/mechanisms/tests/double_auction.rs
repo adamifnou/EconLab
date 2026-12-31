@@ -59,7 +59,7 @@ fn a_2x2_unconstrained_market_with_both_bounds_at_100_matches_the_hand_table() {
 // ---- behaviours 2 to 11 ----
 
 use common::double_auction::{
-    limits_of, one_tick, paper_market, rows, run_ticks, trades, with_parameter,
+    all_money, limits_of, one_tick, paper_market, rows, run_ticks, trades, with_parameter,
 };
 use econlab_kernel::{Change, EntityId};
 
@@ -73,14 +73,6 @@ fn start(
     let mut manifest = manifest(groups, rule, low, high);
     manifest.seed = seed;
     Model::start(manifest, &catalogue()).expect("double_auction starts")
-}
-
-fn all_money(model: &Model) -> i64 {
-    model
-        .world()
-        .entity_ids()
-        .map(|id| number(model, id, "money"))
-        .sum()
 }
 
 #[test]

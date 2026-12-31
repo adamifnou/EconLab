@@ -1,10 +1,9 @@
 //! Gode and Sunder's zero-intelligence double auction: one trading period per tick.
 //!
-//! Each trader keeps its values or costs in an immutable text property (ADR 0014), parsed once at
-//! install. Every tick units are dealt to the sellers, traders are drawn at random to submit
-//! random orders until no trade is feasible (or the cap is hit), and leftover units are removed.
-
-use std::collections::BTreeMap;
+//! Each trader keeps its values or costs in an immutable text property (ADR 0014), checked at
+//! install and parsed at each period open, so traders created later trade too. Every tick units
+//! are dealt to the sellers, traders are drawn at random to submit random orders until no trade is
+//! feasible (or the cap is hit), and leftover units are removed.
 
 use econlab_kernel::{EntityId, Tick, Value, ValueType};
 use econlab_model::{Category, Concept, Description, Module, Parameter};
@@ -59,13 +58,13 @@ struct Auction {
 }
 
 /// One trader in a period: its limits in trading order, and how many it has traded.
-struct Trader<'a> {
+struct Trader {
     id: EntityId,
-    limits: &'a [i64],
+    limits: Vec<i64>,
     done: usize,
 }
 
-impl Trader<'_> {
+impl Trader {
     fn next(&self) -> Option<i64> {
         self.limits.get(self.done).copied()
     }
@@ -109,7 +108,7 @@ pub(crate) fn module() -> Module {
             constraints: "Units and money are conserved by every trade. Every order lies within the rule's range. Under zi_constrained and zi_constrained_ignore no trade is at a loss. A trader trades its units in the order of its limits. Under zi_constrained and zi_constrained_ignore every limit lies within the price bounds.".to_string(),
             information: "Each trader uses only its own next limit; it observes nothing and does not learn. The market ignores orders that do not improve the standing bid or ask.".to_string(),
             randomness: "Uses two streams: `arrival` draws which trader with units left submits next, and `orders` draws the order's price.".to_string(),
-            failure: "Refuses to install if the types are the same or lack a property, the units are not transferable, the limits are not valid whole numbers (or, under zi_constrained and zi_constrained_ignore, not within the price bounds), lowest is above highest, or the cap is below 1. Stops the run with an error if a buyer cannot pay or an amount overflows. The `cap` event reports a period ended by the cap.".to_string(),
+            failure: "Refuses to install if the types are the same or lack a property, the units are not transferable, the limits are not valid whole numbers (or, under zi_constrained and zi_constrained_ignore, not within the price bounds), lowest is above highest, or the cap is below 1. Stops the run with an error if a buyer cannot pay, an amount overflows, or a trader created after install has limits that are not valid whole numbers (or, under zi_constrained and zi_constrained_ignore, not within the price bounds), naming the entity. The `cap` event reports a period ended by the cap.".to_string(),
             rule: "Each tick is one period. Sellers get one unit per cost. A random trader with units left submits a random order: under zi_constrained a buyer bids from the lowest bound to its value and a seller asks from its cost to the highest bound, under zi_constrained_ignore and zi_unconstrained both draw over the whole range, but under zi_constrained_ignore a bid above the unit's value or an ask below its cost is ignored. An order that does not improve the standing bid or ask is ignored; one that crosses trades at the standing order's price, and both standing orders are cleared. The period ends when no feasible trade remains or at the cap, and leftover units are removed.".to_string(),
             source: "Gode & Sunder 1993, Allocative efficiency of markets with zero-intelligence traders, Journal of Political Economy 101(1); gaps filled in docs/docking/gode-sunder-1993.md.".to_string(),
             concepts: vec![
@@ -145,17 +144,16 @@ pub(crate) fn module() -> Module {
             check::different("type", ("buyer", &auction.buyer), ("seller", &auction.seller))?;
             let world = setup.world();
             check::transferable(world, &auction.units)?;
-            let mut parsed = BTreeMap::new();
             for name in [&auction.buyer, &auction.seller] {
                 check::entity_type(world, name, &[&auction.money], &[&auction.money])?;
                 check::unbounded_whole(world, name, &auction.surplus)?;
                 check::fixed_text(world, name, &limits)?;
                 for id in active(world, name) {
-                    parsed.insert(id, parse(world.property(id, &limits)?, &auction)?);
+                    parse(world.property(id, &limits)?, &auction)?;
                 }
             }
             setup.add_process(daily("period", "allocation", move |tick| {
-                period(tick, &auction, &parsed)
+                period(tick, &auction, &limits)
             }));
             Ok(())
         },
@@ -192,19 +190,21 @@ fn parse(limits: Value, auction: &Auction) -> Result<Vec<i64>, Failure> {
         .collect()
 }
 
-// shortcut: entities not active at install have no parsed limits and never trade, upgrade when
-// a module can create traders after install.
-fn traders<'a>(
+/// The active traders of a type, with limits parsed now so entities created after install trade too.
+fn traders(
     tick: &Tick<'_>,
     type_name: &str,
-    limits: &'a BTreeMap<EntityId, Vec<i64>>,
-) -> Vec<Trader<'a>> {
+    limits: &str,
+    auction: &Auction,
+) -> Result<Vec<Trader>, Failure> {
     active(tick, type_name)
         .into_iter()
-        .filter_map(|id| {
-            limits.get(&id).map(|limits| Trader {
+        .map(|id| {
+            let parsed = parse(tick.property(id, limits)?, auction)
+                .map_err(|error| format!("entity {id:?}: {error}"))?;
+            Ok(Trader {
                 id,
-                limits,
+                limits: parsed,
                 done: 0,
             })
         })
@@ -223,13 +223,9 @@ fn feasible(auction: &Auction, buyers: &[Trader], sellers: &[Trader]) -> bool {
 }
 
 /// One whole period.
-fn period(
-    tick: &mut Tick<'_>,
-    auction: &Auction,
-    limits: &BTreeMap<EntityId, Vec<i64>>,
-) -> Result<(), Failure> {
-    let mut buyers = traders(tick, &auction.buyer, limits);
-    let mut sellers = traders(tick, &auction.seller, limits);
+fn period(tick: &mut Tick<'_>, auction: &Auction, limits: &str) -> Result<(), Failure> {
+    let mut buyers = traders(tick, &auction.buyer, limits, auction)?;
+    let mut sellers = traders(tick, &auction.seller, limits, auction)?;
     let mut tx = tick.begin("open", None, &[], &[])?;
     for seller in &sellers {
         if !seller.limits.is_empty() {
