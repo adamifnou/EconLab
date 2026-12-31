@@ -1,8 +1,8 @@
 //! Worlds for the module `accounting`.
 
-use econlab_kernel::{EntityType, Property, Status, Value, ValueType};
+use econlab_kernel::{EntityType, Property, Resource, ResourceNature, Status, Value, ValueType};
 use econlab_mechanisms::{catalogue, village};
-use econlab_model::{Manifest, Module};
+use econlab_model::{EntityGroup, Manifest, Module};
 
 use super::{ALL_CATEGORIES, daily, holder_type, holders, module, uses};
 
@@ -142,5 +142,73 @@ pub fn issued_world(balances: &[i64]) -> Manifest {
         ("phase".to_string(), text(manifest.phases.last().unwrap())),
     ];
     manifest.modules.push(accounting);
+    manifest
+}
+
+/// Three households of 100, a firm holding 10 `capital`, then workers asking 3 (holding no
+/// labour), 5 and 8 (each holding 8 hours if `labour_held`). `accounting` values capital at
+/// 2 labour per unit.
+pub fn capital_world(labour_held: bool) -> Manifest {
+    let text = |value: &str| Value::String(value.to_string());
+    let mut manifest = fixed_money_world(&[100, 100, 100]);
+    manifest.initial.push(EntityGroup {
+        stocks: vec![("capital".to_string(), 10)],
+        ..holders("firm", 1, 0)
+    });
+    for (asked, hours) in [(3, 0), (5, 8), (8, 8)] {
+        let hours = if labour_held { hours } else { 0 };
+        manifest.initial.push(EntityGroup {
+            entity_type: "worker".to_string(),
+            count: 1,
+            values: vec![("wage".to_string(), Value::Integer(asked).into())],
+            stocks: if hours > 0 {
+                vec![("labour".to_string(), hours)]
+            } else {
+                vec![]
+            },
+        });
+    }
+    manifest.entity_types.push(holder_type("firm"));
+    manifest.entity_types.push(EntityType {
+        name: "worker".to_string(),
+        version: 1,
+        properties: vec![Property {
+            name: "wage".to_string(),
+            value_type: ValueType::Integer {
+                min: Some(0),
+                max: None,
+            },
+            optional: false,
+            default: Value::Integer(0).into(),
+            unit: None,
+            mutable: true,
+        }],
+    });
+    for name in ["capital", "labour"] {
+        manifest.resources.push(Resource {
+            name: name.to_string(),
+            unit: "unit".to_string(),
+            nature: ResourceNature::Consumable,
+            storable: true,
+            transformable: true,
+            transferable: true,
+            location_dependent: false,
+        });
+    }
+    for (name, value) in &mut manifest.modules[1].parameters {
+        if name == "holder" {
+            *value = text("household,firm");
+        }
+    }
+    manifest.modules[1].parameters.extend([
+        ("capital".to_string(), text("capital")),
+        ("labour_per_capital".to_string(), Value::Integer(2)),
+        ("worker".to_string(), text("worker")),
+        ("wage".to_string(), text("wage")),
+        ("labour".to_string(), text("labour")),
+    ]);
+    manifest.modules[1]
+        .parameters
+        .retain(|(name, value)| !(name == "capital" && *value == Value::Null));
     manifest
 }

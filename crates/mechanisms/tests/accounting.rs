@@ -5,7 +5,7 @@ use econlab_mechanisms::catalogue;
 use econlab_model::Model;
 
 mod common;
-use common::accounting::{fixed_money_world, issued_world, lending_world};
+use common::accounting::{capital_world, fixed_money_world, issued_world, lending_world};
 
 #[test]
 fn money_row_sums_each_holder_and_the_economy_is_their_total() {
@@ -65,4 +65,30 @@ fn issued_money_is_the_issuers_liability_and_fixed_money_is_exempt() {
             .unwrap()
             .exempt
     );
+}
+
+#[test]
+fn capital_is_valued_at_labour_needed_times_the_lowest_wage_asked_by_a_worker_holding_labour() {
+    // Workers asking 5 and 8 hold labour; the one asking 3 holds none and is ignored.
+    let model = Model::start(capital_world(true), &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let sheet = balance_sheet(&model).unwrap();
+    let row = |name: &str| sheet.rows.iter().position(|row| row.name == name);
+    // Fixed order: money, then claims (if present), then real_assets last.
+    assert_eq!(row("money"), Some(0));
+    assert_eq!(row("real_assets"), Some(sheet.rows.len() - 1));
+    let assets = &sheet.rows[row("real_assets").unwrap()];
+    assert_eq!(assets.cells, [(ids[3], 100)]);
+    assert_eq!(assets.total, 100);
+    assert!(assets.exempt);
+    assert_eq!(sheet.economy(), 400);
+
+    // Nobody holds labour: no price, so no value.
+    let model = Model::start(capital_world(false), &catalogue()).unwrap();
+    let sheet = balance_sheet(&model).unwrap();
+    let assets = sheet.rows.last().unwrap();
+    assert_eq!(assets.name, "real_assets");
+    assert!(assets.cells.is_empty());
+    assert_eq!(assets.total, 0);
+    assert_eq!(sheet.economy(), 300);
 }
