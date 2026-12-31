@@ -364,9 +364,8 @@ fn run(tick: &mut Tick<'_>, config: &Run) -> Result<(), Failure> {
     } else if let Some(idle) = &config.idle {
         close_idle(tick, config, idle, &recipient, None)?;
     }
-    // With `liquidation` set, every closing business has already been closed.
     for id in active(tick, &config.producer) {
-        if integer(tick, id, &config.money)? < config.close_below {
+        if config.liquidation.is_none() && integer(tick, id, &config.money)? < config.close_below {
             close(tick, config, &recipient, id)?;
         }
     }

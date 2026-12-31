@@ -49,3 +49,4 @@ Design, settled:
 
 - [x] 1. `liquidation` parameter, 1–100, default null; needs `worker` and `wage`.
 - [x] 2. Worked example: sale at 30% of replacement cost, proceeds to heir, rest to recipient.
+- [x] 3. Who buys: not a buyer holding good, not a closing business; money cap; nothing sold with no worker holding labour; a buyer short after buying closes next run at the earliest.
