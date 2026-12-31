@@ -185,3 +185,89 @@ fn a_closing_business_sells_its_capital_at_30_percent_of_replacement_cost_to_sol
     );
     assert!(day.count("liquidate") > 0, "no liquidate event");
 }
+
+/// A bakery group holding one loaf: not sold out.
+fn stocked(mut group: EntityGroup) -> EntityGroup {
+    group.stocks.push(("bread".to_string(), 1));
+    group
+}
+
+#[test]
+fn a_buyer_holding_unsold_good_buys_nothing() {
+    let mut manifest = closing_world();
+    manifest.initial[2] = stocked(buyer(70, 40));
+    manifest.initial[3] = stocked(buyer(60, 200));
+    let day = run_with(manifest, &modules());
+    assert_eq!((day.money(2), day.stock(2, "capital")), (70, 40), "buyer A");
+    assert_eq!(
+        (day.money(3), day.stock(3, "capital")),
+        (60, 200),
+        "buyer B"
+    );
+    assert_eq!(day.money(0), 3);
+    assert_eq!(
+        day.stock(4, "capital"),
+        10,
+        "all of it goes to the recipient"
+    );
+    assert_eq!(day.count("liquidate"), 0);
+}
+
+#[test]
+fn a_business_closing_this_run_does_not_buy_from_another_closing_business() {
+    let mut manifest = closing_world();
+    set_parameter(
+        &mut manifest,
+        "business",
+        "close_below",
+        Value::Integer(100),
+    );
+    let mut second = buyer(99, 10);
+    second
+        .values
+        .push(("owner".to_string(), Value::Reference(id(0)).into()));
+    manifest.initial[2] = second;
+    manifest.initial[3] = buyer(100, 200);
+    let day = run_with(manifest, &modules());
+    let ended = |at: usize| day.model.world().status(day.ids[at]);
+    assert_eq!((ended(1), ended(2)), (Ok(Status::Ended), Ok(Status::Ended)));
+    assert_eq!(day.money(0), 3 + 99 + 48, "only B paid, for 2 units");
+    assert_eq!(
+        (day.money(3), day.stock(3, "capital")),
+        (52, 202),
+        "buyer B"
+    );
+    assert_eq!(day.stock(4, "capital"), 18);
+}
+
+#[test]
+fn a_buyer_buys_only_what_its_money_covers_and_keeps_the_rest() {
+    let mut manifest = closing_world();
+    manifest.initial[2] = stocked(buyer(60, 40));
+    manifest.initial[3] = buyer(30, 200); // wants 2, can pay for 1 at 24
+    let day = run_with(manifest, &modules());
+    assert_eq!((day.money(3), day.stock(3, "capital")), (6, 201), "buyer B");
+    assert_eq!((day.money(2), day.stock(2, "capital")), (60, 40), "buyer A");
+    assert_eq!(day.money(0), 3 + 24);
+    assert_eq!(day.stock(4, "capital"), 9);
+}
+
+#[test]
+fn nothing_is_sold_when_no_worker_holds_labour() {
+    let mut manifest = closing_world();
+    manifest.modules.retain(|used| used.id != "unsold_labour");
+    let day = run_with(manifest, &modules());
+    assert_eq!(
+        (day.money(2), day.stock(2, "capital")),
+        (100, 40),
+        "buyer A"
+    );
+    assert_eq!(
+        (day.money(3), day.stock(3, "capital")),
+        (60, 200),
+        "buyer B"
+    );
+    assert_eq!(day.money(0), 3);
+    assert_eq!(day.stock(4, "capital"), 10);
+    assert_eq!(day.count("liquidate"), 0);
+}
