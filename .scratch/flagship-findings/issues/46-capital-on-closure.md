@@ -1,6 +1,6 @@
 # 46: A closing business sells its capital instead of losing it to the state
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** none (47 and 48 resolved)
 **SRS:** 4.6, 8.2, 8.5, 6.5, 17.2, AC-19
