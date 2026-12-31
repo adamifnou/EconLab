@@ -1,10 +1,9 @@
 //! Gode and Sunder's zero-intelligence double auction: one trading period per tick.
 //!
-//! Each trader keeps its values or costs in an immutable text property (ADR 0014), parsed once at
-//! install. Every tick units are dealt to the sellers, traders are drawn at random to submit
-//! random orders until no trade is feasible (or the cap is hit), and leftover units are removed.
-
-use std::collections::BTreeMap;
+//! Each trader keeps its values or costs in an immutable text property (ADR 0014), checked at
+//! install and parsed at each period open, so traders created later trade too. Every tick units
+//! are dealt to the sellers, traders are drawn at random to submit random orders until no trade is
+//! feasible (or the cap is hit), and leftover units are removed.
 
 use econlab_kernel::{EntityId, Tick, Value, ValueType};
 use econlab_model::{Category, Concept, Description, Module, Parameter};
@@ -59,13 +58,13 @@ struct Auction {
 }
 
 /// One trader in a period: its limits in trading order, and how many it has traded.
-struct Trader<'a> {
+struct Trader {
     id: EntityId,
-    limits: &'a [i64],
+    limits: Vec<i64>,
     done: usize,
 }
 
-impl Trader<'_> {
+impl Trader {
     fn next(&self) -> Option<i64> {
         self.limits.get(self.done).copied()
     }
@@ -145,17 +144,16 @@ pub(crate) fn module() -> Module {
             check::different("type", ("buyer", &auction.buyer), ("seller", &auction.seller))?;
             let world = setup.world();
             check::transferable(world, &auction.units)?;
-            let mut parsed = BTreeMap::new();
             for name in [&auction.buyer, &auction.seller] {
                 check::entity_type(world, name, &[&auction.money], &[&auction.money])?;
                 check::unbounded_whole(world, name, &auction.surplus)?;
                 check::fixed_text(world, name, &limits)?;
                 for id in active(world, name) {
-                    parsed.insert(id, parse(world.property(id, &limits)?, &auction)?);
+                    parse(world.property(id, &limits)?, &auction)?;
                 }
             }
             setup.add_process(daily("period", "allocation", move |tick| {
-                period(tick, &auction, &parsed)
+                period(tick, &auction, &limits)
             }));
             Ok(())
         },
@@ -192,19 +190,21 @@ fn parse(limits: Value, auction: &Auction) -> Result<Vec<i64>, Failure> {
         .collect()
 }
 
-// shortcut: entities not active at install have no parsed limits and never trade, upgrade when
-// a module can create traders after install.
-fn traders<'a>(
+/// The active traders of a type, with limits parsed now so entities created after install trade too.
+fn traders(
     tick: &Tick<'_>,
     type_name: &str,
-    limits: &'a BTreeMap<EntityId, Vec<i64>>,
-) -> Vec<Trader<'a>> {
+    limits: &str,
+    auction: &Auction,
+) -> Result<Vec<Trader>, Failure> {
     active(tick, type_name)
         .into_iter()
-        .filter_map(|id| {
-            limits.get(&id).map(|limits| Trader {
+        .map(|id| {
+            let parsed = parse(tick.property(id, limits)?, auction)
+                .map_err(|error| format!("entity {id:?}: {error}"))?;
+            Ok(Trader {
                 id,
-                limits,
+                limits: parsed,
                 done: 0,
             })
         })
@@ -223,13 +223,9 @@ fn feasible(auction: &Auction, buyers: &[Trader], sellers: &[Trader]) -> bool {
 }
 
 /// One whole period.
-fn period(
-    tick: &mut Tick<'_>,
-    auction: &Auction,
-    limits: &BTreeMap<EntityId, Vec<i64>>,
-) -> Result<(), Failure> {
-    let mut buyers = traders(tick, &auction.buyer, limits);
-    let mut sellers = traders(tick, &auction.seller, limits);
+fn period(tick: &mut Tick<'_>, auction: &Auction, limits: &str) -> Result<(), Failure> {
+    let mut buyers = traders(tick, &auction.buyer, limits, auction)?;
+    let mut sellers = traders(tick, &auction.seller, limits, auction)?;
     let mut tx = tick.begin("open", None, &[], &[])?;
     for seller in &sellers {
         if !seller.limits.is_empty() {

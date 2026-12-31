@@ -24,3 +24,4 @@
 2. Triaged and approved by the economist on the user's delegation (2026-12-24). Level raised to Critical.
 
 ## Progress
+- [x] A trader created after install with valid limits trades from the next period open (`double_auction_newcomers.rs`); limits are now parsed at each period open and the `shortcut:` is removed.
