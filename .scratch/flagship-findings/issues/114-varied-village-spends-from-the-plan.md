@@ -1,6 +1,6 @@
 # 114: `varied-village` spends from the plan
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical
 **Blocked by:** 116
 **SRS:** 4.3, 8.5, 17.2
@@ -20,13 +20,13 @@ Switch the example to `planned_spending`, with `random_need` reading the `plan` 
 
 ## Acceptance criteria
 
-- [ ] The example uses `planned_spending` with alpha 9/10, `random_need` reads the plan with a reserve of 0, `entry_price` = `mean_price`, and `idle_days` = 30. `idle_days` also needs `worker`, `wage` and an `idle` property on the bakery type. Household starting money is 22,257 or its rounding. The formula and its assumed output are recorded in this ticket and in `docs/models/varied-village.md`. The file is in canonical form.
-- [ ] Money and goods are conserved over a year's run.
-- [ ] Seeds 1–20, one year: no run stops with an error. (With 5,000 money, 3 of 20 runs stopped. With 30.6k money and no entry price, 5 of 20 stopped.)
-- [ ] Seeds 1–20, one year: fewer than 2 runs end with one distinct wage or a median wage of 5 or less. (Ticket 113's threshold. Variant G22 had a lowest median wage of 34. An entry price of 600 failed it on 13 of 20 seeds.)
-- [ ] Seeds 1–20, on day 361 (the first tick of month 13, after `mean_price` updates): the median `mean_price` of households whose `mean_price` is above 0 is within ½ to 2× the median price of the bakeries with a sell event that day. (This catches an expectation error, in either direction, before it becomes a collapse. The width is a judgement. The measuring code has its own unit test.)
-- [ ] A report, not a test: the year's total `unpriced`, the unmet need of households in their first month, and the 10th and 90th percentiles of household `mean_price` on day 361. Report material numbers to the economist for ticket 121.
-- [ ] Changed fixtures (`tests/fixtures/varied-village-day-20.json`, experiment tests pinned on varied-village) are regenerated, with the reason recorded here. `docs/models/varied-village.md` is regenerated.
+- [x] The example uses `planned_spending` with alpha 9/10, `random_need` reads the plan with a reserve of 0, `entry_price` = `mean_price`, and `idle_days` = 30. `idle_days` also needs `worker`, `wage` and an `idle` property on the bakery type. Household starting money is 22,257 or its rounding. The formula and its assumed output are recorded in this ticket and in `docs/models/varied-village.md`. The file is in canonical form.
+- [x] Money and goods are conserved over a year's run.
+- [x] Seeds 1–20, one year: no run stops with an error. (With 5,000 money, 3 of 20 runs stopped. With 30.6k money and no entry price, 5 of 20 stopped.)
+- [x] Seeds 1–20, one year: fewer than 2 runs end with one distinct wage or a median wage of 5 or less. (Ticket 113's threshold. Variant G22 had a lowest median wage of 34. An entry price of 600 failed it on 13 of 20 seeds.)
+- [x] Seeds 1–20, on day 361 (the first tick of month 13, after `mean_price` updates): the median `mean_price` of households whose `mean_price` is above 0 is within ½ to 2× the median price of the bakeries with a sell event that day. (This catches an expectation error, in either direction, before it becomes a collapse. The width is a judgement. The measuring code has its own unit test.)
+- [x] A report, not a test: the year's total `unpriced`, the unmet need of households in their first month, and the 10th and 90th percentiles of household `mean_price` on day 361. Report material numbers to the economist for ticket 121.
+- [x] Changed fixtures (`tests/fixtures/varied-village-day-20.json`, experiment tests pinned on varied-village) are regenerated, with the reason recorded here. `docs/models/varied-village.md` is regenerated.
 
 ## Decisions
 
