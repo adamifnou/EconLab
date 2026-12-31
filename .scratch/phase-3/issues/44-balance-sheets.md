@@ -55,6 +55,7 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 - [x] 3. Issuer column −(issued − destroyed) on the `money` row under `issued_money`; the row is exempt with no issuer.
 - [x] 4. Exempt `real_assets` row at replacement cost (`labour_per_capital` × lowest wage asked by a worker holding labour); 0 with no such worker.
 - [x] 5. Per-transaction `claims` invariant: a touched claim with a null or missing creditor or debtor, or a negative amount, is refused, naming the claim.
+- [x] 6. Ending the debtor of an open claim is refused, naming the claim; ending anyone else is not.
 
 ## Comments
 

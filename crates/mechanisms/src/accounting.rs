@@ -2,7 +2,7 @@
 
 use std::error::Error;
 
-use econlab_kernel::{Change, EntityId, Invariant, Value, ValueType, World};
+use econlab_kernel::{Change, EntityId, Invariant, Status, Value, ValueType, World};
 use econlab_model::{Category, Description, Model, Module};
 
 use crate::{
@@ -78,7 +78,7 @@ pub(crate) fn module() -> Module {
             constraints: "Reading changes nothing; the claims check refuses bad changes only. Holdings are whole numbers added with checked arithmetic.".to_string(),
             information: "Sees every holder's money.".to_string(),
             randomness: "None.".to_string(),
-            failure: "A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, is refused, which stops the run with an error naming the claim. Refuses to install if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. The checks and flows are not built yet.".to_string(),
+            failure: "A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends the debtor of a claim with a whole number above 0 (principal or arrears), is refused, which stops the run with an error naming the claim. Refuses to install if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. The checks and flows are not built yet.".to_string(),
             rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. An entity's net worth is the sum of its cells.".to_string(),
             source: "EconLab design; ADR 0015.".to_string(),
             concepts: vec![],
@@ -155,6 +155,36 @@ fn claims(world: &World, changes: &[Change], kind: &str) -> Result<(), Failure> 
                     return Err(format!("claim {id:?}: {} is negative", property.name).into());
                 }
                 _ => {}
+            }
+        }
+    }
+    // Only a status change can end a debtor, so only then scan the claims.
+    for change in changes {
+        let Change::Status {
+            entity,
+            before: Status::Active,
+            after,
+        } = change
+        else {
+            continue;
+        };
+        if *after == Status::Active {
+            continue;
+        }
+        for id in world.living(kind) {
+            if world.property(id, "debtor")? != Value::Reference(*entity) {
+                continue;
+            }
+            for property in properties {
+                let open = matches!(property.value_type, ValueType::Integer { .. })
+                    && matches!(world.property(id, &property.name)?, Value::Integer(n) if n > 0);
+                if open {
+                    return Err(format!(
+                        "claim {id:?} is open ({} above 0); its debtor {entity:?} cannot end",
+                        property.name
+                    )
+                    .into());
+                }
             }
         }
     }
