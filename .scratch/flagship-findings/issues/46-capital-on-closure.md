@@ -27,7 +27,8 @@ Design, settled:
 - [ ] With `liquidation` null, existing summary fixtures and `checkpoint_compat` are unchanged.
 - [ ] A buyer holding unsold good buys nothing. Nothing is sold when no worker holds labour.
 - [ ] Two identical buyers that sold out and could each buy everything: each comes first within its 99.9% binomial interval of 0.5 over 1,000 closures.
-- [ ] Direction test on the flagship fixture, seeds 1–24, 360 days, liquidation 30 against null. At day 360, capital held by `state` is lower in at least 19 of 24 seeds, and capital held by bakeries is higher in at least 19 of 24 (sign test, p = 0.0033).
+- [ ] ~~Direction test on the flagship fixture, seeds 1–24, 360 days, liquidation 30 against null. At day 360, capital held by `state` is lower in at least 19 of 24 seeds, and capital held by bakeries is higher in at least 19 of 24 (sign test, p = 0.0033).~~ Failed and replaced by Decision 5.
+- [ ] Matched test (Decision 5): from flagship states where a business closes and a buyer has money above its wage fund, one run with liquidation sends fewer capital units to the state than the same run without.
 - [ ] The description's constraints and randomness text are updated.
 
 ## Decisions
@@ -45,6 +46,9 @@ Design, settled:
    - With `liquidation` null, the run's code path is left exactly as it is today.
    - The direction test adds `worker` = household and `wage` = wage to the flagship override, and a metric for capital held by bakeries.
 4. The pre-registered direction test first failed (state capital lower in 15/24 seeds, bakery capital higher in 14/24): buyers spent their wage fund on capital, then could not hire and closed, in cascades. Economist ruling (2026-12-31, on the user's delegation): a buyer spends only money above what tomorrow's hiring needs, as `pay` judges it: units ≤ floor(max(0, money − keep_per_hour × hiring) / p), with hiring taken before any sale. It spends only what `pay` would hand to the heir that run (Myers & Majluf 1984; Fazzari, Hubbard & Petersen 1988; Shleifer & Vishny 1992). The direction test is rerun unchanged; if it still fails, the user decides on a corrected criterion.
+5. The rerun after Decision 4 failed worse: state capital lower in 7/24 seeds, bakery capital higher in 6/24. Sales happen in only 12 of 24 seeds, 1–7 a year against 9–39 closures; the other 12 runs are identical to off. Where sales happen, 1–3 of them send the run down a different path, so day-360 stocks are the wrong outcome for a per-seed sign test. Data: `.scratch/flagship-findings/data/46-direction-after-decision-4.txt`.
+   - Finding (economist): with full payout and no credit, liquidation at 30% almost never finds a buyer, and the stranded capital of report §4.3 remains. It is the Shleifer & Vishny (1992) result, but here the buyers' lack of cash follows from the full-payout rule, an assumption. This ticket does not fix stranded capital.
+   - The user chose (2026-12-31): record the failed criterion, replace it with a matched test of the mechanism, merge 46 as an opt-in mechanism, and file ticket 122 for buyer funding, where the direction test is re-registered.
 
 ## Progress
 
