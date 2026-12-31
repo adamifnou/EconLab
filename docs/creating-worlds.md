@@ -309,7 +309,7 @@ The editor checks the world after every change and shows the reason if it is ref
 
 Each module is one piece of an economy. This is all of them. A setting without a default must be given.
 
-Some settings can be `{"String": "<property>"}` instead of a number. Each agent then uses its own value of that property, instead of one number for all. A plain number still means the same for everyone. The settings that accept this are `reserve` in `subsistence` and `random_need`, `variation` in `random_need`, `wage_change` and `price_change` in `adjusting_prices`, and `speed` in `adaptive_expectations`. The property must be required and whole, and its bounds must keep every value inside the setting's own range. For `wage_change`, `price_change` and `speed` that range is 0 to 100.
+Some settings can be `{"String": "<property>"}` instead of a number. Each agent then uses its own value of that property, instead of one number for all. A plain number still means the same for everyone. The settings that accept this are `reserve` in `subsistence` and `random_need`, `variation` in `random_need`, `wage_change`, `price_change` and `known` in `adjusting_prices`, `known` in `planned_shopping`, `speed` in `adaptive_expectations`, `sample` in `job_search`, and `raise_ppm` and `cut_ppm` in `inventory_pricing`. The property must be required and whole, and its bounds must keep every value inside the setting's own range. For `wage_change`, `price_change` and `speed` that range is 0 to 100; for `known` and `sample` it is 1 or more; for `raise_ppm` it is 0 to 1,000,000 and for `cut_ppm` 0 to 999,999.
 
 ### `subsistence` (version 2, category Behavior)
 
@@ -1323,6 +1323,441 @@ after two days a household expects 11250 hundredths
 ```
 
 That is 112.50 against an observed 150.
+
+### `double_auction` (version 1, category Allocation)
+
+Traders buy and sell one unit at a time in a double auction, after Gode and Sunder's zero-intelligence traders. Each tick is one trading period. Sellers get one unit per cost; then traders with units left are drawn at random to submit random orders, until no trade is feasible or the order cap is reached. Each trader uses only its own next limit, in order, and learns nothing.
+
+| Setting | Meaning |
+|---|---|
+| `buyer`, `seller` | the two types, which must differ |
+| `units` | the resource traded; it must be transferable |
+| `money` | the money property, which both types need |
+| `limits` | the text property holding each trader's limits: whole numbers from 0 separated by single spaces, in trading order (empty text means none). A buyer's values, a seller's costs. Any other text is refused. |
+| `surplus` | the property where each trader's realised surplus for the period is written |
+| `rule` | `zi_constrained`, `zi_constrained_ignore` or `zi_unconstrained`, see below. Must be given. |
+| `lowest`, `highest` | the price bounds, from 0; 1 and 200 by default. `lowest` may not be above `highest`. |
+| `cap` | the most orders submitted in a period, from 1; 100,000 by default, with no upper limit. A period that reaches it ends there, with a `cap` event. |
+
+The rules differ in how orders are drawn:
+
+- `zi_constrained`: a buyer bids from `lowest` up to its value, and a seller asks from its cost up to `highest`. No trade is at a loss.
+- `zi_constrained_ignore`: orders are drawn over the whole range from `lowest` to `highest`, but a bid above a buyer's value, or an ask below a seller's cost, is ignored. No trade is at a loss.
+- `zi_unconstrained`: orders are drawn over the whole range and every one counts. Trades may be at a loss.
+
+Under the first two, every limit must lie within the price bounds, or the world is refused. These limit checks cover the traders that exist when the world is installed. An order that does not improve the standing bid or ask is ignored; one that crosses trades at the standing order's price, and both standing orders are cleared. Units left at the period's end are removed.
+
+The trader types need these properties:
+
+| Property | Meaning |
+|---|---|
+| `money` | a required whole number from 0, mutable, with no maximum |
+| `surplus` | a required whole number with no minimum or maximum, mutable, since the module writes it. It is reset to 0 at each period's start and may go negative under `zi_unconstrained`. |
+| `limits` | required text, immutable: set in the manifest and read each period |
+
+Traders created later still trade, because each period reads their limits. If such a trader's limits are invalid, or outside the price bounds under the first two rules, the run stops with an error that names the entity. The run also stops if a buyer cannot pay for a trade, or if an amount overflows. The module needs a money module, such as `fixed_money`, to provide the money. It runs in the `allocation` phase. It has no conflicts and no order notes. It uses two random streams, `arrival` and `orders`.
+
+Here is one trader pair in a world file's `modules` list. Both draw their limits from the `limits` text property, and the rule is `zi_constrained` with the standard price bounds:
+
+```json
+{
+  "id": "double_auction",
+  "version": 1,
+  "parameters": [
+    ["buyer", {"String": "buyer"}],
+    ["seller", {"String": "seller"}],
+    ["units", {"String": "units"}],
+    ["money", {"String": "money"}],
+    ["limits", {"String": "limits"}],
+    ["surplus", {"String": "surplus"}],
+    ["rule", {"Enumeration": "zi_constrained"}],
+    ["lowest", {"Integer": 1}],
+    ["highest", {"Integer": 200}]
+  ]
+}
+```
+
+### `employment` (version 1, category Behavior)
+
+Workers supply their hours of labour to their employer each day, and at the end of each pay period the employer pays each linked worker its wage. A firm that cannot pay the whole bill pays what it has and cuts its wage. Firms and workers are linked by the employer property, which other modules such as `job_search` or `inventory_pricing` change.
+
+| Setting | Meaning |
+|---|---|
+| `worker`, `firm` | the two types, which must differ |
+| `labour` | the resource the worker supplies; it must be transferable |
+| `money` | the money property, which both types need |
+| `every` | the pay period: a unit or period of the calendar |
+| `at` | optional: `end`, the default, which is also used when null. `start` is refused, since pay follows the period's last working tick, and so is any other text. |
+| `cut` | optional: `lasting`, the default, which is also used when null or absent, or `period`. `period` makes a wage cut apply to that period's pay only: the `wage_cut` event still records the old and new wage, but the posted wage is left unchanged. `lasting` keeps the cut. Anything else is refused. |
+| `cut_size` | optional: the name of a firm property, a whole number from 0, mutable, with no maximum. At each pay it is set to the size of that firm's cut, in parts per million, rounded down: (old wage less new wage) times 1,000,000 divided by the old wage. It is 0 if the firm did not cut. No money moves. |
+
+A worker that is not employed supplies no labour. A link to a closed firm, or to anything that is not a firm, is set to none. The pay is the wage in proportion to the days the worker was linked in the period, to whichever firm it served. A worker unlinked before the period's end is paid nothing for that period, so hiring modules should move links accordingly.
+
+A firm that cannot pay pays each worker its due scaled by its money over the bill, rounded down, keeps the rest, and cuts its wage in the same proportion, to at least 1. The `wage_cut` event carries the old and new wage. The work runs daily in the `planning` phase and the pay in the `settlement` phase, at the period's end. Modules that read `income` and `jobless` should do so on the period's last tick, after `settlement`.
+
+The types need these properties:
+
+| Type | Property | Meaning |
+|---|---|---|
+| worker | `money` | mutable whole number from 0, with no maximum |
+| worker | `hours` | required whole number from 0, set by you; read only |
+| worker | `worked`, `income` | whole numbers from 0, mutable, with no maximum, set by the module |
+| worker | `employer` | an optional, mutable reference |
+| worker | `jobless` | a required, mutable true or false flag, set by the module |
+| firm | `money`, `wage`, `employees` | whole numbers from 0, mutable, with no maximum |
+| firm | `vacancies` | a required whole number from 0, read only: a hiring rule may read it, but this module does not change it |
+
+The `cut_size` property, if named, must be on the firm type and as in the table above, or the world is refused. The run stops with an error if an amount overflows.
+
+Conflicts: `employment` cannot be listed with `posted_prices`, `adjusting_prices`, `subsistence` or `random_need`, whatever resource they use. These are whole-module conflicts. `vacancy_wage` may run before or after it when `cut` is `period`, since then the wage is set back in the same period.
+
+Here is the module in a world file's `modules` list, for one month's pay:
+
+```json
+{
+  "id": "employment",
+  "version": 1,
+  "parameters": [
+    ["worker", {"String": "household"}],
+    ["firm", {"String": "firm"}],
+    ["labour", {"String": "labour"}],
+    ["money", {"String": "money"}],
+    ["every", {"String": "month"}]
+  ]
+}
+```
+
+### `payout` (version 1, category Behavior)
+
+At the end of each period, after the wages are paid, each firm keeps a buffer of its wage bill and pays its profit, the money above that buffer, out to holders. The profits form one pool, which is shared among the holders in proportion to their weights, after Lengnick (2013).
+
+| Setting | Meaning |
+|---|---|
+| `holder`, `firm` | the two types, which must differ |
+| `money` | the money property, which both types need |
+| `every` | the pay period: a unit or period of the calendar |
+| `at` | optional: `end`, the default, which is also used when null. `start` is refused, and so is any other text. |
+| `weight` | optional: a whole-number property of the holder type that sets each holder's share. Null: the holder's money. |
+| `buffer_ppm` | the share of a firm's wage bill it keeps, in parts per million, from 0; 0 by default, which means no buffer |
+
+Each firm's buffer is `buffer_ppm` millionths of its wage times its employees, rounded down. Its profit is its money above the buffer, or 0 if it has less. Holders share the pool by chance-rounded shares that add up to the pool, so no unit is lost.
+
+The types need these properties:
+
+| Type | Property | Meaning |
+|---|---|---|
+| holder | `money` | required, mutable whole number from 0, with no maximum |
+| holder | `weight` | if named, a required whole number from 0, only read |
+| firm | `money` | required, mutable whole number from 0, with no maximum |
+| firm | `wage`, `employees` | required whole numbers from 0, only read |
+
+It runs in the `settlement` phase. It must run after the wages are paid, so list it after `employment`; this is not checked. It has no conflicts. The run stops with an error if an amount overflows. Only the units that do not divide evenly use a random draw, from the `payout` stream. When nothing is paid, no draw is made. When the weights add up to 0, nothing is paid.
+
+Here is the module in a world file's `modules` list, with a buffer of 10% of each firm's wage bill:
+
+```json
+{
+  "id": "payout",
+  "version": 1,
+  "parameters": [
+    ["holder", {"String": "household"}],
+    ["firm", {"String": "firm"}],
+    ["money", {"String": "money"}],
+    ["every", {"String": "month"}],
+    ["buffer_ppm", {"Integer": 100000}]
+  ]
+}
+```
+
+### `reservation_wage` (version 1, category Behavior)
+
+Each worker has a reservation wage, the lowest wage it will accept. At each period's end, a worker whose income is above that wage takes its income as its new reservation wage, even if it is jobless. A jobless worker whose income is not above it cuts its reservation wage by `cut_pct` percent, after Lengnick (2013).
+
+| Setting | Meaning |
+|---|---|
+| `worker` | the worker type |
+| `every` | the period; set it to the pay period of `employment` so that `income` is the whole period's pay |
+| `at` | optional: `end`, the default, which is also used when null. `start` is refused, and so is any other text. |
+| `cut_pct` | the percentage cut, from 0 to 100, that a jobless worker makes to its reservation wage. Must be given; a value above 100 is refused. |
+
+The cut sets the reservation wage to its value times (100 less `cut_pct`) divided by 100, rounded down, but at least 1. A jobless worker at 0 rises to 1, because the cut floors at 1. A worker that is not jobless and whose income is not above its reservation wage keeps it. Each worker sees only its own income, jobless flag and reservation wage.
+
+The worker type needs these properties:
+
+| Property | Meaning |
+|---|---|
+| `income` | required whole number from 0, only read |
+| `reservation_wage` | required, whole number from 0, mutable, with no maximum |
+| `jobless` | a required, mutable true or false flag |
+
+It runs in the `settlement` phase. It reads `income` and `jobless` after the wages are paid, so list it after `employment`. If it is listed before `employment`, or `employment` is absent, the stale `income` and `jobless` are used; neither is checked. It has no conflicts and uses no random streams. The run stops with an error if an amount overflows.
+
+Here is the module in a world file's `modules` list, cutting by 10% a period:
+
+```json
+{
+  "id": "reservation_wage",
+  "version": 1,
+  "parameters": [
+    ["worker", {"String": "household"}],
+    ["every", {"String": "month"}],
+    ["cut_pct", {"Integer": 10}]
+  ]
+}
+```
+
+### `vacancy_wage` (version 1, category Behavior)
+
+Firms move their wage with their vacancies, after Lengnick (2013). At each period's start, after the first, a firm with a vacancy raises its wage by a random step. A firm with no vacancy counts the periods in a row without one, and once that count reaches `gamma`, it cuts its wage by a random step.
+
+| Setting | Meaning |
+|---|---|
+| `firm` | the firm type |
+| `every` | the period |
+| `at` | must be `start`. Null, `end` and any other text are refused. |
+| `delta_ppm` | the largest step, δ, in parts per million, from 0 to 1,000,000; a value above is refused. Must be given. |
+| `gamma` | γ, a whole number of at least 1: the periods in a row without a vacancy after which a firm cuts its wage. Must be given. |
+| `reset` | optional: a true or false flag, false unless set. True restarts the count after each cut, so a firm cuts every `gamma` full periods (the sensitivity run S6). Without it, the count keeps growing, so a firm cuts each period from the γth on until a vacancy opens. |
+
+Nothing happens in the run's first period. A raise is the wage plus the wage times a draw from 0 to δ divided by 1,000,000, rounded down, and it restarts the count at 0. A cut is the wage minus the same kind of step, rounded down, but at least 1. A cut at wage 0 raises it to 1. `full_periods` is never below 0. It should start at 0: a higher start counts as earlier history and can bring the first cut before period γ+1.
+
+The firm type needs these properties:
+
+| Property | Meaning |
+|---|---|
+| `wage`, `full_periods` | required whole numbers from 0, both mutable, with no maximum. `full_periods` is set by the module. |
+| `vacancies` | a required whole number from 0, only read |
+
+It runs in the `planning` phase, on each period's first tick. Each firm draws only when it raises or cuts, from the `step` stream, keyed by the firm. It may be listed before or after `employment`. It has no conflicts. The run stops with an error if an amount overflows.
+
+Here is the module in a world file's `modules` list, with a step of up to 2% and a cut after three empty periods:
+
+```json
+{
+  "id": "vacancy_wage",
+  "version": 1,
+  "parameters": [
+    ["firm", {"String": "firm"}],
+    ["every", {"String": "month"}],
+    ["at", {"String": "start"}],
+    ["delta_ppm", {"Integer": 20000}],
+    ["gamma", {"Integer": 3}]
+  ]
+}
+```
+
+### `job_search` (version 1, category Behavior)
+
+At each period's start, each unemployed worker looks at a random sample of firms with vacancies. It takes the highest wage it accepts, which is at or above its reservation wage, and fills a vacancy there. Employed workers can also search on the job, if `on_the_job_ppm` is set.
+
+| Setting | Meaning |
+|---|---|
+| `worker`, `firm` | the two types, which must differ |
+| `every` | the period |
+| `at` | must be `start`. Null, `end` and any other text are refused. |
+| `sample` | m, a whole number of at least 1, or a per-worker property (a required whole number with a minimum of at least 1): how many firms with vacancies a worker looks at. Must be given. |
+| `accept` | optional: `best`, the default, or `first`; anything else is refused. With `first`, `sample` is the number of firms a worker visits, in random order among all active firms, and it takes the first with a vacancy and a wage at or above its reservation wage. |
+| `replacement` | optional: a true or false flag, false unless set. It needs `accept = first`, or the world is refused. The visits are then draws with replacement, so a firm can be visited twice. |
+| `on_the_job_ppm` | optional: a whole number from 0 to 1,000,000 (outside it is refused), the chance in parts per million that an employed worker whose wage is at least its reservation wage looks for another job each period. A worker that earns less always looks. Absent, employed workers never search. |
+| `staff` | optional: a whole number of at least 0, how many jobless workers each firm starts with. On the run's first tick, in the `demographics` phase, the jobless workers are shuffled and each firm, in identifier order, takes the next `staff` of them as employees. Vacancies do not change. |
+
+A worker with no acceptable offer stays unemployed. A worker that moves leaves the vacancies of its old firm alone. A vacancy count never falls below 0, since a vacancy is taken only from a firm that has one, and a worker never takes a wage below its reservation wage. With `on_the_job_ppm`, a search visits one active firm drawn at random. A worker can draw its own firm, which never moves it.
+
+The worker type needs these properties:
+
+| Property | Meaning |
+|---|---|
+| `reservation_wage` | required whole number from 0, only read |
+| `employer` | an optional, mutable reference, set by the module |
+
+The firm type needs `wage` (a required whole number from 0, only read) and `vacancies` (a required whole number from 0, mutable, with no maximum, set by the module).
+
+The search runs in the `planning` phase, on each period's first tick. It has no conflicts. It uses up to four random streams. `job_search` draws which firms a worker looks at, and with `on_the_job_ppm` the one firm an employed worker visits. `job_order` puts the workers in a new order each period. `job_switch`, only with `on_the_job_ppm`, decides whether a satisfied employed worker searches. `job_staff`, only with `staff`, shuffles the jobless workers handed to the firms. The run stops with an error if an amount overflows.
+
+Here is the module in a world file's `modules` list, with each worker looking at three firms:
+
+```json
+{
+  "id": "job_search",
+  "version": 1,
+  "parameters": [
+    ["worker", {"String": "household"}],
+    ["firm", {"String": "firm"}],
+    ["every", {"String": "month"}],
+    ["at", {"String": "start"}],
+    ["sample", {"Integer": 3}]
+  ]
+}
+```
+
+### `inventory_pricing` (version 1, category Behavior)
+
+At each period's start, each firm compares its stock of the good with its demand. Below the lower band it hires, adding a vacancy, and may raise its price. Above the upper band it fires, unlinking a worker, and may cut its price. This follows Lengnick (2013), in parts per million.
+
+| Setting | Meaning |
+|---|---|
+| `worker`, `firm`, `good` | the two types and the good |
+| `demand` | the firm property holding its demand, a whole number from 0 |
+| `every` | the period |
+| `at` | must be `start`. Null, `end` and any other text are refused. |
+| `lower_band_ppm`, `upper_band_ppm` | the band, in parts per million of demand. Below the lower band a firm hires; above the upper band it fires. `lower_band_ppm` may not exceed `upper_band_ppm`. |
+| `lower_bound_ppm`, `upper_bound_ppm` | the price bounds, in parts per million of the wage. A firm raises its price only when its price times `output` is below the upper bound's share of its wage, and cuts it only when it is above the lower bound's share. `lower_bound_ppm` may not exceed `upper_bound_ppm`. |
+| `output` | the goods a worker makes in a period, at least 1 |
+| `raise_ppm`, `cut_ppm` | the largest price steps. `raise_ppm` is from 0 to 1,000,000 and `cut_ppm` from 0 to 999,999; a number outside its range is refused. Each may be a number, or a per-firm property whose bounds lie within that range. |
+| `target` | optional: the name of a firm property holding the firm's employment target L*: a whole number from 0, mutable, with no maximum |
+| `marked` | optional: the name of an optional, mutable firm reference property holding the worker that a fire decision has marked |
+| `one_vacancy` | optional: a true or false flag, false unless set. It needs `target`, or the world is refused, and keeps vacancies at most 1. |
+| `adopt_ppm` | optional: from 0 to 1,000,000, 1,000,000 unless set. The chance that a price change the band calls for is made. |
+
+With `target`, `marked` and `adopt_ppm` all unset, a firm hires by adding 1 to its vacancies, and fires by unlinking a worker at once, with no target, mark or adoption draw.
+
+Without `target`, vacancies grow by at most 1 a period. At most one worker is unlinked from a firm a period. A cut never takes a price of at least 1 below 1, because `cut_ppm` is below 1,000,000; a price of 0 stays 0. Steps are rounded down, so a price under 1,000,000 divided by the step in parts per million never moves: at 2%, a price under 50. Use prices of order 10,000 or more. The bounds only decide whether a firm raises or cuts, so a price may pass a bound by up to one step.
+
+With `target` or `marked`, the `inventory_pricing_refresh` process runs first in the `information` phase, at the same start, before `vacancy_wage` and the decision in `planning`. With `target`, at the run's first start each firm sets L* to its workers. A `marked` worker is then unlinked if still linked, L* falls by 1 if there is a `target`, and the mark is cleared. With `target`, vacancies become the larger of 0 and L* less its workers, rewritten at each start, so there is no carry-over beyond that. With `one_vacancy`, vacancies are at most 1, and L* is lowered to one more than the workers if higher. With `target` and no `marked`, a fire that unlinks a worker at once also lowers L* by 1. With `marked`, a fired worker still works and is paid in the period it is marked, and its link is cut at the next start.
+
+The firm type needs these properties:
+
+| Property | Meaning |
+|---|---|
+| `demand`, `wage` | required whole numbers from 0, only read |
+| `vacancies`, `price` | required whole numbers from 0, mutable, with no maximum, set by the module |
+| `target` | if named, a required whole number from 0, mutable, with no maximum |
+| `marked` | if named, an optional, mutable reference |
+
+The worker type needs `employer`, an optional reference the module can change. The module runs in the `planning` phase. It uses three random streams, `fire`, `step` and `adopt`, each keyed by the firm. `adopt` is drawn only when `adopt_ppm` is below 1,000,000. The run stops with an error if an amount overflows.
+
+It has no conflicts. List it after `vacancy_wage`, which reads last period's vacancies; this is not checked.
+
+Here is the module in a world file's `modules` list. A firm hires below 80% of its demand and fires above 120%, and raises or cuts its price by up to 2% a period:
+
+```json
+{
+  "id": "inventory_pricing",
+  "version": 1,
+  "parameters": [
+    ["worker", {"String": "household"}],
+    ["firm", {"String": "firm"}],
+    ["good", {"String": "bread"}],
+    ["demand", {"String": "demand"}],
+    ["every", {"String": "month"}],
+    ["at", {"String": "start"}],
+    ["lower_band_ppm", {"Integer": 800000}],
+    ["upper_band_ppm", {"Integer": 1200000}],
+    ["lower_bound_ppm", {"Integer": 900000}],
+    ["upper_bound_ppm", {"Integer": 1100000}],
+    ["output", {"Integer": 1}],
+    ["raise_ppm", {"Integer": 20000}],
+    ["cut_ppm", {"Integer": 20000}]
+  ]
+}
+```
+
+### `mean_price` (version 1, category Information)
+
+Each period, every active agent takes the mean of the prices of the sellers it knows, rounded to a whole unit. It gives each agent what it can expect to pay, after Lengnick (2013).
+
+| Setting | Meaning |
+|---|---|
+| `agent`, `seller` | the agent type and the seller type |
+| `price` | the seller property holding each seller's price, a required whole number from 0, only read |
+| `mean` | the agent property the mean is written to: a required, mutable whole number from 0, with no maximum |
+| `every` | the period: a unit or period of the calendar |
+| `at` | optional: `start` or `end`, `end` by default; any other text is refused |
+| `phase` | optional: `information`, the default, or `planning`; anything else is refused. In `planning` it runs in manifest order, so listed after this month's pricing and search, it uses their prices and sellers. |
+| `link` | optional: a link type with optional, mutable reference properties `buyer` and `seller`. Without it, every agent sees every active seller. With it, an agent sees only the active sellers that a living link naming it as `buyer` names as `seller`. |
+
+The mean is the sum of the prices divided by their number, rounded to the nearest whole unit, with ties going to the even number. With no sellers, an agent keeps its value. It has no conflicts and uses no random streams. In the `information` phase it needs no order note. The run stops with an error if an amount overflows.
+
+Here is the module in a world file's `modules` list, with full information and a daily mean:
+
+```json
+{
+  "id": "mean_price",
+  "version": 1,
+  "parameters": [
+    ["agent", {"String": "household"}],
+    ["seller", {"String": "bakery"}],
+    ["price", {"String": "price"}],
+    ["mean", {"String": "mean"}],
+    ["every", {"String": "day"}]
+  ]
+}
+```
+
+### `snapshot` (version 1, no category)
+
+At each period's start, every active entity of a type has the value of one property copied into another, so that other modules can read the value as it stood at the start. It is repeatable: list it again with a different `to` property to copy more.
+
+| Setting | Meaning |
+|---|---|
+| `type` | the entity type |
+| `from` | the property copied |
+| `to` | the mutable property the copy is written to |
+| `every` | the period |
+| `at` | must be `start`. Null, `end` and any other text are refused. |
+
+The world is refused if the type or either property is missing, if `to` is immutable or cannot hold every value of `from` (see below), or if `every` is not a unit or period of the calendar. The copy runs on the period's first tick, in the `planning` phase, in manifest order. List it before the module whose values it should catch, to keep the previous period's values, or after it, to keep the values that module has just set. An entity created later in the period keeps its starting `to` until the next period's first tick, so a copy of `employer` reads null for a worker created mid-month.
+
+The value is copied as it is, whatever its type, including null and references. So `to` must be able to hold every value `from` can take: the same kind of value, with bounds no narrower and allowed values no fewer, and it must be optional if `from` is. The module needs no conflicts and uses no random streams.
+
+Here is the module in a world file's `modules` list, copying each firm's price to a property kept for the start of the month:
+
+```json
+{
+  "id": "snapshot",
+  "version": 1,
+  "parameters": [
+    ["type", {"String": "firm"}],
+    ["from", {"String": "price"}],
+    ["to", {"String": "price_start"}],
+    ["every", {"String": "month"}],
+    ["at", {"String": "start"}]
+  ]
+}
+```
+
+### `planned_spending` (version 1, category Behavior)
+
+Each period, each agent plans how much of the good it expects to buy, given its money and the mean price, after Lengnick (2013). With `z` the money divided by `price_unit` times the price, in goods, the plan is `z` if that is below one good. Otherwise it is `z` to the power `alpha`, and never more than `z`, so the planned cost never exceeds the money.
+
+| Setting | Meaning |
+|---|---|
+| `agent` | the agent type |
+| `money` | the money property, a required whole number from 0, only read |
+| `price` | the property holding the mean price, any required whole number (negative included), only read |
+| `plan` | the output: the planned goods, a required, mutable whole number from 0, with no maximum |
+| `unpriced` | the output: counts the periods in which the price was 0 or less. A required, mutable whole number from 0, with no maximum. |
+| `every` | the period: a unit or period of the calendar |
+| `at` | optional: `start` or `end`, `end` by default; any other text is refused |
+| `alpha_num`, `alpha_den` | alpha as the fraction `alpha_num` over `alpha_den`. It must be in (0, 1]: `alpha_num` is at least 1 and no more than `alpha_den`. |
+| `price_unit` | goods sub-units per price unit, at least 1. 1000 for milli-goods. |
+| `plan_unit` | the plan is in 1/`plan_unit` goods, at least 1, with 16 fraction bits. 1000 for the docking protocol. |
+
+With a price of 0 or less the plan is 0 and `unpriced` rises by 1. The run stops with an error if `z` is above 2^20 goods or an amount overflows. The module runs in the `planning` phase. Alpha is not neutral to the good unit: the share of money spent is `z` to the power of (`alpha` minus 1), with `z` in goods, so `price_unit` fixes what a good is. Readers of the plan must use the same unit. A market that reads the plan, such as `adjusting_prices` with `visits`, or `planned_shopping`, reads it with a plan scale of 65536 times `plan_unit` over its inventory unit. `subsistence` and `random_need` with `plan` read it with a scale of 65536 times `plan_unit`. `market` and `posted_prices` cannot read it.
+
+Run it with `at: start` when a reader copies the plan at the period's start, such as `subsistence`, `random_need` or `adjusting_prices`, and with the reader's `plan_period` as its `every`. The module reads only the agent's own money and mean price. It never reads need, so it does not require `subsistence`. It has no conflicts and uses no random streams.
+
+Here is the module in a world file's `modules` list, planning weekly with alpha of 3/4 and docking units:
+
+```json
+{
+  "id": "planned_spending",
+  "version": 1,
+  "parameters": [
+    ["agent", {"String": "household"}],
+    ["money", {"String": "money"}],
+    ["price", {"String": "mean"}],
+    ["plan", {"String": "plan"}],
+    ["unpriced", {"String": "unpriced"}],
+    ["every", {"String": "week"}],
+    ["at", {"String": "start"}],
+    ["alpha_num", {"Integer": 3}],
+    ["alpha_den", {"Integer": 4}],
+    ["price_unit", {"Integer": 1000}],
+    ["plan_unit", {"Integer": 1000}]
+  ]
+}
+```
 
 ## Rules
 
