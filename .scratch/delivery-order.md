@@ -6,7 +6,7 @@ Revised 2026-12-31 (eighteenth): 76, 75 and 107 resolved and removed. Earlier (s
 
 | # | Ticket | Level | Why here |
 |---|---|---|---|
-| 1 | 108 Accounting ADR | Light | Needs the user's approval. Opens Phase 3. |
+| 1 | 108 Accounting ADR | Light | Triaged 2026-12-31. Needs the user's approval. Opens Phase 3. |
 | 2 | 44 Balance sheets | Critical | After 108. Rerun ticket 107's commands and compare with `docs/benchmarks/before-44.md`. |
 | 3 | 109 Loans and interest | Critical | After 44. |
 | 4 | 110 Insolvency | Critical | After 109. 46 is resolved. |
