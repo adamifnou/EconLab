@@ -223,11 +223,9 @@ fn refuse_unusable(setup: &mut Setup<'_>, config: &Run, every: &str) -> Result<(
 /// With `idle_days` above 0, the idle settings, or a refusal of a missing `worker`, `wage` or
 /// `idle`, or of a property that cannot hold what the module reads or writes.
 fn idle_setup(setup: &mut Setup<'_>, producer: &str, days: i64) -> Result<Idle, Failure> {
-    let (worker, wage) = worker_wage(setup, "idle_days")?;
-    let Some(idle) = optional_text(setup, "idle") else {
-        return Err("idle_days needs idle".into());
-    };
+    let [worker, wage, idle] = required(setup, "idle_days", ["worker", "wage", "idle"])?;
     let world = setup.world();
+    check::entity_type(world, &worker, &[&wage], &[])?;
     check::entity_type(world, producer, &[&idle], &[&idle])?;
     check::minimum(world, producer, &idle, 0)?;
     Ok(Idle {
@@ -241,17 +239,29 @@ fn idle_setup(setup: &mut Setup<'_>, producer: &str, days: i64) -> Result<Idle, 
 /// The `worker` type and its `wage` property, or a refusal naming the parameter `by` that needs
 /// them and each one missing, or of a worker type that cannot hold the wage.
 fn worker_wage(setup: &mut Setup<'_>, by: &str) -> Result<(String, String), Failure> {
-    let names = ["worker", "wage"].map(|name| (name, optional_text(setup, name)));
-    let missing: Vec<_> = names
-        .iter()
-        .filter(|(_, value)| value.is_none())
-        .map(|(name, _)| *name)
-        .collect();
-    let [(_, Some(worker)), (_, Some(wage))] = names else {
-        return Err(format!("{by} needs {}", missing.join(", ")).into());
-    };
+    let [worker, wage] = required(setup, by, ["worker", "wage"])?;
     check::entity_type(setup.world(), &worker, &[&wage], &[])?;
     Ok((worker, wage))
+}
+
+/// The text parameters `names`, or a refusal naming the parameter `by` that needs them and
+/// each one missing.
+fn required<const N: usize>(
+    setup: &Setup<'_>,
+    by: &str,
+    names: [&str; N],
+) -> Result<[String; N], Failure> {
+    let values = names.map(|name| optional_text(setup, name));
+    if values.iter().any(Option::is_none) {
+        let missing: Vec<_> = names
+            .iter()
+            .zip(&values)
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| *name)
+            .collect();
+        return Err(format!("{by} needs {}", missing.join(", ")).into());
+    }
+    Ok(values.map(Option::unwrap_or_default))
 }
 
 /// The hours of labour the capital of a business employs each day.
