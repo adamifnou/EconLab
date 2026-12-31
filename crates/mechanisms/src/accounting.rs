@@ -6,7 +6,7 @@ use econlab_kernel::{EntityId, Value, ValueType};
 use econlab_model::{Category, Description, Model, Module};
 
 use crate::{
-    Failure, OVERFLOW, integer, optional_text, optional_text_parameter, text_parameter,
+    Failure, OVERFLOW, check, integer, optional_text, optional_text_parameter, text_parameter,
     whole_parameter,
 };
 
@@ -74,17 +74,20 @@ pub(crate) fn module() -> Module {
         ],
         description: Description {
             inputs: "The money property and its holder types, and optionally the issuer type, the claim type, the capital resource with its labour need and the worker's wage and labour properties.".to_string(),
-            outputs: "A balance sheet read on demand: a money row with one cell per holder, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
+            outputs: "A balance sheet read on demand: a money row with one cell per holder and, with an issuer, its liability, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
             constraints: "Reading changes nothing. Holdings are whole numbers added with checked arithmetic.".to_string(),
             information: "Sees every holder's money.".to_string(),
             randomness: "None.".to_string(),
-            failure: "Refuses to install if the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. The real assets, issuer column, checks and flows are not built yet.".to_string(),
-            rule: "The money row holds each living holder's money. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. An entity's net worth is the sum of its cells.".to_string(),
+            failure: "Refuses to install if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. The real assets, checks and flows are not built yet.".to_string(),
+            rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. An entity's net worth is the sum of its cells.".to_string(),
             source: "EconLab design; ADR 0015.".to_string(),
             concepts: vec![],
         },
         repeatable: false,
         install: |setup| {
+            if let Some(issuer) = optional_text(setup, "issuer") {
+                check::entity_type(setup.world(), &issuer, &["issued", "destroyed"], &[])?;
+            }
             if let Some(claim) = optional_text(setup, "claim") {
                 let Some(found) = setup.world().entity_type(&claim) else {
                     return Err(format!("type {claim} does not exist").into());
@@ -131,9 +134,21 @@ pub fn balance_sheet(model: &Model) -> Result<Sheet, Box<dyn Error>> {
             cells.push((id, integer(world, id, property)?));
         }
     }
-    cells.sort_by_key(|(id, _)| *id);
-    cells.retain(|(_, amount)| *amount != 0);
-    let mut rows = vec![row("money", cells)?];
+    let issuer = used.parameters.iter().find(|(n, _)| n == "issuer");
+    let mut money = {
+        if let Some((_, Value::String(issuer))) = issuer {
+            for id in world.living(issuer) {
+                let owed = integer(world, id, "issued")?
+                    .checked_sub(integer(world, id, "destroyed")?)
+                    .ok_or(OVERFLOW)?;
+                cells.push((id, owed.checked_neg().ok_or(OVERFLOW)?));
+            }
+        }
+        row("money", cells)?
+    };
+    // Without an issuer, money is not anyone's liability, so the row need not sum to 0.
+    money.exempt = !matches!(issuer, Some((_, Value::String(_))));
+    let mut rows = vec![money];
     if let Some((_, Value::String(claim))) = used.parameters.iter().find(|(n, _)| n == "claim") {
         let mut cells: Vec<(EntityId, i64)> = Vec::new();
         for id in world.living(claim) {
