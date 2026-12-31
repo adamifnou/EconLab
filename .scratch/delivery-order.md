@@ -8,7 +8,7 @@ Revised 2026-12-31 (seventeenth): 115, 114, 50 and 46 resolved and removed; 122 
 |---|---|---|---|
 | 1 | 76 Double auction newcomers | Critical | Gode–Sunder fixtures must stay unchanged (`check:docking`). |
 | 2 | 75 Guide sections | Light | After 76, so `double_auction`'s section is written once. |
-| 3 | 107 Scale baseline | Light | Needs triage. Before 44 adds a check every tick. Heavy: alone, under 2 h. |
+| 3 | 107 Scale baseline | Standard | Triaged 2026-12-31. Before 44 adds a check every tick. Heavy: alone, under 2 h. |
 | 4 | 108 Accounting ADR | Light | Needs the user's approval. Opens Phase 3. |
 | 5 | 44 Balance sheets | Critical | After 108. |
 | 6 | 109 Loans and interest | Critical | After 44. |
