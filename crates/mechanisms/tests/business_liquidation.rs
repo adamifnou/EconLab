@@ -271,3 +271,31 @@ fn nothing_is_sold_when_no_worker_holds_labour() {
     assert_eq!(day.stock(4, "capital"), 10);
     assert_eq!(day.count("liquidate"), 0);
 }
+
+#[test]
+fn two_identical_buyers_that_could_each_buy_everything_each_come_first_about_half_the_time() {
+    // The closer has 1 unit; each buyer (money 100, 200 capital = 400 hours) wants 2 and can
+    // pay for 4, so whoever is drawn first takes it. Over 1,000 seeds, a fair draw gives A the
+    // unit X ~ Binomial(1000, 0.5) times. The two-sided 99.9% interval is 448..=552: the exact
+    // tail P(X <= 447) = 0.000445 is under 0.0005, and P(X <= 448) = 0.000558 is over it.
+    let mut first = [0; 2];
+    for seed in 1..=1000 {
+        let mut manifest = closing_world();
+        manifest.seed = seed;
+        manifest.initial[1].stocks = vec![("capital".to_string(), 1)];
+        manifest.initial[2] = buyer(100, 200);
+        manifest.initial[3] = buyer(100, 200);
+        let day = run_with(manifest, &modules());
+        match (day.stock(2, "capital"), day.stock(3, "capital")) {
+            (201, 200) => first[0] += 1,
+            (200, 201) => first[1] += 1,
+            other => panic!("seed {seed}: capital {other:?}"),
+        }
+    }
+    for (name, wins) in [("A", first[0]), ("B", first[1])] {
+        assert!(
+            (448..=552).contains(&wins),
+            "buyer {name} came first {wins} times"
+        );
+    }
+}
