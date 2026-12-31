@@ -122,3 +122,25 @@ pub fn lending_world(balances: &[i64]) -> (Manifest, Vec<Module>) {
     modules.push(lend());
     (manifest, modules)
 }
+
+/// `issued_money` over a bank and `balances` (households), then `accounting` naming the bank
+/// as issuer. Nothing is issued after the start.
+pub fn issued_world(balances: &[i64]) -> Manifest {
+    let text = |value: &str| Value::String(value.to_string());
+    let groups = balances
+        .iter()
+        .map(|m| holders("household", 1, *m))
+        .collect();
+    let mut manifest = super::world_of(groups, super::policy("household", 0, "day"));
+    let mut accounting = uses("accounting");
+    accounting.parameters = vec![
+        ("property".to_string(), text("money")),
+        ("holder".to_string(), text("household")),
+        ("issuer".to_string(), text("bank")),
+        ("claim".to_string(), Value::Null),
+        ("capital".to_string(), Value::Null),
+        ("phase".to_string(), text(manifest.phases.last().unwrap())),
+    ];
+    manifest.modules.push(accounting);
+    manifest
+}

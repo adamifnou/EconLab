@@ -5,7 +5,7 @@ use econlab_mechanisms::catalogue;
 use econlab_model::Model;
 
 mod common;
-use common::accounting::{fixed_money_world, lending_world};
+use common::accounting::{fixed_money_world, issued_world, lending_world};
 
 #[test]
 fn money_row_sums_each_holder_and_the_economy_is_their_total() {
@@ -39,4 +39,30 @@ fn lending_existing_money_moves_it_and_makes_offsetting_claims() {
     assert_eq!(sheet.net_worth(ids[0]), 1500);
     assert_eq!(sheet.net_worth(ids[1]), 200);
     assert_eq!(sheet.economy(), 1700);
+}
+
+#[test]
+fn issued_money_is_the_issuers_liability_and_fixed_money_is_exempt() {
+    let model = Model::start(issued_world(&[100, 100, 100]), &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let sheet = balance_sheet(&model).unwrap();
+    let money = sheet.rows.iter().find(|row| row.name == "money").unwrap();
+    assert_eq!(
+        money.cells,
+        [(ids[0], -300), (ids[1], 100), (ids[2], 100), (ids[3], 100)]
+    );
+    assert_eq!(money.total, 0);
+    assert!(!money.exempt);
+    assert_eq!(sheet.economy(), 0);
+
+    let model = Model::start(fixed_money_world(&[1500, 200]), &catalogue()).unwrap();
+    let sheet = balance_sheet(&model).unwrap();
+    assert!(
+        sheet
+            .rows
+            .iter()
+            .find(|row| row.name == "money")
+            .unwrap()
+            .exempt
+    );
 }
