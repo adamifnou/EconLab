@@ -76,3 +76,21 @@ fn scale_plan_is_one_tier_of_300_000_people_for_a_year_with_no_decades_run() {
     assert_eq!(plan.tiers(), [("Scale target", 300_000, 360)]);
     assert!(!plan.decades());
 }
+
+/// The command-line flag picks the plan and the output file (ticket 107).
+#[test]
+fn command_line_flag_chooses_the_plan_and_the_output_file() {
+    let args = |flag: &[&str]| -> Vec<String> { flag.iter().map(|s| s.to_string()).collect() };
+
+    let (plan, path) = econlab_bench::choose(&args(&["--scale"]));
+    assert_eq!(plan.tiers(), [("Scale target", 300_000, 360)]);
+    assert_eq!(path, "target/benchmarks/scale.md");
+
+    let (plan, path) = econlab_bench::choose(&args(&["--quick"]));
+    assert_eq!(plan.tiers(), [("Development", 100, 30)]);
+    assert_eq!(path, "target/benchmarks/quick.md");
+
+    let (plan, path) = econlab_bench::choose(&args(&[]));
+    assert_eq!(plan.tiers().len(), 4);
+    assert_eq!(path, "docs/benchmarks/phase-2.md");
+}
