@@ -1,12 +1,15 @@
 //! The module `double_auction`: a trader created after install trades (ticket 76).
 
-use econlab_kernel::{Status, Value};
+use econlab_kernel::{
+    Change, EntityId, Property, Resource, ResourceNature, Status, Value, ValueType,
+};
 use econlab_mechanisms::catalogue;
-use econlab_model::{Model, Module, Setup};
+use econlab_model::{Category, Model, Module, Setup};
 
 mod common;
-use common::double_auction::{buyers, manifest, sellers};
-use common::{Installed, daily, finish, module, of_type, uses};
+use common::double_auction::{all_money, buyers, manifest, one_tick, run_ticks, sellers, trades};
+use common::population::{home, person, row, spec};
+use common::{Installed, daily, finish, market_modules, module, number, of_type, uses};
 
 fn install_newcomer(setup: &mut Setup<'_>) -> Installed {
     setup.add_process(daily("newcomer", "demographics", |tick| {
@@ -27,13 +30,6 @@ fn newcomer() -> Module {
     module("newcomer", vec![], vec![], vec![], install_newcomer)
 }
 
-fn number(model: &Model, id: econlab_kernel::EntityId, name: &str) -> i64 {
-    match model.world().property(id, name) {
-        Ok(Value::Integer(n)) => n,
-        other => panic!("{other:?}"),
-    }
-}
-
 #[test]
 fn a_seller_created_after_install_with_valid_limits_trades_from_the_next_period() {
     // Only a buyer (value 150) at the start: with no seller, nothing can trade. The newcomer
@@ -50,7 +46,7 @@ fn a_seller_created_after_install_with_valid_limits_trades_from_the_next_period(
     assert_eq!(error, None);
     assert!(of_type(model.world(), "seller").is_empty());
     let buyer = of_type(model.world(), "buyer")[0];
-    assert_eq!(number(&model, buyer, "money"), 1000);
+    assert_eq!(number(model.world(), buyer, "money"), 1000);
     let (_, error) = model.step_days(2);
     assert_eq!(error, None);
 
@@ -59,18 +55,28 @@ fn a_seller_created_after_install_with_valid_limits_trades_from_the_next_period(
     let seller = sellers[0];
     assert_eq!(model.world().status(seller), Ok(Status::Active));
     assert_eq!(
-        number(&model, seller, "surplus"),
+        number(model.world(), seller, "surplus"),
         50,
         "the newcomer's surplus"
     );
-    assert_eq!(number(&model, seller, "money"), 200, "the newcomer's money");
-    assert_eq!(number(&model, buyer, "surplus"), 50, "the buyer's surplus");
-    assert_eq!(number(&model, buyer, "money"), 800, "the buyer's money");
+    assert_eq!(
+        number(model.world(), seller, "money"),
+        200,
+        "the newcomer's money"
+    );
+    assert_eq!(
+        number(model.world(), buyer, "surplus"),
+        50,
+        "the buyer's surplus"
+    );
+    assert_eq!(
+        number(model.world(), buyer, "money"),
+        800,
+        "the buyer's money"
+    );
 }
 
 // ---- bad limits and closing ----
-
-use common::double_auction::{one_tick, run_ticks, trades};
 
 fn plant_bad(setup: &mut Setup<'_>) -> Installed {
     setup.add_process(daily("newcomer", "demographics", |tick| {
@@ -111,9 +117,8 @@ fn a_newcomer_whose_limits_do_not_parse_stops_the_run_naming_it() {
 
     let (_, error) = model.step_days(3);
 
-    // The buyer is entity 0, so the newcomer is entity 1.
     let error = error.expect("the run stops");
-    let newcomer = format!("{:?}", common::population::id(1));
+    let newcomer = format!("{:?}", of_type(model.world(), "seller")[0]);
     assert!(error.contains(&newcomer), "{error}");
     assert!(error.contains("5x"), "{error}");
 }
@@ -130,7 +135,7 @@ fn a_trader_that_closes_stops_trading() {
     let before = trades(&run_ticks(&mut model, 2));
     assert_eq!(before.len(), 2);
     let seller = of_type(model.world(), "seller")[0];
-    assert_eq!(number(&model, seller, "money"), 200);
+    assert_eq!(number(model.world(), seller, "money"), 200);
 
     let mut after = vec![];
     for _ in 0..3 {
@@ -138,15 +143,10 @@ fn a_trader_that_closes_stops_trading() {
     }
     assert_ne!(model.world().status(seller), Ok(Status::Active));
     assert!(trades(&after).is_empty());
-    assert_eq!(number(&model, seller, "money"), 200);
+    assert_eq!(number(model.world(), seller, "money"), 200);
 }
 
 // ---- babies made by population sell ----
-
-use common::market_modules;
-use common::population::{home, person, row, spec};
-use econlab_kernel::{EntityId, Property, Resource, ResourceNature, ValueType};
-use econlab_model::Category;
 
 fn text_property(name: &str, default: &str) -> Property {
     Property {
@@ -236,17 +236,6 @@ fn babies_sell(seed: u64) -> econlab_model::Manifest {
     manifest
 }
 
-fn all_money(model: &Model) -> i64 {
-    let world = model.world();
-    world
-        .entity_ids()
-        .filter_map(|id| match world.property(id, "money") {
-            Ok(Value::Integer(n)) => Some(n),
-            _ => None,
-        })
-        .sum()
-}
-
 /// 400 days, ticking one by one: every day's events, keeping total money fixed.
 fn run_babies(seed: u64) -> (Model, Vec<String>) {
     let mut model = Model::start(babies_sell(seed), &market_modules()).expect("starts");
@@ -257,6 +246,23 @@ fn run_babies(seed: u64) -> (Model, Vec<String>) {
             panic!("day {day} fails");
         };
         assert_eq!(all_money(&model), total, "money on day {day}");
+        // Units dealt at open are traded or removed at close; none are left held.
+        let world = model.world();
+        for id in world.entity_ids() {
+            assert_eq!(world.stock(id, "units"), Ok(0), "{id:?} on day {day}");
+        }
+        let dealt: i64 = day_events
+            .iter()
+            .flat_map(|event| event.changes.iter())
+            .map(|change| match change {
+                Change::Added {
+                    resource, amount, ..
+                } if resource == "units" => *amount,
+                _ => 0,
+            })
+            .sum();
+        let traded = trades(&day_events).len() as i64;
+        assert!(0 < traded && traded <= dealt, "units on day {day}");
         events.extend(day_events.iter().map(|event| format!("{event:?}")));
     }
     (model, events)

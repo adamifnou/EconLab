@@ -281,3 +281,15 @@ pub fn rows(limits: &BTreeMap<EntityId, Vec<i64>>, trades: &[Trade]) -> Vec<Row>
         })
         .collect()
 }
+
+/// The money of every entity that has any, added up.
+pub fn all_money(model: &Model) -> i64 {
+    let world = model.world();
+    world
+        .entity_ids()
+        .filter_map(|id| match world.property(id, "money") {
+            Ok(Value::Integer(n)) => Some(n),
+            _ => None,
+        })
+        .sum()
+}
