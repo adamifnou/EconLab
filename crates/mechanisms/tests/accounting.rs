@@ -185,3 +185,34 @@ fn accounting_refuses_to_install_unless_its_phase_is_the_last() {
         }
     }
 }
+
+#[test]
+fn the_tick_end_check_stops_the_step_naming_the_row_that_does_not_sum_to_zero() {
+    let model = Model::start(issued_world(&[100, 100, 100]), &catalogue()).unwrap();
+    let saved = model.save().unwrap();
+
+    // Control: as saved, the books balance and the step goes through.
+    let mut loaded = Model::load(&saved, &catalogue()).unwrap();
+    assert_eq!(loaded.step(), Ok(1));
+
+    // One household edited to hold 101: 301 held against 300 issued.
+    let household = r#""status":"Active","created_at":0,"values":[{"Integer":100}]"#;
+    assert!(saved.contains(household));
+    let edited = saved.replacen(household, &household.replace("100", "101"), 1);
+    let mut loaded = Model::load(&common::accounting::resealed(&edited), &catalogue()).unwrap();
+    let ids: Vec<_> = loaded.world().entity_ids().collect();
+    assert_eq!(common::money_of(loaded.world(), ids[1]), 101);
+    match loaded.step() {
+        Err(econlab_kernel::StepError::Process {
+            tick: 1,
+            process,
+            reason,
+            ..
+        }) => {
+            assert!(process.starts_with("accounting/"), "{process}");
+            assert!(reason.contains("money"), "{reason}");
+        }
+        other => panic!("expected the accounting check to stop the step, got {other:?}"),
+    }
+    assert_eq!(loaded.tick(), 0);
+}

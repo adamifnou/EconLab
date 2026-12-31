@@ -374,3 +374,13 @@ pub fn ending_world_of(claim: [i64; 4]) -> (Manifest, Vec<Module>) {
         .collect();
     (manifest, modules)
 }
+
+/// A checkpoint whose body was edited, under a header with the right checksum (FNV-1a, 64
+/// bits, as the checkpoint format says).
+pub fn resealed(edited: &str) -> String {
+    let (_, body) = edited.split_once('\n').unwrap();
+    let hash = body.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("econlab-checkpoint 1 {hash:016x}\n{body}")
+}
