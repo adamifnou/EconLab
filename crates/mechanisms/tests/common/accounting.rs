@@ -43,6 +43,20 @@ pub fn fixed_money_world(balances: &[i64]) -> Manifest {
     }
 }
 
+fn whole(name: &str) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type: ValueType::Integer {
+            min: Some(0),
+            max: None,
+        },
+        optional: false,
+        default: Value::Integer(0).into(),
+        unit: None,
+        mutable: true,
+    }
+}
+
 /// A `claim` type: references `creditor` and `debtor`, and a `principal` that may go below 0 so
 /// that the claims invariant, not the type, has to refuse it.
 fn claim_type() -> EntityType {
@@ -71,6 +85,9 @@ fn claim_type() -> EntityType {
                 unit: None,
                 mutable: true,
             },
+            whole("arrears"),
+            whole("rate_bp"),
+            whole("accrued_since"),
         ],
     }
 }
@@ -82,6 +99,14 @@ pub fn lend() -> Module {
         let Some(Value::Integer(principal)) = setup.parameter("principal").cloned() else {
             return Err("principal must be a whole number".into());
         };
+        // The other whole numbers of the claim, 0 unless the manifest says.
+        let extras: Vec<(&'static str, i64)> = ["arrears", "rate_bp", "accrued_since"]
+            .into_iter()
+            .map(|name| match setup.parameter(name) {
+                Some(Value::Integer(n)) => (name, *n),
+                _ => (name, 0),
+            })
+            .collect();
         let no_debtor = matches!(setup.parameter("no_debtor"), Some(Value::Integer(1)));
         setup.add_process(daily("lend", "settlement", move |tick| {
             if tick.number() != 1 {
@@ -97,27 +122,39 @@ pub fn lend() -> Module {
             let mut tx = tick.begin("lend", None, &[], &[])?;
             tx.set_property(creditor, "money", Value::Integer(a - 1000))?;
             tx.set_property(debtor, "money", Value::Integer(b + 1000))?;
-            let claim = tx.create_entity(
-                "claim",
-                &[
-                    ("creditor", Value::Reference(creditor)),
-                    (
-                        "debtor",
-                        if no_debtor {
-                            Value::Null
-                        } else {
-                            Value::Reference(debtor)
-                        },
-                    ),
-                    ("principal", Value::Integer(principal)),
-                ],
-            )?;
+            let mut values = vec![
+                ("creditor", Value::Reference(creditor)),
+                (
+                    "debtor",
+                    if no_debtor {
+                        Value::Null
+                    } else {
+                        Value::Reference(debtor)
+                    },
+                ),
+                ("principal", Value::Integer(principal)),
+            ];
+            values.extend(extras.iter().map(|(name, n)| (*name, Value::Integer(*n))));
+            let claim = tx.create_entity("claim", &values)?;
             tx.set_status(claim, Status::Active)?;
             super::finish(tx)
         }));
         Ok(())
     });
+    let extra = |name: &str| Parameter {
+        name: name.to_string(),
+        value_type: ValueType::Integer {
+            min: Some(0),
+            max: None,
+        },
+        default: Some(Value::Integer(0)),
+        unit: None,
+        per_agent: false,
+    };
     lend.parameters = vec![
+        extra("arrears"),
+        extra("rate_bp"),
+        extra("accrued_since"),
         Parameter {
             name: "no_debtor".to_string(),
             value_type: ValueType::Integer {
@@ -318,5 +355,22 @@ pub fn ending_world(victim: i64) -> (Manifest, Vec<Module>) {
     used.parameters = vec![("victim".to_string(), Value::Integer(victim))];
     manifest.modules.push(used);
     modules.push(ender());
+    (manifest, modules)
+}
+
+/// `ending_world(1)` where the claim has these whole numbers (the rest are 0): `principal`,
+/// `arrears`, `rate_bp`, `accrued_since`.
+pub fn ending_world_of(claim: [i64; 4]) -> (Manifest, Vec<Module>) {
+    let (mut manifest, modules) = ending_world(1);
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|m| m.id == "lend")
+        .unwrap();
+    used.parameters = ["principal", "arrears", "rate_bp", "accrued_since"]
+        .iter()
+        .zip(claim)
+        .map(|(name, n)| (name.to_string(), Value::Integer(n)))
+        .collect();
     (manifest, modules)
 }

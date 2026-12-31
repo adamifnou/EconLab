@@ -7,8 +7,8 @@ use econlab_model::Model;
 
 mod common;
 use common::accounting::{
-    capital_world, ending_world, fixed_money_world, issued_world, lending_world, lending_world_of,
-    lending_world_with,
+    capital_world, ending_world, ending_world_of, fixed_money_world, issued_world, lending_world,
+    lending_world_of, lending_world_with,
 };
 
 #[test]
@@ -141,4 +141,25 @@ fn ending_the_debtor_of_an_open_claim_is_refused_but_ending_anyone_else_is_not()
     assert_eq!(model.step(), Ok(1));
     assert_eq!(model.step(), Ok(2));
     assert_eq!(model.world().status(ids[2]), Ok(Status::Ended));
+}
+
+#[test]
+fn only_principal_or_arrears_keep_a_claim_open_so_the_debtor_may_end_without_them() {
+    // Principal 0, arrears 0: the rate and the accrual date do not keep it open.
+    let (manifest, modules) = ending_world_of([0, 0, 500, 1]);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(model.step(), Ok(2));
+    assert_eq!(model.world().status(ids[1]), Ok(Status::Ended));
+
+    // Arrears of 7 on a claim with no principal do.
+    let (manifest, modules) = ending_world_of([0, 7, 500, 1]);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    assert_eq!(model.step(), Ok(1));
+    let error = model.step().unwrap_err().to_string();
+    assert!(error.contains("EntityId(3)"), "{error}");
+    assert!(error.contains("arrears"), "{error}");
+    assert_eq!(model.world().status(ids[1]), Ok(Status::Active));
 }
