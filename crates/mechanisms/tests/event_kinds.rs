@@ -154,6 +154,7 @@ fn each_catalogue_module_declares_exactly_the_kinds_of_its_row_and_trade_village
             "recipe" => (village(), &real, &["produce"]),
             "administrative_allocation" => (village(), &real, &["allocate", "assign"]),
             "materials_recipe" => (with_materials_recipe(), &real, &["produce"]),
+            "accounting" => (common::accounting::fixed_money_world(&[5, 7]), &real, &[]),
             "fixed_money" => (money_village(), &market, &[]),
             "posted_prices" => (money_village(), &market, &["hire", "reprice", "sell"]),
             "adjusting_prices" => (

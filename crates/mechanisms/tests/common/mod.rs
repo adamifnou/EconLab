@@ -1,6 +1,7 @@
 //! Helpers shared by the test files; each file uses only some of them.
 #![allow(dead_code)]
 
+pub mod accounting;
 pub mod business;
 pub mod double_auction;
 pub mod employment;
