@@ -59,3 +59,4 @@ Design, settled:
 - [x] 5. Conservation, no negative money, determinism and checkpoint resume with liquidation set (passed on first run).
 - [x] 6. Description: inputs, constraints, information, randomness, failure and rule name liquidation.
 - [x] 7. Decision 4: buyers spend only money above their wage fund.
+- [x] 8. Matched flagship test (Decision 5): identical until the first sale, then the state holds fewer units by exactly those sold; 12 of 24 seeds have a sale.

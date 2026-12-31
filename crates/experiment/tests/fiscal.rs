@@ -1,14 +1,13 @@
 //! The module `fiscal` on the flagship village: with the tax and the cap at 0 it changes nothing.
 
-use econlab_experiment::{Experiment, run};
-use econlab_mechanisms::catalogue;
 use serde_json::{Value, json};
+
+mod common;
+use common::flagship;
 
 const BASE_MODEL: &str = include_str!("../../../docs/research/2026-12-19-flagship/model.json");
 /// The flagship model with `fiscal` added (tax 0 by default); `off()` also sets `at_most` 0.
 const FISCAL_MODEL: &str = include_str!("flagship-fiscal.json");
-/// The flagship study's metrics, which the experiments here reuse.
-const STUDY: &str = include_str!("flagship-check.json");
 
 /// The scenario that turns the state's tax and transfers off.
 pub fn off() -> Value {
@@ -16,19 +15,6 @@ pub fn off() -> Value {
         {"module": "fiscal", "parameter": "tax", "value": {"Integer": 0}},
         {"module": "fiscal", "parameter": "at_most", "value": {"Integer": 0}},
     ]})
-}
-
-/// The flagship study's metrics over these scenarios, seeds and days, as a result's JSON.
-pub fn flagship(model: &str, scenarios: Vec<Value>, seeds: &[u64], days: u64) -> Value {
-    let mut study: Value = serde_json::from_str(STUDY).expect("study");
-    study["days"] = json!(days);
-    study["seeds"] = json!(seeds);
-    study["baseline"] = scenarios[0]["name"].clone();
-    study["scenarios"] = json!(scenarios);
-    let catalogue = catalogue();
-    let experiment =
-        Experiment::from_text(&study.to_string(), model, &catalogue).expect("valid experiment");
-    serde_json::from_str(&run(&experiment, &catalogue).expect("runs")).expect("JSON")
 }
 
 #[test]
