@@ -1,13 +1,13 @@
 //! `business` sells the capital of closing businesses to producers that sold out, at a
 //! discount, when `liquidation` is set (ticket 46).
 
-use econlab_kernel::{EntityType, Property, Value, ValueType};
+use econlab_kernel::{EntityType, Property, Status, Value, ValueType};
 use econlab_model::{EntityGroup, Manifest, ManifestError, Model};
 
 mod common;
 use common::business::{Bakery, Plan, business_manifest};
-use common::market_modules;
-use common::set_parameter;
+use common::population::id;
+use common::{Installed, daily, market_modules, module, run_with, set_parameter, uses};
 
 fn whole_property(name: &str, min: i64, default: i64) -> Property {
     Property {
@@ -104,4 +104,69 @@ fn liquidation_refuses_when_worker_or_wage_is_missing_naming_each() {
             Ok(_) => panic!("{missing:?}: installed"),
         }
     }
+}
+
+/// Gives the labourer (entity 5) one hour of labour every day, which nobody buys.
+fn install_unsold_labour(setup: &mut econlab_model::Setup<'_>) -> Installed {
+    setup.add_process(daily("offer", "demographics", |tick| {
+        let labourer = tick.entity_ids().nth(5).unwrap();
+        let mut tx = tick.begin("offer", None, &[], &[])?;
+        tx.add(labourer, "labour", 1)?;
+        common::finish(tx)
+    }));
+    Ok(())
+}
+
+fn modules() -> Vec<econlab_model::Module> {
+    let mut modules = market_modules();
+    modules.push(module(
+        "unsold_labour",
+        vec![],
+        vec![],
+        vec![],
+        install_unsold_labour,
+    ));
+    modules
+}
+
+/// A bakery group with this money and capital, owned by nobody, no good.
+fn buyer(money: i64, capital: i64) -> EntityGroup {
+    EntityGroup {
+        entity_type: "bakery".to_string(),
+        count: 1,
+        values: vec![("money".to_string(), Value::Integer(money).into())],
+        stocks: vec![("capital".to_string(), capital)],
+    }
+}
+
+/// Entities: 0 household (owner), 1 closing bakery (3 money, 10 capital, below `close_below`
+/// 5), 2 buyer A (100 money, 40 capital = 80 hours), 3 buyer B (60 money, 200 capital = 400
+/// hours), 4 state, 5 labourer asking 2 and holding labour. labour_per_capital 40, invest 25,
+/// liquidation 30: p = 24; A wants 1 unit, B wants 2.
+fn closing_world() -> Manifest {
+    let mut manifest = with_liquidation(world(), Value::Integer(30));
+    for (name, value) in [("labour_per_capital", 40), ("close_below", 5)] {
+        set_parameter(&mut manifest, "business", name, Value::Integer(value));
+    }
+    manifest.modules.push(uses("unsold_labour"));
+    manifest.initial[1].values = vec![
+        ("money".to_string(), Value::Integer(3).into()),
+        ("owner".to_string(), Value::Reference(id(0)).into()),
+    ];
+    manifest.initial.insert(2, buyer(100, 40));
+    manifest.initial.insert(3, buyer(60, 200));
+    manifest.initial[5].values = vec![("wage".to_string(), Value::Integer(2).into())];
+    manifest
+}
+
+#[test]
+fn a_closing_business_sells_its_capital_at_30_percent_of_replacement_cost_to_sold_out_buyers() {
+    let day = run_with(closing_world(), &modules());
+    assert_eq!(day.model.world().status(day.ids[1]), Ok(Status::Ended));
+    assert_eq!(day.money(0), 3 + 24 + 48, "the heir gets the money and the proceeds");
+    assert_eq!((day.money(2), day.stock(2, "capital")), (76, 41), "buyer A");
+    assert_eq!((day.money(3), day.stock(3, "capital")), (12, 202), "buyer B");
+    assert_eq!(day.stock(1, "capital"), 0);
+    assert_eq!(day.stock(4, "capital"), 7, "the recipient gets the unsold units");
+    assert!(day.count("liquidate") > 0, "no liquidate event");
 }
