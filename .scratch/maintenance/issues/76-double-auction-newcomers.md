@@ -1,6 +1,6 @@
 # 76: The double auction ignores newcomers
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (it changes who trades)
 **Blocked by:** none
 **SRS:** 7.3
@@ -13,10 +13,10 @@
 
 ## Acceptance criteria
 
-- [ ] A trader created after install, with valid limits, trades from the next session open. A newcomer whose limits do not parse stops the run with an error naming the entity. One that closes mid-session stops trading.
-- [ ] Goods and money are conserved; runs are deterministic.
-- [ ] The `shortcut:` at double_auction.rs:194 is removed.
-- [ ] The Gode–Sunder fixtures (tickets 35, 36) are unchanged.
+- [x] A trader created after install, with valid limits, trades from the next session open. A newcomer whose limits do not parse stops the run with an error naming the entity. One that closes mid-session stops trading.
+- [x] Goods and money are conserved; runs are deterministic.
+- [x] The `shortcut:` at double_auction.rs:194 is removed.
+- [x] The Gode–Sunder fixtures (tickets 35, 36) are unchanged.
 
 ## Decisions
 
