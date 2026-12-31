@@ -52,3 +52,4 @@ Design, settled:
 - [x] 3. Who buys: not a buyer holding good, not a closing business; money cap; nothing sold with no worker holding labour; a buyer short after buying closes next run at the earliest.
 - [x] 4. Fairness: two identical buyers each first within the 99.9% interval over 1,000 closures (passed on first run).
 - [x] 5. Conservation, no negative money, determinism and checkpoint resume with liquidation set (passed on first run).
+- [x] 6. Description: inputs, constraints, information, randomness, failure and rule name liquidation.
