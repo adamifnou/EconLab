@@ -25,3 +25,4 @@
 
 ## Progress
 - [x] A trader created after install with valid limits trades from the next period open (`double_auction_newcomers.rs`); limits are now parsed at each period open and the `shortcut:` is removed.
+- [x] A newcomer whose limits do not parse stops the run with an error naming it; a trader that closes stops trading; babies made by `population` trade, conserving money, deterministically. These tests fail on the pre-ticket code (except closure, kept as protection).
