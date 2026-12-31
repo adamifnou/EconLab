@@ -561,8 +561,9 @@ fn a_buyers_spendable_money_is_used_up_across_sellers() {
 }
 
 /// The buyer (entity 2 to 5) that holds the 1 unit of capital sold by a bakery that closes, with
-/// four identical buyers; with `earlier`, another closing bakery with no capital is added after
-/// everything, so that the entities before it keep their ids.
+/// four identical buyers; with `earlier`, another closing bakery with no capital is added at
+/// entity 6, after the buyers and before the state and the labourer, so that the seller and the
+/// buyers keep their ids.
 fn who_got_it(seed: u64, earlier: bool) -> Vec<i64> {
     let mut manifest = closing_world();
     manifest.seed = seed;
