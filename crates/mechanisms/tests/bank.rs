@@ -272,11 +272,13 @@ fn servicing_takes_interest_and_an_instalment_and_destroys_the_money() {
     assert_eq!(number(model.world(), loans[0], "remainder"), 2_400_000);
     assert_eq!(number(model.world(), loans[0], "arrears"), 0);
     assert_eq!(number(model.world(), lender, "destroyed"), 2000 + 259);
-    assert_eq!(number(model.world(), lender, "issued"), 1000);
-    // The supply was 4,000 after the draw, and is 259 lower.
+    // Equity 2,009 is above the 1,000 required, so the same day's dividend of 1,009 is issued to H.
+    assert_eq!(number(model.world(), lender, "issued"), 1000 + 1009);
+    // The supply was 4,000 after the draw, 259 lower after servicing, and 1,009 higher after the
+    // dividend.
     let supply = number(model.world(), h, "money") + number(model.world(), firm, "money");
-    assert_eq!(supply, 4000 - 259);
-    assert_eq!(balance_sheet(&model).unwrap().net_worth(lender), 2009);
+    assert_eq!(supply, 4000 - 259 + 1009);
+    assert_eq!(balance_sheet(&model).unwrap().net_worth(lender), 1000);
 }
 
 /// F's hiring follows the plan: 20 on day 1 (so it borrows 1,000 on top of its 1,000), 0 on day 2
@@ -452,4 +454,76 @@ fn a_short_payment_goes_to_arrears_and_a_borrower_in_arrears_is_lent_nothing() {
     assert_eq!(loan(&model, "principal"), 750);
     assert_eq!(loan(&model, "remainder"), 2_400_000);
     assert_eq!(number(model.world(), firm, "money"), 36);
+}
+
+/// On day 2 the owner H is made inactive.
+fn owner_leaves() -> econlab_model::Module {
+    common::module("owner_leaves", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("leave", "demographics", |tick| {
+            if tick.number() == 2 {
+                let h = tick.entity_ids().nth(1).unwrap();
+                let mut tx = tick.begin("leave", None, &[], &[])?;
+                tx.set_status(h, Status::Inactive)?;
+                common::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+/// The 9a world (F draws 1,000 on day 1 and is serviced on day 30), run to the end of day 30.
+fn serviced(owner_leaves_on_day_2: bool) -> (Model, Vec<econlab_kernel::Event>) {
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 0, 10);
+    let mut modules = catalogue();
+    if owner_leaves_on_day_2 {
+        manifest.modules.push(common::uses("owner_leaves"));
+        modules.push(owner_leaves());
+    }
+    let mut model = Model::start(manifest, &modules).unwrap();
+    for day in 1..=29 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    model.take_events();
+    assert_eq!(model.step(), Ok(30));
+    let events = model.take_events();
+    (model, events)
+}
+
+#[test]
+fn equity_above_the_requirement_is_paid_to_the_owner_as_a_dividend() {
+    // After servicing, equity is 2,009 and loans 750: the requirement is
+    // max(1,000, ceil(800 x 750 / 10,000) = 60) = 1,000, so 1,009 is paid.
+    let (model, events) = serviced(false);
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (h, lender) = (ids[1], ids[2]);
+    assert_eq!(events.iter().filter(|e| e.info.kind == "dividend").count(), 1);
+    assert_eq!(number(model.world(), h, "money"), 3000 + 1009);
+    assert_eq!(number(model.world(), lender, "issued"), 1000 + 1009);
+
+    let sheet = balance_sheet(&model).unwrap();
+    let cell = |name: &str, id| {
+        let row = sheet.rows.iter().find(|row| row.name == name).unwrap();
+        assert_eq!(row.total, 0, "{name}");
+        row.cells.iter().find(|(who, _)| *who == id).map(|c| c.1)
+    };
+    let equity = sheet.net_worth(lender);
+    assert_eq!(equity, 1000);
+    // Deposits 4,750 = reserves 5,000 + loans 750 - equity 1,000.
+    assert_eq!(cell("money", lender), Some(-4750));
+    assert_eq!(cell("reserves", lender), Some(5000));
+    assert_eq!(cell("claims", lender), Some(750));
+    assert_eq!(4750, 5000 + 750 - equity);
+}
+
+#[test]
+fn nothing_is_paid_when_the_owner_is_inactive() {
+    let (model, events) = serviced(true);
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (h, lender) = (ids[1], ids[2]);
+    assert_eq!(events.iter().filter(|e| e.info.kind == "dividend").count(), 0);
+    assert_eq!(number(model.world(), h, "money"), 3000);
+    assert_eq!(number(model.world(), lender, "issued"), 1000);
+    assert_eq!(balance_sheet(&model).unwrap().net_worth(lender), 2009);
 }
