@@ -11,7 +11,7 @@ use crate::clock::Stopwatch;
 use crate::scenario::{
     AGE_ROWS, BAKERY_CAPITAL, BAKERY_MONEY, BUSINESS, CLOSE_BELOW, EACH_EATS, HOURS_PER_CAPITAL,
     ISSUED_PER_DAY, LABOUR_PER_CAPITAL, PEOPLE_PER_BAKERY, PRICE, PRICE_CHANGE, SEED, STAKE, WAGE,
-    WAGE_CHANGE, YEAR, growth_village,
+    WAGE_CHANGE, YEAR, growth_village, growth_village_with_accounting,
 };
 use crate::wear_speedup;
 use crate::{live_bytes, median, peak_bytes, percentile, reset_peak};
@@ -29,6 +29,8 @@ type Tier = (&'static str, usize, u64);
 pub struct Plan {
     tiers: Vec<Tier>,
     decades: bool,
+    /// Run the village with the `accounting` module loaded.
+    accounting: bool,
     /// Print progress to stderr.
     pub progress: bool,
 }
@@ -44,6 +46,7 @@ impl Plan {
                 ("Advanced", 50_000, 30),
             ],
             decades: true,
+            accounting: false,
             progress: true,
         }
     }
@@ -53,6 +56,7 @@ impl Plan {
         Self {
             tiers: vec![("Scale target", 300_000, YEAR as u64)],
             decades: false,
+            accounting: false,
             progress: true,
         }
     }
@@ -65,25 +69,36 @@ impl Plan {
         self.decades
     }
 
+    /// Whether the village runs with `accounting` loaded.
+    pub fn accounting(&self) -> bool {
+        self.accounting
+    }
+
     pub fn quick() -> Self {
         Self {
             tiers: vec![("Development", 100, 30)],
             decades: false,
+            accounting: false,
             progress: false,
         }
     }
 }
 
-/// Picks the plan and output file from the command-line flags: `--scale`, `--quick`, else full.
+/// Picks the plan and output file from the command-line flags: `--scale`, `--quick`, else full;
+/// `--accounting` loads the accounting module and, with `--scale` or `--quick`, has its own file.
 pub fn choose(args: &[String]) -> (Plan, &'static str) {
     let has = |flag: &str| args.iter().any(|arg| arg == flag);
-    if has("--scale") {
-        (Plan::scale(), "target/benchmarks/scale.md")
-    } else if has("--quick") {
-        (Plan::quick(), "target/benchmarks/quick.md")
-    } else {
-        (Plan::full(), "docs/benchmarks/phase-2.md")
-    }
+    let accounting = has("--accounting");
+    let (mut plan, path) = match (has("--scale"), has("--quick"), accounting) {
+        (true, _, false) => (Plan::scale(), "target/benchmarks/scale.md"),
+        (true, _, true) => (Plan::scale(), "target/benchmarks/scale-accounting.md"),
+        (false, true, false) => (Plan::quick(), "target/benchmarks/quick.md"),
+        (false, true, true) => (Plan::quick(), "target/benchmarks/quick-accounting.md"),
+        (false, false, false) => (Plan::full(), "docs/benchmarks/phase-2.md"),
+        (false, false, true) => (Plan::full(), "docs/benchmarks/phase-2-accounting.md"),
+    };
+    plan.accounting = accounting;
+    (plan, path)
 }
 
 struct Tick {
@@ -168,13 +183,17 @@ fn step(model: &mut Model) -> Tick {
     }
 }
 
-fn start(people: usize) -> Model {
-    Model::start(growth_village(people), &catalogue()).expect("the scenario starts")
+fn start(people: usize, accounting: bool) -> Model {
+    let manifest = match accounting {
+        true => growth_village_with_accounting(people),
+        false => growth_village(people),
+    };
+    Model::start(manifest, &catalogue()).expect("the scenario starts")
 }
 
-fn run_tier((name, people, days): Tier) -> TierResult {
+fn run_tier((name, people, days): Tier, accounting: bool) -> TierResult {
     reset_peak();
-    let mut model = start(people);
+    let mut model = start(people, accounting);
     let micros = (0..days).map(|_| step(&mut model).micros).collect();
     // Read before the checkpoint, so memory consumption is the running model only.
     let peak_heap = peak_bytes();
@@ -199,8 +218,8 @@ fn run_tier((name, people, days): Tier) -> TierResult {
     }
 }
 
-fn run_decades(progress: bool) -> Decades {
-    let mut model = start(DECADES_PEOPLE);
+fn run_decades(progress: bool, accounting: bool) -> Decades {
+    let mut model = start(DECADES_PEOPLE, accounting);
     let mut years = Vec::new();
     for year in 1..=DECADES_YEARS {
         let year_watch = Stopwatch::start();
@@ -436,9 +455,11 @@ pub fn render(plan: &Plan) -> String {
             eprintln!("{}: {} people, {} days", tier.0, tier.1, tier.2);
         }
         let sustained = if plan.decades { "see Decades" } else { NOT_RUN };
-        tier_table(&mut out, &run_tier(tier), sustained);
+        tier_table(&mut out, &run_tier(tier, plan.accounting), sustained);
     }
-    let decades = plan.decades.then(|| run_decades(plan.progress));
+    let decades = plan
+        .decades
+        .then(|| run_decades(plan.progress, plan.accounting));
     decades_section(&mut out, decades.as_ref());
     wear_section(&mut out);
     out.push_str(

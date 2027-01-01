@@ -90,6 +90,7 @@ impl Model {
                 seed: manifest.seed,
                 module: &module.id,
                 calendar: &manifest.calendar,
+                phases: &manifest.phases,
                 declared: &module.parameters,
                 parameters: &used.parameters,
                 processes: &mut processes,
