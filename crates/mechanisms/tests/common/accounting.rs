@@ -634,3 +634,36 @@ pub fn lending_to_the_ended_world() -> (Manifest, Vec<Module>) {
     modules.push(late_lend());
     (manifest, modules)
 }
+
+/// A test module: on tick 2 the third household buys the claim (the fourth entity) from the
+/// first for 1,000, in a `sell_claim` event: money one way, the creditor the other.
+pub fn sell_claim() -> Module {
+    module("sell_claim", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("sell", "settlement", |tick| {
+            if tick.number() == 2 {
+                let ids: Vec<_> = tick.entity_ids().collect();
+                let (seller, buyer, claim) = (ids[0], ids[2], ids[3]);
+                let money = |tick: &econlab_kernel::Tick<'_>, id| match tick.property(id, "money") {
+                    Ok(Value::Integer(n)) => n,
+                    other => panic!("{other:?}"),
+                };
+                let (a, c) = (money(tick, seller), money(tick, buyer));
+                let mut tx = tick.begin("sell_claim", None, &[], &[])?;
+                tx.set_property(buyer, "money", Value::Integer(c - 1000))?;
+                tx.set_property(seller, "money", Value::Integer(a + 1000))?;
+                tx.set_property(claim, "creditor", Value::Reference(buyer))?;
+                super::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+/// The lending world with a third household C holding 1,000, who buys the claim on tick 2.
+pub fn selling_world() -> (Manifest, Vec<Module>) {
+    let (mut manifest, mut modules) = lending_world(&[1500, 200, 1000]);
+    manifest.modules.push(uses("sell_claim"));
+    modules.push(sell_claim());
+    (manifest, modules)
+}

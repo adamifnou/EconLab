@@ -10,7 +10,7 @@ use common::accounting::{
     birth_world, capital_world, ending_in_two_steps_world, ending_world, ending_world_of,
     fixed_money_world, issued_world, issuing_and_minting_world, issuing_world,
     lending_to_the_ended_world, lending_world, lending_world_of, lending_world_with, minting_world,
-    raising_world, repaying_world, trading_world,
+    raising_world, repaying_world, selling_world, trading_world,
 };
 
 #[test]
@@ -516,4 +516,23 @@ fn a_claim_cannot_be_made_on_an_ended_entity() {
     assert_eq!(model.step(), Ok(2));
     assert!(model.step().is_err());
     assert_eq!(model.tick(), 2);
+}
+
+#[test]
+fn selling_a_claim_moves_money_and_creditor_together_so_nobody_saves() {
+    let (manifest, modules) = selling_world();
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    assert_eq!(model.step(), Ok(1));
+    model.take_events();
+    assert_eq!(model.step(), Ok(2));
+    let events = model.take_events();
+    let flows = flows(&model, &events).unwrap();
+    let names: Vec<_> = flows.rows.iter().map(|row| row.name.as_str()).collect();
+    assert_eq!(names, ["sell_claim"]);
+    assert_eq!(flows.rows[0].cells, [(ids[0], 1000), (ids[2], -1000)]);
+    assert!(flows.saving.is_empty(), "{:?}", flows.saving);
+    let sheet = balance_sheet(&model).unwrap();
+    let claims = sheet.rows.iter().find(|row| row.name == "claims").unwrap();
+    assert_eq!(claims.cells, [(ids[1], -1000), (ids[2], 1000)]);
 }
