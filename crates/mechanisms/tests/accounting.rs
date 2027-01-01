@@ -1,14 +1,14 @@
 //! The module `accounting`: balance sheets and the checks that keep them honest.
 
 use econlab_kernel::Status;
-use econlab_mechanisms::accounting::balance_sheet;
+use econlab_mechanisms::accounting::{balance_sheet, flows};
 use econlab_mechanisms::catalogue;
 use econlab_model::Model;
 
 mod common;
 use common::accounting::{
-    capital_world, ending_world, ending_world_of, fixed_money_world, issued_world, lending_world,
-    lending_world_of, lending_world_with,
+    capital_world, ending_world, ending_world_of, fixed_money_world, issued_world, issuing_world,
+    lending_world, lending_world_of, lending_world_with, trading_world,
 };
 
 #[test]
@@ -215,4 +215,50 @@ fn the_tick_end_check_stops_the_step_naming_the_row_that_does_not_sum_to_zero() 
         other => panic!("expected the accounting check to stop the step, got {other:?}"),
     }
     assert_eq!(loaded.tick(), 0);
+}
+
+#[test]
+fn the_flow_matrix_shows_each_kind_netting_to_zero_and_each_entitys_saving() {
+    let (manifest, modules) = trading_world(&[1000, 100]);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.take_events();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(common::money_of(model.world(), ids[0]), 980);
+    assert_eq!(common::money_of(model.world(), ids[1]), 120);
+    let events = model.take_events();
+    let flows = flows(&model, &events).unwrap();
+    let names: Vec<_> = flows.rows.iter().map(|row| row.name.as_str()).collect();
+    assert_eq!(names, ["sale", "wage"]);
+    assert_eq!(flows.rows[0].cells, [(ids[0], 30), (ids[1], -30)]);
+    assert_eq!(flows.rows[1].cells, [(ids[0], -50), (ids[1], 50)]);
+    assert!(flows.rows.iter().all(|row| row.total == 0));
+    assert_eq!(flows.saving, [(ids[0], -20), (ids[1], 20)]);
+    assert!(flows.revaluation.is_empty());
+}
+
+#[test]
+fn issuing_money_is_a_flow_row_against_the_issuer_and_saves_for_the_holders() {
+    let mut model = Model::start(issuing_world(&[100, 100, 100], 30), &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.take_events();
+    assert_eq!(model.step(), Ok(1));
+    for id in &ids[1..] {
+        assert_eq!(common::money_of(model.world(), *id), 110);
+    }
+    let events = model.take_events();
+    let flows = flows(&model, &events).unwrap();
+    assert_eq!(flows.rows.len(), 1);
+    let issue = &flows.rows[0];
+    assert_eq!(issue.name, "issue");
+    assert_eq!(
+        issue.cells,
+        [(ids[0], -30), (ids[1], 10), (ids[2], 10), (ids[3], 10)]
+    );
+    assert_eq!(issue.total, 0);
+    // The issuer's net worth falls by what it issued; each holder's rises by its share.
+    assert_eq!(
+        flows.saving,
+        [(ids[0], -30), (ids[1], 10), (ids[2], 10), (ids[3], 10)]
+    );
 }

@@ -219,12 +219,17 @@ pub fn lending_world_with(
 /// `issued_money` over a bank and `balances` (households), then `accounting` naming the bank
 /// as issuer. Nothing is issued after the start.
 pub fn issued_world(balances: &[i64]) -> Manifest {
+    issuing_world(balances, 0)
+}
+
+/// The same, the bank issuing `amount` a day (shared among the households) from day 1.
+pub fn issuing_world(balances: &[i64], amount: i64) -> Manifest {
     let text = |value: &str| Value::String(value.to_string());
     let groups = balances
         .iter()
         .map(|m| holders("household", 1, *m))
         .collect();
-    let mut manifest = super::world_of(groups, super::policy("household", 0, "day"));
+    let mut manifest = super::world_of(groups, super::policy("household", amount, "day"));
     let mut accounting = uses("accounting");
     accounting.parameters = vec![
         ("property".to_string(), text("money")),
@@ -383,4 +388,39 @@ pub fn resealed(edited: &str) -> String {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     });
     format!("econlab-checkpoint 1 {hash:016x}\n{body}")
+}
+
+/// A test module: on tick 1 the first household pays the second 50 in a `wage` event, then the
+/// second pays the first 30 in a `sale` event.
+pub fn trade() -> Module {
+    module("trade", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("trade", "settlement", |tick| {
+            if tick.number() != 1 {
+                return Ok(());
+            }
+            let ids: Vec<_> = tick.entity_ids().collect();
+            for (kind, from, to, amount) in [("wage", 0, 1, 50), ("sale", 1, 0, 30)] {
+                let money = |tick: &econlab_kernel::Tick<'_>, id| match tick.property(id, "money") {
+                    Ok(Value::Integer(n)) => n,
+                    other => panic!("{other:?}"),
+                };
+                let (a, b) = (money(tick, ids[from]), money(tick, ids[to]));
+                let mut tx = tick.begin(kind, None, &[], &[])?;
+                tx.set_property(ids[from], "money", Value::Integer(a - amount))?;
+                tx.set_property(ids[to], "money", Value::Integer(b + amount))?;
+                super::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+/// `fixed_money_world` with `trade` listed last.
+pub fn trading_world(balances: &[i64]) -> (Manifest, Vec<Module>) {
+    let mut manifest = fixed_money_world(balances);
+    manifest.modules.push(uses("trade"));
+    let mut modules = catalogue();
+    modules.push(trade());
+    (manifest, modules)
 }
