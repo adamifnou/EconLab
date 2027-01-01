@@ -64,6 +64,7 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 - [x] 10b. Entities created in the tick enter the flows at their creation values, in the creating event's kind.
 - [x] 11. The tick-end check also checks the flows: each kind nets to 0 (naming the kind), and each entity's change matches its recorded flows.
 - [x] 12–13. Order independence, fixed check order and a checkpoint round-trip with the module loaded (tests passed at once; kept as protection).
+- [x] 14. `econlab-bench --accounting` runs `growth_village` with the module loaded (`growth_village_with_accounting`).
 
 ## Comments
 

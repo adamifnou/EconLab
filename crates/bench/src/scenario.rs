@@ -339,3 +339,35 @@ pub fn growth_village(people: usize) -> Manifest {
     manifest.seed = SEED;
     manifest
 }
+
+/// `growth_village` with `accounting` checking every tick: money over every holder of it, the
+/// bank as issuer, no claims, and the bakeries' capital valued at business's labour need and the
+/// households' lowest wage.
+pub fn growth_village_with_accounting(people: usize) -> Manifest {
+    let mut manifest = growth_village(people);
+    let phase = manifest
+        .phases
+        .last()
+        .expect("the village has phases")
+        .clone();
+    manifest.modules.push(ModuleUse {
+        id: "accounting".to_string(),
+        version: 1,
+        parameters: vec![
+            text("property", "money"),
+            text("holder", "household,bakery,state"),
+            text("issuer", "bank"),
+            ("claim".to_string(), Value::Null),
+            text("capital", "capital"),
+            whole("labour_per_capital", LABOUR_PER_CAPITAL),
+            text("worker", "household"),
+            text("wage", "wage"),
+            text("labour", "labour"),
+            text("phase", &phase),
+        ],
+    });
+    manifest
+        .absent
+        .retain(|category| *category != Category::Finance);
+    manifest
+}

@@ -1,6 +1,8 @@
 //! Runs the benchmark and writes the report: all tiers to `docs/benchmarks/phase-2.md`, or with
 //! `--quick` only the Development tier for 30 days to `target/benchmarks/quick.md`, or with
-//! `--scale` only the 300,000-person tier for a year to `target/benchmarks/scale.md`.
+//! `--scale` only the 300,000-person tier for a year to `target/benchmarks/scale.md`. With
+//! `--accounting` the village runs with the `accounting` module loaded and checking every tick,
+//! writing to `scale-accounting.md`, `quick-accounting.md` or `docs/benchmarks/phase-2-accounting.md`.
 
 use econlab_bench::{Counting, choose, render};
 
