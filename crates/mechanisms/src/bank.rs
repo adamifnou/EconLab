@@ -137,11 +137,17 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
             continue;
         }
         let gap = i64::try_from(gap).map_err(|_| OVERFLOW)?;
-        let mut tx = tick.begin("lend", Some(lending.bank), &[firm], &[])?;
         // shortcut: a scan of every active claim once per lending tick; index by debtor if it is slow.
-        let open = tx.living(&lending.claim).find(|claim| {
-            matches!(tx.property(*claim, "debtor"), Ok(Value::Reference(who)) if who == firm)
+        let open = tick.living(&lending.claim).find(|claim| {
+            matches!(tick.property(*claim, "debtor"), Ok(Value::Reference(who)) if who == firm)
         });
+        // A borrower behind on payments is lent nothing.
+        if let Some(claim) = open
+            && integer(tick, claim, "arrears")? > 0
+        {
+            continue;
+        }
+        let mut tx = tick.begin("lend", Some(lending.bank), &[firm], &[])?;
         match open {
             Some(claim) => {
                 let principal = integer(&tx, claim, "principal")?;

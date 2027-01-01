@@ -344,7 +344,11 @@ fn all_loans(model: &Model) -> Vec<econlab_kernel::EntityId> {
 }
 
 /// What F's money fell by in the events of this kind.
-fn paid_by(events: &[econlab_kernel::Event], firm: econlab_kernel::EntityId, kind: &str) -> Vec<i64> {
+fn paid_by(
+    events: &[econlab_kernel::Event],
+    firm: econlab_kernel::EntityId,
+    kind: &str,
+) -> Vec<i64> {
     events
         .iter()
         .filter(|e| e.info.kind == kind)
@@ -430,7 +434,11 @@ fn a_short_payment_goes_to_arrears_and_a_borrower_in_arrears_is_lent_nothing() {
         assert_eq!(number(model.world(), firm, "money"), 0, "day {day}");
     }
     assert_eq!(
-        model.take_events().iter().filter(|e| e.info.kind == "lend").count(),
+        model
+            .take_events()
+            .iter()
+            .filter(|e| e.info.kind == "lend")
+            .count(),
         0
     );
 
