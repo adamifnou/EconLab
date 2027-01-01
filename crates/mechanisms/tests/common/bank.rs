@@ -146,3 +146,16 @@ pub fn bank_world() -> Manifest {
     manifest.modules.push(bank);
     manifest
 }
+
+/// The firm F starts with this `money` and `hiring`.
+pub fn firm_wants(manifest: &mut Manifest, money: i64, hiring: i64) {
+    let firm = manifest
+        .initial
+        .iter_mut()
+        .find(|group| group.entity_type == "firm")
+        .unwrap();
+    firm.values = vec![
+        ("money".to_string(), Value::Integer(money).into()),
+        ("hiring".to_string(), Value::Integer(hiring).into()),
+    ];
+}

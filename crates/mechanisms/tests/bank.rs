@@ -95,3 +95,73 @@ fn a_firm_short_of_cash_borrows_and_the_loan_creates_money() {
     assert_eq!(sheet.net_worth(lender), 2000);
     assert_eq!(4000, 5000 + 1000 - 2000);
 }
+
+/// The loans and `lend` events after day 1 of a world where F holds `money` and wants `hiring`
+/// hours at `per` 100.
+fn day_one(money: i64, hiring: i64) -> (Vec<i64>, usize, i64) {
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, money, hiring);
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let firm = model.world().entity_ids().nth(3).unwrap();
+    model.take_events();
+    assert_eq!(model.step(), Ok(1));
+    let lends = model
+        .take_events()
+        .iter()
+        .filter(|e| e.info.kind == "lend")
+        .count();
+    let principals = model
+        .world()
+        .living("loan")
+        .map(|id| number(model.world(), id, "principal"))
+        .collect();
+    (principals, lends, number(model.world(), firm, "money"))
+}
+
+#[test]
+fn a_firm_borrows_only_the_gap_between_what_it_needs_and_holds() {
+    // Needing 1,000 and holding 400, F borrows 600.
+    assert_eq!(day_one(400, 10), (vec![600], 1, 1000));
+    // Holding 1,200, it borrows nothing: no claim, no `lend` event.
+    assert_eq!(day_one(1200, 10), (vec![], 0, 1200));
+}
+
+/// On day 11 (before planning) F's hiring rises to 15, so that it wants 1,500.
+fn raise_hiring() -> econlab_model::Module {
+    common::module("raise_hiring", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("raise", "demographics", |tick| {
+            if tick.number() == 11 {
+                let firm = tick.entity_ids().nth(3).unwrap();
+                let mut tx = tick.begin("raise", None, &[], &[])?;
+                tx.set_property(firm, "hiring", Value::Integer(15))?;
+                common::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn a_second_draw_tops_up_the_same_claim_and_carries_the_interest_so_far() {
+    // F draws 1,000 on day 1 (the first lending tick, so every tick is the ticket's plus 1) and
+    // tops up by 500 ten ticks later, on day 11. Servicing is monthly, at tick 30.
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 0, 10);
+    manifest.modules.push(common::uses("raise_hiring"));
+    let mut modules = catalogue();
+    modules.push(raise_hiring());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    for day in 1..=11 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    let loans: Vec<_> = model.world().living("loan").collect();
+    assert_eq!(loans.len(), 1);
+    let loan = |name: &str| number(model.world(), loans[0], name);
+    assert_eq!(loan("principal"), 1500);
+    assert_eq!(loan("accrued_since"), 11);
+    // 1,000 x 1,200 x 10 ticks, in units of 1 / (10,000 x 360).
+    assert_eq!(loan("remainder"), 12_000_000);
+    let firm = model.world().entity_ids().nth(3).unwrap();
+    assert_eq!(number(model.world(), firm, "money"), 1500);
+}
