@@ -839,3 +839,28 @@ fn a_claim_whose_creditor_is_not_the_bank_is_neither_counted_nor_serviced_nor_to
     assert_eq!(number(model.world(), lender, "issued"), 1500 + 1010);
     assert_eq!(balance_sheet(&model).unwrap().net_worth(lender), 1000);
 }
+
+#[test]
+fn a_new_claim_is_active_with_remainder_and_arrears_set_to_0_not_taken_from_the_type() {
+    // The claim type's defaults for `remainder` and `arrears` are 7; F draws 1,000 on day 1.
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 0, 10);
+    let loan_type = manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity_type| entity_type.name == "loan")
+        .unwrap();
+    for property in &mut loan_type.properties {
+        if property.name == "remainder" || property.name == "arrears" {
+            property.default = Value::Integer(7).into();
+        }
+    }
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    assert_eq!(model.step(), Ok(1));
+    let loans = all_loans(&model);
+    assert_eq!(loans.len(), 1);
+    assert_eq!(number(model.world(), loans[0], "principal"), 1000);
+    assert_eq!(number(model.world(), loans[0], "remainder"), 0);
+    assert_eq!(number(model.world(), loans[0], "arrears"), 0);
+    assert_eq!(model.world().status(loans[0]), Ok(Status::Active));
+}
