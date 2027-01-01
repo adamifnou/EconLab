@@ -333,37 +333,65 @@ pub fn ender() -> Module {
         let Some(Value::Integer(victim)) = setup.parameter("victim").cloned() else {
             return Err("victim must be a whole number".into());
         };
+        // 2: on tick 2 the victim goes Inactive, on tick 3 Ended; otherwise Ended on tick 2.
+        let two_steps = matches!(setup.parameter("steps"), Some(Value::Integer(2)));
         setup.add_process(daily("end", "settlement", move |tick| {
-            if tick.number() != 2 {
+            let now = if two_steps && tick.number() == 3 {
+                Status::Ended
+            } else if tick.number() == 2 {
+                if two_steps {
+                    Status::Inactive
+                } else {
+                    Status::Ended
+                }
+            } else {
                 return Ok(());
-            }
+            };
             let ids: Vec<_> = tick.entity_ids().collect();
-            let (first, last) = (ids[0], ids[victim as usize]);
+            let last = ids[victim as usize];
+            // Its money goes to the first other entity that holds money (claims hold none).
+            let heir = ids
+                .iter()
+                .copied()
+                .find(|id| *id != last && tick.property(*id, "money").is_ok())
+                .unwrap();
             let money = |tick: &econlab_kernel::Tick<'_>, id| match tick.property(id, "money") {
                 Ok(Value::Integer(n)) => n,
-                other => panic!("{other:?}"),
+                _ => 0,
             };
-            let (a, v) = (money(tick, first), money(tick, last));
+            let (a, v) = (money(tick, heir), money(tick, last));
             let mut tx = tick.begin("end", None, &[], &[])?;
             if v > 0 {
-                tx.set_property(first, "money", Value::Integer(a + v))?;
+                tx.set_property(heir, "money", Value::Integer(a + v))?;
                 tx.set_property(last, "money", Value::Integer(0))?;
             }
-            tx.set_status(last, Status::Ended)?;
+            tx.set_status(last, now)?;
             super::finish(tx)
         }));
         Ok(())
     });
-    ender.parameters = vec![Parameter {
-        name: "victim".to_string(),
-        value_type: ValueType::Integer {
-            min: Some(0),
-            max: None,
+    ender.parameters = vec![
+        Parameter {
+            name: "victim".to_string(),
+            value_type: ValueType::Integer {
+                min: Some(0),
+                max: None,
+            },
+            default: None,
+            unit: None,
+            per_agent: false,
         },
-        default: None,
-        unit: None,
-        per_agent: false,
-    }];
+        Parameter {
+            name: "steps".to_string(),
+            value_type: ValueType::Integer {
+                min: Some(1),
+                max: Some(2),
+            },
+            default: Some(Value::Integer(1)),
+            unit: None,
+            per_agent: false,
+        },
+    ];
     ender
 }
 
@@ -559,5 +587,50 @@ pub fn issuing_and_minting_world() -> (Manifest, Vec<Module>) {
     manifest.modules.push(uses("mint"));
     let mut modules = catalogue();
     modules.push(mint());
+    (manifest, modules)
+}
+
+/// `ending_world(victim)` where the victim goes Inactive on tick 2 and Ended on tick 3.
+pub fn ending_in_two_steps_world(victim: i64) -> (Manifest, Vec<Module>) {
+    let (mut manifest, modules) = ending_world(victim);
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|m| m.id == "ender")
+        .unwrap();
+    used.parameters
+        .push(("steps".to_string(), Value::Integer(2)));
+    (manifest, modules)
+}
+
+/// A test module: on tick 3 it creates a claim of the first household on the third household.
+pub fn late_lend() -> Module {
+    module("late_lend", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("late", "settlement", |tick| {
+            if tick.number() == 3 {
+                let ids: Vec<_> = tick.entity_ids().collect();
+                let mut tx = tick.begin("lend", None, &[], &[])?;
+                let claim = tx.create_entity(
+                    "claim",
+                    &[
+                        ("creditor", Value::Reference(ids[0])),
+                        ("debtor", Value::Reference(ids[2])),
+                        ("principal", Value::Integer(10)),
+                    ],
+                )?;
+                tx.set_status(claim, Status::Active)?;
+                super::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+/// `ending_world(2)` (C ends on tick 2), then a claim on the ended C is written on tick 3.
+pub fn lending_to_the_ended_world() -> (Manifest, Vec<Module>) {
+    let (mut manifest, mut modules) = ending_world(2);
+    manifest.modules.push(uses("late_lend"));
+    modules.push(late_lend());
     (manifest, modules)
 }

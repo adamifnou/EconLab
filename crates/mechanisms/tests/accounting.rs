@@ -7,9 +7,10 @@ use econlab_model::Model;
 
 mod common;
 use common::accounting::{
-    birth_world, capital_world, ending_world, ending_world_of, fixed_money_world, issued_world,
-    issuing_and_minting_world, issuing_world, lending_world, lending_world_of, lending_world_with,
-    minting_world, raising_world, repaying_world, trading_world,
+    birth_world, capital_world, ending_in_two_steps_world, ending_world, ending_world_of,
+    fixed_money_world, issued_world, issuing_and_minting_world, issuing_world,
+    lending_to_the_ended_world, lending_world, lending_world_of, lending_world_with, minting_world,
+    raising_world, repaying_world, trading_world,
 };
 
 #[test]
@@ -461,4 +462,58 @@ fn a_saved_and_loaded_world_with_accounting_matches_an_uninterrupted_one() {
         let sheet = |model: &Model| format!("{:?}", balance_sheet(model).unwrap());
         assert_eq!(sheet(&halves), sheet(&whole), "{name}");
     }
+}
+
+/// Runs the ending world's steps and returns the error of the first that fails, with the model.
+fn refused_step(
+    manifest: econlab_model::Manifest,
+    modules: &[econlab_model::Module],
+) -> (String, Model) {
+    let mut model = Model::start(manifest, modules).unwrap();
+    for _ in 0..4 {
+        match model.step() {
+            Ok(_) => {}
+            Err(error) => return (error.to_string(), model),
+        }
+    }
+    panic!("no step was refused");
+}
+
+#[test]
+fn the_claim_entity_itself_cannot_end_while_it_is_owed() {
+    let (manifest, modules) = ending_world(3);
+    let (error, model) = refused_step(manifest, &modules);
+    assert!(error.contains("EntityId(3)"), "{error}");
+    assert_eq!(model.tick(), 1);
+}
+
+#[test]
+fn the_creditor_of_an_open_claim_cannot_end() {
+    let (manifest, modules) = ending_world(0);
+    let (error, model) = refused_step(manifest, &modules);
+    assert!(error.contains("EntityId(3)"), "{error}");
+    assert_eq!(model.tick(), 1);
+}
+
+#[test]
+fn a_debtor_cannot_slip_away_by_going_inactive_first() {
+    let (manifest, modules) = ending_in_two_steps_world(1);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let debtor = model.world().entity_ids().nth(1).unwrap();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(model.step(), Ok(2));
+    assert_eq!(model.world().status(debtor), Ok(Status::Inactive));
+    let error = model.step().unwrap_err().to_string();
+    assert!(error.contains("EntityId(3)"), "{error}");
+    assert_eq!(model.world().status(debtor), Ok(Status::Inactive));
+}
+
+#[test]
+fn a_claim_cannot_be_made_on_an_ended_entity() {
+    let (manifest, modules) = lending_to_the_ended_world();
+    let mut model = Model::start(manifest, &modules).unwrap();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(model.step(), Ok(2));
+    assert!(model.step().is_err());
+    assert_eq!(model.tick(), 2);
 }
