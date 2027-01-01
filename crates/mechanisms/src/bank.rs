@@ -1,11 +1,11 @@
 //! A bank that creates money by lending to firms short of cash.
 
-use econlab_kernel::{Value, ValueType, World};
+use econlab_kernel::{TransactionInfo, Value, ValueType, World};
 use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
-    Failure, active, check, interface, optional_text_parameter, text, text_parameter,
-    whole_parameter,
+    Failure, active, check, commit, integer, interface, optional_text_parameter, set_whole, text,
+    text_parameter, whole, whole_parameter,
 };
 
 /// The type has each property as a reference.
@@ -67,7 +67,7 @@ pub(crate) fn module() -> Module {
             constraints: "Only the bank moves its totals and its claims. Lending is capped by the capital requirement. Money never goes below 0, and no amount wraps.".to_string(),
             information: "A borrower sees its own money and what it wants; the bank sees every request, its claims and its equity.".to_string(),
             randomness: "Uses the stream `lend` to serve requests in random order.".to_string(),
-            failure: "Refuses to install beside `fixed_money`, or if the bank type lacks `issued`, `destroyed` or an `owner` reference or holds the money property, there is not exactly one active bank, the claim type lacks `creditor`, `debtor`, `principal`, `rate_bp`, `accrued_since`, `remainder` or `arrears`, or `accounting` is missing, does not set `claim` to the bank's claim type or does not list the bank type in `issuer`.".to_string(),
+            failure: "Refuses to install beside `fixed_money`, if the owner holds less than `capital`, if it is listed before `issued_money` (whose issuers' totals must start at 0 when it installs), or if the bank type lacks `issued`, `destroyed` or an `owner` reference or holds the money property, there is not exactly one active bank, the claim type lacks `creditor`, `debtor`, `principal`, `rate_bp`, `accrued_since`, `remainder` or `arrears`, or `accounting` is missing, does not set `claim` to the bank's claim type or does not list the bank type in `issuer`.".to_string(),
             rule: "A firm short of the money it needs (`wants` times `per`) asks for the gap. The bank serves requests in random order up to its capital limit, and lends nothing to a firm in arrears; a loan creates a claim and a deposit, and repayment destroys them. Interest is exact, in whole numbers, and accrues lazily. Servicing must be listed before `business` and `payout` in their shared phase. In `business` models `per` should equal `keep_per_hour`, or the firm pays the borrowed excess to its owner.".to_string(),
             source: "EconLab design, ADR 0015; Myers and Majluf (1984); Delli Gatti et al. (2005, 2010).".to_string(),
             concepts: vec![
@@ -91,8 +91,8 @@ pub(crate) fn module() -> Module {
                 return Err(format!("need one active {bank}, found {}", banks.len()).into());
             }
             references(world, &claim, &["creditor", "debtor"])?;
-            let whole = ["principal", "rate_bp", "accrued_since", "remainder", "arrears"];
-            check::entity_type(world, &claim, &whole, &[])?;
+            let counts = ["principal", "rate_bp", "accrued_since", "remainder", "arrears"];
+            check::entity_type(world, &claim, &counts, &[])?;
             // `accounting` must show the bank's claims and liabilities.
             let Some(accounting) = setup.module_use("accounting") else {
                 return Err("the model must use accounting".into());
@@ -107,6 +107,25 @@ pub(crate) fn module() -> Module {
             if !set("issuer").is_some_and(|list| list.split(',').any(|kind| kind == bank)) {
                 return Err(format!("accounting must list {bank} in issuer").into());
             }
+            let (capital, owner_money) = (whole(setup, "capital")?, money.as_str());
+            let world = setup.world();
+            let Ok(Value::Reference(owner)) = world.property(banks[0], "owner") else {
+                return Err(format!("the {bank} has no owner").into());
+            };
+            let held = integer(world, owner, owner_money)?;
+            if held < capital {
+                return Err(format!("owner {owner:?} holds {held}, less than the capital {capital}").into());
+            }
+            let mut tx = world.begin(TransactionInfo {
+                kind: "capitalise".to_string(),
+                tick: 0,
+                source: Some(banks[0]),
+                related: vec![owner],
+                causes: vec![],
+            })?;
+            set_whole(&mut tx, owner, owner_money, held - capital)?;
+            set_whole(&mut tx, banks[0], "destroyed", capital)?;
+            commit(tx)?;
             Ok(())
         },
     }
