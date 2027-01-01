@@ -902,3 +902,65 @@ fn a_claim_accruing_from_the_future_stops_the_servicing_naming_the_claim() {
     assert!(error.contains("accrued_since"), "{error}");
     assert_eq!(model.tick(), 29);
 }
+
+#[test]
+fn nothing_due_opens_no_interest_transaction_and_leaves_the_accrual_untouched() {
+    // A claim of 10 at 1,200 bp from tick 0, `repay_bp` 0, F holding 1,000 and hiring nothing.
+    // Interest over n ticks is 10 x 1,200 x n / 3,600,000, so 30 ticks give 360,000 of 3,600,000:
+    // nothing is due at ticks 30 to 270, and no `interest` event is recorded, so `accrued_since`
+    // and `remainder` stay 0. At tick 300 it is 3,600,000 / 3,600,000 = 1 (one event, one unit),
+    // `accrued_since` becomes 300 and `remainder` 0. At ticks 330 and 360 (720,000) nothing is
+    // due again: over the year floor(10 x 1,200 x 360 / 3,600,000) = 1 in all.
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 1000, 0);
+    common::set_parameter(&mut manifest, "bank", "repay_bp", Value::Integer(0));
+    let spread = |entity_type: &str, first| {
+        GroupValue::Spread(Spread {
+            entity_type: entity_type.to_string(),
+            first,
+            over: 1,
+        })
+    };
+    manifest.initial.push(EntityGroup {
+        entity_type: "loan".to_string(),
+        count: 1,
+        values: vec![
+            ("creditor".to_string(), spread("lender", 2)),
+            ("debtor".to_string(), spread("firm", 3)),
+            ("principal".to_string(), Value::Integer(10).into()),
+            ("rate_bp".to_string(), Value::Integer(1200).into()),
+            ("accrued_since".to_string(), Value::Integer(0).into()),
+            ("remainder".to_string(), Value::Integer(0).into()),
+            ("arrears".to_string(), Value::Integer(0).into()),
+        ],
+        stocks: vec![],
+    });
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (firm, claim) = (ids[3], ids[4]);
+    model.take_events();
+    let mut paid = vec![];
+    for tick in 1..=360 {
+        assert_eq!(model.step(), Ok(tick));
+        let events = model.take_events();
+        // One entry per `interest` event: what F paid in it (0 if it moved no money).
+        for event in events.iter().filter(|e| e.info.kind == "interest") {
+            let paid_now: i64 = common::property_changes(event)
+                .iter()
+                .filter(|c| c.0 == firm && c.1 == "money")
+                .map(|c| match (&c.2, &c.3) {
+                    (Value::Integer(before), Value::Integer(after)) => before - after,
+                    other => panic!("{other:?}"),
+                })
+                .sum();
+            paid.push((tick, paid_now));
+        }
+        if tick < 300 {
+            assert_eq!(number(model.world(), claim, "accrued_since"), 0, "tick {tick}");
+            assert_eq!(number(model.world(), claim, "remainder"), 0, "tick {tick}");
+        }
+    }
+    assert_eq!(paid, vec![(300, 1)]);
+    assert_eq!(number(model.world(), claim, "accrued_since"), 300);
+    assert_eq!(number(model.world(), claim, "remainder"), 0);
+}
