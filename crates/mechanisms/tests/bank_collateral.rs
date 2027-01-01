@@ -547,3 +547,90 @@ fn a_product_beyond_i128_stops_the_run_with_an_error_not_a_panic() {
     );
     assert_eq!(claims(&model), vec![]);
 }
+
+/// Four firms (ids 3 to 6) holding 10 units each, driven by `churn` (arrears, catching up,
+/// changing `hiring`), and three workers (ids 7 to 9) asking 60, 75 and 90. On day 100 the
+/// lowest ask falls to 1, so v drops from 2,400 to 40 and every limit collapses.
+fn churning_world(repay_bp: i64) -> (Manifest, Vec<econlab_model::Module>) {
+    let mut manifest = collateral_world();
+    firm_wants(&mut manifest, 0, 0);
+    firm_holds(&mut manifest, "capital", 10);
+    let firms = manifest.initial.iter_mut().find(|g| g.entity_type == "firm");
+    firms.unwrap().count = 4;
+    workers_asking(&mut manifest, &[60, 75, 90]);
+    common::set_parameter(&mut manifest, "bank", "repay_bp", Value::Integer(repay_bp));
+    PLAN.with(|plan| *plan.borrow_mut() = vec![(100, 7, "wage", 1)]);
+    for id in ["churn", "plan"] {
+        manifest.modules.push(common::uses(id));
+    }
+    let mut modules = catalogue();
+    modules.push(common::bank::churn());
+    modules.push(plan_module());
+    (manifest, modules)
+}
+
+#[test]
+fn the_books_balance_every_tick_of_a_year_with_collateral_and_a_fall_in_wages() {
+    use econlab_mechanisms::accounting::{balance_sheet, flows};
+    let (manifest, modules) = churning_world(10_000);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    model.take_events();
+    let (mut pledged_before, mut pledged_after) = (false, false);
+    for tick in 1..=360 {
+        assert_eq!(model.step(), Ok(tick), "the tick-end check passes");
+        let events = model.take_events();
+        let sheet = balance_sheet(&model).unwrap();
+        for name in ["money", "reserves", "claims"] {
+            let row = sheet.rows.iter().find(|row| row.name == name).unwrap();
+            assert_eq!(row.total, 0, "tick {tick}: {name}");
+        }
+        for row in &flows(&model, &events).unwrap().rows {
+            assert_eq!(row.total, 0, "tick {tick}: flow {}", row.name);
+        }
+        let open = claims(&model);
+        let owed: i64 = open.iter().map(|c| c.0).sum();
+        let lender = model.world().entity_ids().nth(2).unwrap();
+        let row = sheet.rows.iter().find(|row| row.name == "claims").unwrap();
+        let held = row.cells.iter().find(|(who, _)| *who == lender).map_or(0, |c| c.1);
+        assert_eq!(held, owed, "tick {tick}: loans");
+        let pledges = open.iter().any(|c| c.1 > 0);
+        if tick < 100 {
+            pledged_before |= pledges;
+        } else {
+            pledged_after |= pledges;
+        }
+    }
+    assert!(pledged_before, "firms pledged units before the fall");
+    assert!(pledged_after, "claims pledging units stayed open after the fall");
+}
+
+#[test]
+fn a_world_with_pledged_claims_saved_mid_run_matches_an_uninterrupted_run() {
+    let (manifest, modules) = churning_world(2_500);
+    let mut whole = Model::start(manifest.clone(), &modules).unwrap();
+    let mut days = vec![];
+    for day in 1..=210 {
+        assert_eq!(whole.step(), Ok(day));
+        days.push((common::observe(&whole), format!("{:?}", whole.take_events())));
+    }
+
+    let mut model = Model::start(manifest, &modules).unwrap();
+    for _ in 1..=155 {
+        model.step().unwrap();
+        model.take_events();
+    }
+    assert!(claims(&model).iter().any(|c| c.1 > 0), "a claim holds pledged units");
+    let text = model.save().unwrap();
+    let mut loaded = Model::load(&text, &modules).unwrap();
+    assert_eq!(loaded.tick(), 155);
+    assert_eq!(loaded.save().unwrap(), text);
+    for day in 156..=210 {
+        assert_eq!(loaded.step(), Ok(day));
+        assert_eq!(common::observe(&loaded), days[day as usize - 1].0, "state on day {day}");
+        assert_eq!(
+            format!("{:?}", loaded.take_events()),
+            days[day as usize - 1].1,
+            "events on day {day}"
+        );
+    }
+}
