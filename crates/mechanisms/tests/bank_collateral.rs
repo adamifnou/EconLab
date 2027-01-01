@@ -140,3 +140,162 @@ fn the_loan_to_value_limit_caps_the_draw_and_pledges_the_units() {
     // 10,000 = 12,000; pledged = ceil(12,000 x 10,000 / (2,400 x 5,000)) = 10.
     assert_eq!(day_one(true), (12_000, 12_000, 10));
 }
+
+type Plan = Vec<(u64, usize, &'static str, i64)>;
+
+thread_local! {
+    static PLAN: std::cell::RefCell<Plan> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// On each listed day sets the property of the entity with that position (tick, position,
+/// property, value), before the bank lends.
+fn plan_module() -> econlab_model::Module {
+    common::module("plan", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("plan", "demographics", |tick| {
+            let now = tick.number();
+            let ids: Vec<_> = tick.entity_ids().collect();
+            let mut tx = tick.begin("plan", None, &[], &[])?;
+            for (day, at, name, value) in PLAN.with(|plan| plan.borrow().clone()) {
+                if day == now {
+                    tx.set_property(ids[at], name, Value::Integer(value))?;
+                }
+            }
+            common::finish(tx)
+        }));
+        Ok(())
+    })
+}
+
+fn start(mut manifest: Manifest, plan: Plan) -> Model {
+    PLAN.with(|held| *held.borrow_mut() = plan);
+    manifest.modules.push(common::uses("plan"));
+    let mut modules = catalogue();
+    modules.push(plan_module());
+    Model::start(manifest, &modules).unwrap()
+}
+
+/// F (id 3) holds `units` of `capital`, and workers (ids 4...) ask `wages`.
+fn one_firm(units: i64, wages: &[i64]) -> Manifest {
+    let mut manifest = collateral_world();
+    firm_wants(&mut manifest, 0, 0);
+    firm_holds(&mut manifest, "capital", units);
+    workers_asking(&mut manifest, wages);
+    manifest
+}
+
+/// F's claims: (principal, pledged) of each.
+fn claims(model: &Model) -> Vec<(i64, i64)> {
+    let world = model.world();
+    world
+        .living("loan")
+        .map(|id| (number(world, id, "principal"), number(world, id, "pledged")))
+        .collect()
+}
+
+fn money_of_f(model: &Model) -> i64 {
+    number(model.world(), model.world().entity_ids().nth(3).unwrap(), "money")
+}
+
+#[test]
+fn with_no_active_worker_the_unit_is_worth_nothing_and_nothing_is_lent() {
+    let mut model = start(one_firm(10, &[]), vec![(1, 3, "hiring", 50)]);
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(claims(&model), vec![]);
+    assert_eq!(money_of_f(&model), 0);
+}
+
+#[test]
+fn pledged_rounds_up_to_just_enough_units() {
+    // 5,000 needs 5 units at 12,000 / 10 = 1,200 each (4 secure only 4,800).
+    let mut model = start(one_firm(10, &[60, 75, 90]), vec![(1, 3, "hiring", 50)]);
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(claims(&model), vec![(5_000, 5)]);
+}
+
+#[test]
+fn a_top_up_is_capped_by_the_room_left_and_pledges_more() {
+    // Day 2: F wants 14,000 and holds 5,000, so asks 9,000; room is 12,000 - 5,000 = 7,000.
+    let plan = vec![(1, 3, "hiring", 50), (2, 3, "hiring", 140)];
+    let mut model = start(one_firm(10, &[60, 75, 90]), plan);
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(claims(&model), vec![(5_000, 5)]);
+    assert_eq!(model.step(), Ok(2));
+    assert_eq!(claims(&model), vec![(12_000, 10)]);
+    assert_eq!(money_of_f(&model), 12_000);
+}
+
+#[test]
+fn when_the_value_falls_nothing_new_is_lent_and_nothing_is_called_in() {
+    // Day 2: the lowest ask drops 60 to 30 (v = 1,200, limit 6,000 < principal 12,000) and F
+    // wants 8,000 more. Servicing is on day 30, so none runs.
+    let plan = vec![
+        (1, 3, "hiring", 150),
+        (2, 4, "wage", 30),
+        (2, 3, "hiring", 200),
+    ];
+    let mut model = start(one_firm(10, &[60, 75, 90]), plan);
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(claims(&model), vec![(12_000, 10)]);
+    model.take_events();
+    assert_eq!(model.step(), Ok(2));
+    assert!(model.take_events().iter().all(|e| e.info.kind != "lend"));
+    assert_eq!(claims(&model), vec![(12_000, 10)]);
+    assert_eq!(money_of_f(&model), 12_000);
+}
+
+/// Bank capital 1,000 (room 12,500). F0 holds 300 units and draws 12,000 on day 1, leaving room
+/// 500. Workers ask 2 (v = 80, 40 of limit a unit). On day 2 the small and the large firm each
+/// ask 400. `created` lists the roles in creation order; the large firm holds 25 units (limit
+/// 1,000), the small one `small` units. Returns (large, small) money after day 2.
+fn rationed(seed: u64, small: i64, created: [&str; 3]) -> (i64, i64) {
+    let mut manifest = one_firm(0, &[2]);
+    manifest.initial.retain(|group| group.entity_type != "firm");
+    let at = manifest.initial.len() - 1; // before the worker
+    for (place, role) in created.iter().enumerate() {
+        let units = match *role {
+            "F0" => 300,
+            "large" => 25,
+            _ => small,
+        };
+        let mut group = common::holders("firm", 1, 0);
+        group.values.push(("hiring".to_string(), Value::Integer(0).into()));
+        group.stocks.push(("capital".to_string(), units));
+        manifest.initial.insert(at + place, group);
+    }
+    common::set_parameter(&mut manifest, "bank", "capital", Value::Integer(1000));
+    manifest.seed = seed;
+    let id = |role: &str| 3 + created.iter().position(|r| *r == role).unwrap();
+    let plan = vec![
+        (1, id("F0"), "hiring", 120),
+        (2, id("large"), "hiring", 4),
+        (2, id("small"), "hiring", 4),
+    ];
+    let mut model = start(manifest, plan);
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(number(model.world(), model.world().entity_ids().nth(id("F0")).unwrap(), "money"), 12_000);
+    assert_eq!(model.step(), Ok(2));
+    let money = |role: &str| number(model.world(), model.world().entity_ids().nth(id(role)).unwrap(), "money");
+    (money("large"), money("small"))
+}
+
+#[test]
+fn capital_room_and_own_limits_combine_without_order_bias() {
+    let order = ["F0", "large", "small"];
+    let swapped = ["F0", "small", "large"];
+    let mut large_first = 0;
+    for seed in 1..=20 {
+        // Both have 1,000 of limit: room 500 gives the first drawn 400 and the second 100.
+        let (large, small) = rationed(seed, 25, order);
+        assert!(
+            (large, small) == (400, 100) || (large, small) == (100, 400),
+            "seed {seed}: {large}, {small}"
+        );
+        assert_eq!(rationed(seed, 25, order), (large, small), "seed {seed} repeats");
+        large_first += (large == 400) as i32;
+        // The ticket's own limit of 50 is not reachable: a unit adds 40 of limit (2 x 40 x
+        // 5,000 / 10,000), so the small firm's 1 unit gives 40. It gets 40 whoever goes first.
+        assert_eq!(rationed(seed, 1, order), (400, 40), "seed {seed}");
+        assert_eq!(rationed(seed, 1, swapped), (400, 40), "seed {seed} swapped");
+    }
+    assert!((4..=16).contains(&large_first), "large first {large_first} of 20");
+}
