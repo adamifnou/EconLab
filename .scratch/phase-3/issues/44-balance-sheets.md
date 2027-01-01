@@ -68,6 +68,7 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 - [x] 14. `econlab-bench --accounting` runs `growth_village` with the module loaded (`growth_village_with_accounting`).
 - [x] Review D1. An open claim cannot vanish: ending it, its creditor or its debtor (by any route to Ended) is refused.
 - [x] Review D3. Claim positions change by end − start, from each claim's tick-start creditor, debtor and principal (one pass over the events).
+- [x] Budget: median +3.4% at 300,000 people and within noise at 10,000 (`docs/benchmarks/after-44.md`).
 
 ## Comments
 
