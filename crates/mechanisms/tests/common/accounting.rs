@@ -424,3 +424,29 @@ pub fn trading_world(balances: &[i64]) -> (Manifest, Vec<Module>) {
     modules.push(trade());
     (manifest, modules)
 }
+
+/// A test module: on tick 1 the worker at position 5 (asking 5 in `capital_world`) asks 6, in
+/// one `ask` event. No money moves.
+pub fn raise() -> Module {
+    module("raise", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("raise", "settlement", |tick| {
+            if tick.number() == 1 {
+                let worker = tick.entity_ids().nth(5).unwrap();
+                let mut tx = tick.begin("ask", None, &[], &[])?;
+                tx.set_property(worker, "wage", Value::Integer(6))?;
+                super::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+/// `capital_world(true)` with `raise` listed last.
+pub fn raising_world() -> (Manifest, Vec<Module>) {
+    let mut manifest = capital_world(true);
+    manifest.modules.push(uses("raise"));
+    let mut modules = catalogue();
+    modules.push(raise());
+    (manifest, modules)
+}

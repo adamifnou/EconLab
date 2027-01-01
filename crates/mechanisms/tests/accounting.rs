@@ -8,7 +8,7 @@ use econlab_model::Model;
 mod common;
 use common::accounting::{
     capital_world, ending_world, ending_world_of, fixed_money_world, issued_world, issuing_world,
-    lending_world, lending_world_of, lending_world_with, trading_world,
+    lending_world, lending_world_of, lending_world_with, raising_world, trading_world,
 };
 
 #[test]
@@ -261,4 +261,45 @@ fn issuing_money_is_a_flow_row_against_the_issuer_and_saves_for_the_holders() {
         flows.saving,
         [(ids[0], -30), (ids[1], 10), (ids[2], 10), (ids[3], 10)]
     );
+}
+
+#[test]
+fn a_higher_wage_revalues_the_firms_capital_without_any_saving() {
+    let (manifest, modules) = raising_world();
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let firm = model.world().entity_ids().nth(3).unwrap();
+    model.take_events();
+    let before = balance_sheet(&model).unwrap();
+    assert_eq!(before.net_worth(firm), 100);
+    assert_eq!(model.step(), Ok(1));
+    let events = model.take_events();
+    let flows = flows(&model, &events).unwrap();
+    let after = balance_sheet(&model).unwrap();
+    assert_eq!(after.net_worth(firm), 120);
+    assert_eq!(flows.revaluation, [(firm, 20)]);
+    assert!(flows.saving.is_empty(), "{:?}", flows.saving);
+    assert!(flows.rows.iter().all(|row| row.cells.is_empty()));
+    let of = |list: &[(econlab_kernel::EntityId, i64)]| {
+        list.iter().find(|(id, _)| *id == firm).map_or(0, |c| c.1)
+    };
+    assert_eq!(
+        after.net_worth(firm) - before.net_worth(firm),
+        of(&flows.saving) + of(&flows.revaluation)
+    );
+}
+
+#[test]
+fn lending_money_is_not_saving_because_the_claim_offsets_it() {
+    let (manifest, modules) = lending_world(&[1500, 200]);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.take_events();
+    assert_eq!(model.step(), Ok(1));
+    let events = model.take_events();
+    let flows = flows(&model, &events).unwrap();
+    let names: Vec<_> = flows.rows.iter().map(|row| row.name.as_str()).collect();
+    assert_eq!(names, ["lend"]);
+    assert_eq!(flows.rows[0].cells, [(ids[0], -1000), (ids[1], 1000)]);
+    assert!(flows.saving.is_empty(), "{:?}", flows.saving);
+    assert!(flows.revaluation.is_empty());
 }
