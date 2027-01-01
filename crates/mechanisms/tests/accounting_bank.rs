@@ -119,3 +119,29 @@ fn accounting_refuses_a_bank_that_is_not_listed_among_its_issuers() {
         other => panic!("expected an install refusal, got {:?}", other.map(|_| ())),
     }
 }
+
+#[test]
+fn accounting_refuses_an_issuer_type_listed_twice_naming_it() {
+    for list in ["bank,bank", "bank,lender,lender"] {
+        let duplicated = list.rsplit(',').next().unwrap();
+        let mut manifest = bank_world();
+        manifest.modules.retain(|used| used.id != "bank");
+        for used in manifest.modules.iter_mut().filter(|used| used.id == "accounting") {
+            for (name, value) in &mut used.parameters {
+                if name == "issuer" {
+                    *value = Value::String(list.to_string());
+                }
+            }
+            // Unpresented, so the only fault is the repeated type.
+            used.parameters.retain(|(name, _)| name != "bank");
+        }
+        match Model::start(manifest, &catalogue()) {
+            Err(econlab_model::ManifestError::Install { module, reason }) => {
+                assert_eq!(module, "accounting", "{list}");
+                assert!(reason.contains(duplicated), "{list}: {reason}");
+                assert!(reason.contains("twice"), "{list}: {reason}");
+            }
+            other => panic!("{list}: expected an install refusal, got {:?}", other.map(|_| ())),
+        }
+    }
+}
