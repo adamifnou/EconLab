@@ -864,3 +864,41 @@ fn a_new_claim_is_active_with_remainder_and_arrears_set_to_0_not_taken_from_the_
     assert_eq!(number(model.world(), loans[0], "arrears"), 0);
     assert_eq!(model.world().status(loans[0]), Ok(Status::Active));
 }
+
+#[test]
+fn a_claim_accruing_from_the_future_stops_the_servicing_naming_the_claim() {
+    // A claim seeded with `accrued_since` 100 is serviced on day 30, when it would have -70 ticks
+    // of interest: the step is refused, naming the claim (the fifth entity, EntityId(4)) and the
+    // property, rather than paying negative interest.
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 5000, 0);
+    let spread = |entity_type: &str, first| {
+        GroupValue::Spread(Spread {
+            entity_type: entity_type.to_string(),
+            first,
+            over: 1,
+        })
+    };
+    manifest.initial.push(EntityGroup {
+        entity_type: "loan".to_string(),
+        count: 1,
+        values: vec![
+            ("creditor".to_string(), spread("lender", 2)),
+            ("debtor".to_string(), spread("firm", 3)),
+            ("principal".to_string(), Value::Integer(1000).into()),
+            ("rate_bp".to_string(), Value::Integer(1200).into()),
+            ("accrued_since".to_string(), Value::Integer(100).into()),
+            ("remainder".to_string(), Value::Integer(0).into()),
+            ("arrears".to_string(), Value::Integer(0).into()),
+        ],
+        stocks: vec![],
+    });
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    for day in 1..=29 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    let error = model.step().unwrap_err().to_string();
+    assert!(error.contains("EntityId(4)"), "{error}");
+    assert!(error.contains("accrued_since"), "{error}");
+    assert_eq!(model.tick(), 29);
+}
