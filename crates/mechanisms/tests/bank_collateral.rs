@@ -10,7 +10,11 @@ use common::number;
 use common::without_property;
 
 fn set_bank(manifest: &mut Manifest, name: &str, value: Option<Value>) {
-    let bank = manifest.modules.iter_mut().find(|m| m.id == "bank").unwrap();
+    let bank = manifest
+        .modules
+        .iter_mut()
+        .find(|m| m.id == "bank")
+        .unwrap();
     bank.parameters.retain(|(held, _)| held != name);
     if let Some(value) = value {
         bank.parameters.push((name.to_string(), value));
@@ -34,7 +38,11 @@ const REFUSED: &[Row] = &[
         |m| without_property(m, "loan", "pledged"),
         "pledged",
     ),
-    ("ltv_bp is missing", |m| set_bank(m, "ltv_bp", None), "ltv_bp"),
+    (
+        "ltv_bp is missing",
+        |m| set_bank(m, "ltv_bp", None),
+        "ltv_bp",
+    ),
     ("ltv_bp is 0", |m| set_bank(m, "ltv_bp", whole(0)), "ltv_bp"),
     (
         "ltv_bp is above 10,000",
@@ -51,7 +59,11 @@ const REFUSED: &[Row] = &[
         |m| set_bank(m, "collateral", text("idea")),
         "idea",
     ),
-    ("worker is missing", |m| set_bank(m, "worker", None), "worker"),
+    (
+        "worker is missing",
+        |m| set_bank(m, "worker", None),
+        "worker",
+    ),
     ("wage is missing", |m| set_bank(m, "wage", None), "wage"),
     (
         "labour_per_capital is 0",
@@ -79,7 +91,9 @@ fn collateral_installs_when_valid_and_each_wrong_setup_is_refused_naming_the_pro
             }
         };
         if module != "bank" || !said.contains(word) {
-            wrong.push(format!("{case}: {module}: {said:?}, wanted bank naming {word:?}"));
+            wrong.push(format!(
+                "{case}: {module}: {said:?}, wanted bank naming {word:?}"
+            ));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -107,9 +121,20 @@ fn end_worker() -> econlab_model::Module {
 fn day_one(collateral: bool) -> (i64, i64, i64) {
     let mut manifest = collateral_world();
     if !collateral {
-        let bank = manifest.modules.iter_mut().find(|m| m.id == "bank").unwrap();
+        let bank = manifest
+            .modules
+            .iter_mut()
+            .find(|m| m.id == "bank")
+            .unwrap();
         bank.parameters.retain(|(name, _)| {
-            !["collateral", "ltv_bp", "worker", "wage", "labour_per_capital"].contains(&name.as_str())
+            ![
+                "collateral",
+                "ltv_bp",
+                "worker",
+                "wage",
+                "labour_per_capital",
+            ]
+            .contains(&name.as_str())
         });
     }
     firm_wants(&mut manifest, 0, 150);
@@ -193,7 +218,11 @@ fn claims(model: &Model) -> Vec<(i64, i64)> {
 }
 
 fn money_of_f(model: &Model) -> i64 {
-    number(model.world(), model.world().entity_ids().nth(3).unwrap(), "money")
+    number(
+        model.world(),
+        model.world().entity_ids().nth(3).unwrap(),
+        "money",
+    )
 }
 
 #[test]
@@ -258,7 +287,9 @@ fn rationed(seed: u64, small: i64, created: [&str; 3]) -> (i64, i64) {
             _ => small,
         };
         let mut group = common::holders("firm", 1, 0);
-        group.values.push(("hiring".to_string(), Value::Integer(0).into()));
+        group
+            .values
+            .push(("hiring".to_string(), Value::Integer(0).into()));
         group.stocks.push(("capital".to_string(), units));
         manifest.initial.insert(at + place, group);
     }
@@ -272,9 +303,22 @@ fn rationed(seed: u64, small: i64, created: [&str; 3]) -> (i64, i64) {
     ];
     let mut model = start(manifest, plan);
     assert_eq!(model.step(), Ok(1));
-    assert_eq!(number(model.world(), model.world().entity_ids().nth(id("F0")).unwrap(), "money"), 12_000);
+    assert_eq!(
+        number(
+            model.world(),
+            model.world().entity_ids().nth(id("F0")).unwrap(),
+            "money"
+        ),
+        12_000
+    );
     assert_eq!(model.step(), Ok(2));
-    let money = |role: &str| number(model.world(), model.world().entity_ids().nth(id(role)).unwrap(), "money");
+    let money = |role: &str| {
+        number(
+            model.world(),
+            model.world().entity_ids().nth(id(role)).unwrap(),
+            "money",
+        )
+    };
     (money("large"), money("small"))
 }
 
@@ -290,14 +334,21 @@ fn capital_room_and_own_limits_combine_without_order_bias() {
             (large, small) == (400, 100) || (large, small) == (100, 400),
             "seed {seed}: {large}, {small}"
         );
-        assert_eq!(rationed(seed, 25, order), (large, small), "seed {seed} repeats");
+        assert_eq!(
+            rationed(seed, 25, order),
+            (large, small),
+            "seed {seed} repeats"
+        );
         large_first += (large == 400) as i32;
         // The ticket's own limit of 50 is not reachable: a unit adds 40 of limit (2 x 40 x
         // 5,000 / 10,000), so the small firm's 1 unit gives 40. It gets 40 whoever goes first.
         assert_eq!(rationed(seed, 1, order), (400, 40), "seed {seed}");
         assert_eq!(rationed(seed, 1, swapped), (400, 40), "seed {seed} swapped");
     }
-    assert!((4..=16).contains(&large_first), "large first {large_first} of 20");
+    assert!(
+        (4..=16).contains(&large_first),
+        "large first {large_first} of 20"
+    );
 }
 
 #[derive(Clone)]
@@ -473,7 +524,9 @@ fn a_liquidation_sale_of_pledged_units_is_refused_by_the_lien() {
     firm_wants(&mut manifest, 0, 72);
     firm_holds(&mut manifest, "capital", 10);
     let mut buyer = common::holders("firm", 1, 1_000_000);
-    buyer.values.push(("hiring".to_string(), Value::Integer(0).into()));
+    buyer
+        .values
+        .push(("hiring".to_string(), Value::Integer(0).into()));
     buyer.stocks.push(("capital".to_string(), 10));
     manifest.initial.push(buyer);
     workers_asking(&mut manifest, &[60, 75, 90]);
@@ -489,7 +542,11 @@ fn a_liquidation_sale_of_pledged_units_is_refused_by_the_lien() {
     modules.push(offer_labour());
     let mut model = Model::start(manifest, &modules).unwrap();
     let error = model.step().unwrap_err();
-    let claim = model.world().living("loan").next().expect("no claim was open");
+    let claim = model
+        .world()
+        .living("loan")
+        .next()
+        .expect("no claim was open");
     let told = format!("{error:?}");
     assert!(
         matches!(&error, econlab_kernel::StepError::Process { tick: 1, process, .. }
@@ -555,7 +612,10 @@ fn churning_world(repay_bp: i64) -> (Manifest, Vec<econlab_model::Module>) {
     let mut manifest = collateral_world();
     firm_wants(&mut manifest, 0, 0);
     firm_holds(&mut manifest, "capital", 10);
-    let firms = manifest.initial.iter_mut().find(|g| g.entity_type == "firm");
+    let firms = manifest
+        .initial
+        .iter_mut()
+        .find(|g| g.entity_type == "firm");
     firms.unwrap().count = 4;
     workers_asking(&mut manifest, &[60, 75, 90]);
     common::set_parameter(&mut manifest, "bank", "repay_bp", Value::Integer(repay_bp));
@@ -591,7 +651,11 @@ fn the_books_balance_every_tick_of_a_year_with_collateral_and_a_fall_in_wages() 
         let owed: i64 = open.iter().map(|c| c.0).sum();
         let lender = model.world().entity_ids().nth(2).unwrap();
         let row = sheet.rows.iter().find(|row| row.name == "claims").unwrap();
-        let held = row.cells.iter().find(|(who, _)| *who == lender).map_or(0, |c| c.1);
+        let held = row
+            .cells
+            .iter()
+            .find(|(who, _)| *who == lender)
+            .map_or(0, |c| c.1);
         assert_eq!(held, owed, "tick {tick}: loans");
         let pledges = open.iter().any(|c| c.1 > 0);
         if tick < 100 {
@@ -601,7 +665,10 @@ fn the_books_balance_every_tick_of_a_year_with_collateral_and_a_fall_in_wages() 
         }
     }
     assert!(pledged_before, "firms pledged units before the fall");
-    assert!(pledged_after, "claims pledging units stayed open after the fall");
+    assert!(
+        pledged_after,
+        "claims pledging units stayed open after the fall"
+    );
 }
 
 #[test]
@@ -611,7 +678,10 @@ fn a_world_with_pledged_claims_saved_mid_run_matches_an_uninterrupted_run() {
     let mut days = vec![];
     for day in 1..=210 {
         assert_eq!(whole.step(), Ok(day));
-        days.push((common::observe(&whole), format!("{:?}", whole.take_events())));
+        days.push((
+            common::observe(&whole),
+            format!("{:?}", whole.take_events()),
+        ));
     }
 
     let mut model = Model::start(manifest, &modules).unwrap();
@@ -619,14 +689,21 @@ fn a_world_with_pledged_claims_saved_mid_run_matches_an_uninterrupted_run() {
         model.step().unwrap();
         model.take_events();
     }
-    assert!(claims(&model).iter().any(|c| c.1 > 0), "a claim holds pledged units");
+    assert!(
+        claims(&model).iter().any(|c| c.1 > 0),
+        "a claim holds pledged units"
+    );
     let text = model.save().unwrap();
     let mut loaded = Model::load(&text, &modules).unwrap();
     assert_eq!(loaded.tick(), 155);
     assert_eq!(loaded.save().unwrap(), text);
     for day in 156..=210 {
         assert_eq!(loaded.step(), Ok(day));
-        assert_eq!(common::observe(&loaded), days[day as usize - 1].0, "state on day {day}");
+        assert_eq!(
+            common::observe(&loaded),
+            days[day as usize - 1].0,
+            "state on day {day}"
+        );
         assert_eq!(
             format!("{:?}", loaded.take_events()),
             days[day as usize - 1].1,
