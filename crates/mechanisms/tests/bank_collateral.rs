@@ -5,7 +5,8 @@ use econlab_mechanisms::catalogue;
 use econlab_model::{Manifest, ManifestError, Model};
 
 mod common;
-use common::bank::collateral_world;
+use common::bank::{collateral_world, firm_holds, firm_wants, workers_asking};
+use common::number;
 use common::without_property;
 
 fn set_bank(manifest: &mut Manifest, name: &str, value: Option<Value>) {
@@ -82,4 +83,60 @@ fn collateral_installs_when_valid_and_each_wrong_setup_is_refused_naming_the_pro
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Ends the fourth worker (entity 7) on day 1, before the bank lends in `planning`.
+fn end_worker() -> econlab_model::Module {
+    common::module("end_worker", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("end_worker", "demographics", |tick| {
+            if tick.number() != 1 {
+                return Ok(());
+            }
+            let worker = tick.entity_ids().nth(7).unwrap();
+            let mut tx = tick.begin("end_worker", None, &[], &[])?;
+            tx.set_status(worker, econlab_kernel::Status::Ended)?;
+            common::finish(tx)
+        }));
+        Ok(())
+    })
+}
+
+/// F holds 10 `capital` and 0 money and wants 15,000 (hiring 150 x per 100). Workers ask 60, 75,
+/// 90 and 50, and the last is ended on day 1. Returns F's money, the principal and `pledged` of
+/// its claim after day 1.
+fn day_one(collateral: bool) -> (i64, i64, i64) {
+    let mut manifest = collateral_world();
+    if !collateral {
+        let bank = manifest.modules.iter_mut().find(|m| m.id == "bank").unwrap();
+        bank.parameters.retain(|(name, _)| {
+            !["collateral", "ltv_bp", "worker", "wage", "labour_per_capital"].contains(&name.as_str())
+        });
+    }
+    firm_wants(&mut manifest, 0, 150);
+    firm_holds(&mut manifest, "capital", 10);
+    workers_asking(&mut manifest, &[60, 75, 90, 50]);
+    manifest.modules.push(common::uses("end_worker"));
+    let mut modules = catalogue();
+    modules.push(end_worker());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let firm = model.world().entity_ids().nth(3).unwrap();
+    assert_eq!(model.step(), Ok(1));
+    let loans: Vec<_> = model.world().living("loan").collect();
+    assert_eq!(loans.len(), 1);
+    (
+        number(model.world(), firm, "money"),
+        number(model.world(), loans[0], "principal"),
+        number(model.world(), loans[0], "pledged"),
+    )
+}
+
+#[test]
+fn the_loan_to_value_limit_caps_the_draw_and_pledges_the_units() {
+    // Control: without collateral the bank (capital 2,000 at 800 bp, room 25,000) lends all
+    // 15,000, so the capital requirement does not bind; any cut below is the collateral limit.
+    assert_eq!(day_one(false), (15_000, 15_000, 0));
+
+    // v = 40 x 60 = 2,400 (the ended worker's 50 is ignored); limit = 10 x 2,400 x 5,000 /
+    // 10,000 = 12,000; pledged = ceil(12,000 x 10,000 / (2,400 x 5,000)) = 10.
+    assert_eq!(day_one(true), (12_000, 12_000, 10));
 }

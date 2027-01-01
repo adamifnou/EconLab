@@ -240,3 +240,25 @@ pub fn collateral_world() -> Manifest {
     ]);
     manifest
 }
+
+/// One `worker` for each wage, in order (ids after the firm's), asking that wage.
+pub fn workers_asking(manifest: &mut Manifest, wages: &[i64]) {
+    for wage in wages {
+        manifest.initial.push(EntityGroup {
+            entity_type: "worker".to_string(),
+            count: 1,
+            values: vec![("wage".to_string(), Value::Integer(*wage).into())],
+            stocks: vec![],
+        });
+    }
+}
+
+/// The firm F starts holding `units` of `resource`.
+pub fn firm_holds(manifest: &mut Manifest, resource: &str, units: i64) {
+    let firm = manifest
+        .initial
+        .iter_mut()
+        .find(|group| group.entity_type == "firm")
+        .unwrap();
+    firm.stocks.push((resource.to_string(), units));
+}
