@@ -197,7 +197,7 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 - [x] R6. `accounting` refuses an issuer type listed twice.
 - [x] R7. Install refuses: `issued_money`'s issuer list not matching `accounting`'s or lacking the bank type; the bank's `issued` non-zero before capitalising.
 - [x] R8. No `interest` transaction when nothing is due (accrual left untouched).
-- [ ] R9. Refactor: one debtor→claim map per lending call, early return when room is 0; use `check::reference`; accounting's description strings for several issuers and the reserves row.
+- [x] R9. Refactor (the Master kept bank.rs's own reference check: `check::reference` also requires optional, mutable references, which would refuse models the ticket allows, untested): one debtor→claim map per lending call, early return when room is 0; use `check::reference`; accounting's description strings for several issuers and the reserves row.
 
 ## Decisions
 
