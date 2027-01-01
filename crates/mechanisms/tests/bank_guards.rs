@@ -55,6 +55,23 @@ fn a_rule_on_the_banks_totals_or_a_claims_amounts_is_refused() {
     assert!(unguarded.is_empty(), "{unguarded:#?}");
 }
 
+/// A rule can only read and change whole-number properties, so `creditor` and `debtor` (optional
+/// references) can never be its target: the rule is refused before the guard matters.
+#[test]
+fn a_rule_cannot_target_a_claims_creditor_or_debtor() {
+    for property in ["creditor", "debtor"] {
+        let manifest = Manifest {
+            rules: vec![rule_on("loan", property)],
+            ..bank_world()
+        };
+        let error = Model::start(manifest, &catalogue()).err().unwrap().to_string();
+        assert!(
+            error.contains("tamper") && error.contains(property) && error.contains("not a whole number"),
+            "{property}: {error}"
+        );
+    }
+}
+
 #[test]
 fn interest_too_large_for_a_whole_number_stops_the_run_and_never_wraps() {
     // A claim of 4e18 at 1e9 bp: 4e18 x 1e9 x 30 / 3,600,000 is about 3e22, which fits an i128 but

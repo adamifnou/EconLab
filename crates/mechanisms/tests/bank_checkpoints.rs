@@ -34,26 +34,29 @@ fn modules() -> Vec<econlab_model::Module> {
 fn a_bank_world_saved_mid_period_and_loaded_matches_an_uninterrupted_run() {
     let mut whole = Model::start(manifest(), &modules()).unwrap();
     let mut days = vec![];
-    for day in 1..=120 {
+    for day in 1..=210 {
         assert_eq!(whole.step(), Ok(day));
         days.push((observe(&whole), format!("{:?}", whole.take_events())));
     }
 
     let mut model = Model::start(manifest(), &modules()).unwrap();
-    for _ in 1..=45 {
+    for _ in 1..=155 {
         model.step().unwrap();
         model.take_events();
     }
-    // Claims, remainders and `accrued_since` are in play by now.
+    // Claims, remainders and `accrued_since` are in play by now, and a firm drained on day 149 has
+    // been in arrears since the servicing on day 150 (its hiring is 0 then, so it borrowed no
+    // cash for the interest).
     let loans: Vec<_> = model.world().living("loan").collect();
     assert!(!loans.is_empty());
     assert!(loans.iter().any(|l| common::number(model.world(), *l, "remainder") > 0));
+    assert!(loans.iter().any(|l| common::number(model.world(), *l, "arrears") > 0));
     let text = model.save().unwrap();
     assert_eq!(model.save().unwrap(), text);
     let mut loaded = Model::load(&text, &modules()).unwrap();
-    assert_eq!(loaded.tick(), 45);
+    assert_eq!(loaded.tick(), 155);
     assert_eq!(loaded.save().unwrap(), text);
-    for day in 46..=120 {
+    for day in 156..=210 {
         assert_eq!(loaded.step(), Ok(day));
         assert_eq!(observe(&loaded), days[day as usize - 1].0, "state on day {day}");
         assert_eq!(

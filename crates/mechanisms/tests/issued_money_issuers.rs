@@ -93,6 +93,12 @@ fn run(issuer: &str, rows: &[Row]) -> (Model, Vec<Result<u64, econlab_kernel::St
     (model, results)
 }
 
+/// The refusal is the supply invariant's, not some other error.
+fn assert_invariant_refusal(result: &Result<u64, econlab_kernel::StepError>) {
+    let error = result.as_ref().unwrap_err().to_string();
+    assert!(error.contains("supply"), "{error}");
+}
+
 #[test]
 fn a_named_second_issuers_total_may_record_money_created_for_a_holder() {
     let (model, results) = run("bank,lender", &[lender_issues_1000]);
@@ -105,7 +111,7 @@ fn a_named_second_issuers_total_may_record_money_created_for_a_holder() {
 #[test]
 fn money_rising_with_no_total_moving_is_refused() {
     let (_, results) = run("bank,lender", &[money_up_1000_no_total]);
-    assert!(results[0].is_err());
+    assert_invariant_refusal(&results[0]);
 }
 
 /// Day 2 legitimately raises the lender's `issued` to 1,000; day 3 lowers it by 5 with the
@@ -114,11 +120,11 @@ fn money_rising_with_no_total_moving_is_refused() {
 fn a_named_second_issuers_total_falling_is_refused() {
     let (_, results) = run("bank,lender", &[lender_issues_1000, lender_total_falls]);
     assert_eq!(results[0], Ok(2));
-    assert!(results[1].is_err());
+    assert_invariant_refusal(&results[1]);
 }
 
 #[test]
 fn a_type_not_named_as_issuer_cannot_create_money() {
     let (_, results) = run("bank", &[lender_issues_1000]);
-    assert!(results[0].is_err());
+    assert_invariant_refusal(&results[0]);
 }

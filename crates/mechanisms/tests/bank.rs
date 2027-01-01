@@ -164,6 +164,21 @@ fn a_second_draw_tops_up_the_same_claim_and_carries_the_interest_so_far() {
     assert_eq!(loan("remainder"), 12_000_000);
     let firm = model.world().entity_ids().nth(3).unwrap();
     assert_eq!(number(model.world(), firm, "money"), 1500);
+
+    // On to the servicing at tick 30: 19 ticks at 1,500 since day 11, plus the carried 12,000,000:
+    // (1,500 x 1,200 x 19 + 12,000,000) / 3,600,000 = 46,200,000 / 3,600,000 = 12 paid, and
+    // 46,200,000 - 12 x 3,600,000 = 3,000,000 left. The instalment is ceil(1,500 x 25%) = 375.
+    for day in 12..=29 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    model.take_events();
+    assert_eq!(model.step(), Ok(30));
+    let events = model.take_events();
+    assert_eq!(paid_by(&events, firm, "interest"), vec![12]);
+    assert_eq!(paid_by(&events, firm, "repay"), vec![375]);
+    let loan = |name: &str| number(model.world(), loans[0], name);
+    assert_eq!(loan("remainder"), 3_000_000);
+    assert_eq!(loan("principal"), 1125);
 }
 
 #[test]
@@ -584,7 +599,7 @@ fn rationed(seed: u64) -> (i64, i64) {
 
 #[test]
 fn the_capital_requirement_rations_credit_in_a_random_order() {
-    let mut first_served = std::collections::BTreeSet::new();
+    let mut first_served = vec![];
     for seed in 1..=20 {
         let (f1, f2) = rationed(seed);
         // Room 500: the first drawn gets 400, the second the 100 left.
@@ -593,7 +608,91 @@ fn the_capital_requirement_rations_credit_in_a_random_order() {
             "seed {seed}: {f1}, {f2}"
         );
         assert_eq!(rationed(seed), (f1, f2), "seed {seed} repeats");
-        first_served.insert(f1 == 400);
+        first_served.push(f1 == 400);
     }
-    assert_eq!(first_served.len(), 2, "either firm can be served first");
+    // No order bias: over 20 seeds each firm is first between 4 and 16 times.
+    let f1_first = first_served.iter().filter(|first| **first).count();
+    assert!((4..=16).contains(&f1_first), "F1 first {f1_first} times of 20");
+    assert!(
+        (4..=16).contains(&(20 - f1_first)),
+        "F2 first {} times of 20",
+        20 - f1_first
+    );
+}
+
+/// A bank paid in `capital` (`minimum_capital` as given) lends F `loan` on day 1 (`per` 1, so F
+/// wants `loan` hours) at `rate_bp`, with no repayment, and is run to day 30, when it is serviced.
+/// Returns the dividends paid, H's money and the bank's `issued`.
+fn dividend_after_servicing(
+    capital: i64,
+    minimum_capital: i64,
+    loan: i64,
+    rate_bp: i64,
+) -> (usize, i64, i64) {
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 0, loan);
+    for (name, value) in [
+        ("capital", capital),
+        ("minimum_capital", minimum_capital),
+        ("per", 1),
+        ("rate_bp", rate_bp),
+        ("repay_bp", 0),
+    ] {
+        common::set_parameter(&mut manifest, "bank", name, Value::Integer(value));
+    }
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    for day in 1..=29 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    assert_eq!(
+        number(model.world(), ids[3], "money"),
+        loan,
+        "the whole loan was granted"
+    );
+    model.take_events();
+    assert_eq!(model.step(), Ok(30));
+    let dividends = model
+        .take_events()
+        .iter()
+        .filter(|e| e.info.kind == "dividend")
+        .count();
+    (
+        dividends,
+        number(model.world(), ids[1], "money"),
+        number(model.world(), ids[2], "issued"),
+    )
+}
+
+#[test]
+fn nothing_is_paid_when_equity_does_not_exceed_the_requirement() {
+    // No loans. Equity 2,000 is below a minimum capital of 2,500, and equal to one of 2,000.
+    assert_eq!(dividend_after_servicing(2000, 2500, 0, 1200), (0, 3000, 0));
+    assert_eq!(dividend_after_servicing(2000, 2000, 0, 1200), (0, 3000, 0));
+    // Capital 1,008 allows loans of floor(1,008 x 10,000 / 800) = 12,600. With loans of 12,600 the
+    // requirement is max(1,000, ceil(800 x 12,600 / 10,000) = 1,008) = 1,008. At 0 bp no interest
+    // is earned, so equity stays 1,008 = required: nothing is paid.
+    assert_eq!(
+        dividend_after_servicing(1008, 1000, 12_600, 0),
+        (0, 5000 - 1008, 12_600)
+    );
+}
+
+#[test]
+fn a_loan_based_requirement_binds_and_is_rounded_up() {
+    // Loans 12,600 at 1,200 bp, serviced on day 30 after 29 ticks: interest
+    // 12,600 x 1,200 x 29 / 3,600,000 = 438,480,000 / 3,600,000 = 121 (floor), so equity is
+    // 1,008 + 121 = 1,129. Required max(1,000, 1,008) = 1,008 exactly, so 121 is paid.
+    assert_eq!(
+        dividend_after_servicing(1008, 1000, 12_600, 1200),
+        (1, 5000 - 1008 + 121, 12_600 + 121)
+    );
+    // Capital 1,009 allows floor(1,009 x 12.5) = 12,612. Loans 12,601: interest
+    // 12,601 x 1,200 x 29 / 3,600,000 = 438,514,800 / 3,600,000 = 121, equity 1,009 + 121 = 1,130.
+    // Required max(1,000, ceil(800 x 12,601 / 10,000) = ceil(1,008.08) = 1,009) = 1,009, so 121
+    // is paid (rounding down to 1,008 would pay 122).
+    assert_eq!(
+        dividend_after_servicing(1009, 1000, 12_601, 1200),
+        (1, 5000 - 1009 + 121, 12_601 + 121)
+    );
 }
