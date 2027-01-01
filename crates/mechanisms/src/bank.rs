@@ -325,6 +325,10 @@ pub(crate) fn module() -> Module {
             if !set("issuer").is_some_and(|list| list.split(',').any(|kind| kind == bank)) {
                 return Err(format!("accounting must list {bank} in issuer").into());
             }
+            // Only the bank moves its claims' amounts and parties.
+            for property in counts.iter().chain(&["creditor", "debtor"]) {
+                setup.guard(&claim, property);
+            }
             let (capital, owner_money) = (whole(setup, "capital")?, money.as_str());
             let world = setup.world();
             let Ok(Value::Reference(owner)) = world.property(banks[0], "owner") else {

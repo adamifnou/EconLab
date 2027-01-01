@@ -96,7 +96,10 @@ fn the_books_balance_every_tick_of_a_year_of_lending_arrears_and_dividends() {
             (row.cells.iter().find(|(who, _)| *who == lender)).map_or(0, |c| c.1)
         };
         let world = model.world();
-        let loans: i64 = world.living("loan").map(|l| number(world, l, "principal")).sum();
+        let loans: i64 = world
+            .living("loan")
+            .map(|l| number(world, l, "principal"))
+            .sum();
         assert_eq!(cell("claims"), loans, "tick {tick}: loans");
         let equity = cell("reserves") + cell("claims") + cell("money");
         assert_eq!(sheet.net_worth(lender), equity, "tick {tick}: equity");
@@ -106,14 +109,24 @@ fn the_books_balance_every_tick_of_a_year_of_lending_arrears_and_dividends() {
             kinds.insert(row.name.clone());
             assert_eq!(row.total, 0, "tick {tick}: flow {}", row.name);
         }
-        let saving = flow.saving.iter().find(|(who, _)| *who == lender).map_or(0, |s| s.1);
+        let saving = flow
+            .saving
+            .iter()
+            .find(|(who, _)| *who == lender)
+            .map_or(0, |s| s.1);
         let interest = moved(&events, "interest", false);
-        assert_eq!(saving, interest - moved(&events, "dividend", true), "tick {tick}: saving");
+        assert_eq!(
+            saving,
+            interest - moved(&events, "dividend", true),
+            "tick {tick}: saving"
+        );
 
-        arrears_seen |= world.living("loan").any(|l| number(world, l, "arrears") > 0);
-        ended_seen |= world.entity_ids().any(|l| {
-            world.type_name(l) == Ok("loan") && world.status(l) == Ok(Status::Ended)
-        });
+        arrears_seen |= world
+            .living("loan")
+            .any(|l| number(world, l, "arrears") > 0);
+        ended_seen |= world
+            .entity_ids()
+            .any(|l| world.type_name(l) == Ok("loan") && world.status(l) == Ok(Status::Ended));
     }
     for kind in ["lend", "interest", "repay", "dividend", "churn"] {
         assert!(kinds.contains(kind), "a {kind} flow was checked");
