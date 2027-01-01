@@ -157,7 +157,7 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 
 ## Progress
 
-- [ ] 1. `issued_money`'s invariant sums over every issuer: a second issuer's rise is accepted; money rising with no total moving, or a total falling, is refused.
+- [x] 1. `issued_money`'s invariant sums over every issuer: a second issuer's rise is accepted; money rising with no total moving, or a total falling, is refused.
 - [ ] 2. `bank` in the catalogue; refused with `fixed_money`; install refusals (bank holding money, not exactly one bank, missing `year`, claim type lacking a property, `accounting` missing or mismatched).
 - [ ] 3. Capitalisation at install; refused if the owner holds less than `capital`.
 - [ ] 4. `accounting` with several issuers and the `bank` parameter: money row as deposits, derived `reserves` row.
