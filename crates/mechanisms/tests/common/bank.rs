@@ -1,6 +1,6 @@
 //! Worlds for the module `bank`.
 
-use econlab_kernel::{EntityType, Property, Value, ValueType};
+use econlab_kernel::{EntityType, Period, Property, Value, ValueType};
 use econlab_model::{EntityGroup, GroupValue, Manifest, Spread};
 
 use super::{holder_type, holders, policy, uses, world_of};
@@ -87,7 +87,7 @@ pub fn bank_parameters() -> Vec<(String, Value)> {
         whole("minimum_capital", 1000),
         whole("repay_bp", 2500),
         whole("capital", 2000),
-        ("every".to_string(), text("day")),
+        ("every".to_string(), text("month")),
         ("lend_phase".to_string(), text("planning")),
         ("service_phase".to_string(), text("settlement")),
     ]
@@ -132,10 +132,15 @@ pub fn bank_world() -> Manifest {
         ("holder".to_string(), text("household,firm")),
         ("issuer".to_string(), text("bank,lender")),
         ("claim".to_string(), text("loan")),
+        ("bank".to_string(), text("lender")),
         ("capital".to_string(), Value::Null),
         ("phase".to_string(), text(manifest.phases.last().unwrap())),
     ];
     manifest.modules.push(accounting);
+    manifest.calendar.periods.push(Period {
+        name: "month".to_string(),
+        ticks: 30,
+    });
     let mut bank = uses("bank");
     bank.parameters = bank_parameters();
     manifest.modules.push(bank);

@@ -98,6 +98,12 @@ fn accounting_names_another_claim_type(manifest: &mut Manifest) {
 
 fn accounting_omits_the_bank_issuer(manifest: &mut Manifest) {
     set_accounting(manifest, "issuer", "bank");
+    // Accounting itself refuses a `bank` that is not among its issuers.
+    let accounting = manifest.modules.iter_mut().find(|m| m.id == "accounting");
+    accounting
+        .unwrap()
+        .parameters
+        .retain(|(name, _)| name != "bank");
 }
 
 fn owner_holds_less_than_the_capital(manifest: &mut Manifest) {

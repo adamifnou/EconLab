@@ -31,6 +31,10 @@ fn the_money_row_takes_every_named_issuers_total() {
     // The world of `bank_world` without the `bank` module: C issued 5,000 for H's 5,000.
     let mut manifest = bank_world();
     manifest.modules.retain(|used| used.id != "bank");
+    // Unpresented: accounting names the issuers but not the bank.
+    for used in &mut manifest.modules {
+        used.parameters.retain(|(name, _)| name != "bank");
+    }
     manifest.modules.push(uses("issue"));
     let mut modules = catalogue();
     modules.push(issue());
@@ -53,13 +57,7 @@ fn the_money_row_takes_every_named_issuers_total() {
 #[test]
 fn naming_the_bank_presents_deposits_and_reserves() {
     let plain = Model::start(bank_world(), &catalogue()).unwrap();
-    let mut manifest = bank_world();
-    let accounting = manifest.modules.iter_mut().find(|m| m.id == "accounting");
-    accounting
-        .unwrap()
-        .parameters
-        .push(("bank".to_string(), Value::String("lender".to_string())));
-    let model = Model::start(manifest, &catalogue()).unwrap();
+    let model = Model::start(bank_world(), &catalogue()).unwrap();
     let ids: Vec<_> = model.world().entity_ids().collect();
     let (c, h, lender) = (ids[0], ids[1], ids[2]);
     let sheet = balance_sheet(&model).unwrap();
