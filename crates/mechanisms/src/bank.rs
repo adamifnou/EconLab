@@ -139,6 +139,11 @@ fn service(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
         let paid = instalment.min(integer(tick, firm, &lending.money)?);
         if paid > 0 {
             let mut tx = tick.begin("repay", Some(lending.bank), &[firm], &[])?;
+            if due == 0 {
+                // No interest transaction ran, so accrue here before the principal changes.
+                set_whole(&mut tx, claim, "remainder", i64::try_from(carried)?)?;
+                set_whole(&mut tx, claim, "accrued_since", now)?;
+            }
             set_whole(&mut tx, claim, "principal", principal - paid)?;
             // A claim with nothing left owed ends; a sub-unit remainder is dropped.
             if principal == paid && integer(&tx, claim, "arrears")? == 0 {

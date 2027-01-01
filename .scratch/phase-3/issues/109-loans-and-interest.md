@@ -199,6 +199,10 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 - [x] R8. No `interest` transaction when nothing is due (accrual left untouched).
 - [x] R9. Refactor (the Master kept bank.rs's own reference check: `check::reference` also requires optional, mutable references, which would refuse models the ticket allows, untested): one debtor→claim map per lending call, early return when room is 0; use `check::reference`; accounting's description strings for several issuers and the reserves row.
 
+### Review round 2
+
+- [x] R10. R8 skipped the accrual before an instalment lowered principal (both reviewers, blocking); the `repay` transaction now accrues first.
+
 ## Decisions
 
 1. **Economist triage on the user's delegation (2027-01-01):** 109 stays one ticket, about the size of 44. Collateral split to 123, credit in the flagship village to 124, the `fixed_money` level check to 125. Order 109 → 123 → 110 → 124; 125 any time. The Master checked every worked example by hand.
