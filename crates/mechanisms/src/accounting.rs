@@ -80,7 +80,7 @@ pub(crate) fn module() -> Module {
             constraints: "Reading changes nothing. The check keeps no state between ticks. Holdings are whole numbers added with checked arithmetic.".to_string(),
             information: "Sees every holder's money.".to_string(),
             randomness: "None.".to_string(),
-            failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends the debtor of a claim whose `principal` or `arrears` is above 0, is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error.".to_string(),
+            failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row, and so does an event kind whose flows do not net to 0 or an entity whose money change the events do not record. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends the debtor of a claim whose `principal` or `arrears` is above 0, is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error.".to_string(),
             rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. An entity created during a tick enters the flows at its creation value of money, as a flow of the creating event's kind. An entity's net worth is the sum of its cells.".to_string(),
             source: "EconLab design; ADR 0015.".to_string(),
             concepts: vec![],
@@ -128,7 +128,15 @@ pub(crate) fn module() -> Module {
             }
             let config = Config::read(|name| setup.parameter(name))?;
             setup.add_process(daily("check", &phase, move |tick| {
-                check_rows(&sheet(tick, &config)?)
+                check_rows(&sheet(tick, &config)?)?;
+                let number = tick.number();
+                let events: Vec<Event> = tick
+                    .events()
+                    .iter()
+                    .filter(|event| event.info.tick == number)
+                    .cloned()
+                    .collect();
+                check_flows(tick, &config, &events)
             }));
             Ok(())
         },
@@ -604,6 +612,65 @@ fn sheet(world: &World, config: &Config) -> Result<Sheet, Failure> {
         rows.push(assets);
     }
     Ok(Sheet { rows })
+}
+
+/// Fails naming the first kind of event whose flows do not net to 0, then the first entity, in
+/// identifier order, whose money change is not what the events record. The change in net worth
+/// is saving plus revaluation; claims and real assets enter both sides alike, so money is the
+/// only part that can differ.
+fn check_flows(world: &World, config: &Config, events: &[Event]) -> Result<(), Failure> {
+    let flows = flows_in(world, config, events)?;
+    if let Some(row) = flows.rows.iter().find(|row| row.total != 0) {
+        return Err(format!("flows of {} sum to {:+}, not 0", row.name, row.total).into());
+    }
+    let created = |id| {
+        events
+            .iter()
+            .flat_map(|e| &e.changes)
+            .any(|change| matches!(change, Change::Created { entity } if *entity == id))
+    };
+    let mut now = Vec::new();
+    let mut start = Vec::new();
+    for id in world.entity_ids() {
+        let kind = world.type_name(id)?;
+        let parts: Vec<(&str, i64)> = if config.holders.iter().any(|k| k == kind) {
+            vec![(&config.property, 1)]
+        } else if config.issuer.as_deref() == Some(kind) {
+            vec![("issued", -1), ("destroyed", 1)]
+        } else {
+            continue;
+        };
+        let (mut at_end, mut at_start) = (0_i64, 0_i64);
+        for (name, sign) in parts {
+            let end = integer(world, id, name)?;
+            let begin = match first_before(events, id, name) {
+                _ if created(id) => 0,
+                Some(Value::Integer(before)) => *before,
+                _ => end,
+            };
+            at_end = at_end.checked_add(sign * end).ok_or(OVERFLOW)?;
+            at_start = at_start.checked_add(sign * begin).ok_or(OVERFLOW)?;
+        }
+        now.push((id, at_end));
+        start.push((id, at_start));
+    }
+    for ((id, end), (_, begin)) in now.into_iter().zip(start) {
+        let recorded: i64 = flows
+            .rows
+            .iter()
+            .flat_map(|row| &row.cells)
+            .filter(|(entity, _)| *entity == id)
+            .map(|(_, amount)| amount)
+            .sum();
+        if end.checked_sub(begin).ok_or(OVERFLOW)? != recorded {
+            return Err(format!(
+                "{id:?} changed by {:+} in money but the events record {recorded:+}",
+                end - begin
+            )
+            .into());
+        }
+    }
+    Ok(())
 }
 
 /// Fails naming the first row, in fixed order, that should sum to 0 and does not.

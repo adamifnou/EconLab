@@ -62,6 +62,7 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 - [x] 9. `flows`: rows by event kind (holders' money change, issuer's −Δ(issued − destroyed)), each totalling 0; saving per entity including net claims.
 - [x] 10. `revaluation`: change in each entity's real-asset value over the tick, with tick-start values rebuilt from the events.
 - [x] 10b. Entities created in the tick enter the flows at their creation values, in the creating event's kind.
+- [x] 11. The tick-end check also checks the flows: each kind nets to 0 (naming the kind), and each entity's change matches its recorded flows.
 
 ## Comments
 
