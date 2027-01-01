@@ -46,6 +46,19 @@ struct Lending {
     rate: i64,
 }
 
+/// The interest on `principal` over `ticks` at `rate_bp` added to `remainder`, in units of
+/// 1 / (10,000 x year); the checked i128 product never wraps.
+pub(crate) fn accrue(
+    principal: i64,
+    rate_bp: i64,
+    ticks: i64,
+    remainder: i64,
+) -> Result<i64, Failure> {
+    let carried =
+        i128::from(principal) * i128::from(rate_bp) * i128::from(ticks) + i128::from(remainder);
+    Ok(i64::try_from(carried).map_err(|_| OVERFLOW)?)
+}
+
 /// Each active borrower short of the money it wants (`wants` times `per`) borrows the gap: the bank
 /// creates a claim and the matching money.
 fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
@@ -58,16 +71,38 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
         }
         let gap = i64::try_from(gap).map_err(|_| OVERFLOW)?;
         let mut tx = tick.begin("lend", Some(lending.bank), &[firm], &[])?;
-        tx.create_entity(
-            &lending.claim,
-            &[
-                ("creditor", Value::Reference(lending.bank)),
-                ("debtor", Value::Reference(firm)),
-                ("principal", Value::Integer(gap)),
-                ("rate_bp", Value::Integer(lending.rate)),
-                ("accrued_since", Value::Integer(now)),
-            ],
-        )?;
+        // shortcut: a scan of every active claim once per lending tick; index by debtor if it is slow.
+        let open = tx.living(&lending.claim).find(|claim| {
+            matches!(tx.property(*claim, "debtor"), Ok(Value::Reference(who)) if who == firm)
+        });
+        match open {
+            Some(claim) => {
+                let principal = integer(&tx, claim, "principal")?;
+                let since = integer(&tx, claim, "accrued_since")?;
+                let carried = integer(&tx, claim, "remainder")?;
+                let carried = accrue(principal, lending.rate, now - since, carried)?;
+                set_whole(&mut tx, claim, "remainder", carried)?;
+                set_whole(&mut tx, claim, "accrued_since", now)?;
+                set_whole(
+                    &mut tx,
+                    claim,
+                    "principal",
+                    principal.checked_add(gap).ok_or(OVERFLOW)?,
+                )?;
+            }
+            None => {
+                tx.create_entity(
+                    &lending.claim,
+                    &[
+                        ("creditor", Value::Reference(lending.bank)),
+                        ("debtor", Value::Reference(firm)),
+                        ("principal", Value::Integer(gap)),
+                        ("rate_bp", Value::Integer(lending.rate)),
+                        ("accrued_since", Value::Integer(now)),
+                    ],
+                )?;
+            }
+        }
         let money = integer(&tx, firm, &lending.money)?;
         set_whole(
             &mut tx,

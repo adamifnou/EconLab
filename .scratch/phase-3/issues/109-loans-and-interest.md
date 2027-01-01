@@ -173,9 +173,9 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 - [x] 4a. `accounting`'s `issuer` takes a list; each issuer's money-row column is −(issued − destroyed).
 - [x] 4b. The `bank` parameter: money row as deposits, derived `reserves` row. Flows keep the unpresented form; the bank's saving per tick is checked in step 13.
 - [x] 5. A loan creates money: `lend` event, claim, bank `issued`.
-- [ ] 6. Financing gap: borrow `wants` × `per` minus own money; nothing if enough.
+- [x] 6. Financing gap: borrow `wants` × `per` minus own money; nothing if enough.
 - [ ] 7. Exact lazy interest at servicing (416, 417, 417 × 4 = 5,000).
-- [ ] 8. Accrual carried into `remainder` before a principal change.
+- [x] 8. Accrual carried into `remainder` before a principal change. Review note: new claims stay `Created`, never `Active`; the claim lookup scans living claims (a `shortcut:` comment).
 - [ ] 9. Instalment and repayment destroy money; a paid-off claim ends; the next draw opens a new claim.
 - [ ] 10. Arrears: partial payment to interest; no lending while in arrears; catching up.
 - [ ] 11. Dividend above max(`minimum_capital`, capital requirement); none if the owner is inactive.
