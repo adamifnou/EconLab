@@ -520,7 +520,11 @@ pub fn mint() -> Module {
     module("mint", vec![], vec![], vec![], |setup| {
         setup.add_process(daily("mint", "settlement", |tick| {
             if tick.number() == 1 {
-                let first = tick.entity_ids().next().unwrap();
+                let ids: Vec<_> = tick.entity_ids().collect();
+                let first = ids
+                    .into_iter()
+                    .find(|id| tick.property(*id, "money").is_ok())
+                    .unwrap();
                 let Ok(Value::Integer(a)) = tick.property(first, "money") else {
                     panic!("no money");
                 };
@@ -538,6 +542,20 @@ pub fn mint() -> Module {
 pub fn minting_world(balances: &[i64]) -> (Manifest, Vec<Module>) {
     let mut manifest = fixed_money_world(balances);
     manifest.modules.remove(0);
+    manifest.modules.push(uses("mint"));
+    let mut modules = catalogue();
+    modules.push(mint());
+    (manifest, modules)
+}
+
+/// A bank and three households of 100 with `accounting` (the bank as issuer) and `mint`, which
+/// raises the first household by 7 from nothing on tick 1. There is no money module.
+pub fn issuing_and_minting_world() -> (Manifest, Vec<Module>) {
+    let mut manifest = issuing_world(&[100, 100, 100], 0);
+    // No money module: the bank has issued nothing, so the money row is off by 300 from the
+    // start, and `mint` breaks the `gift` flow as well.
+    manifest.modules.remove(0);
+    manifest.absent.push(econlab_model::Category::Institutions);
     manifest.modules.push(uses("mint"));
     let mut modules = catalogue();
     modules.push(mint());

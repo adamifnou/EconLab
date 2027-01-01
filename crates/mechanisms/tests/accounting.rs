@@ -8,8 +8,8 @@ use econlab_model::Model;
 mod common;
 use common::accounting::{
     birth_world, capital_world, ending_world, ending_world_of, fixed_money_world, issued_world,
-    issuing_world, lending_world, lending_world_of, lending_world_with, minting_world,
-    raising_world, repaying_world, trading_world,
+    issuing_and_minting_world, issuing_world, lending_world, lending_world_of, lending_world_with,
+    minting_world, raising_world, repaying_world, trading_world,
 };
 
 #[test]
@@ -380,5 +380,85 @@ fn honest_worlds_run_30_days_without_the_check_complaining() {
         for day in 1..=30 {
             assert_eq!(model.step(), Ok(day), "{name}");
         }
+    }
+}
+
+/// What a sheet and a flow matrix say once the ids are forgotten: sorted amounts.
+fn without_ids(model: &mut Model) -> Vec<Vec<i64>> {
+    let sheet = balance_sheet(model).unwrap();
+    let events = model.take_events();
+    let flows = flows(model, &events).unwrap();
+    let mut out = vec![];
+    for row in sheet.rows.iter().chain(&flows.rows) {
+        let mut amounts: Vec<i64> = row.cells.iter().map(|c| c.1).collect();
+        amounts.sort();
+        out.push(amounts);
+        out.push(vec![row.total]);
+    }
+    for list in [&flows.saving, &flows.revaluation] {
+        let mut amounts: Vec<i64> = list.iter().map(|c| c.1).collect();
+        amounts.sort();
+        out.push(amounts);
+    }
+    out.push(vec![sheet.economy()]);
+    out
+}
+
+#[test]
+fn entities_created_in_another_order_give_the_same_sheet_and_flows_by_role() {
+    let run = |balances: &[i64]| {
+        let mut model = Model::start(issuing_world(balances, 30), &catalogue()).unwrap();
+        model.take_events();
+        assert_eq!(model.step(), Ok(1));
+        without_ids(&mut model)
+    };
+    assert_eq!(run(&[100, 200, 300]), run(&[300, 200, 100]));
+    assert_eq!(run(&[100, 200, 300]), run(&[200, 300, 100]));
+}
+
+#[test]
+fn with_two_bad_checks_in_one_tick_the_first_in_the_fixed_order_is_named() {
+    // The `money` row is off from the start and the 7 minted breaks the `gift` flow; the row
+    // comes first.
+    let (manifest, modules) = issuing_and_minting_world();
+    let mut model = Model::start(manifest, &modules).unwrap();
+    match model.step() {
+        Err(econlab_kernel::StepError::Process {
+            process, reason, ..
+        }) => {
+            assert!(process.starts_with("accounting/"), "{process}");
+            assert!(reason.contains("money"), "{reason}");
+            assert!(!reason.contains("gift"), "{reason}");
+        }
+        other => panic!("expected the accounting check to stop the step, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_saved_and_loaded_world_with_accounting_matches_an_uninterrupted_one() {
+    let worlds = [
+        ("lending", lending_world(&[1500, 200])),
+        (
+            "issuing",
+            (issuing_world(&[100, 200, 300], 30), catalogue()),
+        ),
+    ];
+    for (name, (manifest, modules)) in worlds {
+        let mut whole = Model::start(manifest.clone(), &modules).unwrap();
+        let mut halves = Model::start(manifest, &modules).unwrap();
+        for day in 1..=10 {
+            assert_eq!(halves.step(), Ok(day), "{name}");
+        }
+        halves.take_events();
+        let mut halves = Model::load(&halves.save().unwrap(), &modules).unwrap();
+        for day in 1..=20 {
+            assert_eq!(whole.step(), Ok(day), "{name}");
+            if day > 10 {
+                assert_eq!(halves.step(), Ok(day), "{name}");
+            }
+        }
+        assert_eq!(common::observe(&halves), common::observe(&whole), "{name}");
+        let sheet = |model: &Model| format!("{:?}", balance_sheet(model).unwrap());
+        assert_eq!(sheet(&halves), sheet(&whole), "{name}");
     }
 }
