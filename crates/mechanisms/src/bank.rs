@@ -211,7 +211,8 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
                 let principal = integer(&tx, claim, "principal")?;
                 let since = integer(&tx, claim, "accrued_since")?;
                 let carried = integer(&tx, claim, "remainder")?;
-                let carried = accrue(principal, lending.rate, now - since, carried)?;
+                let rate = integer(&tx, claim, "rate_bp")?;
+                let carried = accrue(principal, rate, now - since, carried)?;
                 set_whole(&mut tx, claim, "remainder", carried)?;
                 set_whole(&mut tx, claim, "accrued_since", now)?;
                 set_whole(

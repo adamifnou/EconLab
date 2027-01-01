@@ -612,7 +612,10 @@ fn the_capital_requirement_rations_credit_in_a_random_order() {
     }
     // No order bias: over 20 seeds each firm is first between 4 and 16 times.
     let f1_first = first_served.iter().filter(|first| **first).count();
-    assert!((4..=16).contains(&f1_first), "F1 first {f1_first} times of 20");
+    assert!(
+        (4..=16).contains(&f1_first),
+        "F1 first {f1_first} times of 20"
+    );
     assert!(
         (4..=16).contains(&(20 - f1_first)),
         "F2 first {} times of 20",

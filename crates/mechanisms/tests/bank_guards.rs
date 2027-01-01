@@ -64,9 +64,14 @@ fn a_rule_cannot_target_a_claims_creditor_or_debtor() {
             rules: vec![rule_on("loan", property)],
             ..bank_world()
         };
-        let error = Model::start(manifest, &catalogue()).err().unwrap().to_string();
+        let error = Model::start(manifest, &catalogue())
+            .err()
+            .unwrap()
+            .to_string();
         assert!(
-            error.contains("tamper") && error.contains(property) && error.contains("not a whole number"),
+            error.contains("tamper")
+                && error.contains(property)
+                && error.contains("not a whole number"),
             "{property}: {error}"
         );
     }

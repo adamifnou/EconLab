@@ -43,7 +43,11 @@ fn the_books_balance_every_tick_of_a_year_of_lending_arrears_and_dividends() {
     // The install events (the capitalisation) are flow-checked too.
     let install = model.take_events();
     let flow = flows(&model, &install).unwrap();
-    let capitalise = flow.rows.iter().find(|row| row.name == "capitalise").unwrap();
+    let capitalise = flow
+        .rows
+        .iter()
+        .find(|row| row.name == "capitalise")
+        .unwrap();
     assert_eq!(capitalise.total, 0);
 
     let mut kinds = std::collections::BTreeSet::new();

@@ -1,8 +1,8 @@
 //! A bank world saved mid-period and loaded carries on exactly as an uninterrupted run.
 
+use econlab_kernel::Value;
 use econlab_mechanisms::catalogue;
 use econlab_model::Model;
-use econlab_kernel::Value;
 
 mod common;
 use common::bank::{bank_world, churn};
@@ -49,8 +49,16 @@ fn a_bank_world_saved_mid_period_and_loaded_matches_an_uninterrupted_run() {
     // cash for the interest).
     let loans: Vec<_> = model.world().living("loan").collect();
     assert!(!loans.is_empty());
-    assert!(loans.iter().any(|l| common::number(model.world(), *l, "remainder") > 0));
-    assert!(loans.iter().any(|l| common::number(model.world(), *l, "arrears") > 0));
+    assert!(
+        loans
+            .iter()
+            .any(|l| common::number(model.world(), *l, "remainder") > 0)
+    );
+    assert!(
+        loans
+            .iter()
+            .any(|l| common::number(model.world(), *l, "arrears") > 0)
+    );
     let text = model.save().unwrap();
     assert_eq!(model.save().unwrap(), text);
     let mut loaded = Model::load(&text, &modules()).unwrap();
@@ -58,7 +66,11 @@ fn a_bank_world_saved_mid_period_and_loaded_matches_an_uninterrupted_run() {
     assert_eq!(loaded.save().unwrap(), text);
     for day in 156..=210 {
         assert_eq!(loaded.step(), Ok(day));
-        assert_eq!(observe(&loaded), days[day as usize - 1].0, "state on day {day}");
+        assert_eq!(
+            observe(&loaded),
+            days[day as usize - 1].0,
+            "state on day {day}"
+        );
         assert_eq!(
             format!("{:?}", loaded.take_events()),
             days[day as usize - 1].1,

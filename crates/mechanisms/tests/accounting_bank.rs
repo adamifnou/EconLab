@@ -58,7 +58,11 @@ fn the_money_row_takes_every_named_issuers_total() {
 fn naming_the_bank_presents_deposits_and_reserves() {
     // The same world with accounting's `bank` parameter removed: money shown unpresented.
     let mut unpresented = bank_world();
-    for used in unpresented.modules.iter_mut().filter(|used| used.id == "accounting") {
+    for used in unpresented
+        .modules
+        .iter_mut()
+        .filter(|used| used.id == "accounting")
+    {
         used.parameters.retain(|(name, _)| name != "bank");
     }
     let plain = Model::start(unpresented, &catalogue()).unwrap();
@@ -93,7 +97,11 @@ fn naming_the_bank_presents_deposits_and_reserves() {
 fn accounting_refuses_a_bank_that_is_not_listed_among_its_issuers() {
     let mut manifest = bank_world();
     manifest.modules.retain(|used| used.id != "bank");
-    for used in manifest.modules.iter_mut().filter(|used| used.id == "accounting") {
+    for used in manifest
+        .modules
+        .iter_mut()
+        .filter(|used| used.id == "accounting")
+    {
         for (name, value) in &mut used.parameters {
             if name == "issuer" {
                 *value = Value::String("bank".to_string());
@@ -103,7 +111,10 @@ fn accounting_refuses_a_bank_that_is_not_listed_among_its_issuers() {
     match Model::start(manifest, &catalogue()) {
         Err(econlab_model::ManifestError::Install { module, reason }) => {
             assert_eq!(module, "accounting");
-            assert!(reason.contains("bank lender must be listed in issuer"), "{reason}");
+            assert!(
+                reason.contains("bank lender must be listed in issuer"),
+                "{reason}"
+            );
         }
         other => panic!("expected an install refusal, got {:?}", other.map(|_| ())),
     }
