@@ -80,6 +80,7 @@ pub(crate) fn module() -> Module {
             text_parameter("property"),
             text_parameter("holder"),
             optional_text_parameter("issuer"),
+            optional_text_parameter("bank"),
             optional_text_parameter("claim"),
             optional_text_parameter("capital"),
             null_whole("labour_per_capital"),
@@ -89,7 +90,7 @@ pub(crate) fn module() -> Module {
             text_parameter("phase"),
         ],
         description: Description {
-            inputs: "The money property and its holder types, and optionally the issuer types (a comma-separated list), the claim type, the capital resource with its labour need and the worker's wage and labour properties.".to_string(),
+            inputs: "The money property and its holder types, and optionally the issuer types (a comma-separated list), which of them is the `bank`, the claim type, the capital resource with its labour need and the worker's wage and labour properties.".to_string(),
             outputs: "Flows by event kind, with each entity's saving and the revaluation of its real assets, and a balance sheet read on demand and checked at the end of each tick, with a real assets row last: a money row with one cell per holder and, with an issuer, its liability, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
             constraints: "Reading changes nothing. The check keeps no state between ticks. Holdings are whole numbers added with checked arithmetic. Processes or declarative rules that run after `check` in the last phase are not flow-checked in that tick.".to_string(),
             information: "Sees every holder's money.".to_string(),
@@ -104,6 +105,11 @@ pub(crate) fn module() -> Module {
             let phase = text(setup, "phase")?;
             if setup.phases().last() != Some(&phase) {
                 return Err(format!("phase {phase} is not the last phase").into());
+            }
+            if let Some(bank) = optional_text(setup, "bank")
+                && !optional_text(setup, "issuer").is_some_and(|l| l.split(',').any(|k| k == bank))
+            {
+                return Err(format!("bank {bank} must be listed in issuer").into());
             }
             for issuer in optional_text(setup, "issuer").iter().flat_map(|list| list.split(',')) {
                 check::entity_type(setup.world(), issuer, &["issued", "destroyed"], &[])?;
@@ -243,6 +249,8 @@ struct Config {
     holders: Vec<String>,
     /// Empty: money is nobody's liability.
     issuers: Vec<String>,
+    /// The bank among the issuers: its liability is shown as deposits, the others' as reserves.
+    bank: Option<String>,
     claim: Option<String>,
     capital: Option<Capital>,
 }
@@ -288,6 +296,7 @@ impl Config {
             issuers: (optional("issuer").iter())
                 .flat_map(|list| list.split(',').map(str::to_string))
                 .collect(),
+            bank: optional("bank"),
             claim: optional("claim"),
             capital,
         })
@@ -697,18 +706,39 @@ fn sheet(world: &World, config: &Config) -> Result<Sheet, Failure> {
     for id in holders() {
         cells.push((id, integer(world, id, &config.property)?));
     }
+    // With a bank, its liability on the money row is the deposits and the other issuers' moves to
+    // `reserves`, held by the bank; both are derived, nothing is stored.
+    let deposits: i128 = cells.iter().map(|(_, money)| i128::from(*money)).sum();
+    let mut reserves = Vec::new();
     for issuer in &config.issuers {
         for id in world.living(issuer) {
             let owed = integer(world, id, "issued")?
                 .checked_sub(integer(world, id, "destroyed")?)
                 .ok_or(OVERFLOW)?;
-            cells.push((id, owed.checked_neg().ok_or(OVERFLOW)?));
+            let cell = (id, owed.checked_neg().ok_or(OVERFLOW)?);
+            match &config.bank {
+                Some(bank) if bank == issuer => {}
+                Some(_) => reserves.push(cell),
+                None => cells.push(cell),
+            }
+        }
+    }
+    if let Some(bank) = &config.bank {
+        let held: i128 = reserves.iter().map(|(_, owed)| -i128::from(*owed)).sum();
+        let deposits = i64::try_from(deposits).map_err(|_| OVERFLOW)?;
+        let held = i64::try_from(held).map_err(|_| OVERFLOW)?;
+        for id in world.living(bank) {
+            cells.push((id, deposits.checked_neg().ok_or(OVERFLOW)?));
+            reserves.push((id, held));
         }
     }
     let mut money = row("money", cells)?;
     // Without an issuer, money is not anyone's liability, so the row need not sum to 0.
     money.exempt = config.issuers.is_empty();
     let mut rows = vec![money];
+    if config.bank.is_some() {
+        rows.push(row("reserves", reserves)?);
+    }
     if let Some(claim) = &config.claim {
         let mut cells: Vec<(EntityId, i64)> = Vec::new();
         for id in world.living(claim) {

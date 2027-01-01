@@ -171,7 +171,7 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 - [x] 2b. Install refusals (via a new read-only `Setup::module_use` in econlab-model); refused with `fixed_money`; install refusals (bank holding money, not exactly one bank, missing `year`, claim type lacking a property, `accounting` missing or mismatched).
 - [x] 3. Capitalisation at install; refused if the owner holds less than `capital`.
 - [x] 4a. `accounting`'s `issuer` takes a list; each issuer's money-row column is −(issued − destroyed).
-- [ ] 4b. The `bank` parameter: money row as deposits, derived `reserves` row.
+- [x] 4b. The `bank` parameter: money row as deposits, derived `reserves` row. Flows keep the unpresented form; the bank's saving per tick is checked in step 13.
 - [ ] 5. A loan creates money: `lend` event, claim, bank `issued`.
 - [ ] 6. Financing gap: borrow `wants` × `per` minus own money; nothing if enough.
 - [ ] 7. Exact lazy interest at servicing (416, 417, 417 × 4 = 5,000).
