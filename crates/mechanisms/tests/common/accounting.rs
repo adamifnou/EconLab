@@ -107,6 +107,10 @@ pub fn lend() -> Module {
                 _ => (name, 0),
             })
             .collect();
+        let repay = match setup.parameter("repay") {
+            Some(Value::Integer(n)) => *n,
+            _ => 0,
+        };
         let no_debtor = matches!(setup.parameter("no_debtor"), Some(Value::Integer(1)));
         setup.add_process(daily("lend", "settlement", move |tick| {
             if tick.number() != 1 {
@@ -137,7 +141,17 @@ pub fn lend() -> Module {
             values.extend(extras.iter().map(|(name, n)| (*name, Value::Integer(*n))));
             let claim = tx.create_entity("claim", &values)?;
             tx.set_status(claim, Status::Active)?;
-            super::finish(tx)
+            super::finish(tx)?;
+            if repay > 0 {
+                // Later on the same tick the debtor repays part: money back, principal down.
+                let (a, b) = (money(tick, creditor), money(tick, debtor));
+                let mut tx = tick.begin("repay", None, &[], &[])?;
+                tx.set_property(debtor, "money", Value::Integer(b - repay))?;
+                tx.set_property(creditor, "money", Value::Integer(a + repay))?;
+                tx.set_property(claim, "principal", Value::Integer(principal - repay))?;
+                super::finish(tx)?;
+            }
+            Ok(())
         }));
         Ok(())
     });
@@ -152,6 +166,7 @@ pub fn lend() -> Module {
         per_agent: false,
     };
     lend.parameters = vec![
+        extra("repay"),
         extra("arrears"),
         extra("rate_bp"),
         extra("accrued_since"),
@@ -448,5 +463,53 @@ pub fn raising_world() -> (Manifest, Vec<Module>) {
     manifest.modules.push(uses("raise"));
     let mut modules = catalogue();
     modules.push(raise());
+    (manifest, modules)
+}
+
+/// The lending world where the debtor repays 400 later on tick 1 (principal 1,000 to 600).
+pub fn repaying_world() -> (Manifest, Vec<Module>) {
+    let (mut manifest, modules) = lending_world(&[1500, 200]);
+    let used = manifest
+        .modules
+        .iter_mut()
+        .find(|m| m.id == "lend")
+        .unwrap();
+    used.parameters
+        .push(("repay".to_string(), Value::Integer(400)));
+    (manifest, modules)
+}
+
+/// A test module: on tick 1 a new household is born holding 50 taken from the first, in a
+/// `birth` event; then the first gives it 5 in a `gift` event.
+pub fn birth() -> Module {
+    module("birth", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("birth", "settlement", |tick| {
+            if tick.number() != 1 {
+                return Ok(());
+            }
+            let first = tick.entity_ids().next().unwrap();
+            let Ok(Value::Integer(a)) = tick.property(first, "money") else {
+                panic!("no money");
+            };
+            let mut tx = tick.begin("birth", None, &[], &[])?;
+            tx.set_property(first, "money", Value::Integer(a - 50))?;
+            let newborn = tx.create_entity("household", &[("money", Value::Integer(50))])?;
+            tx.set_status(newborn, Status::Active)?;
+            super::finish(tx)?;
+            let mut tx = tick.begin("gift", None, &[], &[])?;
+            tx.set_property(first, "money", Value::Integer(a - 55))?;
+            tx.set_property(newborn, "money", Value::Integer(55))?;
+            super::finish(tx)
+        }));
+        Ok(())
+    })
+}
+
+/// `fixed_money_world` with `birth` listed last.
+pub fn birth_world(balances: &[i64]) -> (Manifest, Vec<Module>) {
+    let mut manifest = fixed_money_world(balances);
+    manifest.modules.push(uses("birth"));
+    let mut modules = catalogue();
+    modules.push(birth());
     (manifest, modules)
 }

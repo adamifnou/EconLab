@@ -7,8 +7,9 @@ use econlab_model::Model;
 
 mod common;
 use common::accounting::{
-    capital_world, ending_world, ending_world_of, fixed_money_world, issued_world, issuing_world,
-    lending_world, lending_world_of, lending_world_with, raising_world, trading_world,
+    birth_world, capital_world, ending_world, ending_world_of, fixed_money_world, issued_world,
+    issuing_world, lending_world, lending_world_of, lending_world_with, raising_world,
+    repaying_world, trading_world,
 };
 
 #[test]
@@ -302,4 +303,42 @@ fn lending_money_is_not_saving_because_the_claim_offsets_it() {
     assert_eq!(flows.rows[0].cells, [(ids[0], -1000), (ids[1], 1000)]);
     assert!(flows.saving.is_empty(), "{:?}", flows.saving);
     assert!(flows.revaluation.is_empty());
+}
+
+#[test]
+fn a_newborns_starting_money_enters_the_flows_at_its_creation_value() {
+    let (manifest, modules) = birth_world(&[1000, 200]);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.take_events();
+    assert_eq!(model.step(), Ok(1));
+    let newborn = model.world().entity_ids().nth(2).unwrap();
+    assert_eq!(common::money_of(model.world(), ids[0]), 945);
+    assert_eq!(common::money_of(model.world(), newborn), 55);
+    let events = model.take_events();
+    let flows = flows(&model, &events).unwrap();
+    let names: Vec<_> = flows.rows.iter().map(|row| row.name.as_str()).collect();
+    assert_eq!(names, ["birth", "gift"]);
+    assert_eq!(flows.rows[0].cells, [(ids[0], -50), (newborn, 50)]);
+    assert_eq!(flows.rows[1].cells, [(ids[0], -5), (newborn, 5)]);
+    assert_eq!(flows.saving, [(ids[0], -55), (newborn, 55)]);
+    assert!(flows.revaluation.is_empty());
+}
+
+#[test]
+fn repaying_part_of_a_loan_leaves_the_lenders_and_borrowers_saving_at_zero() {
+    let (manifest, modules) = repaying_world();
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    model.take_events();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(common::money_of(model.world(), ids[0]), 900);
+    assert_eq!(common::money_of(model.world(), ids[1]), 800);
+    let events = model.take_events();
+    let flows = flows(&model, &events).unwrap();
+    let names: Vec<_> = flows.rows.iter().map(|row| row.name.as_str()).collect();
+    assert_eq!(names, ["lend", "repay"]);
+    assert_eq!(flows.rows[0].cells, [(ids[0], -1000), (ids[1], 1000)]);
+    assert_eq!(flows.rows[1].cells, [(ids[0], 400), (ids[1], -400)]);
+    assert!(flows.saving.is_empty(), "{:?}", flows.saving);
 }
