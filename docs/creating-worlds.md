@@ -702,7 +702,7 @@ It replaces `fixed_money`: they can't both be listed. It also needs `issued_mone
 | `lend_phase` | the phase in which lending happens |
 | `service_phase` | the phase in which servicing and the dividend happen |
 
-The claim type needs seven properties. `creditor` and `debtor` are references. `principal`, `rate_bp`, `accrued_since`, `remainder` and `arrears` are whole numbers. `accrued_since` is a tick. Pledged capital is not part of this module yet. It comes in ticket 123.
+The claim type needs seven properties. `creditor` and `debtor` are references. `principal`, `rate_bp`, `accrued_since`, `remainder` and `arrears` are whole numbers. `accrued_since` is a tick. With collateral, it also needs `pledged`, a whole number.
 
 **Setup.** Put the world together like this:
 
@@ -716,7 +716,21 @@ The claim type needs seven properties. `creditor` and `debtor` are references. `
 
 **Defaults.** No deposit interest. No reserve requirement. Only the borrower type borrows.
 
-**Limits.** If an indebted borrower ends, the run stops with an error until ticket 110 settles such debts. There is no collateral yet. Ticket 123 adds it.
+**Limits.** If an indebted borrower ends, the run stops with an error until ticket 110 settles such debts. A borrower that ends with pledged units stops the run in the same way.
+
+**Collateral.** Optional. Set `collateral` to a storable resource, such as `capital`, and the bank lends against the units of it a borrower holds. Set these too:
+
+| Setting | Meaning |
+|---|---|
+| `collateral` | the resource pledged. Default null: no collateral, and the module works as above. |
+| `ltv_bp` | the loan-to-value limit, in basis points, from 1 to 10,000. 5,000 is 50%. No default. |
+| `labour_per_capital` | the labour per unit of capital that values a unit, 1 or more. No default. |
+| `worker` | the worker type, such as `worker` |
+| `wage` | the wage property of the worker type, such as `wage_ask` |
+
+A unit is worth `labour_per_capital` times the lowest `wage` asked by any active worker, whether or not it holds labour. With no active worker it is worth 0, and nothing is lent against collateral. A borrower may hold a loan up to its units times that value times `ltv_bp` / 10,000, rounded down. At each draw the bank pledges just enough units to secure the principal, rounded up, and records them as `pledged` on the claim. Repayment does not release them; the claim's lien ends with the claim. A debtor cannot transfer away units that would leave it holding fewer than its pledged units, but it may wear or transform them. If the value falls, the bank stops new lending and asks nothing back.
+
+Ticket 110 will decide how pledged units are sold at resolution.
 
 ### `fiscal` (version 1, category Institutions)
 
