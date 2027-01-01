@@ -47,6 +47,7 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 4. **The user (2026-12-31):** goods such as bread stock count at value 0 until a model needs them.
 5. **The user (2026-12-31):** with no worker holding labour, capital counts at value 0.
 6. **The user (2026-12-31):** criteria and seams approved; ready-for-agent.
+7. **The user (2027-01-01):** the first measurement was over budget (median +63% at 10,000 people, +65% at 300,000, same commit 920131d). One optimisation round, then re-measure; still over 5% returns to the user.
 
 ## Progress
 
