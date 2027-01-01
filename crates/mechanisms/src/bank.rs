@@ -1,11 +1,11 @@
 //! A bank that creates money by lending to firms short of cash.
 
-use econlab_kernel::{TransactionInfo, Value, ValueType, World};
+use econlab_kernel::{EntityId, Tick, TransactionInfo, Value, ValueType, World};
 use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
-    Failure, active, check, commit, integer, interface, optional_text_parameter, set_whole, text,
-    text_parameter, whole, whole_parameter,
+    Failure, OVERFLOW, active, check, commit, daily, integer, interface, optional_text_parameter,
+    set_whole, text, text_parameter, whole, whole_parameter,
 };
 
 /// The type has each property as a reference.
@@ -33,6 +33,58 @@ fn bounded(name: &str, min: i64, max: i64) -> Parameter {
         },
         ..whole_parameter(name, min, None)
     }
+}
+
+/// What the bank needs each day to lend.
+struct Lending {
+    bank: EntityId,
+    claim: String,
+    borrower: String,
+    wants: String,
+    money: String,
+    per: i64,
+    rate: i64,
+}
+
+/// Each active borrower short of the money it wants (`wants` times `per`) borrows the gap: the bank
+/// creates a claim and the matching money.
+fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
+    let now = i64::try_from(tick.number())?;
+    for firm in active(tick, &lending.borrower) {
+        let want = i128::from(integer(tick, firm, &lending.wants)?) * i128::from(lending.per);
+        let gap = want - i128::from(integer(tick, firm, &lending.money)?);
+        if gap <= 0 {
+            continue;
+        }
+        let gap = i64::try_from(gap).map_err(|_| OVERFLOW)?;
+        let mut tx = tick.begin("lend", Some(lending.bank), &[firm], &[])?;
+        tx.create_entity(
+            &lending.claim,
+            &[
+                ("creditor", Value::Reference(lending.bank)),
+                ("debtor", Value::Reference(firm)),
+                ("principal", Value::Integer(gap)),
+                ("rate_bp", Value::Integer(lending.rate)),
+                ("accrued_since", Value::Integer(now)),
+            ],
+        )?;
+        let money = integer(&tx, firm, &lending.money)?;
+        set_whole(
+            &mut tx,
+            firm,
+            &lending.money,
+            money.checked_add(gap).ok_or(OVERFLOW)?,
+        )?;
+        let issued = integer(&tx, lending.bank, "issued")?;
+        set_whole(
+            &mut tx,
+            lending.bank,
+            "issued",
+            issued.checked_add(gap).ok_or(OVERFLOW)?,
+        )?;
+        commit(tx)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn module() -> Module {
@@ -126,6 +178,18 @@ pub(crate) fn module() -> Module {
             set_whole(&mut tx, owner, owner_money, held - capital)?;
             set_whole(&mut tx, banks[0], "destroyed", capital)?;
             commit(tx)?;
+            let lending = Lending {
+                bank: banks[0],
+                claim,
+                borrower: text(setup, "borrower")?,
+                wants: text(setup, "wants")?,
+                money,
+                per: whole(setup, "per")?,
+                rate: whole(setup, "rate_bp")?,
+            };
+            setup.add_process(daily("lend", &text(setup, "lend_phase")?, move |tick| {
+                lend(tick, &lending)
+            }));
             Ok(())
         },
     }
