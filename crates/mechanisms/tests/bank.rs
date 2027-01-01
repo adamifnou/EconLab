@@ -1,6 +1,6 @@
 //! The module `bank`: capitalisation at install, and later the loans it makes.
 
-use econlab_kernel::Value;
+use econlab_kernel::{Status, Value};
 use econlab_mechanisms::accounting::balance_sheet;
 use econlab_mechanisms::catalogue;
 use econlab_model::{EntityGroup, GroupValue, Model, Spread};
@@ -277,4 +277,68 @@ fn servicing_takes_interest_and_an_instalment_and_destroys_the_money() {
     let supply = number(model.world(), h, "money") + number(model.world(), firm, "money");
     assert_eq!(supply, 4000 - 259);
     assert_eq!(balance_sheet(&model).unwrap().net_worth(lender), 2009);
+}
+
+/// F's hiring follows the plan: 20 on day 1 (so it borrows 1,000 on top of its 1,000), 0 on day 2
+/// (so it never tops up) and 20 again on day 31.
+fn hiring_plan() -> econlab_model::Module {
+    common::module("hiring_plan", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("plan", "demographics", |tick| {
+            let hiring = match tick.number() {
+                1 | 31 => 20,
+                2 => 0,
+                _ => return Ok(()),
+            };
+            let firm = tick.entity_ids().nth(3).unwrap();
+            let mut tx = tick.begin("plan", None, &[], &[])?;
+            tx.set_property(firm, "hiring", Value::Integer(hiring))?;
+            common::finish(tx)
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn a_repaid_claim_ends_and_the_next_draw_opens_a_new_one() {
+    // F holds 1,000, wants 2,000 on day 1 and draws 1,000. With `repay_bp` 10,000 the servicing on
+    // day 30 takes interest 9 and the whole principal, so the claim ends.
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 1000, 0);
+    common::set_parameter(&mut manifest, "bank", "repay_bp", Value::Integer(10_000));
+    manifest.modules.push(common::uses("hiring_plan"));
+    let mut modules = catalogue();
+    modules.push(hiring_plan());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let firm = model.world().entity_ids().nth(3).unwrap();
+    for day in 1..=30 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    let loans = all_loans(&model);
+    assert_eq!(loans.len(), 1);
+    let first = loans[0];
+    assert_eq!(model.world().status(first), Ok(Status::Ended));
+    assert_eq!(number(model.world(), first, "principal"), 0);
+    assert_eq!(number(model.world(), first, "arrears"), 0);
+    assert_eq!(number(model.world(), firm, "money"), 2000 - 1009);
+
+    // Day 31: F wants 2,000 again, holds 991 and opens a new claim for 1,009.
+    assert_eq!(model.step(), Ok(31));
+    let loans = all_loans(&model);
+    assert_eq!(loans.len(), 2);
+    assert_eq!(model.world().status(first), Ok(Status::Ended));
+    let second = loans[1];
+    assert_ne!(model.world().status(second), Ok(Status::Ended));
+    assert_eq!(number(model.world(), second, "principal"), 1009);
+    assert_eq!(number(model.world(), second, "accrued_since"), 31);
+    assert_eq!(number(model.world(), second, "remainder"), 0);
+    assert_eq!(number(model.world(), second, "arrears"), 0);
+}
+
+/// Every `loan` entity, living or ended, in id order.
+fn all_loans(model: &Model) -> Vec<econlab_kernel::EntityId> {
+    let world = model.world();
+    world
+        .entity_ids()
+        .filter(|id| world.type_name(*id) == Ok("loan"))
+        .collect()
 }
