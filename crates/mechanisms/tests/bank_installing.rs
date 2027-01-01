@@ -100,6 +100,15 @@ fn accounting_omits_the_bank_issuer(manifest: &mut Manifest) {
     set_accounting(manifest, "issuer", "bank");
 }
 
+fn owner_holds_less_than_the_capital(manifest: &mut Manifest) {
+    let bank = manifest.modules.iter_mut().find(|m| m.id == "bank");
+    for (name, value) in &mut bank.unwrap().parameters {
+        if name == "capital" {
+            *value = Value::Integer(6000);
+        }
+    }
+}
+
 type Row = (&'static str, fn(&mut Manifest), &'static str, &'static str);
 
 /// Each mutation of the world is refused at install by the module shown, and the reason names
@@ -127,6 +136,12 @@ const REFUSED: &[Row] = &[
         accounting_names_another_claim_type,
         "bank",
         "claim",
+    ),
+    (
+        "the owner holds less than the capital",
+        owner_holds_less_than_the_capital,
+        "bank",
+        "owner",
     ),
     (
         "accounting does not list the bank as an issuer",
