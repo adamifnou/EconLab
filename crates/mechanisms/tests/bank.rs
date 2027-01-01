@@ -533,3 +533,67 @@ fn nothing_is_paid_when_the_owner_is_inactive() {
     assert_eq!(number(model.world(), lender, "issued"), 1000);
     assert_eq!(balance_sheet(&model).unwrap().net_worth(lender), 2009);
 }
+
+/// F0 wants 12,000 on day 1; F1 and F2 each want 400 from day 2.
+fn rationing_plan() -> econlab_model::Module {
+    common::module("rationing_plan", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("plan", "demographics", |tick| {
+            let wants: Vec<(usize, i64)> = match tick.number() {
+                1 => vec![(3, 120)],
+                2 => vec![(4, 4), (5, 4)],
+                _ => return Ok(()),
+            };
+            let ids: Vec<_> = tick.entity_ids().collect();
+            let mut tx = tick.begin("plan", None, &[], &[])?;
+            for (at, hiring) in wants {
+                tx.set_property(ids[at], "hiring", Value::Integer(hiring))?;
+            }
+            common::finish(tx)
+        }));
+        Ok(())
+    })
+}
+
+/// Three firms (ids 3, 4 and 5) and a bank paid in 1,000, so equity is 1,000. F0 draws 12,000 on
+/// day 1 (room 12,500), leaving room 500 when F1 and F2 each ask for 400 on day 2. Only day 2 is
+/// run, so no dividend (day 30) is paid. Returns what F1 and F2 were lent.
+fn rationed(seed: u64) -> (i64, i64) {
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 0, 0);
+    manifest
+        .initial
+        .iter_mut()
+        .find(|group| group.entity_type == "firm")
+        .unwrap()
+        .count = 3;
+    common::set_parameter(&mut manifest, "bank", "capital", Value::Integer(1000));
+    manifest.seed = seed;
+    manifest.modules.push(common::uses("rationing_plan"));
+    let mut modules = catalogue();
+    modules.push(rationing_plan());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(number(model.world(), ids[3], "money"), 12_000);
+    assert_eq!(model.step(), Ok(2));
+    (
+        number(model.world(), ids[4], "money"),
+        number(model.world(), ids[5], "money"),
+    )
+}
+
+#[test]
+fn the_capital_requirement_rations_credit_in_a_random_order() {
+    let mut first_served = std::collections::BTreeSet::new();
+    for seed in 1..=20 {
+        let (f1, f2) = rationed(seed);
+        // Room 500: the first drawn gets 400, the second the 100 left.
+        assert!(
+            (f1, f2) == (400, 100) || (f1, f2) == (100, 400),
+            "seed {seed}: {f1}, {f2}"
+        );
+        assert_eq!(rationed(seed), (f1, f2), "seed {seed} repeats");
+        first_served.insert(f1 == 400);
+    }
+    assert_eq!(first_served.len(), 2, "either firm can be served first");
+}

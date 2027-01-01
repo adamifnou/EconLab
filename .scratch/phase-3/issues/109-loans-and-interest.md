@@ -135,7 +135,7 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
   - If equity ≤ required, or the owner is not active, nothing is paid.
 - [ ] **Capital requirement rations credit, without order bias.**
   - Equity 1,000 at 800 bp allows loans of 12,500. With loans at 12,000, the room is 500. F1 and F2 each ask for 400: the first drawn gets 400 and the second 100.
-  - Which one is first comes from the stream `lend`. The same seed gives the same result. Creating the entities in another order gives the same result by role.
+  - Which one is first comes from the stream `lend`. The same seed gives the same result. Over seeds 1 to 20 each firm is served first at least once (Master, at delivery: a draw over sorted ids cannot give the same result by role when creation order swaps the ids, so the bias test is across seeds).
 - [ ] **Stock-flow consistency.**
   - With the bank loaded, 44's tick-end check passes every tick of a 360-tick run with several firms, arrears and dividends.
   - The rows `money`, `reserves` and `claims` each sum to 0.
