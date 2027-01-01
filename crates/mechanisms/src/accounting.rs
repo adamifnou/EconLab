@@ -2,7 +2,9 @@
 
 use std::error::Error;
 
-use econlab_kernel::{Change, EntityId, Invariant, Status, Value, ValueType, World};
+use std::collections::BTreeMap;
+
+use econlab_kernel::{Change, EntityId, Event, Invariant, Status, Value, ValueType, World};
 use econlab_model::{Category, Description, Model, Module};
 
 use crate::{
@@ -74,11 +76,11 @@ pub(crate) fn module() -> Module {
         ],
         description: Description {
             inputs: "The money property and its holder types, and optionally the issuer type, the claim type, the capital resource with its labour need and the worker's wage and labour properties.".to_string(),
-            outputs: "A balance sheet read on demand and checked at the end of each tick, with a real assets row last: a money row with one cell per holder and, with an issuer, its liability, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
+            outputs: "Flows by event kind, with each entity's saving, and a balance sheet read on demand and checked at the end of each tick, with a real assets row last: a money row with one cell per holder and, with an issuer, its liability, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
             constraints: "Reading changes nothing. The check keeps no state between ticks. Holdings are whole numbers added with checked arithmetic.".to_string(),
             information: "Sees every holder's money.".to_string(),
             randomness: "None.".to_string(),
-            failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends the debtor of a claim whose `principal` or `arrears` is above 0, is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. The flows are not built yet.".to_string(),
+            failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends the debtor of a claim whose `principal` or `arrears` is above 0, is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. Revaluation is not built yet.".to_string(),
             rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. An entity's net worth is the sum of its cells.".to_string(),
             source: "EconLab design; ADR 0015.".to_string(),
             concepts: vec![],
@@ -199,6 +201,16 @@ fn claims(world: &World, changes: &[Change], kind: &str) -> Result<(), Failure> 
     Ok(())
 }
 
+/// Who gained and lost money over some events, by the kind of event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Flows {
+    /// One row per event kind that moved money, sorted by kind.
+    pub rows: Vec<Row>,
+    /// Each entity's net money received plus the change in its net claims.
+    pub saving: Vec<(EntityId, i64)>,
+    pub revaluation: Vec<(EntityId, i64)>,
+}
+
 /// The module's parameters, read once.
 struct Config {
     property: String,
@@ -268,6 +280,114 @@ pub fn balance_sheet(model: &Model) -> Result<Sheet, Box<dyn Error>> {
             .map(|(_, value)| value)
     })?;
     sheet(model.world(), &config)
+}
+
+/// The flows of a tick, from its committed events and the world as the tick left it. Values at
+/// the tick's start are rebuilt from the events' `before` values.
+pub fn flows(model: &Model, events: &[Event]) -> Result<Flows, Box<dyn Error>> {
+    let used = model
+        .manifest()
+        .modules
+        .iter()
+        .find(|used| used.id == "accounting")
+        .ok_or("the model does not use accounting")?;
+    let config = Config::read(|name| {
+        used.parameters
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, value)| value)
+    })?;
+    flows_in(model.world(), &config, events)
+}
+
+/// `after - before` of a whole-number change.
+fn rise(before: &Value, after: &Value) -> Result<i64, Failure> {
+    match (before, after) {
+        (Value::Integer(before), Value::Integer(after)) => {
+            after.checked_sub(*before).ok_or_else(|| OVERFLOW.into())
+        }
+        _ => Err("a whole number changed to something else".into()),
+    }
+}
+
+fn flows_in(world: &World, config: &Config, events: &[Event]) -> Result<Flows, Failure> {
+    let mut kinds: BTreeMap<&str, Vec<(EntityId, i64)>> = BTreeMap::new();
+    let mut claims: Vec<(EntityId, i64)> = Vec::new();
+    let mut created: Vec<EntityId> = Vec::new();
+    for event in events {
+        for change in &event.changes {
+            let (entity, cell) = match change {
+                Change::Created { entity } => {
+                    created.push(*entity);
+                    continue;
+                }
+                Change::Property {
+                    entity,
+                    name,
+                    before,
+                    after,
+                } => {
+                    let kind = world.type_name(*entity)?;
+                    let amount = if config.claim.as_deref() == Some(kind) && name == "principal" {
+                        claims.push((*entity, rise(before, after)?));
+                        continue;
+                    } else if config.holders.iter().any(|k| k == kind) && *name == config.property {
+                        rise(before, after)?
+                    } else if config.issuer.as_deref() == Some(kind) && name == "issued" {
+                        rise(before, after)?.checked_neg().ok_or(OVERFLOW)?
+                    } else if config.issuer.as_deref() == Some(kind) && name == "destroyed" {
+                        rise(before, after)?
+                    } else {
+                        continue;
+                    };
+                    (*entity, amount)
+                }
+                _ => continue,
+            };
+            kinds
+                .entry(&event.info.kind)
+                .or_default()
+                .push((entity, cell));
+        }
+    }
+    let rows = kinds
+        .into_iter()
+        .map(|(kind, cells)| row(kind, cells))
+        .collect::<Result<Vec<_>, _>>()?;
+    // A claim made in these events started at 0.
+    let mut saving: Vec<(EntityId, i64)> = rows.iter().flat_map(|row| row.cells.clone()).collect();
+    let mut claim_ids: Vec<EntityId> = claims
+        .iter()
+        .map(|(id, _)| *id)
+        .chain(created.clone())
+        .collect();
+    claim_ids.sort();
+    claim_ids.dedup();
+    for id in claim_ids {
+        if config.claim.as_deref() != Some(world.type_name(id)?) {
+            continue;
+        }
+        let change = if created.contains(&id) {
+            integer(world, id, "principal")?
+        } else {
+            claims
+                .iter()
+                .filter(|(c, _)| *c == id)
+                .map(|(_, d)| *d)
+                .sum::<i64>()
+        };
+        for (party, sign) in [("creditor", 1), ("debtor", -1)] {
+            if let Value::Reference(who) = world.property(id, party)? {
+                saving.push((who, sign * change));
+            }
+        }
+    }
+    let saving = row("saving", saving)?.cells;
+    Ok(Flows {
+        rows,
+        saving,
+        revaluation: vec![],
+    })
 }
 
 /// The rows, in the fixed order `money`, `claims`, `real_assets`.
