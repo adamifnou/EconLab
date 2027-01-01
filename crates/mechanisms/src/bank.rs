@@ -110,25 +110,29 @@ fn service(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
     let now = i64::try_from(tick.number())?;
     let unit = i128::from(lending.year) * 10_000;
     for (claim, firm) in own_claims(tick, lending)? {
-        let mut tx = tick.begin("interest", Some(lending.bank), &[firm], &[])?;
-        let since = integer(&tx, claim, "accrued_since")?;
-        let rate = integer(&tx, claim, "rate_bp")?;
-        let principal = integer(&tx, claim, "principal")?;
+        let since = integer(tick, claim, "accrued_since")?;
+        let rate = integer(tick, claim, "rate_bp")?;
+        let principal = integer(tick, claim, "principal")?;
         let carried = i128::from(accrue(
             principal,
             rate,
             elapsed(claim, now, since)?,
-            integer(&tx, claim, "remainder")?,
+            integer(tick, claim, "remainder")?,
         )?);
-        let due = integer(&tx, claim, "arrears")?
-            .checked_add(i64::try_from(carried / unit).map_err(|_| OVERFLOW)?)
+        let interest = i64::try_from(carried / unit).map_err(|_| OVERFLOW)?;
+        let due = integer(tick, claim, "arrears")?
+            .checked_add(interest)
             .ok_or(OVERFLOW)?;
-        let paid = due.min(integer(&tx, firm, &lending.money)?);
-        set_whole(&mut tx, claim, "remainder", i64::try_from(carried % unit)?)?;
-        set_whole(&mut tx, claim, "accrued_since", now)?;
-        set_whole(&mut tx, claim, "arrears", due - paid)?;
-        take(&mut tx, lending, firm, paid)?;
-        commit(tx)?;
+        // Accrual is lazy, so with nothing due leaving it untouched loses nothing.
+        if due > 0 {
+            let mut tx = tick.begin("interest", Some(lending.bank), &[firm], &[])?;
+            let paid = due.min(integer(&tx, firm, &lending.money)?);
+            set_whole(&mut tx, claim, "remainder", i64::try_from(carried % unit)?)?;
+            set_whole(&mut tx, claim, "accrued_since", now)?;
+            set_whole(&mut tx, claim, "arrears", due - paid)?;
+            take(&mut tx, lending, firm, paid)?;
+            commit(tx)?;
+        }
         // The instalment is on the principal before this period's repayment.
         let instalment =
             i64::try_from((i128::from(principal) * i128::from(lending.repay) + 9_999) / 10_000)?;
