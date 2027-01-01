@@ -1,5 +1,7 @@
 //! A bank that creates money by lending to firms short of cash.
 
+use std::collections::BTreeMap;
+
 use econlab_kernel::{
     EntityId, Process, Status, Tick, Transaction, TransactionInfo, Value, ValueType, World,
 };
@@ -80,16 +82,27 @@ fn take(
     set_whole(tx, lending.bank, "destroyed", destroyed)
 }
 
+/// The bank's open claims, each with its debtor, in one scan; other creditors' claims are not its own.
+fn own_claims(world: &World, lending: &Lending) -> Result<Vec<(EntityId, EntityId)>, Failure> {
+    let mut own = Vec::new();
+    for claim in world.living(&lending.claim) {
+        if world.property(claim, "creditor")? != Value::Reference(lending.bank) {
+            continue;
+        }
+        let Value::Reference(debtor) = world.property(claim, "debtor")? else {
+            return Err("a claim's debtor must be a reference".into());
+        };
+        own.push((claim, debtor));
+    }
+    Ok(own)
+}
+
 /// Each open claim's borrower pays the interest accrued since `accrued_since`, whole units only:
 /// the rest stays in `remainder`. What the borrower cannot pay goes to the claim's `arrears`.
 fn service(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
     let now = i64::try_from(tick.number())?;
     let unit = i128::from(lending.year) * 10_000;
-    let claims: Vec<EntityId> = tick.living(&lending.claim).collect();
-    for claim in claims {
-        let Value::Reference(firm) = tick.property(claim, "debtor")? else {
-            return Err("a claim's debtor must be a reference".into());
-        };
+    for (claim, firm) in own_claims(tick, lending)? {
         let mut tx = tick.begin("interest", Some(lending.bank), &[firm], &[])?;
         let since = integer(&tx, claim, "accrued_since")?;
         let rate = integer(&tx, claim, "rate_bp")?;
@@ -132,7 +145,7 @@ fn service(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
 /// `issued` less `destroyed`).
 fn standing(world: &World, lending: &Lending) -> Result<(i128, i128), Failure> {
     let mut loans = 0_i128;
-    for claim in world.living(&lending.claim) {
+    for (claim, _) in own_claims(world, lending)? {
         loans += i128::from(integer(world, claim, "principal")?);
     }
     let issued = i128::from(integer(world, lending.bank, "issued")?);
@@ -178,6 +191,13 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
     let now = i64::try_from(tick.number())?;
     let (loans, equity) = standing(tick, lending)?;
     let mut room = (equity * 10_000 / i128::from(lending.capital_bp) - loans).max(0);
+    if room == 0 {
+        return Ok(());
+    }
+    let debts: BTreeMap<EntityId, EntityId> = own_claims(tick, lending)?
+        .into_iter()
+        .map(|(claim, debtor)| (debtor, claim))
+        .collect();
     let mut requests = Vec::new();
     for firm in active(tick, &lending.borrower) {
         let want = i128::from(integer(tick, firm, &lending.wants)?) * i128::from(lending.per);
@@ -185,10 +205,7 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
         if gap <= 0 {
             continue;
         }
-        // shortcut: a scan of every active claim once per lending tick; index by debtor if it is slow.
-        let open = tick.living(&lending.claim).find(|claim| {
-            matches!(tick.property(*claim, "debtor"), Ok(Value::Reference(who)) if who == firm)
-        });
+        let open = debts.get(&firm).copied();
         // A borrower behind on payments is lent nothing.
         if let Some(claim) = open
             && integer(tick, claim, "arrears")? > 0
