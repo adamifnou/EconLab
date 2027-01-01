@@ -229,3 +229,52 @@ fn interest_is_exact_over_a_year_carrying_the_remainder() {
     assert_eq!(number(model.world(), loan, "principal"), 100_000);
     assert_eq!(number(model.world(), loan, "remainder"), 0);
 }
+
+#[test]
+fn servicing_takes_interest_and_an_instalment_and_destroys_the_money() {
+    // F draws 1,000 on day 1 and holds it on day 30, when lending finds no gap and servicing runs.
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 0, 10);
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (h, lender, firm) = (ids[1], ids[2], ids[3]);
+    for day in 1..=29 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    model.take_events();
+    assert_eq!(model.step(), Ok(30));
+    let events = model.take_events();
+    let paid = |kind: &str| -> Vec<i64> {
+        events
+            .iter()
+            .filter(|e| e.info.kind == kind)
+            .map(|e| {
+                let changes = common::property_changes(e);
+                let change = changes
+                    .iter()
+                    .find(|c| c.0 == firm && c.1 == "money")
+                    .unwrap();
+                match (&change.2, &change.3) {
+                    (Value::Integer(before), Value::Integer(after)) => before - after,
+                    other => panic!("{other:?}"),
+                }
+            })
+            .collect()
+    };
+    // 1,000 x 1,200 x 29 / 3,600,000 = 9, and ceil(1,000 x 25%) = 250.
+    assert_eq!(paid("interest"), vec![9]);
+    assert_eq!(paid("repay"), vec![250]);
+    assert_eq!(number(model.world(), firm, "money"), 741);
+
+    let loans: Vec<_> = model.world().living("loan").collect();
+    assert_eq!(loans.len(), 1);
+    assert_eq!(number(model.world(), loans[0], "principal"), 750);
+    assert_eq!(number(model.world(), loans[0], "remainder"), 2_400_000);
+    assert_eq!(number(model.world(), loans[0], "arrears"), 0);
+    assert_eq!(number(model.world(), lender, "destroyed"), 2000 + 259);
+    assert_eq!(number(model.world(), lender, "issued"), 1000);
+    // The supply was 4,000 after the draw, and is 259 lower.
+    let supply = number(model.world(), h, "money") + number(model.world(), firm, "money");
+    assert_eq!(supply, 4000 - 259);
+    assert_eq!(balance_sheet(&model).unwrap().net_worth(lender), 2009);
+}
