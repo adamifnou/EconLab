@@ -49,6 +49,8 @@ struct Lending {
     rate: i64,
     year: i64,
     repay: i64,
+    capital_bp: i64,
+    floor: i64,
 }
 
 /// The interest on `principal` over `ticks` at `rate_bp` added to `remainder`, in units of
@@ -123,7 +125,43 @@ fn service(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
             commit(tx)?;
         }
     }
-    Ok(())
+    dividend(tick, lending)
+}
+
+/// The equity above the requirement (the larger of the floor and `capital_bp` of the loans) goes
+/// to the bank's owner, if active, as new money.
+fn dividend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
+    let bank = lending.bank;
+    let mut loans = 0_i128;
+    for claim in tick.living(&lending.claim) {
+        loans += i128::from(integer(tick, claim, "principal")?);
+    }
+    let issued = integer(tick, bank, "issued")?;
+    let equity = loans - (i128::from(issued) - i128::from(integer(tick, bank, "destroyed")?));
+    let required =
+        i128::from(lending.floor).max((i128::from(lending.capital_bp) * loans + 9_999) / 10_000);
+    let Ok(Value::Reference(owner)) = tick.property(bank, "owner") else {
+        return Err("the bank has no owner".into());
+    };
+    if equity <= required || !matches!(tick.status(owner), Ok(Status::Active)) {
+        return Ok(());
+    }
+    let pay = i64::try_from(equity - required).map_err(|_| OVERFLOW)?;
+    let mut tx = tick.begin("dividend", Some(bank), &[owner], &[])?;
+    let money = integer(&tx, owner, &lending.money)?;
+    set_whole(
+        &mut tx,
+        owner,
+        &lending.money,
+        money.checked_add(pay).ok_or(OVERFLOW)?,
+    )?;
+    set_whole(
+        &mut tx,
+        bank,
+        "issued",
+        issued.checked_add(pay).ok_or(OVERFLOW)?,
+    )?;
+    commit(tx)
 }
 
 /// Each active borrower short of the money it wants (`wants` times `per`) borrows the gap: the bank
@@ -298,6 +336,8 @@ pub(crate) fn module() -> Module {
                 rate: whole(setup, "rate_bp")?,
                 year: whole(setup, "year")?,
                 repay: whole(setup, "repay_bp")?,
+                capital_bp: whole(setup, "capital_bp")?,
+                floor: whole(setup, "minimum_capital")?,
             };
             let serving = lending.clone();
             setup.add_process(daily("lend", &text(setup, "lend_phase")?, move |tick| {

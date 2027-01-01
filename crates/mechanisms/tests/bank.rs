@@ -498,7 +498,10 @@ fn equity_above_the_requirement_is_paid_to_the_owner_as_a_dividend() {
     let (model, events) = serviced(false);
     let ids: Vec<_> = model.world().entity_ids().collect();
     let (h, lender) = (ids[1], ids[2]);
-    assert_eq!(events.iter().filter(|e| e.info.kind == "dividend").count(), 1);
+    assert_eq!(
+        events.iter().filter(|e| e.info.kind == "dividend").count(),
+        1
+    );
     assert_eq!(number(model.world(), h, "money"), 3000 + 1009);
     assert_eq!(number(model.world(), lender, "issued"), 1000 + 1009);
 
@@ -522,7 +525,10 @@ fn nothing_is_paid_when_the_owner_is_inactive() {
     let (model, events) = serviced(true);
     let ids: Vec<_> = model.world().entity_ids().collect();
     let (h, lender) = (ids[1], ids[2]);
-    assert_eq!(events.iter().filter(|e| e.info.kind == "dividend").count(), 0);
+    assert_eq!(
+        events.iter().filter(|e| e.info.kind == "dividend").count(),
+        0
+    );
     assert_eq!(number(model.world(), h, "money"), 3000);
     assert_eq!(number(model.world(), lender, "issued"), 1000);
     assert_eq!(balance_sheet(&model).unwrap().net_worth(lender), 2009);
