@@ -89,7 +89,7 @@ pub(crate) fn module() -> Module {
             text_parameter("phase"),
         ],
         description: Description {
-            inputs: "The money property and its holder types, and optionally the issuer type, the claim type, the capital resource with its labour need and the worker's wage and labour properties.".to_string(),
+            inputs: "The money property and its holder types, and optionally the issuer types (a comma-separated list), the claim type, the capital resource with its labour need and the worker's wage and labour properties.".to_string(),
             outputs: "Flows by event kind, with each entity's saving and the revaluation of its real assets, and a balance sheet read on demand and checked at the end of each tick, with a real assets row last: a money row with one cell per holder and, with an issuer, its liability, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
             constraints: "Reading changes nothing. The check keeps no state between ticks. Holdings are whole numbers added with checked arithmetic. Processes or declarative rules that run after `check` in the last phase are not flow-checked in that tick.".to_string(),
             information: "Sees every holder's money.".to_string(),
@@ -105,8 +105,8 @@ pub(crate) fn module() -> Module {
             if setup.phases().last() != Some(&phase) {
                 return Err(format!("phase {phase} is not the last phase").into());
             }
-            if let Some(issuer) = optional_text(setup, "issuer") {
-                check::entity_type(setup.world(), &issuer, &["issued", "destroyed"], &[])?;
+            for issuer in optional_text(setup, "issuer").iter().flat_map(|list| list.split(',')) {
+                check::entity_type(setup.world(), issuer, &["issued", "destroyed"], &[])?;
             }
             if let Some(capital) = optional_text(setup, "capital") {
                 let (worker, wage) = (text(setup, "worker")?, text(setup, "wage")?);
@@ -241,7 +241,8 @@ pub struct Flows {
 struct Config {
     property: String,
     holders: Vec<String>,
-    issuer: Option<String>,
+    /// Empty: money is nobody's liability.
+    issuers: Vec<String>,
     claim: Option<String>,
     capital: Option<Capital>,
 }
@@ -284,7 +285,9 @@ impl Config {
         Ok(Config {
             property: text("property")?,
             holders: text("holder")?.split(',').map(str::to_string).collect(),
-            issuer: optional("issuer"),
+            issuers: (optional("issuer").iter())
+                .flat_map(|list| list.split(',').map(str::to_string))
+                .collect(),
             claim: optional("claim"),
             capital,
         })
@@ -520,7 +523,7 @@ fn each_cell<'e>(
         None => integer(world, id, name),
     };
     let holds = |kind: &str| config.holders.iter().any(|k| k == kind);
-    let issues = |kind: &str| config.issuer.as_deref() == Some(kind);
+    let issues = |kind: &str| config.issuers.iter().any(|issuer| issuer == kind);
     for event in events {
         let kind = event.info.kind.as_str();
         for change in &event.changes {
@@ -694,7 +697,7 @@ fn sheet(world: &World, config: &Config) -> Result<Sheet, Failure> {
     for id in holders() {
         cells.push((id, integer(world, id, &config.property)?));
     }
-    if let Some(issuer) = &config.issuer {
+    for issuer in &config.issuers {
         for id in world.living(issuer) {
             let owed = integer(world, id, "issued")?
                 .checked_sub(integer(world, id, "destroyed")?)
@@ -704,7 +707,7 @@ fn sheet(world: &World, config: &Config) -> Result<Sheet, Failure> {
     }
     let mut money = row("money", cells)?;
     // Without an issuer, money is not anyone's liability, so the row need not sum to 0.
-    money.exempt = config.issuer.is_none();
+    money.exempt = config.issuers.is_empty();
     let mut rows = vec![money];
     if let Some(claim) = &config.claim {
         let mut cells: Vec<(EntityId, i64)> = Vec::new();
@@ -754,14 +757,18 @@ fn check_flows(world: &World, config: &Config, events: &[Event]) -> Result<(), F
 /// Fails naming the first row, in fixed order, that should sum to 0 and does not. Only the
 /// totals are needed, so nothing is built per entity; an exempt row is not even added up.
 fn check_rows(world: &World, config: &Config) -> Result<(), Failure> {
-    if let Some(issuer) = &config.issuer {
+    if !config.issuers.is_empty() {
         let mut total: i128 = 0;
         for kind in &config.holders {
             for id in world.living(kind) {
                 total += i128::from(integer(world, id, &config.property)?);
             }
         }
-        for id in world.living(issuer) {
+        for id in config
+            .issuers
+            .iter()
+            .flat_map(|issuer| world.living(issuer))
+        {
             total -= i128::from(integer(world, id, "issued")?);
             total += i128::from(integer(world, id, "destroyed")?);
         }
