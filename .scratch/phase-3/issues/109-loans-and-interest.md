@@ -1,17 +1,167 @@
 # 109: Loans and interest, created by a bank
 
-**Status:** needs-info
-**Level:** Critical
-**Blocked by:** 44, 108
-**SRS:** 6.1, 6.4, 8.3, 16.1
-**Test seams:** to agree at triage (Master's proposal: a bank module through `step_days` in `crates/mechanisms/tests/`)
+**Status:** needs-info (questions answered; ready-for-agent once the user approves the criteria and seams)
+**Level:** Critical (money creation)
+**Blocked by:** none (44 and 108 resolved)
+**SRS:** 6.1, 6.2, 6.4, 8.3 (working capital), 16.1, 17.2, 3.2, AC-03, AC-13; ADR 0015
+**Test seams:**
+- `crates/mechanisms/tests/bank*.rs`, through `catalogue()` and `step_days`, with worlds in `tests/common/bank.rs`
+- `accounting::balance_sheet` and `accounting::flows` (existing public API) to read the rows
+- new `tests/issued_money_issuers.rs` and `tests/accounting_bank.rs`; the existing `issued_money*.rs` and `accounting.rs` stay unchanged
+- a checkpoint round-trip
+- optional: a public pure `maths::interest(principal, rate_bp, ticks, remainder, year)` to test overflow at the edges
+- `npm run check:kernel-deps` and `check:fingerprint`
+- the existing `econlab-bench` commands of `after-44.md`, for the budget
+
+**Test command:** while iterating, `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4 cargo test -p econlab-mechanisms --test bank` (plus the file at hand); before merge, `npm run check`.
 
 ## Goal
 
-A firm short of cash can borrow from a bank. A new loan creates a matching deposit, the only place money is created, and repayment destroys it. Interest is paid each period.
+An opt-in `bank` module, as ADR 0015 decides. A firm short of cash borrows from the one bank. A new loan creates a claim and a matching deposit, and repayment destroys it. Interest is exact and lazy, in whole numbers. The bank's profit goes to its owner above a capital requirement.
 
-Why (economist, 2026-12-29): in the flagship study, bakeries hire only 78% of the hours their capital could use, because cash runs out first, and there is no business cycle without a shock. Credit is the candidate cause, so booms and busts (pattern 2) can then emerge rather than be imposed.
+Why (economist, 2026-12-29): in the flagship study, bakeries hire only 78% of the hours their capital could use (4,220 of 5,381), because cash runs out first. Credit may raise hiring. But the study's §5 names demand leaks (satiation saving, payouts to satiated owners) as the root cause and ranks credit fifth, so booms and busts (pattern 2) are **not** a criterion of 109; ticket 124 pre-registers a direction only.
+
+## Scope
+
+**109 builds:**
+
+- **`issued_money`'s invariant summed over every issuer.** It sums the rise in (issued − destroyed) over every touched entity whose type declares both totals. With one issuer this is today's check. No total may fall.
+- **`accounting` with several issuers.**
+  - `issuer` accepts a comma-separated list of types.
+  - A new optional `bank` parameter changes how the sheet is presented, per ADR 0015. The money row becomes holders +deposits and the bank −deposits. A `reserves` row shows the bank +R and the state issuer −R, with R = that issuer's issued − destroyed. R is derived and never stored.
+  - The tick-end check keeps the one test that can fail: the sum of money equals the sum over issuers of (issued − destroyed). The presented rows sum to 0 by construction.
+- **The `bank` module.**
+  - Conflicts with `fixed_money`. Requires the `money` interface and `accounting`, with the bank's claim type as `claim` and the bank among the issuers.
+  - Exactly one active bank. Its type holds `issued`, `destroyed` and an `owner` reference, and no `money`.
+  - It declares the claim type with the ADR's properties: `creditor`, `debtor`, `principal`, `rate_bp`, `accrued_since`, `remainder`, `arrears`. `pledged` is left to 123.
+  - Parameters with no default: `year` in ticks (ADR), `rate_bp`, `capital_bp`, `minimum_capital`, `repay_bp`, `capital`, the period `every`, and the lending and servicing phases.
+- **Capitalisation at install.** The owner pays in `capital` from its deposit: owner −capital, bank `destroyed` +capital, equity = capital. Install is refused if the owner holds less.
+- **Equity is derived:** reserves + loans − deposits = loans − (bank issued − bank destroyed). Loans are the sum of `principal` over the bank's claims.
+- **Borrowing decision (financing gap, pecking order).**
+  - Each lending tick, an active borrower wants `wants` × `per` money. `wants` is a whole-number borrower property, `hiring` in `business` models; `per` is, for example, `keep_per_hour`.
+  - If it holds less, it asks for the difference.
+  - Internal funds come first, then debt: Myers and Majluf (1984). Credit demand equals the financing gap as in Delli Gatti et al. (2005, 2010) and Riccetti, Russo and Gallegati (2015).
+  - `business.rs` is not changed.
+- **Lending decision.**
+  - No new lending to a borrower with `arrears` > 0 (standard bank practice).
+  - Total lending is capped by the capital requirement: equity ≥ `capital_bp` × loans / 10,000, so room = floor(equity × 10,000 / `capital_bp`) − loans.
+  - Requests are served in a random order from the named stream `lend`, drawn over ids sorted first. Each gets min(request, room left), so partial grants happen.
+  - Fixed `rate_bp`; no risk pricing in 109.
+- **One revolving claim per borrower.**
+  - A draw first carries the accrued interest into `remainder` (question 7), resets `accrued_since`, and adds to `principal`.
+  - When `principal` and `arrears` are both 0 the claim ends. The next draw creates a new claim.
+- **Servicing, at each `every` period end, in separate events `interest` and `repay`.**
+  - interest = floor((principal × rate_bp × ticks + remainder) / (10,000 × year)), in i128, checked back into i64. The remainder is carried.
+  - Due = arrears + interest + instalment, where instalment = ceil(principal × `repay_bp` / 10,000).
+  - The bank takes min(due, money) from the deposit: arrears first, then interest, then principal. Unpaid interest goes to `arrears`; unpaid principal stays in `principal`.
+  - What is paid raises the bank's `destroyed`. The borrower's money never goes below 0.
+  - Arrears bear no interest (110 decides penalty interest).
+- **Dividend, after servicing.**
+  - The bank pays equity − max(`minimum_capital`, ceil(`capital_bp` × loans / 10,000)), if positive, to its owner, raising `issued`.
+  - If the owner is not active, nothing is paid.
+  - `minimum_capital` is a floor for the dividend only; lending is capped by `capital_bp` alone (question 4).
+- **Declared events:** `capitalise`, `lend`, `interest`, `repay`, `dividend`.
+- **Docs:** the module description with rule and sources, and its section in `docs/creating-worlds.md`. The description and docs state that the bank's servicing must be listed before `business` and `payout` in their shared phase.
+
+**Defaults stated, not asked** (object if wrong):
+- No interest on deposits.
+- No reserve requirement. Reserves are shown only, and may go negative if the state withdraws deposits the bank created (that reads as an overdraft at the issuer; settlement is for the several-banks ticket).
+- Interest is recognised when paid. The claims row shows principal only.
+- Only firms borrow; households do not.
+
+**Left to others:**
+- 123: collateral and `pledged`, the loan-to-value limit, and the liquidation lien.
+- 110: default, grace periods, penalty on arrears, write-off, priority and pro rata, and closing an indebted firm.
+- 122: whether buyers borrow for capital purchases.
+- 124: the bank in `growth_village`, its benchmark and the exploratory run.
+- Several banks, reserves and settlement (SRS 6.3): a new ADR.
+- Lending existing money as a real module, risk-priced rates, and a policy rate.
+
+**Rules checked for imposed outcomes:**
+- The financing gap targets each firm's own cash, not an aggregate.
+- The fixed `rate_bp` is an exogenous price. It is documented as such.
+- The ADR's dividend rule, "pay all above requirement", makes bank capital pro-cyclical. That is an emergent amplifier, acceptable.
+- Without a minimum capital, zero equity and zero loans would be an absorbing state (no loans, so no interest, so no equity). That is why question 4 adds the floor.
+- No rule targets credit growth, cycles or any pattern.
 
 ## Acceptance criteria
 
-To write at triage, after the ADR (108). At least: stock-flow consistency holds every tick (44's check); without the module, everything runs as before.
+All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 1,000, `repay_bp` 2,500 and servicing every 30 ticks. The state issuer is C, the bank B, its owner H and a firm F, unless an example says otherwise. C starts with issued 5,000 for H's starting 5,000.
+
+- [ ] **Install and configuration.**
+  - A manifest with `bank` and `fixed_money` is refused before execution.
+  - Install is refused, naming the reason, for: a bank type holding `money`; no active bank, or more than one; a missing `year` (no default); a claim type lacking an ADR property; `accounting` missing or not set to the bank's claim type and issuers; an owner holding less than `capital`.
+- [ ] **Money check over all issuers.**
+  - Accepted: a transaction where a second issuer's `issued` rises by 1,000 and a holder's money by 1,000.
+  - Refused: money rising by 1,000 with no total moving.
+  - Refused: any issuer's total falling.
+  - The existing `issued_money*` tests pass unchanged.
+- [ ] **Capitalisation.** H holds 5,000 and pays in 2,000: H 3,000, B `destroyed` 2,000, equity 2,000, reserves 5,000, deposits 3,000. The identity holds: 3,000 = 5,000 + 0 − 2,000.
+- [ ] **A loan creates money.** F holds 0 and wants 10 × 100 = 1,000. It draws 1,000.
+  - The claim has creditor B, debtor F, principal 1,000, `rate_bp` 1,200, `accrued_since` = the tick, remainder 0 and arrears 0.
+  - F's money is 1,000, B's `issued` 1,000, and the money supply is up 1,000.
+  - Claims row: B +1,000, F −1,000.
+  - Deposits 4,000 = reserves 5,000 + loans 1,000 − equity 2,000.
+- [ ] **Financing gap.** F holding 400 and wanting 1,000 borrows 600. Holding 1,200, it borrows nothing.
+- [ ] **Exact lazy interest.**
+  - A claim of 100,000 at 500 bp, with its principal unchanged, is paid every 30 ticks for 360 ticks. The payments are 416, 417, 417, repeated four times: exactly 5,000, with remainder 0 at the end.
+  - Rounding each tick down with no carry would give 13 × 360 = 4,680.
+- [ ] **Accrual before a principal change.** 1,000 is drawn at tick 0 and topped up by 500 at tick 10; the claim is paid at tick 30.
+  - At the draw, remainder = 12,000,000.
+  - At tick 30, (1,500 × 1,200 × 20 + 12,000,000) / 3,600,000 = 48,000,000 / 3,600,000 gives 13 paid, with remainder 1,200,000 (one third of a unit).
+  - Checked by hand: 3.333 + 10 = 13.333.
+- [ ] **Servicing destroys money.** F draws 1,000 at tick 1 and holds 1,000 at tick 30.
+  - Interest = 1,000 × 1,200 × 29 / 3,600,000 = 9, remainder 2,400,000.
+  - Instalment = ceil(1,000 × 2,500 / 10,000) = 250.
+  - F pays 259 and is left with 741. Principal 750. B `destroyed` +259. Money supply −259. Equity 2,009 (+9).
+  - A claim whose principal and arrears reach 0 ends, and F's next draw creates a new claim.
+- [ ] **Arrears.** F holds 5 at tick 30 and owes 9 + 250. It pays 5, all of it to interest: arrears 4, principal 1,000, F 0.
+  - While arrears are above 0, F is lent nothing.
+  - At tick 60: interest = (1,000 × 1,200 × 30 + 2,400,000) / 3,600,000 = 10, remainder 2,400,000. Due = 4 + 10 + 250 = 264. F holds 300, pays 264, arrears 0, principal 750, F 36.
+- [ ] **Dividend above the requirement.** Continuing the servicing example: equity 2,009, loans 750.
+  - Required = max(1,000, ceil(800 × 750 / 10,000) = 60) = 1,000.
+  - H receives 1,009; B `issued` +1,009; equity 1,000.
+  - Identity before the dividend: deposits 3,741 = 5,000 + 750 − 2,009. After it: 4,750 = 5,000 + 750 − 1,000.
+  - If equity ≤ required, or the owner is not active, nothing is paid.
+- [ ] **Capital requirement rations credit, without order bias.**
+  - Equity 1,000 at 800 bp allows loans of 12,500. With loans at 12,000, the room is 500. F1 and F2 each ask for 400: the first drawn gets 400 and the second 100.
+  - Which one is first comes from the stream `lend`. The same seed gives the same result. Creating the entities in another order gives the same result by role.
+- [ ] **Stock-flow consistency.**
+  - With the bank loaded, 44's tick-end check passes every tick of a 360-tick run with several firms, arrears and dividends.
+  - The rows `money`, `reserves` and `claims` each sum to 0.
+  - The bank's net worth equals reserves + loans − deposits.
+  - Each flow kind (`capitalise`, `lend`, `interest`, `repay`, `dividend`) nets to 0.
+  - The bank's saving over a tick equals interest received minus dividend paid.
+- [ ] **Only the bank moves the bank's totals.** A rule that tries to change B's `issued` or `destroyed`, or a claim's `principal`, is refused. Money never goes below 0. Overflow in the interest arithmetic stops the run with an error and never wraps.
+- [ ] **Inherited from 44.** A borrower with an open claim that `business` closes stops the step, naming the claim. This is documented; 110 resolves it.
+- [ ] **Checkpoint.** A world with claims, remainder, arrears and `accrued_since`, saved and loaded, matches an uninterrupted run.
+- [ ] **AC-13.** Without `bank`, the AC-01 minimal economy, `growth_village`, `growth_village_with_accounting` and `check:fingerprint` are unchanged byte for byte.
+- [ ] **Kernel unchanged.** `git diff develop...HEAD -- crates/kernel` is empty and `check:kernel-deps` passes.
+- [ ] **Budget for the `issued_money` change, which is on the hot path.**
+  - `growth_village` without the bank, with the commands in `after-44.md` on one commit against develop: median tick at most +3% at 300,000 people, and within the ±3% noise at 10,000.
+  - Issuer types are found once at install, and names are compared before any type lookup.
+  - Over budget returns the ticket to the user.
+- [ ] The user approves the criteria and seams.
+
+## Questions for the user (answered: decisions 2–9, every default taken)
+
+1. **Lending rule.** Is the financing-gap rule right: borrow up to `wants` × `per` minus own money; lend in random order up to the capital requirement; nothing to a borrower in arrears? *Default: yes.* It follows how firms fund payroll (internal funds first) and how banks refuse borrowers in arrears, and it targets no aggregate.
+2. **Repayment schedule.** *Default:* one revolving claim per borrower, with interest plus `repay_bp` of principal (rounded up) due each period. Alternatives: term loans in equal instalments, one claim per draw (many entities); or bullet repayment at maturity.
+3. **Parameter values** (no defaults, as the ADR asks for `year`). For tests: year 360, 1,200 bp, `capital_bp` 800 (Basel's 8% on corporate loans), `repay_bp` 2,500 a month. *Default:* models must set every one.
+4. **Bank capital.** *Default:* the owner pays in `capital` at install, and the dividend keeps max(`minimum_capital`, `capital_bp` × loans). The floor is a small addition to ADR 0015: without it, a bank with no loans pays out all its capital and can never lend again. Real banks have a licensing minimum (EU CRD Art. 12).
+5. **Collateral.** *Default:* move it to 123, before 110, because the replacement-cost value is 0 when lending runs in `growth_village`. 109 lends unsecured, limited by capital and arrears.
+6. **Does `growth_village` get a bank now?** *Default: no.* It waits for 124, after 110, because any indebted closure stops the run until 110 exists. Name clash: `growth_village` already calls its `issued_money` issuer `bank`, so the new type needs another name, for example `lender`.
+7. **Interest accrued at a draw.** The ADR does not say where it goes. *Default:* carried in `remainder`, in units of 1/(10,000 × year), and paid at the next servicing; not charged at the draw. Cost: `remainder` overflows i64 near principal × rate_bp × ticks ≈ 9.2e18 (10^12 at 1,000 bp over 360 ticks is 3.6e17, which fits); an overflow stops the run. Alternative: a new `accrued` property, cleaner but an addition to the ADR's list.
+8. **The `fixed_money` level check** from 44's review. *Default:* its own ticket, 125, not part of 109.
+
+## Decisions
+
+1. **Economist triage on the user's delegation (2027-01-01):** 109 stays one ticket, about the size of 44. Collateral split to 123, credit in the flagship village to 124, the `fixed_money` level check to 125. Order 109 → 123 → 110 → 124; 125 any time. The Master checked every worked example by hand.
+2. **The user (2027-01-01):** the financing-gap lending rule as proposed (question 1).
+3. **The user (2027-01-01):** one revolving claim per borrower, interest plus `repay_bp` of principal each period (question 2).
+4. **The user (2027-01-01):** no parameter defaults; the tests use year 360, 1,200 bp, `capital_bp` 800, `repay_bp` 2,500 (question 3).
+5. **The user (2027-01-01):** add the `minimum_capital` floor to the dividend; ADR 0015 amended (question 4).
+6. **The user (2027-01-01):** collateral moves to ticket 123 (question 5).
+7. **The user (2027-01-01):** `growth_village` gets no bank in 109; ticket 124, after 110, with the type named `lender` (question 6).
+8. **The user (2027-01-01):** interest accrued at a draw is carried in `remainder` (question 7).
+9. **The user (2027-01-01):** the `fixed_money` level check is ticket 125 (question 8).
