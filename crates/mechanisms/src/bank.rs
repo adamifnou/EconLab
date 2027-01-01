@@ -1,6 +1,8 @@
 //! A bank that creates money by lending to firms short of cash.
 
-use econlab_kernel::{EntityId, Process, Tick, TransactionInfo, Value, ValueType, World};
+use econlab_kernel::{
+    EntityId, Process, Tick, Transaction, TransactionInfo, Value, ValueType, World,
+};
 use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
@@ -46,6 +48,7 @@ struct Lending {
     per: i64,
     rate: i64,
     year: i64,
+    repay: i64,
 }
 
 /// The interest on `principal` over `ticks` at `rate_bp` added to `remainder`, in units of
@@ -61,6 +64,20 @@ pub(crate) fn accrue(
     Ok(i64::try_from(carried).map_err(|_| OVERFLOW)?)
 }
 
+/// Takes `amount` of the borrower's money and destroys it, raising the bank's `destroyed`.
+fn take(
+    tx: &mut Transaction<'_>,
+    lending: &Lending,
+    firm: EntityId,
+    amount: i64,
+) -> Result<(), Failure> {
+    let money = integer(tx, firm, &lending.money)?;
+    set_whole(tx, firm, &lending.money, money - amount)?;
+    let destroyed = integer(tx, lending.bank, "destroyed")?;
+    let destroyed = destroyed.checked_add(amount).ok_or(OVERFLOW)?;
+    set_whole(tx, lending.bank, "destroyed", destroyed)
+}
+
 /// Each open claim's borrower pays the interest accrued since `accrued_since`, whole units only:
 /// the rest stays in `remainder`. What the borrower cannot pay goes to the claim's `arrears`.
 fn service(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
@@ -74,33 +91,32 @@ fn service(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
         let mut tx = tick.begin("interest", Some(lending.bank), &[firm], &[])?;
         let since = integer(&tx, claim, "accrued_since")?;
         let rate = integer(&tx, claim, "rate_bp")?;
+        let principal = integer(&tx, claim, "principal")?;
         let carried = i128::from(accrue(
-            integer(&tx, claim, "principal")?,
+            principal,
             rate,
             now - since,
             integer(&tx, claim, "remainder")?,
         )?);
-        let interest = i64::try_from(carried / unit).map_err(|_| OVERFLOW)?;
-        let money = integer(&tx, firm, &lending.money)?;
-        let paid = interest.min(money);
+        let due = integer(&tx, claim, "arrears")?
+            .checked_add(i64::try_from(carried / unit).map_err(|_| OVERFLOW)?)
+            .ok_or(OVERFLOW)?;
+        let paid = due.min(integer(&tx, firm, &lending.money)?);
         set_whole(&mut tx, claim, "remainder", i64::try_from(carried % unit)?)?;
         set_whole(&mut tx, claim, "accrued_since", now)?;
-        let owed = integer(&tx, claim, "arrears")?;
-        set_whole(
-            &mut tx,
-            claim,
-            "arrears",
-            owed.checked_add(interest - paid).ok_or(OVERFLOW)?,
-        )?;
-        set_whole(&mut tx, firm, &lending.money, money - paid)?;
-        let destroyed = integer(&tx, lending.bank, "destroyed")?;
-        set_whole(
-            &mut tx,
-            lending.bank,
-            "destroyed",
-            destroyed.checked_add(paid).ok_or(OVERFLOW)?,
-        )?;
+        set_whole(&mut tx, claim, "arrears", due - paid)?;
+        take(&mut tx, lending, firm, paid)?;
         commit(tx)?;
+        // The instalment is on the principal before this period's repayment.
+        let instalment =
+            i64::try_from((i128::from(principal) * i128::from(lending.repay) + 9_999) / 10_000)?;
+        let paid = instalment.min(integer(tick, firm, &lending.money)?);
+        if paid > 0 {
+            let mut tx = tick.begin("repay", Some(lending.bank), &[firm], &[])?;
+            set_whole(&mut tx, claim, "principal", principal - paid)?;
+            take(&mut tx, lending, firm, paid)?;
+            commit(tx)?;
+        }
     }
     Ok(())
 }
@@ -270,6 +286,7 @@ pub(crate) fn module() -> Module {
                 per: whole(setup, "per")?,
                 rate: whole(setup, "rate_bp")?,
                 year: whole(setup, "year")?,
+                repay: whole(setup, "repay_bp")?,
             };
             let serving = lending.clone();
             setup.add_process(daily("lend", &text(setup, "lend_phase")?, move |tick| {
