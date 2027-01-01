@@ -1,6 +1,6 @@
 # 109: Loans and interest, created by a bank
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (money creation)
 **Blocked by:** none (44 and 108 resolved)
 **SRS:** 6.1, 6.2, 6.4, 8.3 (working capital), 16.1, 17.2, 3.2, AC-03, AC-13; ADR 0015
@@ -97,57 +97,57 @@ Why (economist, 2026-12-29): in the flagship study, bakeries hire only 78% of th
 
 All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 1,000, `repay_bp` 2,500 and servicing every 30 ticks. The state issuer is C, the bank B, its owner H and a firm F, unless an example says otherwise. C starts with issued 5,000 for H's starting 5,000.
 
-- [ ] **Install and configuration.**
+- [x] **Install and configuration.**
   - A manifest with `bank` and `fixed_money` is refused before execution.
   - Install is refused, naming the reason, for: a bank type holding `money`; no active bank, or more than one; a missing `year` (no default); a claim type lacking an ADR property; `accounting` missing or not set to the bank's claim type and issuers; an owner holding less than `capital`.
-- [ ] **Money check over all issuers.**
+- [x] **Money check over all issuers.**
   - Accepted: a transaction where a second named issuer's `issued` rises by 1,000 and a holder's money by 1,000.
   - Refused: the same through an entity of an issuer type created after install (the existing guard test).
   - Refused: money rising by 1,000 with no total moving.
   - Refused: any issuer's total falling.
   - The existing `issued_money*` tests pass unchanged.
-- [ ] **Capitalisation.** H holds 5,000 and pays in 2,000: H 3,000, B `destroyed` 2,000, equity 2,000, reserves 5,000, deposits 3,000. The identity holds: 3,000 = 5,000 + 0 − 2,000.
-- [ ] **A loan creates money.** F holds 0 and wants 10 × 100 = 1,000. It draws 1,000.
+- [x] **Capitalisation.** H holds 5,000 and pays in 2,000: H 3,000, B `destroyed` 2,000, equity 2,000, reserves 5,000, deposits 3,000. The identity holds: 3,000 = 5,000 + 0 − 2,000.
+- [x] **A loan creates money.** F holds 0 and wants 10 × 100 = 1,000. It draws 1,000.
   - The claim has creditor B, debtor F, principal 1,000, `rate_bp` 1,200, `accrued_since` = the tick, remainder 0 and arrears 0.
   - F's money is 1,000, B's `issued` 1,000, and the money supply is up 1,000.
   - Claims row: B +1,000, F −1,000.
   - Deposits 4,000 = reserves 5,000 + loans 1,000 − equity 2,000.
-- [ ] **Financing gap.** F holding 400 and wanting 1,000 borrows 600. Holding 1,200, it borrows nothing.
-- [ ] **Exact lazy interest.**
+- [x] **Financing gap.** F holding 400 and wanting 1,000 borrows 600. Holding 1,200, it borrows nothing.
+- [x] **Exact lazy interest.**
   - A claim of 100,000 at 500 bp, with its principal unchanged, is paid every 30 ticks for 360 ticks. The payments are 416, 417, 417, repeated four times: exactly 5,000, with remainder 0 at the end.
   - Rounding each tick down with no carry would give 13 × 360 = 4,680.
-- [ ] **Accrual before a principal change.** 1,000 is drawn at tick 0 and topped up by 500 at tick 10; the claim is paid at tick 30.
+- [x] **Accrual before a principal change.** 1,000 is drawn at tick 0 and topped up by 500 at tick 10; the claim is paid at tick 30.
   - At the draw, remainder = 12,000,000.
   - At tick 30, (1,500 × 1,200 × 20 + 12,000,000) / 3,600,000 = 48,000,000 / 3,600,000 gives 13 paid, with remainder 1,200,000 (one third of a unit).
   - Checked by hand: 3.333 + 10 = 13.333.
-- [ ] **Servicing destroys money.** F draws 1,000 at tick 1 and holds 1,000 at tick 30.
+- [x] **Servicing destroys money.** F draws 1,000 at tick 1 and holds 1,000 at tick 30.
   - Interest = 1,000 × 1,200 × 29 / 3,600,000 = 9, remainder 2,400,000.
   - Instalment = ceil(1,000 × 2,500 / 10,000) = 250.
   - F pays 259 and is left with 741. Principal 750. B `destroyed` +259. Money supply −259. Equity 2,009 (+9).
   - A claim whose principal and arrears reach 0 ends, and F's next draw creates a new claim.
-- [ ] **Arrears.** F holds 5 at tick 30 and owes 9 + 250. It pays 5, all of it to interest: arrears 4, principal 1,000, F 0.
+- [x] **Arrears.** F holds 5 at tick 30 and owes 9 + 250. It pays 5, all of it to interest: arrears 4, principal 1,000, F 0.
   - While arrears are above 0, F is lent nothing.
   - At tick 60: interest = (1,000 × 1,200 × 30 + 2,400,000) / 3,600,000 = 10, remainder 2,400,000. Due = 4 + 10 + 250 = 264. F holds 300, pays 264, arrears 0, principal 750, F 36.
-- [ ] **Dividend above the requirement.** Continuing the servicing example: equity 2,009, loans 750.
+- [x] **Dividend above the requirement.** Continuing the servicing example: equity 2,009, loans 750.
   - Required = max(1,000, ceil(800 × 750 / 10,000) = 60) = 1,000.
   - H receives 1,009; B `issued` +1,009; equity 1,000.
   - Identity before the dividend: deposits 3,741 = 5,000 + 750 − 2,009. After it: 4,750 = 5,000 + 750 − 1,000.
   - If equity ≤ required, or the owner is not active, nothing is paid.
-- [ ] **Capital requirement rations credit, without order bias.**
+- [x] **Capital requirement rations credit, without order bias.**
   - Equity 1,000 at 800 bp allows loans of 12,500. With loans at 12,000, the room is 500. F1 and F2 each ask for 400: the first drawn gets 400 and the second 100.
   - Which one is first comes from the stream `lend`. The same seed gives the same result. Over seeds 1 to 20 each firm is served first at least once (Master, at delivery: a draw over sorted ids cannot give the same result by role when creation order swaps the ids, so the bias test is across seeds).
-- [ ] **Stock-flow consistency.**
+- [x] **Stock-flow consistency.**
   - With the bank loaded, 44's tick-end check passes every tick of a 360-tick run with several firms, arrears and dividends.
   - The rows `money`, `reserves` and `claims` each sum to 0.
   - The bank's net worth equals reserves + loans − deposits.
   - Each flow kind (`capitalise`, `lend`, `interest`, `repay`, `dividend`) nets to 0.
   - The bank's saving over a tick equals interest received minus dividend paid.
-- [ ] **Only the bank moves the bank's totals.** A rule that tries to change B's `issued` or `destroyed`, or a claim's `principal`, is refused. Money never goes below 0. Overflow in the interest arithmetic stops the run with an error and never wraps.
-- [ ] **Inherited from 44.** A borrower with an open claim that `business` closes stops the step, naming the claim. This is documented; 110 resolves it.
-- [ ] **Checkpoint.** A world with claims, remainder, arrears and `accrued_since`, saved and loaded, matches an uninterrupted run.
-- [ ] **AC-13.** Without `bank`, the AC-01 minimal economy, `growth_village`, `growth_village_with_accounting` and `check:fingerprint` are unchanged byte for byte.
-- [ ] **Kernel unchanged.** `git diff develop...HEAD -- crates/kernel` is empty and `check:kernel-deps` passes.
-- [ ] **Budget for the `issued_money` change, which is on the hot path.**
+- [x] **Only the bank moves the bank's totals.** A rule that tries to change B's `issued` or `destroyed`, or a claim's `principal`, is refused. Money never goes below 0. Overflow in the interest arithmetic stops the run with an error and never wraps.
+- [x] **Inherited from 44.** A borrower with an open claim that `business` closes stops the step, naming the claim. This is documented; 110 resolves it.
+- [x] **Checkpoint.** A world with claims, remainder, arrears and `accrued_since`, saved and loaded, matches an uninterrupted run.
+- [x] **AC-13.** Without `bank`, the AC-01 minimal economy, `growth_village`, `growth_village_with_accounting` and `check:fingerprint` are unchanged byte for byte.
+- [x] **Kernel unchanged.** `git diff develop...HEAD -- crates/kernel` is empty and `check:kernel-deps` passes.
+- [x] **Budget for the `issued_money` change, which is on the hot path.**
   - `growth_village` without the bank, with the commands in `after-44.md` on one commit against develop: median tick at most +3% at 300,000 people, and within the ±3% noise at 10,000.
   - Issuer types are found once at install, and names are compared before any type lookup.
   - Over budget returns the ticket to the user.
@@ -185,7 +185,7 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 - [x] 14. Guards: only the bank moves its totals and `principal`; interest overflow stops the run.
 - [x] 15. An ended indebted borrower stops the step, naming the claim (test-only ending, not a `business` closure; passed at once).
 - [x] 16. Checkpoint round-trip mid-period with claims and remainders (passed at once).
-- [ ] 17. AC-13, kernel unchanged, budget, docs. Budget measured: −0.9% at 10,000 and −0.3% at 300,000 (`docs/benchmarks/after-109.md`); docs written; kernel diff empty; fingerprint in CI at the merge gate. The docs say: in `business` models set `per` = `keep_per_hour`, or `pay` hands borrowed money above keep to the owner the same day (economist, triage of 124).
+- [x] 17. AC-13, kernel unchanged, budget, docs. Budget measured: −0.9% at 10,000 and −0.3% at 300,000 (`docs/benchmarks/after-109.md`); docs written; kernel diff empty; fingerprint green in CI (run 53169609788, commit b0b1d60). The docs say: in `business` models set `per` = `keep_per_hour`, or `pay` hands borrowed money above keep to the owner the same day (economist, triage of 124).
 
 ### Review round 1 (reviewer and economist, 2027-01-01): to fix
 
