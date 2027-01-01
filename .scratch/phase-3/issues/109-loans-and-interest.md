@@ -187,6 +187,18 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 - [x] 16. Checkpoint round-trip mid-period with claims and remainders (passed at once).
 - [ ] 17. AC-13, kernel unchanged, budget, docs. The docs say: in `business` models set `per` = `keep_per_hour`, or `pay` hands borrowed money above keep to the owner the same day (economist, triage of 124).
 
+### Review round 1 (reviewer and economist, 2027-01-01): to fix
+
+- [ ] R1. Tests that should pass now (gaps): no dividend when equity ≤ required, and the loan-based requirement binding, ceil pinned (12,600 → 1,008); accrual example run to the servicing (12 paid, remainder 3,000,000); checkpoint asserts arrears > 0 at save; `capitalise` flow-checked; `issued_money_issuers` asserts the invariant's message; `accounting_bank`'s `plain` built without `bank`; guard rows for `creditor`/`debtor`; accounting's "bank must be listed in issuer" refusal; rationing: each firm first 4 to 16 times in 20 seeds.
+- [ ] R2. A top-up accrues at the claim's `rate_bp`, not the module's.
+- [ ] R3. Lending, servicing and loans count only claims whose creditor is the bank.
+- [ ] R4. A new claim sets `remainder` 0 and `arrears` 0 explicitly and is `Active`.
+- [ ] R5. A claim with `accrued_since` after the current tick is refused, naming the claim (checked subtraction).
+- [ ] R6. `accounting` refuses an issuer type listed twice.
+- [ ] R7. Install refuses: `issued_money`'s issuer list not matching `accounting`'s or lacking the bank type; the bank's `issued` non-zero before capitalising.
+- [ ] R8. No `interest` transaction when nothing is due (accrual left untouched).
+- [ ] R9. Refactor: one debtor→claim map per lending call, early return when room is 0; use `check::reference`; accounting's description strings for several issuers and the reserves row.
+
 ## Decisions
 
 1. **Economist triage on the user's delegation (2027-01-01):** 109 stays one ticket, about the size of 44. Collateral split to 123, credit in the flagship village to 124, the `fixed_money` level check to 125. Order 109 → 123 → 110 → 124; 125 any time. The Master checked every worked example by hand.
