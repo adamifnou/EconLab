@@ -168,7 +168,7 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 
 - [x] 1. `issued_money`'s invariant sums over every issuer: a second issuer's rise is accepted; money rising with no total moving, or a total falling, is refused.
 - [x] 2a. `bank` in the catalogue, refused with `fixed_money`, declaring its five events; optional `at` added (the descriptions test requires it of every periodic module).
-- [ ] 2b. Install refusals; refused with `fixed_money`; install refusals (bank holding money, not exactly one bank, missing `year`, claim type lacking a property, `accounting` missing or mismatched).
+- [x] 2b. Install refusals (via a new read-only `Setup::module_use` in econlab-model); refused with `fixed_money`; install refusals (bank holding money, not exactly one bank, missing `year`, claim type lacking a property, `accounting` missing or mismatched).
 - [ ] 3. Capitalisation at install; refused if the owner holds less than `capital`.
 - [x] 4a. `accounting`'s `issuer` takes a list; each issuer's money-row column is −(issued − destroyed).
 - [ ] 4b. The `bank` parameter: money row as deposits, derived `reserves` row.

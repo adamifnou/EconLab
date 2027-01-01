@@ -135,6 +135,8 @@ pub struct Setup<'a> {
     pub(crate) declared: &'a [Parameter],
     /// Every declared parameter's value, in declared order.
     pub(crate) parameters: &'a [(String, Value)],
+    /// Every module the manifest lists, for checks across modules.
+    pub(crate) modules: &'a [ModuleUse],
     pub(crate) processes: &'a mut Vec<Process>,
     /// (entity type, property) pairs no rule may change.
     pub(crate) guarded: &'a mut Vec<(String, String)>,
@@ -233,6 +235,11 @@ impl Setup<'_> {
             .iter()
             .find(|(declared, _)| declared == name)
             .map(|(_, value)| value)
+    }
+
+    /// What the manifest says of the module `id`; `None` if it does not list it.
+    pub fn module_use(&self, id: &str) -> Option<&ModuleUse> {
+        self.modules.iter().find(|used| used.id == id)
     }
 
     /// The length in ticks of the calendar's unit or of one of its periods; `None` for any other name.

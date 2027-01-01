@@ -1,9 +1,28 @@
 //! A bank that creates money by lending to firms short of cash.
 
-use econlab_kernel::ValueType;
+use econlab_kernel::{Value, ValueType, World};
 use econlab_model::{Category, Concept, Description, Module, Parameter};
 
-use crate::{interface, optional_text_parameter, text_parameter, whole_parameter};
+use crate::{
+    Failure, active, check, interface, optional_text_parameter, text, text_parameter,
+    whole_parameter,
+};
+
+/// The type has each property as a reference.
+fn references(world: &World, kind: &str, names: &[&str]) -> Result<(), Failure> {
+    let Some(found) = world.entity_type(kind) else {
+        return Err(format!("type {kind} does not exist").into());
+    };
+    for name in names {
+        let is_reference = |p: &&econlab_kernel::Property| {
+            p.name == *name && matches!(p.value_type, ValueType::Reference)
+        };
+        if !found.properties.iter().any(|p| is_reference(&p)) {
+            return Err(format!("type {kind} needs a reference property {name}").into());
+        }
+    }
+    Ok(())
+}
 
 /// A whole-number parameter from `min` to `max`, with no default.
 fn bounded(name: &str, min: i64, max: i64) -> Parameter {
@@ -48,7 +67,7 @@ pub(crate) fn module() -> Module {
             constraints: "Only the bank moves its totals and its claims. Lending is capped by the capital requirement. Money never goes below 0, and no amount wraps.".to_string(),
             information: "A borrower sees its own money and what it wants; the bank sees every request, its claims and its equity.".to_string(),
             randomness: "Uses the stream `lend` to serve requests in random order.".to_string(),
-            failure: "Refuses to install beside `fixed_money`.".to_string(),
+            failure: "Refuses to install beside `fixed_money`, or if the bank type lacks `issued`, `destroyed` or an `owner` reference or holds the money property, there is not exactly one active bank, the claim type lacks `creditor`, `debtor`, `principal`, `rate_bp`, `accrued_since`, `remainder` or `arrears`, or `accounting` is missing, does not set `claim` to the bank's claim type or does not list the bank type in `issuer`.".to_string(),
             rule: "A firm short of the money it needs (`wants` times `per`) asks for the gap. The bank serves requests in random order up to its capital limit, and lends nothing to a firm in arrears; a loan creates a claim and a deposit, and repayment destroys them. Interest is exact, in whole numbers, and accrues lazily. Servicing must be listed before `business` and `payout` in their shared phase. In `business` models `per` should equal `keep_per_hour`, or the firm pays the borrowed excess to its owner.".to_string(),
             source: "EconLab design, ADR 0015; Myers and Majluf (1984); Delli Gatti et al. (2005, 2010).".to_string(),
             concepts: vec![
@@ -59,6 +78,35 @@ pub(crate) fn module() -> Module {
         repeatable: false,
         install: |setup| {
             setup.declare_events(&["capitalise", "lend", "interest", "repay", "dividend"]);
+            let (bank, claim) = (text(setup, "bank")?, text(setup, "claim")?);
+            let money = text(setup, "money")?;
+            let world = setup.world();
+            check::entity_type(world, &bank, &["issued", "destroyed"], &[])?;
+            references(world, &bank, &["owner"])?;
+            if world.entity_type(&bank).is_some_and(|kind| kind.properties.iter().any(|p| p.name == money)) {
+                return Err(format!("type {bank} must not hold {money}").into());
+            }
+            let banks = active(world, &bank);
+            if banks.len() != 1 {
+                return Err(format!("need one active {bank}, found {}", banks.len()).into());
+            }
+            references(world, &claim, &["creditor", "debtor"])?;
+            let whole = ["principal", "rate_bp", "accrued_since", "remainder", "arrears"];
+            check::entity_type(world, &claim, &whole, &[])?;
+            // `accounting` must show the bank's claims and liabilities.
+            let Some(accounting) = setup.module_use("accounting") else {
+                return Err("the model must use accounting".into());
+            };
+            let set = |name: &str| match accounting.parameters.iter().find(|(n, _)| n == name) {
+                Some((_, Value::String(value))) => Some(value.clone()),
+                _ => None,
+            };
+            if set("claim").as_deref() != Some(&claim) {
+                return Err(format!("accounting must set claim to {claim}").into());
+            }
+            if !set("issuer").is_some_and(|list| list.split(',').any(|kind| kind == bank)) {
+                return Err(format!("accounting must list {bank} in issuer").into());
+            }
             Ok(())
         },
     }
