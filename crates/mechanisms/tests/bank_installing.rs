@@ -106,6 +106,41 @@ fn accounting_omits_the_bank_issuer(manifest: &mut Manifest) {
         .retain(|(name, _)| name != "bank");
 }
 
+fn set_issued_money(manifest: &mut Manifest, issuer: &str) {
+    let issued_money = manifest.modules.iter_mut().find(|m| m.id == "issued_money");
+    for (parameter, held) in &mut issued_money.unwrap().parameters {
+        if parameter == "issuer" {
+            *held = Value::String(issuer.to_string());
+        }
+    }
+}
+
+/// `issued_money` lists only the state issuer; accounting still lists the bank type too.
+fn issued_money_omits_the_bank_type(manifest: &mut Manifest) {
+    set_issued_money(manifest, "bank");
+}
+
+/// Both list only the state issuer, and accounting names no bank, so accounting accepts it.
+fn both_omit_the_bank_type(manifest: &mut Manifest) {
+    issued_money_omits_the_bank_type(manifest);
+    set_accounting(manifest, "issuer", "bank");
+    let accounting = manifest.modules.iter_mut().find(|m| m.id == "accounting");
+    accounting
+        .unwrap()
+        .parameters
+        .retain(|(name, _)| name != "bank");
+}
+
+fn accounting_omits_the_state_issuer(manifest: &mut Manifest) {
+    set_accounting(manifest, "issuer", "lender");
+}
+
+/// The bank is listed first, so `issued_money` records the starting money on it.
+fn the_bank_is_listed_first(manifest: &mut Manifest) {
+    set_issued_money(manifest, "lender,bank");
+    set_accounting(manifest, "issuer", "lender,bank");
+}
+
 fn owner_holds_less_than_the_capital(manifest: &mut Manifest) {
     let bank = manifest.modules.iter_mut().find(|m| m.id == "bank");
     for (name, value) in &mut bank.unwrap().parameters {
@@ -155,20 +190,50 @@ const REFUSED: &[Row] = &[
         "bank",
         "issuer",
     ),
+    (
+        "issued_money does not list the bank type",
+        issued_money_omits_the_bank_type,
+        "bank",
+        "issuer",
+    ),
+    (
+        "neither issued_money nor accounting lists the bank type",
+        both_omit_the_bank_type,
+        "bank",
+        "issuer",
+    ),
+    (
+        "accounting and issued_money list different issuers",
+        accounting_omits_the_state_issuer,
+        "bank",
+        "issuer",
+    ),
+    (
+        "the bank's issued is not 0 before capitalising",
+        the_bank_is_listed_first,
+        "bank",
+        "issued",
+    ),
 ];
 
 #[test]
 fn the_world_starts_and_each_wrong_world_is_refused_naming_the_problem() {
     assert!(Model::start(bank_world(), &catalogue()).is_ok());
+    let mut wrong = vec![];
     for (case, change, refuser, word) in REFUSED {
         let mut manifest = bank_world();
         change(&mut manifest);
         let (module, said) = match Model::start(manifest, &catalogue()) {
             Err(ManifestError::Install { module, reason }) => (module, reason),
             Err(ManifestError::MissingParameter { module, parameter }) => (module, parameter),
-            other => panic!("{case}: expected an install refusal, got {:?}", other.err()),
+            other => {
+                wrong.push(format!("{case}: expected an install refusal, got {:?}", other.err()));
+                continue;
+            }
         };
-        assert_eq!(module, *refuser, "{case}: {said}");
-        assert!(said.contains(word), "{case}: {said:?} lacks {word:?}");
+        if module != *refuser || !said.contains(word) {
+            wrong.push(format!("{case}: {module}: {said:?}, wanted {refuser} naming {word:?}"));
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
