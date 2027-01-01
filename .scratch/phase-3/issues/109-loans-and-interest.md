@@ -154,6 +154,26 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 7. **Interest accrued at a draw.** The ADR does not say where it goes. *Default:* carried in `remainder`, in units of 1/(10,000 × year), and paid at the next servicing; not charged at the draw. Cost: `remainder` overflows i64 near principal × rate_bp × ticks ≈ 9.2e18 (10^12 at 1,000 bp over 360 ticks is 3.6e17, which fits); an overflow stops the run. Alternative: a new `accrued` property, cleaner but an addition to the ADR's list.
 8. **The `fixed_money` level check** from 44's review. *Default:* its own ticket, 125, not part of 109.
 
+## Progress
+
+- [ ] 1. `issued_money`'s invariant sums over every issuer: a second issuer's rise is accepted; money rising with no total moving, or a total falling, is refused.
+- [ ] 2. `bank` in the catalogue; refused with `fixed_money`; install refusals (bank holding money, not exactly one bank, missing `year`, claim type lacking a property, `accounting` missing or mismatched).
+- [ ] 3. Capitalisation at install; refused if the owner holds less than `capital`.
+- [ ] 4. `accounting` with several issuers and the `bank` parameter: money row as deposits, derived `reserves` row.
+- [ ] 5. A loan creates money: `lend` event, claim, bank `issued`.
+- [ ] 6. Financing gap: borrow `wants` × `per` minus own money; nothing if enough.
+- [ ] 7. Exact lazy interest at servicing (416, 417, 417 × 4 = 5,000).
+- [ ] 8. Accrual carried into `remainder` before a principal change.
+- [ ] 9. Instalment and repayment destroy money; a paid-off claim ends; the next draw opens a new claim.
+- [ ] 10. Arrears: partial payment to interest; no lending while in arrears; catching up.
+- [ ] 11. Dividend above max(`minimum_capital`, capital requirement); none if the owner is inactive.
+- [ ] 12. Capital requirement rations credit in a seeded random order, independent of creation order.
+- [ ] 13. Stock-flow consistency over a 360-tick run with several firms.
+- [ ] 14. Guards: only the bank moves its totals and `principal`; interest overflow stops the run.
+- [ ] 15. An indebted borrower closed by `business` stops the step, naming the claim.
+- [ ] 16. Checkpoint round-trip.
+- [ ] 17. AC-13, kernel unchanged, budget, docs.
+
 ## Decisions
 
 1. **Economist triage on the user's delegation (2027-01-01):** 109 stays one ticket, about the size of 44. Collateral split to 123, credit in the flagship village to 124, the `fixed_money` level check to 125. Order 109 → 123 → 110 → 124; 125 any time. The Master checked every worked example by hand.
