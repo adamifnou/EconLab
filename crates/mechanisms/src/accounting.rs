@@ -111,7 +111,12 @@ pub(crate) fn module() -> Module {
             {
                 return Err(format!("bank {bank} must be listed in issuer").into());
             }
-            for issuer in optional_text(setup, "issuer").iter().flat_map(|list| list.split(',')) {
+            let listed = optional_text(setup, "issuer");
+            let issuers: Vec<&str> = listed.as_deref().map_or(vec![], |l| l.split(',').collect());
+            for (at, issuer) in issuers.iter().enumerate() {
+                if issuers[..at].contains(issuer) {
+                    return Err(format!("issuer type {issuer} is listed twice").into());
+                }
                 check::entity_type(setup.world(), issuer, &["issued", "destroyed"], &[])?;
             }
             if let Some(capital) = optional_text(setup, "capital") {
