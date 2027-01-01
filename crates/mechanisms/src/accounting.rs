@@ -80,7 +80,7 @@ pub(crate) fn module() -> Module {
             constraints: "Reading changes nothing. The check keeps no state between ticks. Holdings are whole numbers added with checked arithmetic.".to_string(),
             information: "Sees every holder's money.".to_string(),
             randomness: "None.".to_string(),
-            failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row, and so does an event kind whose flows do not net to 0 or an entity whose money change the events do not record. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends the debtor of a claim whose `principal` or `arrears` is above 0, is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error.".to_string(),
+            failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row, and so does an event kind whose flows do not net to 0 or an entity whose money change the events do not record. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends a claim, its creditor or its debtor while its `principal` or `arrears` is above 0 (going inactive is allowed), is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error.".to_string(),
             rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. An entity created during a tick enters the flows at its creation value of money, as a flow of the creating event's kind. An entity's net worth is the sum of its cells.".to_string(),
             source: "EconLab design; ADR 0015.".to_string(),
             concepts: vec![],
@@ -176,30 +176,38 @@ fn claims(world: &World, changes: &[Change], kind: &str) -> Result<(), Failure> 
             }
         }
     }
-    // Only a status change can end a debtor, so only then scan the claims.
+    // Only a status change can end anyone, so only then scan the claims.
+    let open = |id: EntityId| -> Result<Option<&str>, Failure> {
+        for property in properties {
+            let named = ["principal", "arrears"].contains(&property.name.as_str());
+            if named && matches!(world.property(id, &property.name)?, Value::Integer(n) if n > 0) {
+                return Ok(Some(property.name.as_str()));
+            }
+        }
+        Ok(None)
+    };
     for change in changes {
         let Change::Status {
             entity,
-            before: Status::Active,
-            after,
+            after: Status::Ended,
+            ..
         } = change
         else {
             continue;
         };
-        if *after == Status::Active {
-            continue;
+        if world.type_name(*entity)? == kind
+            && let Some(owed) = open(*entity)?
+        {
+            return Err(format!("claim {entity:?} is open ({owed} above 0); it cannot end").into());
         }
         for id in world.living(kind) {
-            if world.property(id, "debtor")? != Value::Reference(*entity) {
-                continue;
-            }
-            for property in properties {
-                let open = ["principal", "arrears"].contains(&property.name.as_str())
-                    && matches!(world.property(id, &property.name)?, Value::Integer(n) if n > 0);
-                if open {
+            for role in ["creditor", "debtor"] {
+                if world.property(id, role)? != Value::Reference(*entity) {
+                    continue;
+                }
+                if let Some(owed) = open(id)? {
                     return Err(format!(
-                        "claim {id:?} is open ({} above 0); its debtor {entity:?} cannot end",
-                        property.name
+                        "claim {id:?} is open ({owed} above 0); its {role} {entity:?} cannot end"
                     )
                     .into());
                 }
