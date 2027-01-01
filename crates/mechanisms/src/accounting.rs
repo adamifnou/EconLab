@@ -141,7 +141,7 @@ pub(crate) fn module() -> Module {
             }
             let config = Config::read(|name| setup.parameter(name))?;
             setup.add_process(daily("check", &phase, move |tick| {
-                check_rows(&sheet(tick, &config)?)?;
+                check_rows(tick, &config)?;
                 // Events are in commit order, so this tick's are the tail.
                 let number = tick.number();
                 let all = tick.events();
@@ -483,26 +483,60 @@ fn closed(status: Option<Status>) -> bool {
     matches!(status, Some(Status::Ended | Status::Archived))
 }
 
-fn flows_in(world: &World, config: &Config, events: &[Event]) -> Result<Flows, Failure> {
-    let start = Start::of(events)?;
-    let mut kinds: BTreeMap<&str, Vec<(EntityId, i64)>> = BTreeMap::new();
+/// Gives `each` every money cell the events make, as (kind of event, entity, amount): holders'
+/// money changes, the issuer's liability moving the other way, and the money an entity was
+/// created with. Cheap, with no allocation beyond the few created entities.
+fn each_cell<'e>(
+    world: &World,
+    config: &Config,
+    events: &'e [Event],
+    mut each: impl FnMut(&'e str, EntityId, i64),
+) -> Result<(), Failure> {
+    let changes = || events.iter().flat_map(|event| &event.changes);
+    // Creation values are not recorded: the first later `before`, else now.
+    let created: BTreeSet<EntityId> = changes()
+        .filter_map(|change| match change {
+            Change::Created { entity } => Some(*entity),
+            _ => None,
+        })
+        .collect();
+    let mut first: BTreeMap<(EntityId, &str), i64> = BTreeMap::new();
+    if !created.is_empty() {
+        for change in changes() {
+            if let Change::Property {
+                entity,
+                name,
+                before: Value::Integer(before),
+                ..
+            } = change
+                && created.contains(entity)
+            {
+                first.entry((*entity, name)).or_insert(*before);
+            }
+        }
+    }
+    let at_creation = |id: EntityId, name: &str| match first.get(&(id, name)) {
+        Some(value) => Ok(*value),
+        None => integer(world, id, name),
+    };
+    let holds = |kind: &str| config.holders.iter().any(|k| k == kind);
+    let issues = |kind: &str| config.issuer.as_deref() == Some(kind);
     for event in events {
+        let kind = event.info.kind.as_str();
         for change in &event.changes {
-            let (entity, cell) = match change {
+            match change {
                 Change::Created { entity } => {
-                    let kind = world.type_name(*entity)?;
-                    // Creation values are not recorded: the first later `before`, else now.
-                    let amount = if config.holders.iter().any(|k| k == kind) {
-                        start.whole(world, *entity, &config.property)?
-                    } else if config.issuer.as_deref() == Some(kind) {
-                        start
-                            .whole(world, *entity, "destroyed")?
-                            .checked_sub(start.whole(world, *entity, "issued")?)
+                    let of = world.type_name(*entity)?;
+                    let amount = if holds(of) {
+                        at_creation(*entity, &config.property)?
+                    } else if issues(of) {
+                        at_creation(*entity, "destroyed")?
+                            .checked_sub(at_creation(*entity, "issued")?)
                             .ok_or(OVERFLOW)?
                     } else {
                         continue;
                     };
-                    (*entity, amount)
+                    each(kind, *entity, amount);
                 }
                 Change::Property {
                     entity,
@@ -510,27 +544,36 @@ fn flows_in(world: &World, config: &Config, events: &[Event]) -> Result<Flows, F
                     before,
                     after,
                 } => {
-                    let kind = world.type_name(*entity)?;
-                    let amount =
-                        if config.holders.iter().any(|k| k == kind) && *name == config.property {
-                            rise(before, after)?
-                        } else if config.issuer.as_deref() == Some(kind) && name == "issued" {
-                            rise(before, after)?.checked_neg().ok_or(OVERFLOW)?
-                        } else if config.issuer.as_deref() == Some(kind) && name == "destroyed" {
-                            rise(before, after)?
-                        } else {
-                            continue;
-                        };
-                    (*entity, amount)
+                    let watched =
+                        *name == config.property || name == "issued" || name == "destroyed";
+                    if !watched {
+                        continue;
+                    }
+                    let of = world.type_name(*entity)?;
+                    let amount = if holds(of) && *name == config.property {
+                        rise(before, after)?
+                    } else if issues(of) && name == "issued" {
+                        rise(before, after)?.checked_neg().ok_or(OVERFLOW)?
+                    } else if issues(of) && name == "destroyed" {
+                        rise(before, after)?
+                    } else {
+                        continue;
+                    };
+                    each(kind, *entity, amount);
                 }
-                _ => continue,
-            };
-            kinds
-                .entry(&event.info.kind)
-                .or_default()
-                .push((entity, cell));
+                _ => {}
+            }
         }
     }
+    Ok(())
+}
+
+fn flows_in(world: &World, config: &Config, events: &[Event]) -> Result<Flows, Failure> {
+    let start = Start::of(events)?;
+    let mut kinds: BTreeMap<&str, Vec<(EntityId, i64)>> = BTreeMap::new();
+    each_cell(world, config, events, |kind, entity, amount| {
+        kinds.entry(kind).or_default().push((entity, amount));
+    })?;
     let rows = kinds
         .into_iter()
         .map(|(kind, cells)| row(kind, cells))
@@ -698,22 +741,49 @@ fn sheet(world: &World, config: &Config) -> Result<Sheet, Failure> {
 /// the change in net worth by construction (claims and real assets enter both sides alike, and
 /// every money change is an event), so only the kinds are worth checking.
 fn check_flows(world: &World, config: &Config, events: &[Event]) -> Result<(), Failure> {
-    match flows_in(world, config, events)?
-        .rows
-        .iter()
-        .find(|row| row.total != 0)
-    {
-        Some(row) => Err(format!("flows of {} sum to {:+}, not 0", row.name, row.total).into()),
+    let mut totals: BTreeMap<&str, i128> = BTreeMap::new();
+    each_cell(world, config, events, |kind, _, amount| {
+        *totals.entry(kind).or_default() += i128::from(amount);
+    })?;
+    match totals.iter().find(|(_, total)| **total != 0) {
+        Some((kind, total)) => Err(format!("flows of {kind} sum to {total:+}, not 0").into()),
         None => Ok(()),
     }
 }
 
-/// Fails naming the first row, in fixed order, that should sum to 0 and does not.
-fn check_rows(sheet: &Sheet) -> Result<(), Failure> {
-    match sheet.rows.iter().find(|row| !row.exempt && row.total != 0) {
-        Some(row) => Err(format!("row {} sums to {:+}, not 0", row.name, row.total).into()),
-        None => Ok(()),
+/// Fails naming the first row, in fixed order, that should sum to 0 and does not. Only the
+/// totals are needed, so nothing is built per entity; an exempt row is not even added up.
+fn check_rows(world: &World, config: &Config) -> Result<(), Failure> {
+    if let Some(issuer) = &config.issuer {
+        let mut total: i128 = 0;
+        for kind in &config.holders {
+            for id in world.living(kind) {
+                total += i128::from(integer(world, id, &config.property)?);
+            }
+        }
+        for id in world.living(issuer) {
+            total -= i128::from(integer(world, id, "issued")?);
+            total += i128::from(integer(world, id, "destroyed")?);
+        }
+        if total != 0 {
+            return Err(format!("row money sums to {total:+}, not 0").into());
+        }
     }
+    if let Some(claim) = &config.claim {
+        let mut total: i128 = 0;
+        for id in world.living(claim) {
+            let principal = i128::from(integer(world, id, "principal")?);
+            for (party, sign) in [("creditor", 1), ("debtor", -1)] {
+                if matches!(world.property(id, party)?, Value::Reference(_)) {
+                    total += sign * principal;
+                }
+            }
+        }
+        if total != 0 {
+            return Err(format!("row claims sums to {total:+}, not 0").into());
+        }
+    }
+    Ok(())
 }
 
 /// A row from raw cells: merged per entity in id order, zeros left out, total checked.
