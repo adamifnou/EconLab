@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use econlab_kernel::{
-    EntityId, Process, Status, Tick, Transaction, TransactionInfo, Value, ValueType, World,
+    Change, EntityId, Invariant, Process, Status, Tick, Transaction, TransactionInfo, Value,
+    ValueType, World,
 };
 use econlab_model::{Category, Concept, Description, Module, Parameter};
 
@@ -122,6 +123,42 @@ fn own_claims(world: &World, lending: &Lending) -> Result<Vec<(EntityId, EntityI
         own.push((claim, debtor));
     }
     Ok(own)
+}
+
+/// A transfer of the collateral away from a debtor may not leave it holding less than its open
+/// claims pledge; wear and transformation are not transfers.
+fn lien(world: &World, changes: &[Change], lending: &Lending) -> Result<(), Failure> {
+    let Some(pledge) = &lending.collateral else {
+        return Ok(());
+    };
+    for change in changes {
+        let Change::Transferred { from, resource, .. } = change else {
+            continue;
+        };
+        if *resource != pledge.resource {
+            continue;
+        }
+        let mut owed = 0_i64;
+        let mut first = None;
+        for (claim, debtor) in own_claims(world, lending)? {
+            if debtor == *from {
+                owed = owed
+                    .checked_add(integer(world, claim, "pledged")?)
+                    .ok_or(OVERFLOW)?;
+                first.get_or_insert(claim);
+            }
+        }
+        let held = world.stock(*from, resource)?;
+        if let Some(claim) = first
+            && held < owed
+        {
+            return Err(format!(
+                "{claim:?} pledges {owed} {resource}, but {from:?} would hold {held}"
+            )
+            .into());
+        }
+    }
+    Ok(())
 }
 
 /// Each open claim's borrower pays the interest accrued since `accrued_since`, whole units only:
@@ -514,6 +551,13 @@ pub(crate) fn module() -> Module {
                 collateral,
             };
             let serving = lending.clone();
+            let guarding = lending.clone();
+            if guarding.collateral.is_some() {
+                setup.add_invariant(Invariant {
+                    name: "lien".to_string(),
+                    check: Box::new(move |world, changes| lien(world, changes, &guarding)),
+                })?;
+            }
             setup.add_process(daily("lend", &text(setup, "lend_phase")?, move |tick| {
                 lend(tick, &lending)
             }));
