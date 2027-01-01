@@ -313,7 +313,7 @@ pub(crate) fn module() -> Module {
             constraints: "Only the bank moves its totals and its claims. Lending is capped by the capital requirement. Money never goes below 0, and no amount wraps.".to_string(),
             information: "A borrower sees its own money and what it wants; the bank sees every request, its claims and its equity.".to_string(),
             randomness: "Uses the stream `lend` to serve requests in random order.".to_string(),
-            failure: "Refuses to install beside `fixed_money`, if the owner holds less than `capital`, if it is listed before `issued_money` (whose issuers' totals must start at 0 when it installs), or if the bank type lacks `issued`, `destroyed` or an `owner` reference or holds the money property, there is not exactly one active bank, the claim type lacks `creditor`, `debtor`, `principal`, `rate_bp`, `accrued_since`, `remainder` or `arrears`, or `accounting` is missing, does not set `claim` to the bank's claim type or does not list the bank type in `issuer`.".to_string(),
+            failure: "Refuses to install beside `fixed_money`, if the owner holds less than `capital`, if it is listed before `issued_money` (whose issuers' totals must start at 0 when it installs), or if the bank type lacks `issued`, `destroyed` or an `owner` reference or holds the money property, there is not exactly one active bank, the claim type lacks `creditor`, `debtor`, `principal`, `rate_bp`, `accrued_since`, `remainder` or `arrears`, or `accounting` is missing, does not set `claim` to the bank's claim type or does not list the bank type in `issuer`, or `issued_money` is missing, does not list the bank type in `issuer` or lists other issuer types than `accounting`.".to_string(),
             rule: "A firm short of the money it needs (`wants` times `per`) asks for the gap. The bank serves requests in random order up to its capital limit, and lends nothing to a firm in arrears; a loan creates a claim and a deposit, and repayment destroys them. Interest is exact, in whole numbers, and accrues lazily. Servicing must be listed before `business` and `payout` in their shared phase. In `business` models `per` should equal `keep_per_hour`, or the firm pays the borrowed excess to its owner.".to_string(),
             source: "EconLab design, ADR 0015; Myers and Majluf (1984); Delli Gatti et al. (2005, 2010).".to_string(),
             concepts: vec![
@@ -350,8 +350,23 @@ pub(crate) fn module() -> Module {
             if set("claim").as_deref() != Some(&claim) {
                 return Err(format!("accounting must set claim to {claim}").into());
             }
-            if !set("issuer").is_some_and(|list| list.split(',').any(|kind| kind == bank)) {
+            let issuers = set("issuer");
+            if !issuers.as_deref().is_some_and(|list| list.split(',').any(|kind| kind == bank)) {
                 return Err(format!("accounting must list {bank} in issuer").into());
+            }
+            // `issued_money` must let the bank create money, and agree with accounting on who may.
+            let Some(issued_money) = setup.module_use("issued_money") else {
+                return Err("the model must use issued_money".into());
+            };
+            let minted = match issued_money.parameters.iter().find(|(n, _)| n == "issuer") {
+                Some((_, Value::String(value))) => Some(value.as_str()),
+                _ => None,
+            };
+            if !minted.is_some_and(|list| list.split(',').any(|kind| kind == bank)) {
+                return Err(format!("issued_money must list {bank} in issuer").into());
+            }
+            if minted != issuers.as_deref() {
+                return Err("issued_money and accounting must list the same issuer types".into());
             }
             // Only the bank moves its claims' amounts and parties.
             for property in counts.iter().chain(&["creditor", "debtor"]) {
@@ -365,6 +380,9 @@ pub(crate) fn module() -> Module {
             let held = integer(world, owner, owner_money)?;
             if held < capital {
                 return Err(format!("owner {owner:?} holds {held}, less than the capital {capital}").into());
+            }
+            if integer(world, banks[0], "issued")? != 0 {
+                return Err(format!("the {bank} must start with issued 0").into());
             }
             let mut tx = world.begin(TransactionInfo {
                 kind: "capitalise".to_string(),
