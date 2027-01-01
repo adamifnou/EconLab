@@ -80,6 +80,7 @@ pub(crate) fn module() -> Module {
             text_parameter("property"),
             text_parameter("holder"),
             optional_text_parameter("issuer"),
+            optional_text_parameter("bank"),
             optional_text_parameter("claim"),
             optional_text_parameter("capital"),
             null_whole("labour_per_capital"),
@@ -89,13 +90,13 @@ pub(crate) fn module() -> Module {
             text_parameter("phase"),
         ],
         description: Description {
-            inputs: "The money property and its holder types, and optionally the issuer type, the claim type, the capital resource with its labour need and the worker's wage and labour properties.".to_string(),
-            outputs: "Flows by event kind, with each entity's saving and the revaluation of its real assets, and a balance sheet read on demand and checked at the end of each tick, with a real assets row last: a money row with one cell per holder and, with an issuer, its liability, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
+            inputs: "The money property and its holder types, and optionally the issuer types (a comma-separated list), the `bank` (one of the issuers), the claim type, the capital resource with its labour need and the worker's wage and labour properties.".to_string(),
+            outputs: "Flows by event kind, with each entity's saving and the revaluation of its real assets, and a balance sheet read on demand and checked at the end of each tick, with a real assets row last: a money row with one cell per holder and, with an issuer, its liability (with a `bank`, the bank's liability as deposits and the other issuers' as a derived `reserves` row held by the bank), and a claims row with each creditor's principal and each debtor's debt.".to_string(),
             constraints: "Reading changes nothing. The check keeps no state between ticks. Holdings are whole numbers added with checked arithmetic. Processes or declarative rules that run after `check` in the last phase are not flow-checked in that tick.".to_string(),
             information: "Sees every holder's money.".to_string(),
             randomness: "None.".to_string(),
-            failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row and so does an event kind whose flows do not net to 0. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends a claim, its creditor or its debtor while its `principal` or `arrears` is above 0 (going inactive is allowed), is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. Whatever runs after `check` in the last phase is not checked until the next tick.".to_string(),
-            rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. `revaluation` is every change in the value of real assets, in price and in volume (capital bought, produced or worn), so `saving` here is net lending (Godley-Lavoie S - I); splitting price from volume waits for a model that moves capital. An entity created during a tick enters the flows at its creation value of money, as a flow of the creating event's kind. An entity's net worth is the sum of its cells.".to_string(),
+            failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row and so does an event kind whose flows do not net to 0. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends a claim, its creditor or its debtor while its `principal` or `arrears` is above 0 (going inactive is allowed), is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, if an issuer type is listed twice, if the `bank` is not listed in `issuer`, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. Whatever runs after `check` in the last phase is not checked until the next tick.".to_string(),
+            rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With several issuers each living issuer's liability is taken. With a `bank`, its liability shows as deposits, and the other issuers' liabilities show as `reserves`, held by the bank; both are derived and nothing is stored. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. `revaluation` is every change in the value of real assets, in price and in volume (capital bought, produced or worn), so `saving` here is net lending (Godley-Lavoie S - I); splitting price from volume waits for a model that moves capital. An entity created during a tick enters the flows at its creation value of money, as a flow of the creating event's kind. An entity's net worth is the sum of its cells.".to_string(),
             source: "EconLab design; ADR 0015.".to_string(),
             concepts: vec![],
         },
@@ -105,8 +106,18 @@ pub(crate) fn module() -> Module {
             if setup.phases().last() != Some(&phase) {
                 return Err(format!("phase {phase} is not the last phase").into());
             }
-            if let Some(issuer) = optional_text(setup, "issuer") {
-                check::entity_type(setup.world(), &issuer, &["issued", "destroyed"], &[])?;
+            if let Some(bank) = optional_text(setup, "bank")
+                && !optional_text(setup, "issuer").is_some_and(|l| l.split(',').any(|k| k == bank))
+            {
+                return Err(format!("bank {bank} must be listed in issuer").into());
+            }
+            let listed = optional_text(setup, "issuer");
+            let issuers: Vec<&str> = listed.as_deref().map_or(vec![], |l| l.split(',').collect());
+            for (at, issuer) in issuers.iter().enumerate() {
+                if issuers[..at].contains(issuer) {
+                    return Err(format!("issuer type {issuer} is listed twice").into());
+                }
+                check::entity_type(setup.world(), issuer, &["issued", "destroyed"], &[])?;
             }
             if let Some(capital) = optional_text(setup, "capital") {
                 let (worker, wage) = (text(setup, "worker")?, text(setup, "wage")?);
@@ -241,7 +252,10 @@ pub struct Flows {
 struct Config {
     property: String,
     holders: Vec<String>,
-    issuer: Option<String>,
+    /// Empty: money is nobody's liability.
+    issuers: Vec<String>,
+    /// The bank among the issuers: its liability is shown as deposits, the others' as reserves.
+    bank: Option<String>,
     claim: Option<String>,
     capital: Option<Capital>,
 }
@@ -284,7 +298,10 @@ impl Config {
         Ok(Config {
             property: text("property")?,
             holders: text("holder")?.split(',').map(str::to_string).collect(),
-            issuer: optional("issuer"),
+            issuers: (optional("issuer").iter())
+                .flat_map(|list| list.split(',').map(str::to_string))
+                .collect(),
+            bank: optional("bank"),
             claim: optional("claim"),
             capital,
         })
@@ -520,7 +537,7 @@ fn each_cell<'e>(
         None => integer(world, id, name),
     };
     let holds = |kind: &str| config.holders.iter().any(|k| k == kind);
-    let issues = |kind: &str| config.issuer.as_deref() == Some(kind);
+    let issues = |kind: &str| config.issuers.iter().any(|issuer| issuer == kind);
     for event in events {
         let kind = event.info.kind.as_str();
         for change in &event.changes {
@@ -694,18 +711,39 @@ fn sheet(world: &World, config: &Config) -> Result<Sheet, Failure> {
     for id in holders() {
         cells.push((id, integer(world, id, &config.property)?));
     }
-    if let Some(issuer) = &config.issuer {
+    // With a bank, its liability on the money row is the deposits and the other issuers' moves to
+    // `reserves`, held by the bank; both are derived, nothing is stored.
+    let deposits: i128 = cells.iter().map(|(_, money)| i128::from(*money)).sum();
+    let mut reserves = Vec::new();
+    for issuer in &config.issuers {
         for id in world.living(issuer) {
             let owed = integer(world, id, "issued")?
                 .checked_sub(integer(world, id, "destroyed")?)
                 .ok_or(OVERFLOW)?;
-            cells.push((id, owed.checked_neg().ok_or(OVERFLOW)?));
+            let cell = (id, owed.checked_neg().ok_or(OVERFLOW)?);
+            match &config.bank {
+                Some(bank) if bank == issuer => {}
+                Some(_) => reserves.push(cell),
+                None => cells.push(cell),
+            }
+        }
+    }
+    if let Some(bank) = &config.bank {
+        let held: i128 = reserves.iter().map(|(_, owed)| -i128::from(*owed)).sum();
+        let deposits = i64::try_from(deposits).map_err(|_| OVERFLOW)?;
+        let held = i64::try_from(held).map_err(|_| OVERFLOW)?;
+        for id in world.living(bank) {
+            cells.push((id, deposits.checked_neg().ok_or(OVERFLOW)?));
+            reserves.push((id, held));
         }
     }
     let mut money = row("money", cells)?;
     // Without an issuer, money is not anyone's liability, so the row need not sum to 0.
-    money.exempt = config.issuer.is_none();
+    money.exempt = config.issuers.is_empty();
     let mut rows = vec![money];
+    if config.bank.is_some() {
+        rows.push(row("reserves", reserves)?);
+    }
     if let Some(claim) = &config.claim {
         let mut cells: Vec<(EntityId, i64)> = Vec::new();
         for id in world.living(claim) {
@@ -754,14 +792,18 @@ fn check_flows(world: &World, config: &Config, events: &[Event]) -> Result<(), F
 /// Fails naming the first row, in fixed order, that should sum to 0 and does not. Only the
 /// totals are needed, so nothing is built per entity; an exempt row is not even added up.
 fn check_rows(world: &World, config: &Config) -> Result<(), Failure> {
-    if let Some(issuer) = &config.issuer {
+    if !config.issuers.is_empty() {
         let mut total: i128 = 0;
         for kind in &config.holders {
             for id in world.living(kind) {
                 total += i128::from(integer(world, id, &config.property)?);
             }
         }
-        for id in world.living(issuer) {
+        for id in config
+            .issuers
+            .iter()
+            .flat_map(|issuer| world.living(issuer))
+        {
             total -= i128::from(integer(world, id, "issued")?);
             total += i128::from(integer(world, id, "destroyed")?);
         }

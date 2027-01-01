@@ -93,6 +93,7 @@ impl Model {
                 phases: &manifest.phases,
                 declared: &module.parameters,
                 parameters: &used.parameters,
+                modules: &manifest.modules,
                 processes: &mut processes,
                 guarded: &mut guarded,
                 event_kinds: &mut event_kinds,

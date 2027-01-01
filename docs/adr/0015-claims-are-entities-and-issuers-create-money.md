@@ -85,6 +85,8 @@ So the bank pays out its profit. At each period end it pays its equity above its
 
 With payout disabled, the drain is real and documented. It is not a bug.
 
+Amendment (the user, 2027-01-01, ticket 109): the required capital for the dividend is the larger of a `minimum_capital` parameter and the capital requirement on loans. Without this floor a bank with no loans pays out all its equity and can never lend again. Real banks have a licensing minimum (EU CRD Art. 12). Lending is capped by the capital requirement alone.
+
 ## Interest in whole numbers
 
 The rate unit is basis points per year, as a whole number.
@@ -132,6 +134,8 @@ Rejected:
 - Last market price. Thin markets swing equity and trigger insolvency by noise.
 
 Either can be another rule later.
+
+Amendment (the user, 2027-01-01, ticket 123): for the bank's lending limit against pledged units, the bank values a unit at `labour_per_capital` times the lowest wage asked by any active worker, whether or not it holds labour. Replacement cost is 0 whenever no worker holds labour, which would stop all secured lending. Net worth and the balance-sheet matrix keep replacement cost.
 
 ## Insolvency (ticket 110)
 

@@ -1,0 +1,198 @@
+//! Worlds for the module `bank`.
+
+use econlab_kernel::{EntityType, Period, Property, Value, ValueType};
+use econlab_model::{EntityGroup, GroupValue, Manifest, Spread};
+
+use super::{holder_type, holders, policy, uses, world_of};
+
+fn property(name: &str, value_type: ValueType, optional: bool) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type,
+        optional,
+        default: if optional {
+            Value::Null
+        } else {
+            Value::Integer(0)
+        }
+        .into(),
+        unit: None,
+        mutable: true,
+    }
+}
+
+fn whole(name: &str) -> Property {
+    let kind = ValueType::Integer {
+        min: Some(0),
+        max: None,
+    };
+    property(name, kind, false)
+}
+
+fn reference(name: &str) -> Property {
+    property(name, ValueType::Reference, true)
+}
+
+fn text(value: &str) -> Value {
+    Value::String(value.to_string())
+}
+
+/// The bank's type: the totals and an owner, and no `money`.
+fn lender_type() -> EntityType {
+    EntityType {
+        name: "lender".to_string(),
+        version: 1,
+        properties: vec![whole("issued"), whole("destroyed"), reference("owner")],
+    }
+}
+
+/// The bank's claims, with the properties of ADR 0015 (`pledged` waits for 123).
+fn loan_type() -> EntityType {
+    EntityType {
+        name: "loan".to_string(),
+        version: 1,
+        properties: vec![
+            reference("creditor"),
+            reference("debtor"),
+            whole("principal"),
+            whole("rate_bp"),
+            whole("accrued_since"),
+            whole("remainder"),
+            whole("arrears"),
+        ],
+    }
+}
+
+/// A firm: `money` and the whole number of hours it wants to hire.
+fn firm_type() -> EntityType {
+    let mut firm = holder_type("firm");
+    firm.properties.push(whole("hiring"));
+    firm
+}
+
+/// The parameters of `bank`, the ticket's test values: year 360, 1,200 bp, 800 bp capital
+/// requirement, 1,000 minimum capital, 25% repaid, servicing every 30 ticks, 2,000 paid in.
+pub fn bank_parameters() -> Vec<(String, Value)> {
+    let whole = |name: &str, n: i64| (name.to_string(), Value::Integer(n));
+    vec![
+        ("money".to_string(), text("money")),
+        ("bank".to_string(), text("lender")),
+        ("claim".to_string(), text("loan")),
+        ("borrower".to_string(), text("firm")),
+        ("wants".to_string(), text("hiring")),
+        whole("per", 100),
+        whole("year", 360),
+        whole("rate_bp", 1200),
+        whole("capital_bp", 800),
+        whole("minimum_capital", 1000),
+        whole("repay_bp", 2500),
+        whole("capital", 2000),
+        ("every".to_string(), text("month")),
+        ("lend_phase".to_string(), text("planning")),
+        ("service_phase".to_string(), text("settlement")),
+    ]
+}
+
+/// Entities in id order: the state issuer C (type `bank`, issued 5,000 at install), the owner H
+/// (a `household` with 5,000), the bank B (type `lender`, totals 0, owned by H) and one firm F
+/// with no money. `issued_money` names `bank,lender`, `accounting` the same and the `loan` type,
+/// then `bank` with `bank_parameters()`.
+pub fn bank_world() -> Manifest {
+    let mut params = policy("household", 0, "day");
+    for (name, value) in &mut params {
+        if name == "issuer" {
+            *value = text("bank,lender");
+        }
+    }
+    let mut manifest = world_of(vec![holders("household", 1, 5000)], params);
+    manifest.entity_types.push(lender_type());
+    manifest.entity_types.push(loan_type());
+    manifest.entity_types.push(firm_type());
+    manifest.initial.push(EntityGroup {
+        entity_type: "lender".to_string(),
+        count: 1,
+        values: vec![
+            ("issued".to_string(), Value::Integer(0).into()),
+            ("destroyed".to_string(), Value::Integer(0).into()),
+            (
+                "owner".to_string(),
+                GroupValue::Spread(Spread {
+                    entity_type: "household".to_string(),
+                    first: 1,
+                    over: 1,
+                }),
+            ),
+        ],
+        stocks: vec![],
+    });
+    manifest.initial.push(holders("firm", 1, 0));
+    let mut accounting = uses("accounting");
+    accounting.parameters = vec![
+        ("property".to_string(), text("money")),
+        ("holder".to_string(), text("household,firm")),
+        ("issuer".to_string(), text("bank,lender")),
+        ("claim".to_string(), text("loan")),
+        ("bank".to_string(), text("lender")),
+        ("capital".to_string(), Value::Null),
+        ("phase".to_string(), text(manifest.phases.last().unwrap())),
+    ];
+    manifest.modules.push(accounting);
+    manifest.calendar.periods.push(Period {
+        name: "month".to_string(),
+        ticks: 30,
+    });
+    let mut bank = uses("bank");
+    bank.parameters = bank_parameters();
+    manifest.modules.push(bank);
+    manifest
+}
+
+/// The firm F starts with this `money` and `hiring`.
+pub fn firm_wants(manifest: &mut Manifest, money: i64, hiring: i64) {
+    let firm = manifest
+        .initial
+        .iter_mut()
+        .find(|group| group.entity_type == "firm")
+        .unwrap();
+    firm.values = vec![
+        ("money".to_string(), Value::Integer(money).into()),
+        ("hiring".to_string(), Value::Integer(hiring).into()),
+    ];
+}
+
+/// Four firms (ids 3 to 6). Each day their `hiring` follows a fixed pattern; on the day before a
+/// servicing some are drained to H (so they fall into arrears) and some are handed 300 by H (so
+/// they catch up).
+pub fn churn() -> econlab_model::Module {
+    super::module("churn", vec![], vec![], vec![], |setup| {
+        setup.add_process(super::daily("churn", "demographics", |tick| {
+            let t = tick.number() as i64;
+            let ids: Vec<_> = tick.entity_ids().collect();
+            let h = ids[1];
+            let mut tx = tick.begin("churn", None, &[], &[])?;
+            let money = |tx: &econlab_kernel::Transaction<'_>, id| match tx.property(id, "money") {
+                Ok(Value::Integer(n)) => n,
+                other => panic!("{other:?}"),
+            };
+            for k in 0..4i64 {
+                let firm = ids[3 + k as usize];
+                let hiring = ((t / 10 + k) % 5) * 4;
+                if tx.property(firm, "hiring") != Ok(Value::Integer(hiring)) {
+                    tx.set_property(firm, "hiring", Value::Integer(hiring))?;
+                }
+                if t % 30 == 29 {
+                    let (from, to, amount) = match (t / 30 + k) % 3 {
+                        0 => (firm, h, (money(&tx, firm) - 3).max(0)),
+                        1 => (h, firm, money(&tx, h).min(300)),
+                        _ => continue,
+                    };
+                    let (a, b) = (money(&tx, from), money(&tx, to));
+                    tx.set_property(from, "money", Value::Integer(a - amount))?;
+                    tx.set_property(to, "money", Value::Integer(b + amount))?;
+                }
+            }
+            super::finish(tx)
+        }));
+        Ok(())
+    })
+}

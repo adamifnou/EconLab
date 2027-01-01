@@ -1,5 +1,7 @@
 //! Money created and destroyed only by an institution, which keeps the running totals.
 
+use std::collections::BTreeMap;
+
 use econlab_kernel::{
     Change, EntityId, Invariant, Process, Status, Tick, TransactionInfo, Value, World,
 };
@@ -46,7 +48,7 @@ pub(crate) fn module() -> Module {
             constraints: "Money changes only by the issuer's policy, and the totals only rise and must equal the change in supply. Holders never go into debt.".to_string(),
             information: "The policy sees every holder's money and the issuer's totals.".to_string(),
             randomness: "Uses the streams `issue` and `withdraw` to decide by chance who gets the units that do not divide evenly; none when everything is withdrawn, and none for `scale_ppm`.".to_string(),
-            failure: "Refuses to install if the property name is a reserved total, a type or property is missing, the starting money is invalid, there is not exactly one issuer, a total does not start at 0, `amount` and `scale_ppm` are both non-zero, a holder type is listed twice, or `once` is not a tick the policy runs on. A change that does not match the issuer's totals is refused, which stops the run with an error. An `at` that is not `start`, `end` or null is refused.".to_string(),
+            failure: "Refuses to install if the property name is a reserved total, a type or property is missing, the starting money is invalid, an issuer type (`issuer` may list several, separated by commas) does not have exactly one active entity, a total does not start at 0, `amount` and `scale_ppm` are both non-zero, a holder type is listed twice, or `once` is not a tick the policy runs on. A change that does not match the issuer's totals is refused, which stops the run with an error. An `at` that is not `start`, `end` or null is refused.".to_string(),
             rule: "At each period an institution creates a fixed amount of money, shared equally among holders, or destroys one, taken in proportion to what each holds, and records the amount in its running totals. With `scale_ppm` above 0 it instead gives each holder its balance times `scale_ppm` per million, rounded down; the remainders are not created, and `issued` records the exact sum. `holder` may list several types separated by commas, taken in the order listed. With `once` set, it acts only on that tick. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
@@ -58,7 +60,7 @@ pub(crate) fn module() -> Module {
             setup.declare_events(&["issue", "withdraw"]);
             let offset = period_offset(setup)?;
             let property = text(setup, "property")?;
-            let issuer = text(setup, "issuer")?;
+            let issuers: Vec<String> = text(setup, "issuer")?.split(',').map(str::to_string).collect();
             let kinds: Vec<String> = text(setup, "holder")?.split(',').map(str::to_string).collect();
             let amount = whole(setup, "amount")?;
             let every = text(setup, "every")?;
@@ -83,7 +85,6 @@ pub(crate) fn module() -> Module {
                 return Err(format!("once {tick} is not a tick the policy runs on").into());
             }
             let world = setup.world();
-            check::entity_type(world, &issuer, TOTALS, TOTALS)?;
             for (at, kind) in kinds.iter().enumerate() {
                 if kinds[..at].contains(kind) {
                     return Err(format!("holder type {kind} is listed twice").into());
@@ -91,17 +92,23 @@ pub(crate) fn module() -> Module {
                 check::entity_type(world, kind, &[&property], &[])?;
             }
             let started = fixed_money::starting_money(world, &property)?;
-            let banks = active(world, &issuer);
-            let &[bank] = banks.as_slice() else {
-                let found = banks.len();
-                return Err(format!("need one active {issuer}, found {found}").into());
-            };
-            for total in TOTALS {
-                let at = integer(world, bank, total)?;
-                if at != 0 {
-                    return Err(format!("{total} of {issuer} must start at 0, not {at}").into());
+            let mut banks = Vec::new();
+            for issuer in &issuers {
+                check::entity_type(world, issuer, TOTALS, TOTALS)?;
+                let found = active(world, issuer);
+                let &[one] = found.as_slice() else {
+                    let found = found.len();
+                    return Err(format!("need one active {issuer}, found {found}").into());
+                };
+                for total in TOTALS {
+                    let at = integer(world, one, total)?;
+                    if at != 0 {
+                        return Err(format!("{total} of {issuer} must start at 0, not {at}").into());
+                    }
                 }
+                banks.push(one);
             }
+            let bank = banks[0];
             if started > 0 {
                 let mut tx = world.begin(TransactionInfo {
                     kind: "issue".to_string(),
@@ -114,13 +121,15 @@ pub(crate) fn module() -> Module {
                 commit(tx)?;
             }
             fixed_money::guard(setup, &property);
-            for total in TOTALS {
-                setup.guard(&issuer, total);
+            for issuer in &issuers {
+                for total in TOTALS {
+                    setup.guard(issuer, total);
+                }
             }
             let guarded = property.clone();
             setup.add_invariant(Invariant {
                 name: "supply".to_string(),
-                check: Box::new(move |world, changes| supply(world, changes, &guarded, bank)),
+                check: Box::new(move |world, changes| supply(world, changes, &guarded, &banks)),
             })?;
             // By default the last tick of each period, the one whose number is a multiple of its
             // length; `at` = `start` moves it to the first.
@@ -232,38 +241,45 @@ fn scale_up(
     commit(tx)
 }
 
-/// Money may change only as far as the institution's totals rise to record it, and they never fall.
+/// Money may change only as far as the named issuers' totals rise to record it, and none of their
+/// totals ever falls.
 fn supply(
     world: &World,
     changes: &[Change],
     property: &str,
-    bank: EntityId,
+    banks: &[EntityId],
 ) -> Result<(), Failure> {
     let net = fixed_money::net_change(world, changes, property)?;
+    // Net rise of each issuer's total; the name is compared before the entity.
+    let mut rises: BTreeMap<(EntityId, &str), i128> = BTreeMap::new();
+    for change in changes {
+        if let Change::Property {
+            entity,
+            name,
+            before,
+            after,
+        } = change
+            && let Some(total) = TOTALS.iter().find(|total| **total == name)
+            && banks.contains(entity)
+        {
+            *rises.entry((*entity, total)).or_default() +=
+                fixed_money::amount(after) - fixed_money::amount(before);
+        }
+    }
+    if rises.values().any(|rise| *rise < 0) {
+        return Err("a running total of an institution may not fall".into());
+    }
     let rise = |name: &str| -> i128 {
-        changes
+        rises
             .iter()
-            .map(|change| match change {
-                Change::Property {
-                    entity,
-                    name: changed,
-                    before,
-                    after,
-                } if *entity == bank && changed == name => {
-                    fixed_money::amount(after) - fixed_money::amount(before)
-                }
-                _ => 0,
-            })
+            .filter(|((_, total), _)| *total == name)
+            .map(|(_, rise)| rise)
             .sum()
     };
-    let (issued, destroyed) = (rise("issued"), rise("destroyed"));
-    if issued < 0 || destroyed < 0 {
-        return Err("a running total of the institution may not fall".into());
-    }
-    if net != issued - destroyed {
+    let recorded = rise("issued") - rise("destroyed");
+    if net != recorded {
         return Err(format!(
-            "the total of {property} would change by {net:+}, but the institution records {:+}",
-            issued - destroyed
+            "the total of {property} would change by {net:+}, but the institutions record {recorded:+}"
         )
         .into());
     }

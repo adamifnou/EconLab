@@ -574,7 +574,7 @@ An institution, such as a central bank, creates new money or takes it away once 
 | Setting | Meaning |
 |---|---|
 | `property` | the name of the money property |
-| `issuer` | the type of the institution, such as `central_bank` |
+| `issuer` | the type of the institution, such as `central_bank`. A comma-separated list is also allowed, such as `central_bank,bank`. List the state issuer first: the money the world starts with is recorded there. |
 | `holder` | the type that receives new money, and gives it up when money is taken |
 | `amount` | a whole number: the money to create each period, or to take away if negative |
 | `every` | the period: the calendar's unit, such as `day`, or one of its periods |
@@ -587,9 +587,9 @@ The issuer type needs these two properties. Both must be required, mutable whole
 | `issued` | all the money created so far, counting the money the world starts with |
 | `destroyed` | all the money taken away so far |
 
-There must be exactly one active entity of the issuer type. The holder type needs the money property.
+Each issuer type must have exactly one active entity. The holder type needs the money property.
 
-Everyone's money always equals `issued` minus `destroyed`. Nothing else can change the money: if anything tries, the simulation stops.
+Everyone's money always equals the sum of `issued` minus `destroyed` over all the issuers. An entity of an issuer type that is created after the start creates no money. Nothing else can change the money: if anything tries, the simulation stops.
 
 New money is shared out equally between the active holders, and chance decides who gets the odd unit. Money taken away comes from the holders in proportion to what each holds, so nobody goes below 0. If there is nothing left to take, nothing happens.
 
@@ -668,6 +668,55 @@ day 10: a household has 10 money
 ```
 
 Each household gets 1 a day, so after ten days each has 10. The bakery keeps its 60.
+
+### `bank` (version 1, category Finance)
+
+A bank lends to firms that are short of the money they need. A loan creates a deposit at the bank, and a repayment destroys one. Each period the bank takes its interest and instalments from the deposits. Only firms borrow. Deposits earn no interest, and there is no reserve requirement. The bank's capital is its equity. It must stay above a share of its loans, and it pays out only what is above its floor.
+
+It replaces `fixed_money`: they can't both be listed. It also needs `issued_money` and `accounting`.
+
+**Lending.** At each lending tick, a borrower that holds less money than it wants asks for the difference. What it wants is its whole-number `wants` property times `per`. The bank serves the requests in a random order, drawn from the stream `lend`. It lends to each until its capital limit is reached, so the last firm may get part of its request. A firm that is behind on payments gets nothing. Each borrower has one revolving claim. A new draw adds to its `principal`. When `principal` and `arrears` both reach 0, the claim ends, and the next draw starts a new one.
+
+**Interest.** Interest is exact and accrues lazily. Each period, the interest is `floor((principal × rate_bp × ticks + remainder) / (10,000 × year))`. The part left over is carried in `remainder`, so no money is lost to rounding over a year. Before a draw changes `principal`, the interest owed so far is carried into `remainder`.
+
+**Repayment.** At each servicing period, the borrower owes its arrears, its interest, and an instalment. The instalment is `repay_bp` of `principal`, rounded up. The bank takes what the borrower can pay, from its deposit, in this order: arrears, then interest, then principal. Interest not paid becomes arrears. Arrears bear no interest. Each payment destroys money.
+
+**Capital and dividends.** At install, the owner pays `capital` into the bank. The bank's equity is then `capital`. The bank must keep equity of at least `capital_bp` of its loans. After servicing, at each servicing period, the bank pays out any equity above the higher of `minimum_capital` and `capital_bp` of its loans. The dividend goes to the owner, if the owner is active. If it is not, nothing is paid.
+
+| Setting | Meaning |
+|---|---|
+| `money` | the money property |
+| `bank` | the type of the bank. It holds `issued` and `destroyed`, as in `issued_money`, and an `owner` reference to a household. It holds no `money`. |
+| `claim` | the type of the claim. See below. |
+| `borrower` | the type that borrows, such as `firm` |
+| `wants` | a whole-number property of the borrower that says how many units of `per` it wants, such as `hiring` |
+| `per` | money wanted for each unit of `wants`, a whole number, 0 or more. In a `business` model, set it to `keep_per_hour`. |
+| `year` | the length of a year in ticks, 1 or more, such as 360. No default. |
+| `rate_bp` | the interest rate per year, in basis points (100 bp is 1%), 0 or more. No default. |
+| `capital_bp` | the capital requirement: the equity the bank must hold, in basis points of its loans, from 1 to 10,000. 800 is 8%. No default. |
+| `minimum_capital` | the floor the bank keeps before it pays a dividend, in money, 0 or more. No default. |
+| `repay_bp` | the share of `principal` repaid each servicing period, in basis points, from 0 to 10,000. 2,500 is 25%. No default. |
+| `capital` | the money the owner pays in at install, 0 or more. It must not be more than the owner holds. No default. |
+| `every` | the servicing period: a unit or period of the calendar, as in other modules. Servicing and the dividend run once each period. |
+| `at` | optional: `start` or `end`, the tick of each period. Null means `end`. |
+| `lend_phase` | the phase in which lending happens |
+| `service_phase` | the phase in which servicing and the dividend happen |
+
+The claim type needs seven properties. `creditor` and `debtor` are references. `principal`, `rate_bp`, `accrued_since`, `remainder` and `arrears` are whole numbers. `accrued_since` is a tick. Pledged capital is not part of this module yet. It comes in ticket 123.
+
+**Setup.** Put the world together like this:
+
+- Give the bank type the `issued` and `destroyed` properties, and an `owner` reference. It must have no `money` property. Create exactly one active bank.
+- Give the claim type its seven properties.
+- In `issued_money`, set `issuer` to the state issuer's type followed by the bank type, such as `central_bank,bank`. The state issuer must come first.
+- List `bank` in the manifest after `issued_money`.
+- In `accounting`, set `claim` to the claim type, set `issuer` to the same list of types, and set `bank` to the bank type.
+
+**Ordering.** Servicing runs in the same phase as `business` and `payout`, and must come before them. So list `bank` before `business` and `payout`. In a `business` model, set `per` to `keep_per_hour`. Otherwise a firm that borrows more than it keeps pays the excess straight to its owner the same day.
+
+**Defaults.** No deposit interest. No reserve requirement. Only the borrower type borrows.
+
+**Limits.** If an indebted borrower ends, the run stops with an error until ticket 110 settles such debts. There is no collateral yet. Ticket 123 adds it.
 
 ### `fiscal` (version 1, category Institutions)
 

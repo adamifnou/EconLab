@@ -167,6 +167,11 @@ fn each_catalogue_module_declares_exactly_the_kinds_of_its_row_and_trade_village
                 &market,
                 &["build", "close", "found", "pay", "plan", "wear"],
             ),
+            "bank" => (
+                common::bank::bank_world(),
+                &real,
+                &["capitalise", "dividend", "interest", "lend", "repay"],
+            ),
             "issued_money" => (
                 world_of(
                     vec![holders("household", 2, 5)],
