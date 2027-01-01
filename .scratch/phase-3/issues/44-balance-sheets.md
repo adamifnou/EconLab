@@ -66,6 +66,7 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 - [x] 12–13. Order independence, fixed check order and a checkpoint round-trip with the module loaded (tests passed at once; kept as protection).
 - [x] 14. `econlab-bench --accounting` runs `growth_village` with the module loaded (`growth_village_with_accounting`).
 - [x] Review D1. An open claim cannot vanish: ending it, its creditor or its debtor (by any route to Ended) is refused.
+- [x] Review D3. Claim positions change by end − start, from each claim's tick-start creditor, debtor and principal (one pass over the events).
 
 ## Comments
 

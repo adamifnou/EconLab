@@ -2,7 +2,7 @@
 
 use std::error::Error;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use econlab_kernel::{Change, EntityId, Event, Invariant, Status, Value, ValueType, World};
 use econlab_model::{Category, Description, Model, Module};
@@ -326,37 +326,164 @@ fn rise(before: &Value, after: &Value) -> Result<i64, Failure> {
     }
 }
 
+/// The world as the tick began, rebuilt in one pass over the tick's events: what they changed
+/// keeps its value from before the first change, everything else is as it is now.
+struct Start {
+    before: BTreeMap<(EntityId, String), Value>,
+    status: BTreeMap<EntityId, Status>,
+    created: BTreeSet<EntityId>,
+    /// Net stock each entity gained over the tick.
+    stock: BTreeMap<(EntityId, String), i64>,
+}
+
+impl Start {
+    fn of(events: &[Event]) -> Result<Start, Failure> {
+        let mut start = Start {
+            before: BTreeMap::new(),
+            status: BTreeMap::new(),
+            created: BTreeSet::new(),
+            stock: BTreeMap::new(),
+        };
+        let gain = |start: &mut Start, id: EntityId, resource: &str, by: i64| {
+            let held = start.stock.entry((id, resource.to_string())).or_insert(0);
+            *held = held.checked_add(by).ok_or(OVERFLOW)?;
+            Ok::<(), Failure>(())
+        };
+        for change in events.iter().flat_map(|event| &event.changes) {
+            match change {
+                Change::Created { entity } => {
+                    start.created.insert(*entity);
+                }
+                Change::Property {
+                    entity,
+                    name,
+                    before,
+                    ..
+                } => {
+                    start
+                        .before
+                        .entry((*entity, name.clone()))
+                        .or_insert_with(|| before.clone());
+                }
+                Change::Status { entity, before, .. } => {
+                    start.status.entry(*entity).or_insert(*before);
+                }
+                Change::Added {
+                    entity,
+                    resource,
+                    amount,
+                } => gain(&mut start, *entity, resource, *amount)?,
+                Change::Removed {
+                    entity,
+                    resource,
+                    amount,
+                }
+                | Change::Expired {
+                    entity,
+                    resource,
+                    amount,
+                } => gain(&mut start, *entity, resource, -*amount)?,
+                Change::Transformed {
+                    entity,
+                    inputs,
+                    outputs,
+                } => {
+                    for (resource, amount) in outputs {
+                        gain(&mut start, *entity, resource, *amount)?;
+                    }
+                    for (resource, amount) in inputs {
+                        gain(&mut start, *entity, resource, -*amount)?;
+                    }
+                }
+                Change::Transferred {
+                    from,
+                    to,
+                    resource,
+                    amount,
+                } => {
+                    gain(&mut start, *from, resource, -*amount)?;
+                    gain(&mut start, *to, resource, *amount)?;
+                }
+            }
+        }
+        Ok(start)
+    }
+
+    /// A whole-number property at the start; for a created entity, its value at creation.
+    fn whole(&self, world: &World, id: EntityId, name: &str) -> Result<i64, Failure> {
+        match self.before.get(&(id, name.to_string())) {
+            Some(Value::Integer(value)) => Ok(*value),
+            _ => integer(world, id, name),
+        }
+    }
+
+    /// A reference property at the start.
+    fn reference(
+        &self,
+        world: &World,
+        id: EntityId,
+        name: &str,
+    ) -> Result<Option<EntityId>, Failure> {
+        let value = match self.before.get(&(id, name.to_string())) {
+            Some(value) => value.clone(),
+            None => world.property(id, name)?,
+        };
+        Ok(match value {
+            Value::Reference(who) => Some(who),
+            _ => None,
+        })
+    }
+
+    /// The status at the start; `None` for an entity the events created.
+    fn status(&self, world: &World, id: EntityId) -> Result<Option<Status>, Failure> {
+        if self.created.contains(&id) {
+            return Ok(None);
+        }
+        Ok(Some(match self.status.get(&id) {
+            Some(status) => *status,
+            None => world.status(id)?,
+        }))
+    }
+
+    /// Units of the resource held at the start.
+    fn units(&self, world: &World, id: EntityId, resource: &str) -> Result<i64, Failure> {
+        let gained = self
+            .stock
+            .get(&(id, resource.to_string()))
+            .copied()
+            .unwrap_or(0);
+        world
+            .stock(id, resource)?
+            .checked_sub(gained)
+            .ok_or_else(|| OVERFLOW.into())
+    }
+}
+
+/// Ended and archived entities are frozen and left out of the sheet.
+fn closed(status: Option<Status>) -> bool {
+    matches!(status, Some(Status::Ended | Status::Archived))
+}
+
 fn flows_in(world: &World, config: &Config, events: &[Event]) -> Result<Flows, Failure> {
+    let start = Start::of(events)?;
     let mut kinds: BTreeMap<&str, Vec<(EntityId, i64)>> = BTreeMap::new();
-    let mut claims: Vec<(EntityId, i64)> = Vec::new();
-    let mut created: Vec<EntityId> = Vec::new();
     for event in events {
         for change in &event.changes {
             let (entity, cell) = match change {
                 Change::Created { entity } => {
-                    created.push(*entity);
-                    // Creation values are not recorded: the first later `before`, else now.
-                    let at_creation = |name: &str| -> Result<i64, Failure> {
-                        match first_before(events, *entity, name) {
-                            Some(Value::Integer(value)) => Ok(*value),
-                            _ => integer(world, *entity, name),
-                        }
-                    };
                     let kind = world.type_name(*entity)?;
+                    // Creation values are not recorded: the first later `before`, else now.
                     let amount = if config.holders.iter().any(|k| k == kind) {
-                        at_creation(&config.property)?
+                        start.whole(world, *entity, &config.property)?
                     } else if config.issuer.as_deref() == Some(kind) {
-                        (at_creation("destroyed")?)
-                            .checked_sub(at_creation("issued")?)
+                        start
+                            .whole(world, *entity, "destroyed")?
+                            .checked_sub(start.whole(world, *entity, "issued")?)
                             .ok_or(OVERFLOW)?
                     } else {
                         continue;
                     };
-                    kinds
-                        .entry(&event.info.kind)
-                        .or_default()
-                        .push((*entity, amount));
-                    continue;
+                    (*entity, amount)
                 }
                 Change::Property {
                     entity,
@@ -365,18 +492,16 @@ fn flows_in(world: &World, config: &Config, events: &[Event]) -> Result<Flows, F
                     after,
                 } => {
                     let kind = world.type_name(*entity)?;
-                    let amount = if config.claim.as_deref() == Some(kind) && name == "principal" {
-                        claims.push((*entity, rise(before, after)?));
-                        continue;
-                    } else if config.holders.iter().any(|k| k == kind) && *name == config.property {
-                        rise(before, after)?
-                    } else if config.issuer.as_deref() == Some(kind) && name == "issued" {
-                        rise(before, after)?.checked_neg().ok_or(OVERFLOW)?
-                    } else if config.issuer.as_deref() == Some(kind) && name == "destroyed" {
-                        rise(before, after)?
-                    } else {
-                        continue;
-                    };
+                    let amount =
+                        if config.holders.iter().any(|k| k == kind) && *name == config.property {
+                            rise(before, after)?
+                        } else if config.issuer.as_deref() == Some(kind) && name == "issued" {
+                            rise(before, after)?.checked_neg().ok_or(OVERFLOW)?
+                        } else if config.issuer.as_deref() == Some(kind) && name == "destroyed" {
+                            rise(before, after)?
+                        } else {
+                            continue;
+                        };
                     (*entity, amount)
                 }
                 _ => continue,
@@ -391,37 +516,13 @@ fn flows_in(world: &World, config: &Config, events: &[Event]) -> Result<Flows, F
         .into_iter()
         .map(|(kind, cells)| row(kind, cells))
         .collect::<Result<Vec<_>, _>>()?;
-    // A claim made in these events started at 0, so its change is its principal now.
     let mut saving: Vec<(EntityId, i64)> = rows.iter().flat_map(|row| row.cells.clone()).collect();
-    let mut claim_ids: Vec<EntityId> = claims
-        .iter()
-        .map(|(id, _)| *id)
-        .chain(created.clone())
-        .collect();
-    claim_ids.sort();
-    claim_ids.dedup();
-    for id in claim_ids {
-        if config.claim.as_deref() != Some(world.type_name(id)?) {
-            continue;
-        }
-        let change = if created.contains(&id) {
-            integer(world, id, "principal")?
-        } else {
-            claims
-                .iter()
-                .filter(|(c, _)| *c == id)
-                .map(|(_, d)| *d)
-                .sum::<i64>()
-        };
-        for (party, sign) in [("creditor", 1), ("debtor", -1)] {
-            if let Value::Reference(who) = world.property(id, party)? {
-                saving.push((who, sign * change));
-            }
-        }
+    if let Some(kind) = &config.claim {
+        saving.extend(claim_changes(world, kind, &start)?);
     }
     let saving = row("saving", saving)?.cells;
     let revaluation = match &config.capital {
-        Some(capital) => revaluation(world, config, capital, events)?,
+        Some(capital) => revaluation(world, config, capital, &start)?,
         None => vec![],
     };
     Ok(Flows {
@@ -431,112 +532,66 @@ fn flows_in(world: &World, config: &Config, events: &[Event]) -> Result<Flows, F
     })
 }
 
-/// The first value an entity's property had in the events (its value at the tick's start), if
-/// they changed it.
-fn first_before<'a>(events: &'a [Event], id: EntityId, property: &str) -> Option<&'a Value> {
-    events
-        .iter()
-        .flat_map(|event| &event.changes)
-        .find_map(|change| match change {
-            Change::Property {
-                entity,
-                name,
-                before,
-                ..
-            } if *entity == id && name == property => Some(before),
-            _ => None,
-        })
-}
-
-/// The entity's status at the tick's start: `None` if the events created it.
-fn status_at_start(
+/// The change in each entity's net claims: its position at the end less at the start, over the
+/// claims the events touched (an untouched claim changes nothing). A claim the events created is
+/// absent at the start; one that has ended is absent at the end.
+fn claim_changes(
     world: &World,
-    events: &[Event],
-    id: EntityId,
-) -> Result<Option<Status>, Failure> {
-    let changes = || events.iter().flat_map(|event| &event.changes);
-    if changes().any(|change| matches!(change, Change::Created { entity } if *entity == id)) {
-        return Ok(None);
-    }
-    let first = changes().find_map(|change| match change {
-        Change::Status { entity, before, .. } if *entity == id => Some(*before),
-        _ => None,
-    });
-    Ok(Some(first.unwrap_or(world.status(id)?)))
-}
-
-/// How much of `resource` the events added to the entity, net.
-fn stock_change(events: &[Event], id: EntityId, resource: &str) -> Result<i64, Failure> {
-    let of = |list: &[(String, i64)]| {
-        list.iter()
-            .filter(|(name, _)| name == resource)
-            .map(|(_, n)| *n)
-            .sum::<i64>()
-    };
-    let mut net = 0_i64;
-    for change in events.iter().flat_map(|event| &event.changes) {
-        let step = match change {
-            Change::Added {
-                entity,
-                resource: r,
-                amount,
-            } if *entity == id && r == resource => *amount,
-            Change::Removed {
-                entity,
-                resource: r,
-                amount,
+    kind: &str,
+    start: &Start,
+) -> Result<Vec<(EntityId, i64)>, Failure> {
+    let touched: BTreeSet<EntityId> = start
+        .before
+        .keys()
+        .map(|(id, _)| *id)
+        .chain(start.status.keys().copied())
+        .chain(start.created.iter().copied())
+        .filter(|id| world.type_name(*id).is_ok_and(|name| name == kind))
+        .collect();
+    let mut cells = Vec::new();
+    for id in touched {
+        if !closed(Some(world.status(id)?)) {
+            let principal = integer(world, id, "principal")?;
+            for (party, sign) in [("creditor", 1), ("debtor", -1)] {
+                if let Value::Reference(who) = world.property(id, party)? {
+                    cells.push((who, sign * principal));
+                }
             }
-            | Change::Expired {
-                entity,
-                resource: r,
-                amount,
-            } if *entity == id && r == resource => -*amount,
-            Change::Transformed {
-                entity,
-                inputs,
-                outputs,
-            } if *entity == id => of(outputs).checked_sub(of(inputs)).ok_or(OVERFLOW)?,
-            Change::Transferred {
-                from,
-                to,
-                resource: r,
-                amount,
-            } if r == resource => match (*from == id, *to == id) {
-                (true, false) => -*amount,
-                (false, true) => *amount,
-                _ => 0,
-            },
-            _ => 0,
-        };
-        net = net.checked_add(step).ok_or(OVERFLOW)?;
+        }
+        if start
+            .status(world, id)?
+            .is_some_and(|status| !closed(Some(status)))
+        {
+            let principal = start.whole(world, id, "principal")?;
+            for (party, sign) in [("creditor", -1), ("debtor", 1)] {
+                if let Some(who) = start.reference(world, id, party)? {
+                    cells.push((who, sign * principal));
+                }
+            }
+        }
     }
-    Ok(net)
+    Ok(cells)
 }
 
-/// Each holder's real assets at the tick's end less at its start. The start is rebuilt from the
-/// events: stocks less what they added, wages and statuses as they were before the first change.
+/// Each holder's real assets at the tick's end less at its start, the start rebuilt as `Start`
+/// says.
 /// shortcut: an entity created in the events starts with no capital, so its initial capital
 /// counts as revaluation; upgrade when creation values are recorded.
 fn revaluation(
     world: &World,
     config: &Config,
     capital: &Capital,
-    events: &[Event],
+    start: &Start,
 ) -> Result<Vec<(EntityId, i64)>, Failure> {
-    let closed = |status: Option<Status>| matches!(status, Some(Status::Ended | Status::Archived));
     let mut lowest: Option<i64> = None;
     for id in world.entity_ids() {
         if world.type_name(id)? != capital.worker
-            || status_at_start(world, events, id)? != Some(Status::Active)
+            || start.status(world, id)? != Some(Status::Active)
         {
             continue;
         }
-        let held = world.stock(id, &capital.labour)? - stock_change(events, id, &capital.labour)?;
-        if held > 0 {
-            let asked = match first_before(events, id, &capital.wage) {
-                Some(Value::Integer(asked)) => *asked,
-                _ => integer(world, id, &capital.wage)?,
-            };
+        if start.units(world, id, &capital.labour)? > 0 {
+            let asked = start.whole(world, id, &capital.wage)?;
             lowest = Some(lowest.map_or(asked, |low| low.min(asked)));
         }
     }
@@ -560,16 +615,12 @@ fn revaluation(
             true => 0,
             false => value(world.stock(id, &capital.resource)?, price_end)?,
         };
-        let start = match status_at_start(world, events, id)? {
+        let begin = match start.status(world, id)? {
             None => 0,
             status if closed(status) => 0,
-            Some(_) => {
-                let units = world.stock(id, &capital.resource)?
-                    - stock_change(events, id, &capital.resource)?;
-                value(units, price_start)?
-            }
+            Some(_) => value(start.units(world, id, &capital.resource)?, price_start)?,
         };
-        cells.push((id, now.checked_sub(start).ok_or(OVERFLOW)?));
+        cells.push((id, now.checked_sub(begin).ok_or(OVERFLOW)?));
     }
     Ok(row("revaluation", cells)?.cells)
 }
@@ -631,12 +682,7 @@ fn check_flows(world: &World, config: &Config, events: &[Event]) -> Result<(), F
     if let Some(row) = flows.rows.iter().find(|row| row.total != 0) {
         return Err(format!("flows of {} sum to {:+}, not 0", row.name, row.total).into());
     }
-    let created = |id| {
-        events
-            .iter()
-            .flat_map(|e| &e.changes)
-            .any(|change| matches!(change, Change::Created { entity } if *entity == id))
-    };
+    let tick_start = Start::of(events)?;
     let mut now = Vec::new();
     let mut start = Vec::new();
     for id in world.entity_ids() {
@@ -651,10 +697,9 @@ fn check_flows(world: &World, config: &Config, events: &[Event]) -> Result<(), F
         let (mut at_end, mut at_start) = (0_i64, 0_i64);
         for (name, sign) in parts {
             let end = integer(world, id, name)?;
-            let begin = match first_before(events, id, name) {
-                _ if created(id) => 0,
-                Some(Value::Integer(before)) => *before,
-                _ => end,
+            let begin = match tick_start.created.contains(&id) {
+                true => 0,
+                false => tick_start.whole(world, id, name)?,
             };
             at_end = at_end.checked_add(sign * end).ok_or(OVERFLOW)?;
             at_start = at_start.checked_add(sign * begin).ok_or(OVERFLOW)?;
