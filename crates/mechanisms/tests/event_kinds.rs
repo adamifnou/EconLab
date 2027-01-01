@@ -167,6 +167,21 @@ fn each_catalogue_module_declares_exactly_the_kinds_of_its_row_and_trade_village
                 &market,
                 &["build", "close", "found", "pay", "plan", "wear"],
             ),
+            "bank" => (
+                // Accounting names only the state issuer until it accepts a list.
+                {
+                    let mut manifest = common::bank::bank_world();
+                    let accounting = manifest.modules.iter_mut().find(|m| m.id == "accounting");
+                    for (name, value) in &mut accounting.unwrap().parameters {
+                        if name == "issuer" {
+                            *value = Value::String("bank".to_string());
+                        }
+                    }
+                    manifest
+                },
+                &real,
+                &["capitalise", "dividend", "interest", "lend", "repay"],
+            ),
             "issued_money" => (
                 world_of(
                     vec![holders("household", 2, 5)],
