@@ -79,3 +79,5 @@ All examples use 109's parameters plus `ltv_bp` 5,000 and `labour_per_capital` 4
 - [x] Loan-to-value limit (rule B valuation) and `pledged` at each draw.
 - [x] Valuation with no active worker, rounding up, top-up, falling value, combined limits (passed once the limit was in).
 - [x] Lien: transfers below the pledged units refused, naming the claim; wear allowed; lifted when the claim ends.
+- [x] Inherited: business closure and liquidation sale of pledged units stop the run.
+- [x] Arithmetic: i128 products checked; limits beyond i64 or i128 stop the run.

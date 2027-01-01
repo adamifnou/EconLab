@@ -304,7 +304,10 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
         let mut gap = gap;
         if let Some(pledge) = &lending.collateral {
             let held = i128::from(tick.stock(firm, &pledge.resource)?);
-            let limit = held * i128::from(value) * i128::from(pledge.ltv_bp) / 10_000;
+            let limit = (held * i128::from(value))
+                .checked_mul(i128::from(pledge.ltv_bp))
+                .ok_or(OVERFLOW)?
+                / 10_000;
             let limit = i64::try_from(limit).map_err(|_| OVERFLOW)?;
             let owed = match open {
                 Some(claim) => integer(tick, claim, "principal")?,
