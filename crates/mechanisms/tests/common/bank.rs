@@ -1,6 +1,6 @@
 //! Worlds for the module `bank`.
 
-use econlab_kernel::{EntityType, Period, Property, Value, ValueType};
+use econlab_kernel::{EntityType, Period, Property, Resource, ResourceNature, Value, ValueType};
 use econlab_model::{EntityGroup, GroupValue, Manifest, Spread};
 
 use super::{holder_type, holders, policy, uses, world_of};
@@ -195,4 +195,48 @@ pub fn churn() -> econlab_model::Module {
         }));
         Ok(())
     })
+}
+
+/// A resource the banks may take as collateral: storable, or not.
+fn resource(name: &str, storable: bool) -> Resource {
+    Resource {
+        name: name.to_string(),
+        unit: "unit".to_string(),
+        nature: ResourceNature::Consumable,
+        storable,
+        transformable: true,
+        transferable: true,
+        location_dependent: false,
+    }
+}
+
+/// `bank_world()` with collateral (ticket 123): the claim type gains `pledged`, a `worker` type
+/// with a `wage` is declared, `capital` (storable) and `idea` (not storable) are resources, and
+/// `bank` is given `collateral` `capital`, `ltv_bp` 5,000, `worker`, `wage` and
+/// `labour_per_capital` 40.
+pub fn collateral_world() -> Manifest {
+    let mut manifest = bank_world();
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "loan")
+        .unwrap()
+        .properties
+        .push(whole("pledged"));
+    manifest.entity_types.push(EntityType {
+        name: "worker".to_string(),
+        version: 1,
+        properties: vec![whole("wage")],
+    });
+    manifest.resources.push(resource("capital", true));
+    manifest.resources.push(resource("idea", false));
+    let bank = manifest.modules.iter_mut().find(|m| m.id == "bank");
+    bank.unwrap().parameters.extend([
+        ("collateral".to_string(), text("capital")),
+        ("ltv_bp".to_string(), Value::Integer(5000)),
+        ("worker".to_string(), text("worker")),
+        ("wage".to_string(), text("wage")),
+        ("labour_per_capital".to_string(), Value::Integer(40)),
+    ]);
+    manifest
 }
