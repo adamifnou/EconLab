@@ -185,7 +185,7 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 - [x] 14. Guards: only the bank moves its totals and `principal`; interest overflow stops the run.
 - [x] 15. An ended indebted borrower stops the step, naming the claim (test-only ending, not a `business` closure; passed at once).
 - [x] 16. Checkpoint round-trip mid-period with claims and remainders (passed at once).
-- [ ] 17. AC-13, kernel unchanged, budget, docs. The docs say: in `business` models set `per` = `keep_per_hour`, or `pay` hands borrowed money above keep to the owner the same day (economist, triage of 124).
+- [ ] 17. AC-13, kernel unchanged, budget, docs. Budget measured: −0.9% at 10,000 and −0.3% at 300,000 (`docs/benchmarks/after-109.md`); docs written; kernel diff empty; fingerprint in CI at the merge gate. The docs say: in `business` models set `per` = `keep_per_hour`, or `pay` hands borrowed money above keep to the owner the same day (economist, triage of 124).
 
 ### Review round 1 (reviewer and economist, 2027-01-01): to fix
 
