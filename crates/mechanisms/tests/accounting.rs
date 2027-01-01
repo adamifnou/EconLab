@@ -514,7 +514,21 @@ fn a_claim_cannot_be_made_on_an_ended_entity() {
     let mut model = Model::start(manifest, &modules).unwrap();
     assert_eq!(model.step(), Ok(1));
     assert_eq!(model.step(), Ok(2));
-    assert!(model.step().is_err());
+    // The kernel refuses it when the reference is set, in the lending process, before
+    // accounting's own check is reached.
+    match model.step() {
+        Err(econlab_kernel::StepError::Process {
+            tick: 3,
+            process,
+            reason,
+            ..
+        }) => {
+            assert!(process.starts_with("late_lend/"), "{process}");
+            assert!(reason.contains("debtor"), "{reason}");
+            assert!(reason.contains("ended"), "{reason}");
+        }
+        other => panic!("expected the kernel to refuse the claim, got {other:?}"),
+    }
     assert_eq!(model.tick(), 2);
 }
 
