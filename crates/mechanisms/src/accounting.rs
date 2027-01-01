@@ -76,11 +76,11 @@ pub(crate) fn module() -> Module {
         ],
         description: Description {
             inputs: "The money property and its holder types, and optionally the issuer type, the claim type, the capital resource with its labour need and the worker's wage and labour properties.".to_string(),
-            outputs: "Flows by event kind, with each entity's saving, and a balance sheet read on demand and checked at the end of each tick, with a real assets row last: a money row with one cell per holder and, with an issuer, its liability, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
+            outputs: "Flows by event kind, with each entity's saving and the revaluation of its real assets, and a balance sheet read on demand and checked at the end of each tick, with a real assets row last: a money row with one cell per holder and, with an issuer, its liability, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
             constraints: "Reading changes nothing. The check keeps no state between ticks. Holdings are whole numbers added with checked arithmetic.".to_string(),
             information: "Sees every holder's money.".to_string(),
             randomness: "None.".to_string(),
-            failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends the debtor of a claim whose `principal` or `arrears` is above 0, is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. Revaluation is not built yet.".to_string(),
+            failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends the debtor of a claim whose `principal` or `arrears` is above 0, is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error.".to_string(),
             rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. An entity's net worth is the sum of its cells.".to_string(),
             source: "EconLab design; ADR 0015.".to_string(),
             concepts: vec![],
@@ -383,11 +383,158 @@ fn flows_in(world: &World, config: &Config, events: &[Event]) -> Result<Flows, F
         }
     }
     let saving = row("saving", saving)?.cells;
+    let revaluation = match &config.capital {
+        Some(capital) => revaluation(world, config, capital, events)?,
+        None => vec![],
+    };
     Ok(Flows {
         rows,
         saving,
-        revaluation: vec![],
+        revaluation,
     })
+}
+
+/// The first value an entity's property had in the events (its value at the tick's start), if
+/// they changed it.
+fn first_before<'a>(events: &'a [Event], id: EntityId, property: &str) -> Option<&'a Value> {
+    events
+        .iter()
+        .flat_map(|event| &event.changes)
+        .find_map(|change| match change {
+            Change::Property {
+                entity,
+                name,
+                before,
+                ..
+            } if *entity == id && name == property => Some(before),
+            _ => None,
+        })
+}
+
+/// The entity's status at the tick's start: `None` if the events created it.
+fn status_at_start(
+    world: &World,
+    events: &[Event],
+    id: EntityId,
+) -> Result<Option<Status>, Failure> {
+    let changes = || events.iter().flat_map(|event| &event.changes);
+    if changes().any(|change| matches!(change, Change::Created { entity } if *entity == id)) {
+        return Ok(None);
+    }
+    let first = changes().find_map(|change| match change {
+        Change::Status { entity, before, .. } if *entity == id => Some(*before),
+        _ => None,
+    });
+    Ok(Some(first.unwrap_or(world.status(id)?)))
+}
+
+/// How much of `resource` the events added to the entity, net.
+fn stock_change(events: &[Event], id: EntityId, resource: &str) -> Result<i64, Failure> {
+    let of = |list: &[(String, i64)]| {
+        list.iter()
+            .filter(|(name, _)| name == resource)
+            .map(|(_, n)| *n)
+            .sum::<i64>()
+    };
+    let mut net = 0_i64;
+    for change in events.iter().flat_map(|event| &event.changes) {
+        let step = match change {
+            Change::Added {
+                entity,
+                resource: r,
+                amount,
+            } if *entity == id && r == resource => *amount,
+            Change::Removed {
+                entity,
+                resource: r,
+                amount,
+            }
+            | Change::Expired {
+                entity,
+                resource: r,
+                amount,
+            } if *entity == id && r == resource => -*amount,
+            Change::Transformed {
+                entity,
+                inputs,
+                outputs,
+            } if *entity == id => of(outputs).checked_sub(of(inputs)).ok_or(OVERFLOW)?,
+            Change::Transferred {
+                from,
+                to,
+                resource: r,
+                amount,
+            } if r == resource => match (*from == id, *to == id) {
+                (true, false) => -*amount,
+                (false, true) => *amount,
+                _ => 0,
+            },
+            _ => 0,
+        };
+        net = net.checked_add(step).ok_or(OVERFLOW)?;
+    }
+    Ok(net)
+}
+
+/// Each holder's real assets at the tick's end less at its start. The start is rebuilt from the
+/// events: stocks less what they added, wages and statuses as they were before the first change.
+/// shortcut: an entity created in the events starts with no capital, so its initial capital
+/// counts as revaluation; upgrade when creation values are recorded.
+fn revaluation(
+    world: &World,
+    config: &Config,
+    capital: &Capital,
+    events: &[Event],
+) -> Result<Vec<(EntityId, i64)>, Failure> {
+    let closed = |status: Option<Status>| matches!(status, Some(Status::Ended | Status::Archived));
+    let mut lowest: Option<i64> = None;
+    for id in world.entity_ids() {
+        if world.type_name(id)? != capital.worker
+            || status_at_start(world, events, id)? != Some(Status::Active)
+        {
+            continue;
+        }
+        let held = world.stock(id, &capital.labour)? - stock_change(events, id, &capital.labour)?;
+        if held > 0 {
+            let asked = match first_before(events, id, &capital.wage) {
+                Some(Value::Integer(asked)) => *asked,
+                _ => integer(world, id, &capital.wage)?,
+            };
+            lowest = Some(lowest.map_or(asked, |low| low.min(asked)));
+        }
+    }
+    let price_start = lowest.unwrap_or(0);
+    let price_end =
+        lowest_wage(world, &capital.labour, &capital.worker, &capital.wage)?.unwrap_or(0);
+    let value = |units: i64, price: i64| -> Result<i64, Failure> {
+        let value = i128::from(units) * i128::from(capital.labour_per_capital) * i128::from(price);
+        Ok(i64::try_from(value).map_err(|_| OVERFLOW)?)
+    };
+    let mut cells = Vec::new();
+    for id in world.entity_ids() {
+        if !config
+            .holders
+            .iter()
+            .any(|kind| kind == world.type_name(id).unwrap_or(""))
+        {
+            continue;
+        }
+        let now = match closed(Some(world.status(id)?)) {
+            true => 0,
+            false => value(world.stock(id, &capital.resource)?, price_end)?,
+        };
+        let start = match status_at_start(world, events, id)? {
+            None => 0,
+            status if closed(status) => 0,
+            Some(_) => {
+                let units = world.stock(id, &capital.resource)?
+                    - stock_change(events, id, &capital.resource)?;
+                value(units, price_start)?
+            }
+        };
+        cells.push((id, now.checked_sub(start).ok_or(OVERFLOW)?));
+    }
+    Ok(row("revaluation", cells)?.cells)
 }
 
 /// The rows, in the fixed order `money`, `claims`, `real_assets`.

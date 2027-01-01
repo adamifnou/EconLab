@@ -60,6 +60,7 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 - [x] 7. Install refuses unless `phase` is the manifest's last phase (`Setup::phases()` added to econlab-model).
 - [x] 8. Tick-end `check` process in the last phase: each non-exempt row must total 0, else the step stops naming the row; no state kept between ticks.
 - [x] 9. `flows`: rows by event kind (holders' money change, issuer's −Δ(issued − destroyed)), each totalling 0; saving per entity including net claims.
+- [x] 10. `revaluation`: change in each entity's real-asset value over the tick, with tick-start values rebuilt from the events.
 
 ## Comments
 
