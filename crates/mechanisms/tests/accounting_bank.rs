@@ -49,3 +49,39 @@ fn the_money_row_takes_every_named_issuers_total() {
     assert_eq!(money.total, 0);
     assert!(!money.exempt);
 }
+
+#[test]
+fn naming_the_bank_presents_deposits_and_reserves() {
+    let plain = Model::start(bank_world(), &catalogue()).unwrap();
+    let mut manifest = bank_world();
+    let accounting = manifest.modules.iter_mut().find(|m| m.id == "accounting");
+    accounting
+        .unwrap()
+        .parameters
+        .push(("bank".to_string(), Value::String("lender".to_string())));
+    let model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (c, h, lender) = (ids[0], ids[1], ids[2]);
+    let sheet = balance_sheet(&model).unwrap();
+    let cell = |name: &str, id| {
+        let row = sheet.rows.iter().find(|row| row.name == name).unwrap();
+        row.cells.iter().find(|(who, _)| *who == id).map(|c| c.1)
+    };
+    let row = |name: &str| sheet.rows.iter().find(|row| row.name == name).unwrap();
+
+    // H paid 2,000 of its 5,000 into the bank: deposits are 3,000, the bank's liability.
+    assert_eq!(cell("money", h), Some(3000));
+    assert_eq!(cell("money", lender), Some(-3000));
+    assert_eq!(cell("money", c), None);
+    assert_eq!(row("money").total, 0);
+
+    // Reserves are the state issuer's issued less destroyed, held by the bank.
+    assert_eq!(cell("reserves", lender), Some(5000));
+    assert_eq!(cell("reserves", c), Some(-5000));
+    assert_eq!(row("reserves").total, 0);
+    assert!(!row("reserves").exempt);
+
+    // Equity: reserves 5,000 + loans 0 - deposits 3,000. Only the presentation changes.
+    assert_eq!(sheet.net_worth(lender), 2000);
+    assert_eq!(sheet.economy(), balance_sheet(&plain).unwrap().economy());
+}
