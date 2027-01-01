@@ -342,3 +342,106 @@ fn all_loans(model: &Model) -> Vec<econlab_kernel::EntityId> {
         .filter(|id| world.type_name(*id) == Ok("loan"))
         .collect()
 }
+
+/// What F's money fell by in the events of this kind.
+fn paid_by(events: &[econlab_kernel::Event], firm: econlab_kernel::EntityId, kind: &str) -> Vec<i64> {
+    events
+        .iter()
+        .filter(|e| e.info.kind == kind)
+        .map(|e| {
+            let changes = common::property_changes(e);
+            let change = changes
+                .iter()
+                .find(|c| c.0 == firm && c.1 == "money")
+                .unwrap();
+            match (&change.2, &change.3) {
+                (Value::Integer(before), Value::Integer(after)) => before - after,
+                other => panic!("{other:?}"),
+            }
+        })
+        .collect()
+}
+
+/// F stops wanting on day 2, and H takes 995 from F on day 29 (leaving 5). F wants 1,000 again
+/// from day 31, and H hands 300 back on day 60.
+fn short_then_repaid() -> econlab_model::Module {
+    common::module("short_then_repaid", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("plan", "demographics", |tick| {
+            let number = tick.number();
+            let firm = tick.entity_ids().nth(3).unwrap();
+            let h = tick.entity_ids().nth(1).unwrap();
+            let mut tx = tick.begin("plan", None, &[], &[])?;
+            match number {
+                2 | 31 => {
+                    let hiring = if number == 2 { 0 } else { 10 };
+                    tx.set_property(firm, "hiring", Value::Integer(hiring))?;
+                }
+                29 | 60 => {
+                    let (from, to, amount) = if number == 29 {
+                        (firm, h, 995)
+                    } else {
+                        (h, firm, 300)
+                    };
+                    let money = |id| match tx.property(id, "money") {
+                        Ok(Value::Integer(n)) => n,
+                        other => panic!("{other:?}"),
+                    };
+                    let (a, b) = (money(from), money(to));
+                    tx.set_property(from, "money", Value::Integer(a - amount))?;
+                    tx.set_property(to, "money", Value::Integer(b + amount))?;
+                }
+                _ => return Ok(()),
+            }
+            common::finish(tx)
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn a_short_payment_goes_to_arrears_and_a_borrower_in_arrears_is_lent_nothing() {
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 0, 10);
+    manifest.modules.push(common::uses("short_then_repaid"));
+    let mut modules = catalogue();
+    modules.push(short_then_repaid());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let firm = model.world().entity_ids().nth(3).unwrap();
+    for day in 1..=29 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    model.take_events();
+    assert_eq!(model.step(), Ok(30));
+    let events = model.take_events();
+    // Due 9 + 250, held 5: all of it goes to interest, and the rest of the interest to arrears.
+    assert_eq!(paid_by(&events, firm, "interest"), vec![5]);
+    assert_eq!(paid_by(&events, firm, "repay"), Vec::<i64>::new());
+    let loans: Vec<_> = model.world().living("loan").collect();
+    assert_eq!(loans.len(), 1);
+    let loan = |model: &Model, name: &str| number(model.world(), loans[0], name);
+    assert_eq!(loan(&model, "arrears"), 4);
+    assert_eq!(loan(&model, "principal"), 1000);
+    assert_eq!(number(model.world(), firm, "money"), 0);
+
+    // F wants 1,000 again from day 31 and holds 0, but owes arrears: nothing is lent.
+    for day in 31..=59 {
+        assert_eq!(model.step(), Ok(day));
+        assert_eq!(loan(&model, "principal"), 1000, "day {day}");
+        assert_eq!(number(model.world(), firm, "money"), 0, "day {day}");
+    }
+    assert_eq!(
+        model.take_events().iter().filter(|e| e.info.kind == "lend").count(),
+        0
+    );
+
+    // Day 60: F holds 300. Interest (1,000 x 1,200 x 30 + 2,400,000) / 3,600,000 = 10, and due is
+    // 4 + 10 + 250 = 264.
+    assert_eq!(model.step(), Ok(60));
+    let events = model.take_events();
+    assert_eq!(paid_by(&events, firm, "interest"), vec![14]);
+    assert_eq!(paid_by(&events, firm, "repay"), vec![250]);
+    assert_eq!(loan(&model, "arrears"), 0);
+    assert_eq!(loan(&model, "principal"), 750);
+    assert_eq!(loan(&model, "remainder"), 2_400_000);
+    assert_eq!(number(model.world(), firm, "money"), 36);
+}
