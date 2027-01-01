@@ -192,7 +192,7 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 - [x] R1. Tests that should pass now (gaps): no dividend when equity ≤ required, and the loan-based requirement binding, ceil pinned (12,600 → 1,008); accrual example run to the servicing (12 paid, remainder 3,000,000); checkpoint asserts arrears > 0 at save; `capitalise` flow-checked; `issued_money_issuers` asserts the invariant's message; `accounting_bank`'s `plain` built without `bank`; guard rows for `creditor`/`debtor`; accounting's "bank must be listed in issuer" refusal; rationing: each firm first 4 to 16 times in 20 seeds.
 - [x] R2. A top-up accrues at the claim's `rate_bp`, not the module's.
 - [x] R3. Lending, servicing and loans count only claims whose creditor is the bank.
-- [ ] R4. A new claim sets `remainder` 0 and `arrears` 0 explicitly and is `Active`.
+- [x] R4. A new claim sets `remainder` 0 and `arrears` 0 explicitly and is `Active`.
 - [ ] R5. A claim with `accrued_since` after the current tick is refused, naming the claim (checked subtraction).
 - [ ] R6. `accounting` refuses an issuer type listed twice.
 - [ ] R7. Install refuses: `issued_money`'s issuer list not matching `accounting`'s or lacking the bank type; the bank's `issued` non-zero before capitalising.

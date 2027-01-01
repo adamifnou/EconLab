@@ -240,7 +240,7 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
                 )?;
             }
             None => {
-                tx.create_entity(
+                let claim = tx.create_entity(
                     &lending.claim,
                     &[
                         ("creditor", Value::Reference(lending.bank)),
@@ -248,8 +248,11 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
                         ("principal", Value::Integer(gap)),
                         ("rate_bp", Value::Integer(lending.rate)),
                         ("accrued_since", Value::Integer(now)),
+                        ("remainder", Value::Integer(0)),
+                        ("arrears", Value::Integer(0)),
                     ],
                 )?;
+                tx.set_status(claim, Status::Active)?;
             }
         }
         let money = integer(&tx, firm, &lending.money)?;
