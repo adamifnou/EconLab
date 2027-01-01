@@ -6,45 +6,8 @@ use econlab_mechanisms::catalogue;
 use econlab_model::Model;
 
 mod common;
-use common::bank::bank_world;
-use common::{daily, module, number, property_changes, uses};
-
-/// Four firms (ids 3 to 6). Each day their `hiring` follows a fixed pattern; on the day before a
-/// servicing some are drained to H (so they fall into arrears) and some are handed 300 by H (so
-/// they catch up).
-fn churn() -> econlab_model::Module {
-    module("churn", vec![], vec![], vec![], |setup| {
-        setup.add_process(daily("churn", "demographics", |tick| {
-            let t = tick.number() as i64;
-            let ids: Vec<_> = tick.entity_ids().collect();
-            let h = ids[1];
-            let mut tx = tick.begin("churn", None, &[], &[])?;
-            let money = |tx: &econlab_kernel::Transaction<'_>, id| match tx.property(id, "money") {
-                Ok(Value::Integer(n)) => n,
-                other => panic!("{other:?}"),
-            };
-            for k in 0..4i64 {
-                let firm = ids[3 + k as usize];
-                let hiring = ((t / 10 + k) % 5) * 4;
-                if tx.property(firm, "hiring") != Ok(Value::Integer(hiring)) {
-                    tx.set_property(firm, "hiring", Value::Integer(hiring))?;
-                }
-                if t % 30 == 29 {
-                    let (from, to, amount) = match (t / 30 + k) % 3 {
-                        0 => (firm, h, (money(&tx, firm) - 3).max(0)),
-                        1 => (h, firm, money(&tx, h).min(300)),
-                        _ => continue,
-                    };
-                    let (a, b) = (money(&tx, from), money(&tx, to));
-                    tx.set_property(from, "money", Value::Integer(a - amount))?;
-                    tx.set_property(to, "money", Value::Integer(b + amount))?;
-                }
-            }
-            common::finish(tx)
-        }));
-        Ok(())
-    })
-}
+use common::bank::{bank_world, churn};
+use common::{number, property_changes, uses};
 
 /// The money lost (`rise` false) or gained by the events of one kind, summed over every entity.
 fn moved(events: &[Event], kind: &str, gained: bool) -> i64 {

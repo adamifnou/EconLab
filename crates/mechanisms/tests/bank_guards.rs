@@ -92,3 +92,44 @@ fn interest_too_large_for_a_whole_number_stops_the_run_and_never_wraps() {
     let error = model.step().unwrap_err().to_string();
     assert!(error.contains("too large"), "{error}");
 }
+
+/// On day 5 F (the fourth entity) is ended, its money sent to H first.
+fn ending_the_borrower() -> econlab_model::Module {
+    common::module("ending_the_borrower", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("end", "demographics", |tick| {
+            if tick.number() == 5 {
+                let ids: Vec<_> = tick.entity_ids().collect();
+                let money = |id| match tick.property(id, "money") {
+                    Ok(Value::Integer(n)) => n,
+                    other => panic!("{other:?}"),
+                };
+                let (h, firm) = (money(ids[1]), money(ids[3]));
+                let mut tx = tick.begin("end", None, &[], &[])?;
+                tx.set_property(ids[1], "money", Value::Integer(h + firm))?;
+                tx.set_property(ids[3], "money", Value::Integer(0))?;
+                tx.set_status(ids[3], econlab_kernel::Status::Ended)?;
+                common::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn ending_a_borrower_with_an_open_claim_stops_the_step_naming_the_claim() {
+    // A test-only module ends F, as `business` does when it closes a firm. F drew 1,000 on day 1.
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 0, 10);
+    manifest.modules.push(common::uses("ending_the_borrower"));
+    let mut modules = catalogue();
+    modules.push(ending_the_borrower());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    for day in 1..=4 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    let error = model.step().unwrap_err().to_string();
+    assert!(error.contains("EntityId(4)"), "{error}");
+    assert!(error.contains("debtor"), "{error}");
+    assert_eq!(model.tick(), 4);
+}
