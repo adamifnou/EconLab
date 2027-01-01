@@ -128,16 +128,24 @@ fn service(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
     dividend(tick, lending)
 }
 
+/// The bank's loans (principal of its open claims) and equity (loans less its deposits, which are
+/// `issued` less `destroyed`).
+fn standing(world: &World, lending: &Lending) -> Result<(i128, i128), Failure> {
+    let mut loans = 0_i128;
+    for claim in world.living(&lending.claim) {
+        loans += i128::from(integer(world, claim, "principal")?);
+    }
+    let issued = i128::from(integer(world, lending.bank, "issued")?);
+    let destroyed = i128::from(integer(world, lending.bank, "destroyed")?);
+    Ok((loans, loans - (issued - destroyed)))
+}
+
 /// The equity above the requirement (the larger of the floor and `capital_bp` of the loans) goes
 /// to the bank's owner, if active, as new money.
 fn dividend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
     let bank = lending.bank;
-    let mut loans = 0_i128;
-    for claim in tick.living(&lending.claim) {
-        loans += i128::from(integer(tick, claim, "principal")?);
-    }
+    let (loans, equity) = standing(tick, lending)?;
     let issued = integer(tick, bank, "issued")?;
-    let equity = loans - (i128::from(issued) - i128::from(integer(tick, bank, "destroyed")?));
     let required =
         i128::from(lending.floor).max((i128::from(lending.capital_bp) * loans + 9_999) / 10_000);
     let Ok(Value::Reference(owner)) = tick.property(bank, "owner") else {
@@ -168,13 +176,15 @@ fn dividend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
 /// creates a claim and the matching money.
 fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
     let now = i64::try_from(tick.number())?;
+    let (loans, equity) = standing(tick, lending)?;
+    let mut room = (equity * 10_000 / i128::from(lending.capital_bp) - loans).max(0);
+    let mut requests = Vec::new();
     for firm in active(tick, &lending.borrower) {
         let want = i128::from(integer(tick, firm, &lending.wants)?) * i128::from(lending.per);
         let gap = want - i128::from(integer(tick, firm, &lending.money)?);
         if gap <= 0 {
             continue;
         }
-        let gap = i64::try_from(gap).map_err(|_| OVERFLOW)?;
         // shortcut: a scan of every active claim once per lending tick; index by debtor if it is slow.
         let open = tick.living(&lending.claim).find(|claim| {
             matches!(tick.property(*claim, "debtor"), Ok(Value::Reference(who)) if who == firm)
@@ -185,6 +195,16 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
         {
             continue;
         }
+        requests.push((firm, gap, open));
+    }
+    tick.random("lend").shuffle(&mut requests);
+    for (firm, gap, open) in requests {
+        let granted = gap.min(room);
+        if granted == 0 {
+            continue;
+        }
+        room -= granted;
+        let gap = i64::try_from(granted).map_err(|_| OVERFLOW)?;
         let mut tx = tick.begin("lend", Some(lending.bank), &[firm], &[])?;
         match open {
             Some(claim) => {

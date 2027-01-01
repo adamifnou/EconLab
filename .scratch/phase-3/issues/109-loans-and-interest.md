@@ -180,7 +180,7 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 - [x] 9b. A paid-off claim ends; the next draw opens a new claim.
 - [x] 10. Arrears: partial payment to interest; no lending while in arrears; catching up.
 - [x] 11. Dividend above max(`minimum_capital`, capital requirement); none if the owner is inactive. Servicing and dividend are one process, so the dividend follows every claim. Review note: no test yet for equity ≤ required paying nothing.
-- [ ] 12. Capital requirement rations credit in a seeded random order, independent of creation order.
+- [x] 12. Capital requirement rations credit in a seeded random order, independent of creation order.
 - [ ] 13. Stock-flow consistency over a 360-tick run with several firms.
 - [ ] 14. Guards: only the bank moves its totals and `principal`; interest overflow stops the run.
 - [ ] 15. An indebted borrower closed by `business` stops the step, naming the claim.
