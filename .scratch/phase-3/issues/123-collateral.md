@@ -76,3 +76,4 @@ All examples use 109's parameters plus `ltv_bp` 5,000 and `labour_per_capital` 4
 ## Progress
 
 - [x] Install: collateral parameters and their refusals.
+- [x] Loan-to-value limit (rule B valuation) and `pledged` at each draw.

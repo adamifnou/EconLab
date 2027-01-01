@@ -48,6 +48,16 @@ fn unset(parameter: Parameter) -> Parameter {
     }
 }
 
+/// The resource a borrower pledges, and how it is valued (rule B).
+#[derive(Clone)]
+struct Collateral {
+    resource: String,
+    ltv_bp: i64,
+    labour_per_capital: i64,
+    worker: String,
+    wage: String,
+}
+
 /// What the bank needs each day to lend.
 #[derive(Clone)]
 struct Lending {
@@ -62,6 +72,7 @@ struct Lending {
     repay: i64,
     capital_bp: i64,
     floor: i64,
+    collateral: Option<Collateral>,
 }
 
 /// The interest on `principal` over `ticks` at `rate_bp` added to `remainder`, in units of
@@ -210,6 +221,18 @@ fn dividend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
     commit(tx)
 }
 
+/// The value of one unit of collateral: `labour_per_capital` times the lowest wage among active
+/// workers, 0 with none.
+fn unit_value(world: &World, pledge: &Collateral) -> Result<i64, Failure> {
+    let mut lowest = None;
+    for worker in active(world, &pledge.worker) {
+        let wage = integer(world, worker, &pledge.wage)?;
+        lowest = Some(lowest.map_or(wage, |low: i64| low.min(wage)));
+    }
+    let value = i128::from(pledge.labour_per_capital) * i128::from(lowest.unwrap_or(0));
+    Ok(i64::try_from(value).map_err(|_| OVERFLOW)?)
+}
+
 /// Each active borrower short of the money it wants (`wants` times `per`) borrows the gap: the bank
 /// creates a claim and the matching money.
 fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
@@ -223,6 +246,10 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
         .into_iter()
         .map(|(claim, debtor)| (debtor, claim))
         .collect();
+    let value = match &lending.collateral {
+        Some(pledge) => unit_value(tick, pledge)?,
+        None => 0,
+    };
     let mut requests = Vec::new();
     for firm in active(tick, &lending.borrower) {
         let want = i128::from(integer(tick, firm, &lending.wants)?) * i128::from(lending.per);
@@ -237,6 +264,20 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
         {
             continue;
         }
+        let mut gap = gap;
+        if let Some(pledge) = &lending.collateral {
+            let held = i128::from(tick.stock(firm, &pledge.resource)?);
+            let limit = held * i128::from(value) * i128::from(pledge.ltv_bp) / 10_000;
+            let limit = i64::try_from(limit).map_err(|_| OVERFLOW)?;
+            let owed = match open {
+                Some(claim) => integer(tick, claim, "principal")?,
+                None => 0,
+            };
+            gap = gap.min(i128::from((limit - owed).max(0)));
+            if gap == 0 {
+                continue;
+            }
+        }
         requests.push((firm, gap, open));
     }
     tick.random("lend").shuffle(&mut requests);
@@ -248,6 +289,22 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
         room -= granted;
         let gap = i64::try_from(granted).map_err(|_| OVERFLOW)?;
         let mut tx = tick.begin("lend", Some(lending.bank), &[firm], &[])?;
+        // Enough units to secure the principal after this draw, rounded up.
+        let pledged = match &lending.collateral {
+            Some(pledge) => {
+                let after = match open {
+                    Some(claim) => integer(&tx, claim, "principal")?,
+                    None => 0,
+                };
+                let after = i128::from(after.checked_add(gap).ok_or(OVERFLOW)?);
+                let per_unit = i128::from(value) * i128::from(pledge.ltv_bp);
+                Some(
+                    i64::try_from((after * 10_000 + per_unit - 1) / per_unit)
+                        .map_err(|_| OVERFLOW)?,
+                )
+            }
+            None => None,
+        };
         match open {
             Some(claim) => {
                 let principal = integer(&tx, claim, "principal")?;
@@ -263,20 +320,24 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
                     "principal",
                     principal.checked_add(gap).ok_or(OVERFLOW)?,
                 )?;
+                if let Some(pledged) = pledged {
+                    set_whole(&mut tx, claim, "pledged", pledged)?;
+                }
             }
             None => {
-                let claim = tx.create_entity(
-                    &lending.claim,
-                    &[
-                        ("creditor", Value::Reference(lending.bank)),
-                        ("debtor", Value::Reference(firm)),
-                        ("principal", Value::Integer(gap)),
-                        ("rate_bp", Value::Integer(lending.rate)),
-                        ("accrued_since", Value::Integer(now)),
-                        ("remainder", Value::Integer(0)),
-                        ("arrears", Value::Integer(0)),
-                    ],
-                )?;
+                let mut fields = vec![
+                    ("creditor", Value::Reference(lending.bank)),
+                    ("debtor", Value::Reference(firm)),
+                    ("principal", Value::Integer(gap)),
+                    ("rate_bp", Value::Integer(lending.rate)),
+                    ("accrued_since", Value::Integer(now)),
+                    ("remainder", Value::Integer(0)),
+                    ("arrears", Value::Integer(0)),
+                ];
+                if let Some(pledged) = pledged {
+                    fields.push(("pledged", Value::Integer(pledged)));
+                }
+                let claim = tx.create_entity(&lending.claim, &fields)?;
                 tx.set_status(claim, Status::Active)?;
             }
         }
@@ -362,6 +423,7 @@ pub(crate) fn module() -> Module {
             references(world, &claim, &["creditor", "debtor"])?;
             let counts = ["principal", "rate_bp", "accrued_since", "remainder", "arrears"];
             check::entity_type(world, &claim, &counts, &[])?;
+            let mut collateral = None;
             if let Some(resource) = optional_text(setup, "collateral") {
                 check::entity_type(setup.world(), &claim, &["pledged"], &[])?;
                 if !check::resource(setup.world(), &resource)?.storable {
@@ -372,6 +434,13 @@ pub(crate) fn module() -> Module {
                 }
                 let (worker, wage) = (text(setup, "worker")?, text(setup, "wage")?);
                 check::entity_type(setup.world(), &worker, &[&wage], &[])?;
+                collateral = Some(Collateral {
+                    resource,
+                    ltv_bp: whole(setup, "ltv_bp")?,
+                    labour_per_capital: whole(setup, "labour_per_capital")?,
+                    worker,
+                    wage,
+                });
             }
             // `accounting` must show the bank's claims and liabilities.
             let Some(accounting) = setup.module_use("accounting") else {
@@ -442,6 +511,7 @@ pub(crate) fn module() -> Module {
                 repay: whole(setup, "repay_bp")?,
                 capital_bp: whole(setup, "capital_bp")?,
                 floor: whole(setup, "minimum_capital")?,
+                collateral,
             };
             let serving = lending.clone();
             setup.add_process(daily("lend", &text(setup, "lend_phase")?, move |tick| {
