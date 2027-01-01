@@ -1,0 +1,138 @@
+//! Worlds for the module `bank`.
+
+use econlab_kernel::{EntityType, Property, Value, ValueType};
+use econlab_model::{EntityGroup, GroupValue, Manifest, Spread};
+
+use super::{holder_type, holders, policy, uses, world_of};
+
+fn property(name: &str, value_type: ValueType, optional: bool) -> Property {
+    Property {
+        name: name.to_string(),
+        value_type,
+        optional,
+        default: if optional { Value::Null } else { Value::Integer(0) }.into(),
+        unit: None,
+        mutable: true,
+    }
+}
+
+fn whole(name: &str) -> Property {
+    let kind = ValueType::Integer {
+        min: Some(0),
+        max: None,
+    };
+    property(name, kind, false)
+}
+
+fn reference(name: &str) -> Property {
+    property(name, ValueType::Reference, true)
+}
+
+fn text(value: &str) -> Value {
+    Value::String(value.to_string())
+}
+
+/// The bank's type: the totals and an owner, and no `money`.
+fn lender_type() -> EntityType {
+    EntityType {
+        name: "lender".to_string(),
+        version: 1,
+        properties: vec![whole("issued"), whole("destroyed"), reference("owner")],
+    }
+}
+
+/// The bank's claims, with the properties of ADR 0015 (`pledged` waits for 123).
+fn loan_type() -> EntityType {
+    EntityType {
+        name: "loan".to_string(),
+        version: 1,
+        properties: vec![
+            reference("creditor"),
+            reference("debtor"),
+            whole("principal"),
+            whole("rate_bp"),
+            whole("accrued_since"),
+            whole("remainder"),
+            whole("arrears"),
+        ],
+    }
+}
+
+/// A firm: `money` and the whole number of hours it wants to hire.
+fn firm_type() -> EntityType {
+    let mut firm = holder_type("firm");
+    firm.properties.push(whole("hiring"));
+    firm
+}
+
+/// The parameters of `bank`, the ticket's test values: year 360, 1,200 bp, 800 bp capital
+/// requirement, 1,000 minimum capital, 25% repaid, servicing every 30 ticks, 2,000 paid in.
+pub fn bank_parameters() -> Vec<(String, Value)> {
+    let whole = |name: &str, n: i64| (name.to_string(), Value::Integer(n));
+    vec![
+        ("money".to_string(), text("money")),
+        ("bank".to_string(), text("lender")),
+        ("claim".to_string(), text("loan")),
+        ("borrower".to_string(), text("firm")),
+        ("wants".to_string(), text("hiring")),
+        whole("per", 100),
+        whole("year", 360),
+        whole("rate_bp", 1200),
+        whole("capital_bp", 800),
+        whole("minimum_capital", 1000),
+        whole("repay_bp", 2500),
+        whole("capital", 2000),
+        ("every".to_string(), text("day")),
+        ("lend_phase".to_string(), text("planning")),
+        ("service_phase".to_string(), text("settlement")),
+    ]
+}
+
+/// Entities in id order: the state issuer C (type `bank`, issued 5,000 at install), the owner H
+/// (a `household` with 5,000), the bank B (type `lender`, totals 0, owned by H) and one firm F
+/// with no money. `issued_money` names `bank,lender`, `accounting` the same and the `loan` type,
+/// then `bank` with `bank_parameters()`.
+pub fn bank_world() -> Manifest {
+    let mut params = policy("household", 0, "day");
+    for (name, value) in &mut params {
+        if name == "issuer" {
+            *value = text("bank,lender");
+        }
+    }
+    let mut manifest = world_of(vec![holders("household", 1, 5000)], params);
+    manifest.entity_types.push(lender_type());
+    manifest.entity_types.push(loan_type());
+    manifest.entity_types.push(firm_type());
+    manifest.initial.push(EntityGroup {
+        entity_type: "lender".to_string(),
+        count: 1,
+        values: vec![
+            ("issued".to_string(), Value::Integer(0).into()),
+            ("destroyed".to_string(), Value::Integer(0).into()),
+            (
+                "owner".to_string(),
+                GroupValue::Spread(Spread {
+                    entity_type: "household".to_string(),
+                    first: 1,
+                    over: 1,
+                }),
+            ),
+        ],
+        stocks: vec![],
+    });
+    manifest.initial.push(holders("firm", 1, 0));
+    let mut accounting = uses("accounting");
+    accounting.parameters = vec![
+        ("property".to_string(), text("money")),
+        ("holder".to_string(), text("household,firm")),
+        ("issuer".to_string(), text("bank,lender")),
+        ("claim".to_string(), text("loan")),
+        ("capital".to_string(), Value::Null),
+        ("phase".to_string(), text(manifest.phases.last().unwrap())),
+    ];
+    manifest.modules.push(accounting);
+    let mut bank = uses("bank");
+    bank.parameters = bank_parameters();
+    manifest.modules.push(bank);
+    manifest
+}

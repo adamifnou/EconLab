@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod accounting;
+pub mod bank;
 pub mod business;
 pub mod double_auction;
 pub mod employment;
