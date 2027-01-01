@@ -25,7 +25,7 @@ Why (economist, 2026-12-29): in the flagship study, bakeries hire only 78% of th
 
 **109 builds:**
 
-- **`issued_money`'s invariant summed over every issuer.** It sums the rise in (issued − destroyed) over every touched entity whose type declares both totals. With one issuer this is today's check. No total may fall.
+- **`issued_money`'s invariant summed over every named issuer** (decision 11). Its `issuer` parameter accepts a comma-separated list of types; the issuers are the active entities of those types at install, each type with exactly one, every total starting at 0, and the starting money recorded on the first listed. The check sums the rise in (issued − destroyed) over those entities only. With one issuer this is today's check. No total may fall. An entity of an issuer type created later creates no money.
 - **`accounting` with several issuers.**
   - `issuer` accepts a comma-separated list of types.
   - A new optional `bank` parameter changes how the sheet is presented, per ADR 0015. The money row becomes holders +deposits and the bank −deposits. A `reserves` row shows the bank +R and the state issuer −R, with R = that issuer's issued − destroyed. R is derived and never stored.
@@ -92,7 +92,8 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
   - A manifest with `bank` and `fixed_money` is refused before execution.
   - Install is refused, naming the reason, for: a bank type holding `money`; no active bank, or more than one; a missing `year` (no default); a claim type lacking an ADR property; `accounting` missing or not set to the bank's claim type and issuers; an owner holding less than `capital`.
 - [ ] **Money check over all issuers.**
-  - Accepted: a transaction where a second issuer's `issued` rises by 1,000 and a holder's money by 1,000.
+  - Accepted: a transaction where a second named issuer's `issued` rises by 1,000 and a holder's money by 1,000.
+  - Refused: the same through an entity of an issuer type created after install (the existing guard test).
   - Refused: money rising by 1,000 with no total moving.
   - Refused: any issuer's total falling.
   - The existing `issued_money*` tests pass unchanged.
@@ -186,3 +187,4 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 8. **The user (2027-01-01):** interest accrued at a draw is carried in `remainder` (question 7).
 9. **The user (2027-01-01):** the `fixed_money` level check is ticket 125 (question 8).
 10. **The user (2027-01-01):** criteria and seams approved; ready-for-agent.
+11. **The user (2027-01-01), during delivery:** only issuers named at install create money: `issued_money`'s `issuer` lists the types, and their active entities at install are fixed. The existing guard test (a second `bank` created later is refused) stays unchanged.
