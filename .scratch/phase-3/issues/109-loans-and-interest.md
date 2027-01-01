@@ -1,6 +1,6 @@
 # 109: Loans and interest, created by a bank
 
-**Status:** needs-info (questions answered; ready-for-agent once the user approves the criteria and seams)
+**Status:** ready-for-agent
 **Level:** Critical (money creation)
 **Blocked by:** none (44 and 108 resolved)
 **SRS:** 6.1, 6.2, 6.4, 8.3 (working capital), 16.1, 17.2, 3.2, AC-03, AC-13; ADR 0015
@@ -141,7 +141,7 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
   - `growth_village` without the bank, with the commands in `after-44.md` on one commit against develop: median tick at most +3% at 300,000 people, and within the ±3% noise at 10,000.
   - Issuer types are found once at install, and names are compared before any type lookup.
   - Over budget returns the ticket to the user.
-- [ ] The user approves the criteria and seams.
+- [x] The user approves the criteria and seams.
 
 ## Questions for the user (answered: decisions 2–9, every default taken)
 
@@ -165,3 +165,4 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 7. **The user (2027-01-01):** `growth_village` gets no bank in 109; ticket 124, after 110, with the type named `lender` (question 6).
 8. **The user (2027-01-01):** interest accrued at a draw is carried in `remainder` (question 7).
 9. **The user (2027-01-01):** the `fixed_money` level check is ticket 125 (question 8).
+10. **The user (2027-01-01):** criteria and seams approved; ready-for-agent.

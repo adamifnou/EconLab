@@ -6,7 +6,7 @@ Revised 2027-01-01 (nineteenth): 109 triaged by the economist, the user answered
 
 | # | Ticket | Level | Why here |
 |---|---|---|---|
-| 1 | 109 Loans and interest | Critical | Triaged 2027-01-01; needs the user's approval of criteria and seams. |
+| 1 | 109 Loans and interest | Critical | Triaged and approved 2027-01-01. |
 | 2 | 123 Collateral | Critical | After 109. Needs triage. |
 | 3 | 110 Insolvency | Critical | After 109 and 123. |
 | 4 | 124 Credit in the flagship village | Critical | After 110. Needs triage; outcome pre-registered. |
