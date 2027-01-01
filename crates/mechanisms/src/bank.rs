@@ -8,8 +8,9 @@ use econlab_kernel::{
 use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
-    Failure, OVERFLOW, active, check, commit, daily, integer, interface, optional_text_parameter,
-    period_offset, set_whole, text, text_parameter, whole, whole_parameter,
+    Failure, OVERFLOW, active, check, commit, daily, integer, interface, optional_text,
+    optional_text_parameter, period_offset, set_whole, text, text_parameter, whole,
+    whole_parameter,
 };
 
 /// The type has each property as a reference.
@@ -36,6 +37,14 @@ fn bounded(name: &str, min: i64, max: i64) -> Parameter {
             max: Some(max),
         },
         ..whole_parameter(name, min, None)
+    }
+}
+
+/// `parameter` with no value unless the model gives one, for the settings only collateral needs.
+fn unset(parameter: Parameter) -> Parameter {
+    Parameter {
+        default: Some(Value::Null),
+        ..parameter
     }
 }
 
@@ -313,6 +322,11 @@ pub(crate) fn module() -> Module {
             whole_parameter("capital", 0, None),
             text_parameter("every"),
             optional_text_parameter("at"),
+            optional_text_parameter("collateral"),
+            unset(bounded("ltv_bp", 1, 10_000)),
+            optional_text_parameter("worker"),
+            optional_text_parameter("wage"),
+            unset(whole_parameter("labour_per_capital", 1, None)),
             text_parameter("lend_phase"),
             text_parameter("service_phase"),
         ],
@@ -348,6 +362,17 @@ pub(crate) fn module() -> Module {
             references(world, &claim, &["creditor", "debtor"])?;
             let counts = ["principal", "rate_bp", "accrued_since", "remainder", "arrears"];
             check::entity_type(world, &claim, &counts, &[])?;
+            if let Some(resource) = optional_text(setup, "collateral") {
+                check::entity_type(setup.world(), &claim, &["pledged"], &[])?;
+                if !check::resource(setup.world(), &resource)?.storable {
+                    return Err(format!("resource {resource} is not storable").into());
+                }
+                for name in ["ltv_bp", "labour_per_capital"] {
+                    whole(setup, name)?;
+                }
+                let (worker, wage) = (text(setup, "worker")?, text(setup, "wage")?);
+                check::entity_type(setup.world(), &worker, &[&wage], &[])?;
+            }
             // `accounting` must show the bank's claims and liabilities.
             let Some(accounting) = setup.module_use("accounting") else {
                 return Err("the model must use accounting".into());

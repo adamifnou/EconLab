@@ -72,3 +72,7 @@ All examples use 109's parameters plus `ltv_bp` 5,000 and `labour_per_capital` 4
 4. **The user (2027-01-01):** amend ADR 0015: the bank values pledged units with rule B for the lending limit; net worth keeps replacement cost.
 5. **The user (2027-01-01):** `ltv_bp` has no default; the tests use 5,000.
 6. **The user (2027-01-01):** criteria and seams approved; ready-for-agent.
+
+## Progress
+
+- [x] Install: collateral parameters and their refusals.
