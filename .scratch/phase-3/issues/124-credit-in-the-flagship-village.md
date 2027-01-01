@@ -1,6 +1,6 @@
 # 124: Credit in the flagship village
 
-**Status:** needs-info (questions answered; ready-for-agent once the user approves the criteria and seams)
+**Status:** ready-for-agent
 **Level:** Critical (changes the flagship manifest and a published comparison)
 **Blocked by:** 109, 123, 110
 **SRS:** 6.4, 17.1, 17.3, AC-13
@@ -57,7 +57,7 @@ Committed before any run; the pilot's outputs are not inspected.
 - [ ] **Registration** committed before any run; the runs done as registered, one at a time, within 2 hours; any seeds dropped reported.
 - [ ] **Report** in `docs/research/`: H1 and H2 as up, down or no detectable change with intervals, the descriptive table, the validity checks, and the note on 122.
 - [ ] The economist reviewer passes the report against the registration.
-- [ ] The user approves the criteria and seams.
+- [x] The user approves the criteria and seams.
 
 ## Decisions
 
@@ -68,3 +68,4 @@ Committed before any run; the pilot's outputs are not inspected.
 5. **The user (2027-01-01):** `per` = `keep_per_hour`.
 6. **The user (2027-01-01):** 24 seeds × 30 years, registered fallback to 12 seeds.
 7. **The user (2027-01-01):** the goal reads "reports closures and stranded capital"; 122 keeps the capital-purchase question.
+8. **The user (2027-01-01):** criteria and seams approved; ready-for-agent.

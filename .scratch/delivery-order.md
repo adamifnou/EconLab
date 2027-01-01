@@ -7,9 +7,9 @@ Revised 2027-01-01 (nineteenth): 109 triaged by the economist, the user answered
 | # | Ticket | Level | Why here |
 |---|---|---|---|
 | 1 | 109 Loans and interest | Critical | Triaged and approved 2027-01-01. |
-| 2 | 123 Collateral | Critical | After 109. Triaged; needs the user's approval. |
+| 2 | 123 Collateral | Critical | After 109. Triaged and approved 2027-01-01. |
 | 3 | 110 Insolvency | Critical | After 109 and 123. |
-| 4 | 124 Credit in the flagship village | Critical | After 110. Triaged; needs the user's approval. Build, then a pre-registered run under 2 h. |
+| 4 | 124 Credit in the flagship village | Critical | After 110. Triaged and approved 2027-01-01. Build, then a pre-registered run under 2 h. |
 | 5 | 111 Households choose hours, 112 Rules read market signals | Critical | Need triage. Fit between 1–4, one at a time. |
 
 One ticket per session, delivered with `/deliver`. When a ticket is resolved, take the next one whose blockers are all resolved. Resolved tickets are no longer listed.
@@ -23,5 +23,5 @@ In this order, after the build: Wright 94 → 95 → 96 → 97 (94 is a document
 | Ticket | Why |
 |---|---|
 | 122 Buyers fund capital purchases | Needs triage. Raised by 46 (no buyer has spare cash); likely after 109, since credit is one candidate. |
-| 125 `fixed_money` checks the level | Triaged; needs the user's approval. Standard; can go any time. |
+| 125 `fixed_money` checks the level | Triaged and approved 2027-01-01. Standard; can go any time. |
 | 31 Relative need variation | Deferred to Phase 5 by the economist. |

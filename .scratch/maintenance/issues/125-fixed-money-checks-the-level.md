@@ -1,6 +1,6 @@
 # 125: `fixed_money` checks the supply level, not only its changes
 
-**Status:** needs-info (questions answered; ready-for-agent once the user approves the criteria and seams)
+**Status:** ready-for-agent
 **Level:** Standard
 **Blocked by:** none
 **SRS:** 6.2, 16.1, 18.3; ADR 0015 (outside money)
@@ -37,10 +37,11 @@ Why the seed matters (economist): `Model::branch` sets `manifest.seed`, then `cr
 - [ ] **AC-13.** `check:fingerprint`, AC-01 and the pinned manifest hashes unchanged byte for byte. Only `Model::processes()` gains `fixed_money/level`.
 - [ ] **Cost.** One pass over living holders per tick; `check:lengnick` wall time within ±3% noise, on one commit.
 - [ ] **Kernel unchanged.** `git diff develop...HEAD -- crates/kernel` is empty.
-- [ ] The user approves the criteria and seams.
+- [x] The user approves the criteria and seams.
 
 ## Decisions
 
 1. **Economist triage on the user's delegation (2027-01-01).**
 2. **The user (2027-01-01):** on load and branch, day 0 is drawn with the checkpoint's own seed; the run continues under the branch seed.
 3. **The user (2027-01-01):** the level check runs every tick, in the last phase.
+4. **The user (2027-01-01):** criteria and seams approved; ready-for-agent.

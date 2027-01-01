@@ -1,6 +1,6 @@
 # 123: Collateral: pledged capital limits lending, and a lien blocks transfers
 
-**Status:** needs-info (questions answered; ready-for-agent once the user approves the criteria and seams)
+**Status:** ready-for-agent
 **Level:** Critical (limits on money creation, liquidation)
 **Blocked by:** 109
 **SRS:** 4.5, 6.4, 6.5, 3.2, AC-13; ADR 0015 (amended, decision 4)
@@ -58,7 +58,7 @@ All examples use 109's parameters plus `ltv_bp` 5,000 and `labour_per_capital` 4
 - [ ] **Arithmetic.** 10^12 units × v 10^9 × 10,000 = 10^25 fits in i128. A limit or `pledged` that does not fit in i64 stops the run with an error, never wraps.
 - [ ] **Stock-flow consistency and checkpoint.** 44's check passes every tick of a 360-tick run with collateral, several firms and a fall in wages. A checkpoint holding `pledged` round-trips and matches an uninterrupted run.
 - [ ] **AC-13 and kernel.** Without `bank`, AC-01, `growth_village`, `growth_village_with_accounting` and `check:fingerprint` are unchanged byte for byte. `git diff develop...HEAD -- crates/kernel` is empty and `check:kernel-deps` passes.
-- [ ] The user approves the criteria and seams.
+- [x] The user approves the criteria and seams.
 
 ## Questions for the user (answered: decisions 1–5)
 
@@ -71,3 +71,4 @@ All examples use 109's parameters plus `ltv_bp` 5,000 and `labour_per_capital` 4
 3. **The user (2027-01-01):** just enough units are pledged to secure the principal at each draw; no blanket lien.
 4. **The user (2027-01-01):** amend ADR 0015: the bank values pledged units with rule B for the lending limit; net worth keeps replacement cost.
 5. **The user (2027-01-01):** `ltv_bp` has no default; the tests use 5,000.
+6. **The user (2027-01-01):** criteria and seams approved; ready-for-agent.
