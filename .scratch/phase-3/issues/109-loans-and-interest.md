@@ -177,7 +177,7 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 - [x] 7. Exact lazy interest at servicing (416, 417, 417 × 4 = 5,000). Unpaid interest goes to `arrears`. Review note: an `interest` transaction is opened even when the interest is 0.
 - [x] 8. Accrual carried into `remainder` before a principal change. Review note: new claims stay `Created`, never `Active`; the claim lookup scans living claims (a `shortcut:` comment).
 - [x] 9a. Instalment and repayment destroy money (arrears, then interest, then principal).
-- [ ] 9b. A paid-off claim ends; the next draw opens a new claim.
+- [x] 9b. A paid-off claim ends; the next draw opens a new claim.
 - [ ] 10. Arrears: partial payment to interest; no lending while in arrears; catching up.
 - [ ] 11. Dividend above max(`minimum_capital`, capital requirement); none if the owner is inactive.
 - [ ] 12. Capital requirement rations credit in a seeded random order, independent of creation order.

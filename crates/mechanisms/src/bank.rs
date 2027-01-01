@@ -1,7 +1,7 @@
 //! A bank that creates money by lending to firms short of cash.
 
 use econlab_kernel::{
-    EntityId, Process, Tick, Transaction, TransactionInfo, Value, ValueType, World,
+    EntityId, Process, Status, Tick, Transaction, TransactionInfo, Value, ValueType, World,
 };
 use econlab_model::{Category, Concept, Description, Module, Parameter};
 
@@ -114,6 +114,11 @@ fn service(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
         if paid > 0 {
             let mut tx = tick.begin("repay", Some(lending.bank), &[firm], &[])?;
             set_whole(&mut tx, claim, "principal", principal - paid)?;
+            // A claim with nothing left owed ends; a sub-unit remainder is dropped.
+            if principal == paid && integer(&tx, claim, "arrears")? == 0 {
+                set_whole(&mut tx, claim, "remainder", 0)?;
+                tx.set_status(claim, Status::Ended)?;
+            }
             take(&mut tx, lending, firm, paid)?;
             commit(tx)?;
         }
