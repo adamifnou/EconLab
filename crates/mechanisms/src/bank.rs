@@ -82,6 +82,13 @@ fn take(
     set_whole(tx, lending.bank, "destroyed", destroyed)
 }
 
+/// The ticks from a claim's `accrued_since` to `now`; a claim accruing from the future is refused.
+fn elapsed(claim: EntityId, now: i64, since: i64) -> Result<i64, Failure> {
+    now.checked_sub(since)
+        .filter(|ticks| *ticks >= 0)
+        .ok_or_else(|| format!("{claim:?} has accrued_since {since}, after tick {now}").into())
+}
+
 /// The bank's open claims, each with its debtor, in one scan; other creditors' claims are not its own.
 fn own_claims(world: &World, lending: &Lending) -> Result<Vec<(EntityId, EntityId)>, Failure> {
     let mut own = Vec::new();
@@ -110,7 +117,7 @@ fn service(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
         let carried = i128::from(accrue(
             principal,
             rate,
-            now - since,
+            elapsed(claim, now, since)?,
             integer(&tx, claim, "remainder")?,
         )?);
         let due = integer(&tx, claim, "arrears")?
@@ -229,7 +236,7 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
                 let since = integer(&tx, claim, "accrued_since")?;
                 let carried = integer(&tx, claim, "remainder")?;
                 let rate = integer(&tx, claim, "rate_bp")?;
-                let carried = accrue(principal, rate, now - since, carried)?;
+                let carried = accrue(principal, rate, elapsed(claim, now, since)?, carried)?;
                 set_whole(&mut tx, claim, "remainder", carried)?;
                 set_whole(&mut tx, claim, "accrued_since", now)?;
                 set_whole(
