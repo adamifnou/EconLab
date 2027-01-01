@@ -427,3 +427,74 @@ fn once_the_claim_is_repaid_every_unit_can_be_given_away() {
     assert_eq!(outcomes()[2].1, Ok(()));
     assert_eq!((units(&model, 3), units(&model, 1)), (0, 10));
 }
+
+#[test]
+fn a_business_closing_a_debtor_with_pledged_units_stops_the_run_naming_the_claim() {
+    // F borrows on day 1 and closes that day in `settlement` (its money is below 20,000): the
+    // capital goes to the recipient by a transfer, which the lien refuses.
+    let mut manifest = common::bank::business_over_the_bank(20_000);
+    firm_wants(&mut manifest, 0, 72);
+    firm_holds(&mut manifest, "capital", 10);
+    workers_asking(&mut manifest, &[60, 75, 90]);
+    let mut modules = catalogue();
+    modules.push(common::bank::allocation_stub());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let error = model.step().unwrap_err();
+    let claim = model.world().living("loan").next();
+    assert!(claim.is_some(), "no claim was open: {error:?}");
+    let told = format!("{error:?}");
+    assert!(
+        matches!(error, econlab_kernel::StepError::Process { tick: 1, .. })
+            && told.contains(&format!("{:?}", claim.unwrap())),
+        "{told}"
+    );
+}
+
+/// Gives the first worker (entity 6) one hour of labour each day, so `business` has a price.
+fn offer_labour() -> econlab_model::Module {
+    common::module("offer_labour", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("offer_labour", "demographics", |tick| {
+            let worker = tick.entity_ids().nth(6).unwrap();
+            let mut tx = tick.begin("offer_labour", None, &[], &[])?;
+            tx.add(worker, "labour", 1)?;
+            common::finish(tx)
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn a_liquidation_sale_of_pledged_units_is_refused_by_the_lien() {
+    // F (entity 3) borrows 12,000 on day 1 against its 10 units (pledged 10) and then closes in
+    // `settlement`, where `liquidation` first sells it 1 unit for the buyer B (entity 5, rich,
+    // no good), at 30% of 40 x 60 = 720. F stays active through the sale, so only the lien can
+    // refuse it: it would hold 9 of the 10 pledged.
+    let mut manifest = common::bank::business_over_the_bank(20_000);
+    firm_wants(&mut manifest, 0, 72);
+    firm_holds(&mut manifest, "capital", 10);
+    let mut buyer = common::holders("firm", 1, 1_000_000);
+    buyer.values.push(("hiring".to_string(), Value::Integer(0).into()));
+    buyer.stocks.push(("capital".to_string(), 10));
+    manifest.initial.push(buyer);
+    workers_asking(&mut manifest, &[60, 75, 90]);
+    let business = manifest.modules.iter_mut().find(|m| m.id == "business");
+    business.unwrap().parameters.extend([
+        ("liquidation".to_string(), Value::Integer(30)),
+        ("worker".to_string(), Value::String("worker".to_string())),
+        ("wage".to_string(), Value::String("wage".to_string())),
+    ]);
+    manifest.modules.push(common::uses("offer_labour"));
+    let mut modules = catalogue();
+    modules.push(common::bank::allocation_stub());
+    modules.push(offer_labour());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let error = model.step().unwrap_err();
+    let claim = model.world().living("loan").next().expect("no claim was open");
+    let told = format!("{error:?}");
+    assert!(
+        matches!(&error, econlab_kernel::StepError::Process { tick: 1, process, .. }
+            if process == "business/run")
+            && told.contains(&format!("{claim:?} pledges")),
+        "{told}"
+    );
+}
