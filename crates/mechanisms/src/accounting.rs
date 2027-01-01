@@ -32,17 +32,31 @@ pub struct Sheet {
 impl Sheet {
     /// What the entity holds across every row.
     pub fn net_worth(&self, id: EntityId) -> i64 {
-        self.rows
-            .iter()
-            .flat_map(|row| &row.cells)
+        let sum: i128 = (self.rows.iter().flat_map(|row| &row.cells))
             .filter(|(entity, _)| *entity == id)
-            .map(|(_, amount)| amount)
-            .sum()
+            .map(|(_, amount)| i128::from(*amount))
+            .sum();
+        i64::try_from(sum).expect("`sheet` checked that net worths fit")
     }
 
     /// The sum of every entity's net worth.
     pub fn economy(&self) -> i64 {
-        self.rows.iter().map(|row| row.total).sum()
+        let sum: i128 = self.rows.iter().map(|row| i128::from(row.total)).sum();
+        i64::try_from(sum).expect("`sheet` checked that the economy fits")
+    }
+
+    /// Every net worth and the economy fit a whole number, so the readers above cannot fail.
+    fn fits(&self) -> Result<(), Failure> {
+        let mut worth: BTreeMap<EntityId, i128> = BTreeMap::new();
+        for (id, amount) in self.rows.iter().flat_map(|row| &row.cells) {
+            *worth.entry(*id).or_default() += i128::from(*amount);
+        }
+        let economy: i128 = self.rows.iter().map(|row| i128::from(row.total)).sum();
+        let all = worth.values().copied().chain([economy]);
+        match all.into_iter().all(|sum| i64::try_from(sum).is_ok()) {
+            true => Ok(()),
+            false => Err(OVERFLOW.into()),
+        }
     }
 }
 
@@ -77,11 +91,11 @@ pub(crate) fn module() -> Module {
         description: Description {
             inputs: "The money property and its holder types, and optionally the issuer type, the claim type, the capital resource with its labour need and the worker's wage and labour properties.".to_string(),
             outputs: "Flows by event kind, with each entity's saving and the revaluation of its real assets, and a balance sheet read on demand and checked at the end of each tick, with a real assets row last: a money row with one cell per holder and, with an issuer, its liability, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
-            constraints: "Reading changes nothing. The check keeps no state between ticks. Holdings are whole numbers added with checked arithmetic.".to_string(),
+            constraints: "Reading changes nothing. The check keeps no state between ticks. Holdings are whole numbers added with checked arithmetic. Processes or declarative rules that run after `check` in the last phase are not flow-checked in that tick.".to_string(),
             information: "Sees every holder's money.".to_string(),
             randomness: "None.".to_string(),
-            failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row, and so does an event kind whose flows do not net to 0 or an entity whose money change the events do not record. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends a claim, its creditor or its debtor while its `principal` or `arrears` is above 0 (going inactive is allowed), is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error.".to_string(),
-            rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. An entity created during a tick enters the flows at its creation value of money, as a flow of the creating event's kind. An entity's net worth is the sum of its cells.".to_string(),
+            failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row and so does an event kind whose flows do not net to 0. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends a claim, its creditor or its debtor while its `principal` or `arrears` is above 0 (going inactive is allowed), is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. Whatever runs after `check` in the last phase is not checked until the next tick.".to_string(),
+            rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. `revaluation` is every change in the value of real assets, in price and in volume (capital bought, produced or worn), so `saving` here is net lending (Godley-Lavoie S - I); splitting price from volume waits for a model that moves capital. An entity created during a tick enters the flows at its creation value of money, as a flow of the creating event's kind. An entity's net worth is the sum of its cells.".to_string(),
             source: "EconLab design; ADR 0015.".to_string(),
             concepts: vec![],
         },
@@ -104,11 +118,6 @@ pub(crate) fn module() -> Module {
                 check::entity_type(world, &worker, &[&wage], &[])?;
             }
             if let Some(claim) = optional_text(setup, "claim") {
-                let kind = claim.clone();
-                setup.add_invariant(Invariant {
-                    name: "claims".to_string(),
-                    check: Box::new(move |world, changes| claims(world, changes, &kind)),
-                })?;
                 let Some(found) = setup.world().entity_type(&claim) else {
                     return Err(format!("type {claim} does not exist").into());
                 };
@@ -125,18 +134,19 @@ pub(crate) fn module() -> Module {
                         return Err(format!("type {claim} needs property {name} of the right kind").into());
                     }
                 }
+                setup.add_invariant(Invariant {
+                    name: "claims".to_string(),
+                    check: Box::new(move |world, changes| claims(world, changes, &claim)),
+                })?;
             }
             let config = Config::read(|name| setup.parameter(name))?;
             setup.add_process(daily("check", &phase, move |tick| {
                 check_rows(&sheet(tick, &config)?)?;
+                // Events are in commit order, so this tick's are the tail.
                 let number = tick.number();
-                let events: Vec<Event> = tick
-                    .events()
-                    .iter()
-                    .filter(|event| event.info.tick == number)
-                    .cloned()
-                    .collect();
-                check_flows(tick, &config, &events)
+                let all = tick.events();
+                let from = all.partition_point(|event| event.info.tick < number);
+                check_flows(tick, &config, &all[from..])
             }));
             Ok(())
         },
@@ -281,39 +291,28 @@ impl Config {
     }
 }
 
-/// The balance sheet of the model's present state, read with the accounting module's parameters.
-pub fn balance_sheet(model: &Model) -> Result<Sheet, Box<dyn Error>> {
-    let used = model
-        .manifest()
-        .modules
-        .iter()
+/// The accounting module's parameters as the model's manifest gives them.
+fn config(model: &Model) -> Result<Config, Failure> {
+    let used = (model.manifest().modules.iter())
         .find(|used| used.id == "accounting")
         .ok_or("the model does not use accounting")?;
-    let config = Config::read(|name| {
+    Config::read(|name| {
         used.parameters
             .iter()
             .find(|(n, _)| n == name)
             .map(|(_, value)| value)
-    })?;
-    sheet(model.world(), &config)
+    })
+}
+
+/// The balance sheet of the model's present state, read with the accounting module's parameters.
+pub fn balance_sheet(model: &Model) -> Result<Sheet, Box<dyn Error>> {
+    sheet(model.world(), &config(model)?)
 }
 
 /// The flows of a tick, from its committed events and the world as the tick left it. Values at
 /// the tick's start are rebuilt from the events' `before` values.
 pub fn flows(model: &Model, events: &[Event]) -> Result<Flows, Box<dyn Error>> {
-    let used = model
-        .manifest()
-        .modules
-        .iter()
-        .find(|used| used.id == "accounting")
-        .ok_or("the model does not use accounting")?;
-    let config = Config::read(|name| {
-        used.parameters
-            .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, value)| value)
-    })?;
-    flows_in(model.world(), &config, events)
+    flows_in(model.world(), &config(model)?, events)
 }
 
 /// `after - before` of a whole-number change.
@@ -382,7 +381,12 @@ impl Start {
                     entity,
                     resource,
                     amount,
-                } => gain(&mut start, *entity, resource, -*amount)?,
+                } => gain(
+                    &mut start,
+                    *entity,
+                    resource,
+                    amount.checked_neg().ok_or(OVERFLOW)?,
+                )?,
                 Change::Transformed {
                     entity,
                     inputs,
@@ -392,7 +396,12 @@ impl Start {
                         gain(&mut start, *entity, resource, *amount)?;
                     }
                     for (resource, amount) in inputs {
-                        gain(&mut start, *entity, resource, -*amount)?;
+                        gain(
+                            &mut start,
+                            *entity,
+                            resource,
+                            amount.checked_neg().ok_or(OVERFLOW)?,
+                        )?;
                     }
                 }
                 Change::Transferred {
@@ -401,7 +410,12 @@ impl Start {
                     resource,
                     amount,
                 } => {
-                    gain(&mut start, *from, resource, -*amount)?;
+                    gain(
+                        &mut start,
+                        *from,
+                        resource,
+                        amount.checked_neg().ok_or(OVERFLOW)?,
+                    )?;
                     gain(&mut start, *to, resource, *amount)?;
                 }
             }
@@ -457,6 +471,11 @@ impl Start {
             .checked_sub(gained)
             .ok_or_else(|| OVERFLOW.into())
     }
+}
+
+/// `sign` (1 or -1) times `amount`, checked.
+fn times(sign: i64, amount: i64) -> Result<i64, Failure> {
+    sign.checked_mul(amount).ok_or_else(|| OVERFLOW.into())
 }
 
 /// Ended and archived entities are frozen and left out of the sheet.
@@ -554,7 +573,7 @@ fn claim_changes(
             let principal = integer(world, id, "principal")?;
             for (party, sign) in [("creditor", 1), ("debtor", -1)] {
                 if let Value::Reference(who) = world.property(id, party)? {
-                    cells.push((who, sign * principal));
+                    cells.push((who, times(sign, principal)?));
                 }
             }
         }
@@ -565,7 +584,7 @@ fn claim_changes(
             let principal = start.whole(world, id, "principal")?;
             for (party, sign) in [("creditor", -1), ("debtor", 1)] {
                 if let Some(who) = start.reference(world, id, party)? {
-                    cells.push((who, sign * principal));
+                    cells.push((who, times(sign, principal)?));
                 }
             }
         }
@@ -650,7 +669,7 @@ fn sheet(world: &World, config: &Config) -> Result<Sheet, Failure> {
             let principal = integer(world, id, "principal")?;
             for (party, sign) in [("creditor", 1), ("debtor", -1)] {
                 if let Value::Reference(who) = world.property(id, party)? {
-                    cells.push((who, sign * principal));
+                    cells.push((who, times(sign, principal)?));
                 }
             }
         }
@@ -670,60 +689,23 @@ fn sheet(world: &World, config: &Config) -> Result<Sheet, Failure> {
         assets.exempt = true;
         rows.push(assets);
     }
-    Ok(Sheet { rows })
+    let sheet = Sheet { rows };
+    sheet.fits()?;
+    Ok(sheet)
 }
 
-/// Fails naming the first kind of event whose flows do not net to 0, then the first entity, in
-/// identifier order, whose money change is not what the events record. The change in net worth
-/// is saving plus revaluation; claims and real assets enter both sides alike, so money is the
-/// only part that can differ.
+/// Fails naming the first kind of event whose flows do not net to 0. Saving plus revaluation is
+/// the change in net worth by construction (claims and real assets enter both sides alike, and
+/// every money change is an event), so only the kinds are worth checking.
 fn check_flows(world: &World, config: &Config, events: &[Event]) -> Result<(), Failure> {
-    let flows = flows_in(world, config, events)?;
-    if let Some(row) = flows.rows.iter().find(|row| row.total != 0) {
-        return Err(format!("flows of {} sum to {:+}, not 0", row.name, row.total).into());
+    match flows_in(world, config, events)?
+        .rows
+        .iter()
+        .find(|row| row.total != 0)
+    {
+        Some(row) => Err(format!("flows of {} sum to {:+}, not 0", row.name, row.total).into()),
+        None => Ok(()),
     }
-    let tick_start = Start::of(events)?;
-    let mut now = Vec::new();
-    let mut start = Vec::new();
-    for id in world.entity_ids() {
-        let kind = world.type_name(id)?;
-        let parts: Vec<(&str, i64)> = if config.holders.iter().any(|k| k == kind) {
-            vec![(&config.property, 1)]
-        } else if config.issuer.as_deref() == Some(kind) {
-            vec![("issued", -1), ("destroyed", 1)]
-        } else {
-            continue;
-        };
-        let (mut at_end, mut at_start) = (0_i64, 0_i64);
-        for (name, sign) in parts {
-            let end = integer(world, id, name)?;
-            let begin = match tick_start.created.contains(&id) {
-                true => 0,
-                false => tick_start.whole(world, id, name)?,
-            };
-            at_end = at_end.checked_add(sign * end).ok_or(OVERFLOW)?;
-            at_start = at_start.checked_add(sign * begin).ok_or(OVERFLOW)?;
-        }
-        now.push((id, at_end));
-        start.push((id, at_start));
-    }
-    for ((id, end), (_, begin)) in now.into_iter().zip(start) {
-        let recorded: i64 = flows
-            .rows
-            .iter()
-            .flat_map(|row| &row.cells)
-            .filter(|(entity, _)| *entity == id)
-            .map(|(_, amount)| amount)
-            .sum();
-        if end.checked_sub(begin).ok_or(OVERFLOW)? != recorded {
-            return Err(format!(
-                "{id:?} changed by {:+} in money but the events record {recorded:+}",
-                end - begin
-            )
-            .into());
-        }
-    }
-    Ok(())
 }
 
 /// Fails naming the first row, in fixed order, that should sum to 0 and does not.

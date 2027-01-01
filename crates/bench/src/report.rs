@@ -88,22 +88,16 @@ impl Plan {
 /// `--accounting` loads the accounting module and, with `--scale` or `--quick`, has its own file.
 pub fn choose(args: &[String]) -> (Plan, &'static str) {
     let has = |flag: &str| args.iter().any(|arg| arg == flag);
-    let (mut plan, path) = if has("--scale") {
-        (Plan::scale(), "target/benchmarks/scale")
-    } else if has("--quick") {
-        (Plan::quick(), "target/benchmarks/quick")
-    } else {
-        (Plan::full(), "docs/benchmarks/phase-2")
+    let accounting = has("--accounting");
+    let (mut plan, path) = match (has("--scale"), has("--quick"), accounting) {
+        (true, _, false) => (Plan::scale(), "target/benchmarks/scale.md"),
+        (true, _, true) => (Plan::scale(), "target/benchmarks/scale-accounting.md"),
+        (false, true, false) => (Plan::quick(), "target/benchmarks/quick.md"),
+        (false, true, true) => (Plan::quick(), "target/benchmarks/quick-accounting.md"),
+        (false, false, false) => (Plan::full(), "docs/benchmarks/phase-2.md"),
+        (false, false, true) => (Plan::full(), "docs/benchmarks/phase-2-accounting.md"),
     };
-    plan.accounting = has("--accounting");
-    let path = match (plan.accounting, path) {
-        (false, "target/benchmarks/scale") => "target/benchmarks/scale.md",
-        (false, "target/benchmarks/quick") => "target/benchmarks/quick.md",
-        (false, _) => "docs/benchmarks/phase-2.md",
-        (true, "target/benchmarks/scale") => "target/benchmarks/scale-accounting.md",
-        (true, "target/benchmarks/quick") => "target/benchmarks/quick-accounting.md",
-        (true, _) => "docs/benchmarks/phase-2-accounting.md",
-    };
+    plan.accounting = accounting;
     (plan, path)
 }
 
