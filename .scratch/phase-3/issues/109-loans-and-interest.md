@@ -89,7 +89,7 @@ Why (economist, 2026-12-29): in the flagship study, bakeries hire only 78% of th
 `bank` module parameters:
 - Types and properties (text): `money` (the money property), `bank` (the bank's type; it carries `issued`, `destroyed` and an `owner` reference), `claim` (the claim type), `borrower` (borrower type), `wants` (the borrower's whole-number property).
 - Whole numbers, none with a default: `per` (≥ 0), `year` (≥ 1), `rate_bp` (≥ 0), `capital_bp` (1 to 10,000), `minimum_capital` (≥ 0), `repay_bp` (0 to 10,000), `capital` (≥ 0).
-- Text: `every` (the servicing period), `lend_phase`, `service_phase`.
+- Text: `every` (the servicing period), optional `at` (as other periodic modules), `lend_phase`, `service_phase`.
 - Events: `capitalise`, `lend`, `interest`, `repay`, `dividend`. Random stream: `lend`.
 - `issued_money` lists the bank type among its `issuer` types, after the state issuer; `accounting` lists both in `issuer`, with `claim` set to the bank's claim type.
 
@@ -167,7 +167,8 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 ## Progress
 
 - [x] 1. `issued_money`'s invariant sums over every issuer: a second issuer's rise is accepted; money rising with no total moving, or a total falling, is refused.
-- [ ] 2. `bank` in the catalogue; refused with `fixed_money`; install refusals (bank holding money, not exactly one bank, missing `year`, claim type lacking a property, `accounting` missing or mismatched).
+- [x] 2a. `bank` in the catalogue, refused with `fixed_money`, declaring its five events; optional `at` added (the descriptions test requires it of every periodic module).
+- [ ] 2b. Install refusals; refused with `fixed_money`; install refusals (bank holding money, not exactly one bank, missing `year`, claim type lacking a property, `accounting` missing or mismatched).
 - [ ] 3. Capitalisation at install; refused if the owner holds less than `capital`.
 - [ ] 4. `accounting` with several issuers and the `bank` parameter: money row as deposits, derived `reserves` row.
 - [ ] 5. A loan creates money: `lend` event, claim, bank `issued`.

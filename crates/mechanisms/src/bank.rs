@@ -1,0 +1,65 @@
+//! A bank that creates money by lending to firms short of cash.
+
+use econlab_kernel::ValueType;
+use econlab_model::{Category, Concept, Description, Module, Parameter};
+
+use crate::{interface, optional_text_parameter, text_parameter, whole_parameter};
+
+/// A whole-number parameter from `min` to `max`, with no default.
+fn bounded(name: &str, min: i64, max: i64) -> Parameter {
+    Parameter {
+        value_type: ValueType::Integer {
+            min: Some(min),
+            max: Some(max),
+        },
+        ..whole_parameter(name, min, None)
+    }
+}
+
+pub(crate) fn module() -> Module {
+    Module {
+        id: "bank".to_string(),
+        version: 1,
+        categories: vec![Category::Finance, Category::Institutions],
+        provides: vec![],
+        requires: vec![interface("money", 1)],
+        conflicts: vec!["fixed_money".to_string()],
+        parameters: vec![
+            text_parameter("money"),
+            text_parameter("bank"),
+            text_parameter("claim"),
+            text_parameter("borrower"),
+            text_parameter("wants"),
+            whole_parameter("per", 0, None),
+            whole_parameter("year", 1, None),
+            whole_parameter("rate_bp", 0, None),
+            bounded("capital_bp", 1, 10_000),
+            whole_parameter("minimum_capital", 0, None),
+            bounded("repay_bp", 0, 10_000),
+            whole_parameter("capital", 0, None),
+            text_parameter("every"),
+            optional_text_parameter("at"),
+            text_parameter("lend_phase"),
+            text_parameter("service_phase"),
+        ],
+        description: Description {
+            inputs: "The money property, the bank type (with `issued`, `destroyed` and an `owner`), the claim type, the borrower type and its whole-number `wants` property; `per`, the money wanted for each unit of `wants` (in `business` models equal to `keep_per_hour`); the length of a `year` in ticks; the interest `rate_bp`; the capital requirement `capital_bp`; the floor `minimum_capital`; the share `repay_bp` of principal repaid each period; the `capital` the owner pays in; the servicing period `every`, with `at` (`start`, `end` or null; null means `end`) picking the tick of each period; and the phases of lending and of servicing. None has a default.".to_string(),
+            outputs: "Loans, as claims and matching deposits created by the bank; interest and repayments; and dividends to the bank's owner. Events: `capitalise`, `lend`, `interest`, `repay` and `dividend`.".to_string(),
+            constraints: "Only the bank moves its totals and its claims. Lending is capped by the capital requirement. Money never goes below 0, and no amount wraps.".to_string(),
+            information: "A borrower sees its own money and what it wants; the bank sees every request, its claims and its equity.".to_string(),
+            randomness: "Uses the stream `lend` to serve requests in random order.".to_string(),
+            failure: "Refuses to install beside `fixed_money`.".to_string(),
+            rule: "A firm short of the money it needs (`wants` times `per`) asks for the gap. The bank serves requests in random order up to its capital limit, and lends nothing to a firm in arrears; a loan creates a claim and a deposit, and repayment destroys them. Interest is exact, in whole numbers, and accrues lazily. Servicing must be listed before `business` and `payout` in their shared phase. In `business` models `per` should equal `keep_per_hour`, or the firm pays the borrowed excess to its owner.".to_string(),
+            source: "EconLab design, ADR 0015; Myers and Majluf (1984); Delli Gatti et al. (2005, 2010).".to_string(),
+            concepts: vec![
+                (Concept::DecisionMaking, "A firm borrows the gap between the money it needs and what it holds.".to_string()),
+                (Concept::Stochasticity, "The order in which requests are served is drawn by chance.".to_string()),
+            ],
+        },
+        repeatable: false,
+        install: |setup| {
+            setup.declare_events(&["capitalise", "lend", "interest", "repay", "dividend"]);
+            Ok(())
+        },
+    }
+}
