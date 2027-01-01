@@ -299,3 +299,131 @@ fn capital_room_and_own_limits_combine_without_order_bias() {
     }
     assert!((4..=16).contains(&large_first), "large first {large_first} of 20");
 }
+
+#[derive(Clone)]
+enum Act {
+    /// Transfer `amount` of `capital` from the entity at the first position to the second.
+    Give(usize, usize, i64),
+    /// Wear: remove `amount` of `capital` from the entity at this position.
+    Wear(usize, i64),
+    /// Set a whole-number property of the entity at this position.
+    Set(usize, &'static str, i64),
+}
+
+type Outcome = Result<(), econlab_kernel::TransactionError>;
+
+thread_local! {
+    static ACTS: std::cell::RefCell<Vec<(u64, Act)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static OUTCOMES: std::cell::RefCell<Vec<(u64, Outcome)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Each listed action runs on its day in a transaction of its own, before the bank acts; the
+/// commit's outcome is kept, so a refusal by an invariant is seen and the run goes on.
+fn mover() -> econlab_model::Module {
+    common::module("mover", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("mover", "demographics", |tick| {
+            let now = tick.number();
+            let ids: Vec<_> = tick.entity_ids().collect();
+            for (day, act) in ACTS.with(|acts| acts.borrow().clone()) {
+                if day != now {
+                    continue;
+                }
+                let mut tx = tick.begin("mover", None, &[], &[])?;
+                match act {
+                    Act::Give(from, to, n) => tx.transfer(ids[from], ids[to], "capital", n)?,
+                    Act::Wear(at, n) => tx.remove(ids[at], "capital", n)?,
+                    Act::Set(at, name, n) => tx.set_property(ids[at], name, Value::Integer(n))?,
+                }
+                let outcome = tx.commit().map(|_| ());
+                OUTCOMES.with(|all| all.borrow_mut().push((now, outcome)));
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+/// F (id 3) holds 10 units, has 1,000 money and wants 7,200, so borrows 6,200 on day 1 and
+/// pledges ceil(6,200 / 1,200) = 6 units. H (id 1) is the one given units.
+fn lien_model(acts: Vec<(u64, Act)>, repay_bp: i64) -> Model {
+    let mut manifest = one_firm(10, &[60, 75, 90]);
+    firm_wants(&mut manifest, 1000, 72);
+    common::set_parameter(&mut manifest, "bank", "repay_bp", Value::Integer(repay_bp));
+    manifest.modules.push(common::uses("mover"));
+    let mut modules = catalogue();
+    modules.push(mover());
+    ACTS.with(|held| *held.borrow_mut() = acts);
+    OUTCOMES.with(|held| held.borrow_mut().clear());
+    Model::start(manifest, &modules).unwrap()
+}
+
+fn outcomes() -> Vec<(u64, Outcome)> {
+    OUTCOMES.with(|all| all.borrow().clone())
+}
+
+fn units(model: &Model, at: usize) -> i64 {
+    let id = model.world().entity_ids().nth(at).unwrap();
+    model.world().stock(id, "capital").unwrap()
+}
+
+/// True when the refusal is an invariant's and names this claim.
+fn names_the_claim(outcome: &Outcome, claim: econlab_kernel::EntityId) -> bool {
+    matches!(outcome, Err(econlab_kernel::TransactionError::Invariant { reason, .. })
+        if reason.contains(&format!("{claim:?}")))
+}
+
+#[test]
+fn units_cannot_be_given_away_below_what_the_claim_pledges_but_wear_is_allowed() {
+    let acts = vec![
+        (2, Act::Give(3, 1, 5)),
+        (3, Act::Give(3, 1, 4)),
+        (4, Act::Wear(3, 2)),
+        (5, Act::Give(3, 1, 1)),
+    ];
+    let mut model = lien_model(acts, 2500);
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(claims(&model), vec![(6_200, 6)]);
+    let claim = model.world().living("loan").next().unwrap();
+
+    // 10 held, 6 pledged: giving 5 leaves 5 < 6, refused, and nothing moves.
+    assert_eq!(model.step(), Ok(2));
+    assert!(names_the_claim(&outcomes()[0].1, claim), "{:?}", outcomes());
+    assert_eq!((units(&model, 3), units(&model, 1)), (10, 0));
+    // Giving 4 leaves 6.
+    assert_eq!(model.step(), Ok(3));
+    assert_eq!(outcomes()[1].1, Ok(()));
+    assert_eq!((units(&model, 3), units(&model, 1)), (6, 4));
+    // Wear is not a transfer: removing 2 leaves 4, below the 6 pledged, and is accepted.
+    assert_eq!(model.step(), Ok(4));
+    assert_eq!(outcomes()[2].1, Ok(()));
+    assert_eq!(units(&model, 3), 4);
+    // Now even 1 more away is refused.
+    assert_eq!(model.step(), Ok(5));
+    assert!(names_the_claim(&outcomes()[3].1, claim), "{:?}", outcomes());
+    assert_eq!((units(&model, 3), units(&model, 1)), (4, 4));
+}
+
+#[test]
+fn once_the_claim_is_repaid_every_unit_can_be_given_away() {
+    // Day 2: F stops wanting money, and a gift of 5 is refused while the claim is open. A
+    // servicing repaying 100% (tick 30, or near it) clears principal and arrears; on day 35 all
+    // 10 units go.
+    let acts = vec![
+        (2, Act::Set(3, "hiring", 0)),
+        (2, Act::Give(3, 1, 5)),
+        (35, Act::Give(3, 1, 10)),
+    ];
+    let mut model = lien_model(acts, 10_000);
+    assert_eq!(model.step(), Ok(1));
+    let claim = model.world().living("loan").next().unwrap();
+    assert_eq!(model.step(), Ok(2));
+    assert_eq!(outcomes()[0].1, Ok(()));
+    assert!(names_the_claim(&outcomes()[1].1, claim), "{:?}", outcomes());
+    for day in 3..=34 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    assert_eq!(claims(&model), vec![], "the claim ends once repaid");
+    assert_eq!(model.step(), Ok(35));
+    assert_eq!(outcomes()[2].1, Ok(()));
+    assert_eq!((units(&model, 3), units(&model, 1)), (0, 10));
+}
