@@ -696,3 +696,63 @@ fn a_loan_based_requirement_binds_and_is_rounded_up() {
         (1, 5000 - 1009 + 121, 12_601 + 121)
     );
 }
+
+/// On day 10 (before planning) F's hiring rises to 15, so that it wants 1,500.
+fn raise_hiring_on_day_10() -> econlab_model::Module {
+    common::module("raise_hiring_10", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("raise", "demographics", |tick| {
+            if tick.number() == 10 {
+                let firm = tick.entity_ids().nth(3).unwrap();
+                let mut tx = tick.begin("raise", None, &[], &[])?;
+                tx.set_property(firm, "hiring", Value::Integer(15))?;
+                common::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn a_top_up_accrues_at_the_claims_own_rate_not_the_modules() {
+    // A claim seeded at 600 bp (principal 1,000, accrued_since 0) while the module charges 1,200.
+    // F holds 0 and wants 1,500 from day 10, so it draws 1,500 then, with servicing (tick 30) far
+    // off. The interest carried is 1,000 x 600 x 10 ticks = 6,000,000 (in units of 1 / 3,600,000),
+    // not 1,000 x 1,200 x 10 = 12,000,000.
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 0, 0);
+    let spread = |entity_type: &str, first| {
+        GroupValue::Spread(Spread {
+            entity_type: entity_type.to_string(),
+            first,
+            over: 1,
+        })
+    };
+    manifest.initial.push(EntityGroup {
+        entity_type: "loan".to_string(),
+        count: 1,
+        values: vec![
+            ("creditor".to_string(), spread("lender", 2)),
+            ("debtor".to_string(), spread("firm", 3)),
+            ("principal".to_string(), Value::Integer(1000).into()),
+            ("rate_bp".to_string(), Value::Integer(600).into()),
+            ("accrued_since".to_string(), Value::Integer(0).into()),
+            ("remainder".to_string(), Value::Integer(0).into()),
+            ("arrears".to_string(), Value::Integer(0).into()),
+        ],
+        stocks: vec![],
+    });
+    manifest.modules.push(common::uses("raise_hiring_10"));
+    let mut modules = catalogue();
+    modules.push(raise_hiring_on_day_10());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    for day in 1..=10 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    let loans: Vec<_> = model.world().living("loan").collect();
+    assert_eq!(loans.len(), 1);
+    let loan = |name: &str| number(model.world(), loans[0], name);
+    assert_eq!(loan("principal"), 2500);
+    assert_eq!(loan("accrued_since"), 10);
+    assert_eq!(loan("remainder"), 6_000_000);
+}
