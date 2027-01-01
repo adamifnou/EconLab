@@ -84,6 +84,15 @@ Why (economist, 2026-12-29): in the flagship study, bakeries hire only 78% of th
 - Without a minimum capital, zero equity and zero loans would be an absorbing state (no loans, so no interest, so no equity). That is why question 4 adds the floor.
 - No rule targets credit growth, cycles or any pattern.
 
+## Interface (fixed by the Master at delivery, so tests and code agree)
+
+`bank` module parameters:
+- Types and properties (text): `money` (the money property), `bank` (the bank's type; it carries `issued`, `destroyed` and an `owner` reference), `claim` (the claim type), `borrower` (borrower type), `wants` (the borrower's whole-number property).
+- Whole numbers, none with a default: `per` (≥ 0), `year` (≥ 1), `rate_bp` (≥ 0), `capital_bp` (1 to 10,000), `minimum_capital` (≥ 0), `repay_bp` (0 to 10,000), `capital` (≥ 0).
+- Text: `every` (the servicing period), `lend_phase`, `service_phase`.
+- Events: `capitalise`, `lend`, `interest`, `repay`, `dividend`. Random stream: `lend`.
+- `issued_money` lists the bank type among its `issuer` types, after the state issuer; `accounting` lists both in `issuer`, with `claim` set to the bank's claim type.
+
 ## Acceptance criteria
 
 All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 1,000, `repay_bp` 2,500 and servicing every 30 ticks. The state issuer is C, the bank B, its owner H and a firm F, unless an example says otherwise. C starts with issued 5,000 for H's starting 5,000.
