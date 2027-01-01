@@ -10,7 +10,12 @@ fn property(name: &str, value_type: ValueType, optional: bool) -> Property {
         name: name.to_string(),
         value_type,
         optional,
-        default: if optional { Value::Null } else { Value::Integer(0) }.into(),
+        default: if optional {
+            Value::Null
+        } else {
+            Value::Integer(0)
+        }
+        .into(),
         unit: None,
         mutable: true,
     }
