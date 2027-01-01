@@ -1,11 +1,11 @@
 //! A bank that creates money by lending to firms short of cash.
 
-use econlab_kernel::{EntityId, Tick, TransactionInfo, Value, ValueType, World};
+use econlab_kernel::{EntityId, Process, Tick, TransactionInfo, Value, ValueType, World};
 use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
     Failure, OVERFLOW, active, check, commit, daily, integer, interface, optional_text_parameter,
-    set_whole, text, text_parameter, whole, whole_parameter,
+    period_offset, set_whole, text, text_parameter, whole, whole_parameter,
 };
 
 /// The type has each property as a reference.
@@ -36,6 +36,7 @@ fn bounded(name: &str, min: i64, max: i64) -> Parameter {
 }
 
 /// What the bank needs each day to lend.
+#[derive(Clone)]
 struct Lending {
     bank: EntityId,
     claim: String,
@@ -44,6 +45,7 @@ struct Lending {
     money: String,
     per: i64,
     rate: i64,
+    year: i64,
 }
 
 /// The interest on `principal` over `ticks` at `rate_bp` added to `remainder`, in units of
@@ -57,6 +59,50 @@ pub(crate) fn accrue(
     let carried =
         i128::from(principal) * i128::from(rate_bp) * i128::from(ticks) + i128::from(remainder);
     Ok(i64::try_from(carried).map_err(|_| OVERFLOW)?)
+}
+
+/// Each open claim's borrower pays the interest accrued since `accrued_since`, whole units only:
+/// the rest stays in `remainder`. What the borrower cannot pay goes to the claim's `arrears`.
+fn service(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
+    let now = i64::try_from(tick.number())?;
+    let unit = i128::from(lending.year) * 10_000;
+    let claims: Vec<EntityId> = tick.living(&lending.claim).collect();
+    for claim in claims {
+        let Value::Reference(firm) = tick.property(claim, "debtor")? else {
+            return Err("a claim's debtor must be a reference".into());
+        };
+        let mut tx = tick.begin("interest", Some(lending.bank), &[firm], &[])?;
+        let since = integer(&tx, claim, "accrued_since")?;
+        let rate = integer(&tx, claim, "rate_bp")?;
+        let carried = i128::from(accrue(
+            integer(&tx, claim, "principal")?,
+            rate,
+            now - since,
+            integer(&tx, claim, "remainder")?,
+        )?);
+        let interest = i64::try_from(carried / unit).map_err(|_| OVERFLOW)?;
+        let money = integer(&tx, firm, &lending.money)?;
+        let paid = interest.min(money);
+        set_whole(&mut tx, claim, "remainder", i64::try_from(carried % unit)?)?;
+        set_whole(&mut tx, claim, "accrued_since", now)?;
+        let owed = integer(&tx, claim, "arrears")?;
+        set_whole(
+            &mut tx,
+            claim,
+            "arrears",
+            owed.checked_add(interest - paid).ok_or(OVERFLOW)?,
+        )?;
+        set_whole(&mut tx, firm, &lending.money, money - paid)?;
+        let destroyed = integer(&tx, lending.bank, "destroyed")?;
+        set_whole(
+            &mut tx,
+            lending.bank,
+            "destroyed",
+            destroyed.checked_add(paid).ok_or(OVERFLOW)?,
+        )?;
+        commit(tx)?;
+    }
+    Ok(())
 }
 
 /// Each active borrower short of the money it wants (`wants` times `per`) borrows the gap: the bank
@@ -213,6 +259,8 @@ pub(crate) fn module() -> Module {
             set_whole(&mut tx, owner, owner_money, held - capital)?;
             set_whole(&mut tx, banks[0], "destroyed", capital)?;
             commit(tx)?;
+            let offset = period_offset(setup)?;
+            let (every, service_phase) = (text(setup, "every")?, text(setup, "service_phase")?);
             let lending = Lending {
                 bank: banks[0],
                 claim,
@@ -221,10 +269,19 @@ pub(crate) fn module() -> Module {
                 money,
                 per: whole(setup, "per")?,
                 rate: whole(setup, "rate_bp")?,
+                year: whole(setup, "year")?,
             };
+            let serving = lending.clone();
             setup.add_process(daily("lend", &text(setup, "lend_phase")?, move |tick| {
                 lend(tick, &lending)
             }));
+            setup.add_process(Process {
+                name: "service".to_string(),
+                phase: service_phase,
+                every,
+                offset,
+                run: Box::new(move |tick| service(tick, &serving)),
+            });
             Ok(())
         },
     }

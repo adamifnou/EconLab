@@ -174,7 +174,7 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 - [x] 4b. The `bank` parameter: money row as deposits, derived `reserves` row. Flows keep the unpresented form; the bank's saving per tick is checked in step 13.
 - [x] 5. A loan creates money: `lend` event, claim, bank `issued`.
 - [x] 6. Financing gap: borrow `wants` × `per` minus own money; nothing if enough.
-- [ ] 7. Exact lazy interest at servicing (416, 417, 417 × 4 = 5,000).
+- [x] 7. Exact lazy interest at servicing (416, 417, 417 × 4 = 5,000). Unpaid interest goes to `arrears`. Review note: an `interest` transaction is opened even when the interest is 0.
 - [x] 8. Accrual carried into `remainder` before a principal change. Review note: new claims stay `Created`, never `Active`; the claim lookup scans living claims (a `shortcut:` comment).
 - [ ] 9. Instalment and repayment destroy money; a paid-off claim ends; the next draw opens a new claim.
 - [ ] 10. Arrears: partial payment to interest; no lending while in arrears; catching up.
