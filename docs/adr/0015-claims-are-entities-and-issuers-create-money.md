@@ -135,6 +135,8 @@ Rejected:
 
 Either can be another rule later.
 
+Amendment (the user, 2027-01-01, ticket 123): for the bank's lending limit against pledged units, the bank values a unit at `labour_per_capital` times the lowest wage asked by any active worker, whether or not it holds labour. Replacement cost is 0 whenever no worker holds labour, which would stop all secured lending. Net worth and the balance-sheet matrix keep replacement cost.
+
 ## Insolvency (ticket 110)
 
 The order of payment is:

@@ -172,7 +172,7 @@ All examples use year 360, `rate_bp` 1,200, `capital_bp` 800, `minimum_capital` 
 - [ ] 14. Guards: only the bank moves its totals and `principal`; interest overflow stops the run.
 - [ ] 15. An indebted borrower closed by `business` stops the step, naming the claim.
 - [ ] 16. Checkpoint round-trip.
-- [ ] 17. AC-13, kernel unchanged, budget, docs.
+- [ ] 17. AC-13, kernel unchanged, budget, docs. The docs say: in `business` models set `per` = `keep_per_hour`, or `pay` hands borrowed money above keep to the owner the same day (economist, triage of 124).
 
 ## Decisions
 
