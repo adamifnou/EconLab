@@ -513,3 +513,33 @@ pub fn birth_world(balances: &[i64]) -> (Manifest, Vec<Module>) {
     modules.push(birth());
     (manifest, modules)
 }
+
+/// A test module: on tick 1 it raises the first household's money by 7 from nothing, in a
+/// `gift` event.
+pub fn mint() -> Module {
+    module("mint", vec![], vec![], vec![], |setup| {
+        setup.add_process(daily("mint", "settlement", |tick| {
+            if tick.number() == 1 {
+                let first = tick.entity_ids().next().unwrap();
+                let Ok(Value::Integer(a)) = tick.property(first, "money") else {
+                    panic!("no money");
+                };
+                let mut tx = tick.begin("gift", None, &[], &[])?;
+                tx.set_property(first, "money", Value::Integer(a + 7))?;
+                super::finish(tx)?;
+            }
+            Ok(())
+        }));
+        Ok(())
+    })
+}
+
+/// `accounting` with no money module and no issuer, and `mint` creating money from nothing.
+pub fn minting_world(balances: &[i64]) -> (Manifest, Vec<Module>) {
+    let mut manifest = fixed_money_world(balances);
+    manifest.modules.remove(0);
+    manifest.modules.push(uses("mint"));
+    let mut modules = catalogue();
+    modules.push(mint());
+    (manifest, modules)
+}

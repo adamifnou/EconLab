@@ -8,8 +8,8 @@ use econlab_model::Model;
 mod common;
 use common::accounting::{
     birth_world, capital_world, ending_world, ending_world_of, fixed_money_world, issued_world,
-    issuing_world, lending_world, lending_world_of, lending_world_with, raising_world,
-    repaying_world, trading_world,
+    issuing_world, lending_world, lending_world_of, lending_world_with, minting_world,
+    raising_world, repaying_world, trading_world,
 };
 
 #[test]
@@ -341,4 +341,44 @@ fn repaying_part_of_a_loan_leaves_the_lenders_and_borrowers_saving_at_zero() {
     assert_eq!(flows.rows[0].cells, [(ids[0], -1000), (ids[1], 1000)]);
     assert_eq!(flows.rows[1].cells, [(ids[0], 400), (ids[1], -400)]);
     assert!(flows.saving.is_empty(), "{:?}", flows.saving);
+}
+
+#[test]
+fn the_tick_end_check_stops_money_from_nothing_naming_the_kind() {
+    let (manifest, modules) = minting_world(&[100, 100]);
+    let mut model = Model::start(manifest, &modules).unwrap();
+    match model.step() {
+        Err(econlab_kernel::StepError::Process {
+            tick: 1,
+            process,
+            reason,
+            ..
+        }) => {
+            assert!(process.starts_with("accounting/"), "{process}");
+            assert!(reason.contains("gift"), "{reason}");
+        }
+        other => panic!("expected the accounting check to stop the step, got {other:?}"),
+    }
+    assert_eq!(model.tick(), 0);
+}
+
+#[test]
+fn honest_worlds_run_30_days_without_the_check_complaining() {
+    let worlds = [
+        (
+            "issuing",
+            (issuing_world(&[100, 100, 100], 30), catalogue()),
+        ),
+        ("lending", lending_world(&[1500, 200])),
+        ("repaying", repaying_world()),
+        ("raising", raising_world()),
+        ("trading", trading_world(&[1000, 100])),
+        ("birth", birth_world(&[1000, 200])),
+    ];
+    for (name, (manifest, modules)) in worlds {
+        let mut model = Model::start(manifest, &modules).unwrap();
+        for day in 1..=30 {
+            assert_eq!(model.step(), Ok(day), "{name}");
+        }
+    }
 }
