@@ -80,3 +80,11 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 - Compare the budget with and without the module on one commit; before-44.md was measured at another commit.
 
 **Master, 2026-12-31:** The economist proposed moving the flow matrix to a later ticket behind a kernel addition, on the view that a process cannot see the tick's transactions. It can: `World::events()` is public, `Tick` dereferences to `World`, and the events stay until `step_days` drops them after the tick (`crates/model/src/model.rs:158`). Each `Event` carries its kind, tick and changes. So the flow matrix stays in 44 with no kernel change. Caveat: a caller that never drains events makes the filter scan a growing list; 44's benchmark will show it.
+
+**Master, 2027-01-01 (review outcome, for 109 and 110):**
+
+- Ending the creditor of an open claim is refused too, not only the debtor: otherwise the claim vanishes with no recorded write-off (ADR 0015). So a lender's death stops the run until 110 moves claims to the heir before the death.
+- Every change to `Ended` scans all living claims when `claim` is set. Free in `growth_village` (no claim type); 109 inherits it, and the ADR's reverse-reference index is the remedy if it shows.
+- Under `fixed_money` the `money` row is exempt and `fixed_money` checks only changes, so an edited checkpoint holding more money is not caught. ADR 0015 leaves this level check to `fixed_money`; 109 should add it.
+- `revaluation` is every change in the value of real assets (price and volume), so `saving` is net lending (Godley–Lavoie S − I). Splitting K·Δp from p·ΔK waits for a model that moves capital.
+- In `growth_village` no worker holds labour at tick end, so capital counts 0 at the check (decision 5).
