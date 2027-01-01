@@ -964,3 +964,61 @@ fn nothing_due_opens_no_interest_transaction_and_leaves_the_accrual_untouched() 
     assert_eq!(number(model.world(), claim, "accrued_since"), 300);
     assert_eq!(number(model.world(), claim, "remainder"), 0);
 }
+
+#[test]
+fn an_instalment_with_no_interest_due_still_accrues_before_the_principal_changes() {
+    // A claim of 20 at 1,200 bp from tick 0, 25% repaid monthly, F holding 1,000 and never
+    // borrowing. Tick 30: 20 x 1,200 x 30 = 720,000 of 3,600,000, so no interest is due, but the
+    // instalment ceil(20 x 25%) = 5 takes the principal to 15, so the 720,000 is carried first.
+    // Tick 60: 15 x 1,200 x 30 + 720,000 = 1,260,000, still under a unit; the instalment
+    // ceil(15 x 25%) = 4 takes the principal to 11, carrying 1,260,000.
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 1000, 0);
+    let spread = |entity_type: &str, first| {
+        GroupValue::Spread(Spread {
+            entity_type: entity_type.to_string(),
+            first,
+            over: 1,
+        })
+    };
+    manifest.initial.push(EntityGroup {
+        entity_type: "loan".to_string(),
+        count: 1,
+        values: vec![
+            ("creditor".to_string(), spread("lender", 2)),
+            ("debtor".to_string(), spread("firm", 3)),
+            ("principal".to_string(), Value::Integer(20).into()),
+            ("rate_bp".to_string(), Value::Integer(1200).into()),
+            ("accrued_since".to_string(), Value::Integer(0).into()),
+            ("remainder".to_string(), Value::Integer(0).into()),
+            ("arrears".to_string(), Value::Integer(0).into()),
+        ],
+        stocks: vec![],
+    });
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (firm, claim) = (ids[3], ids[4]);
+    for day in 1..=29 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    model.take_events();
+    for (tick, principal, remainder, repaid) in [(30, 15, 720_000, 5), (60, 11, 1_260_000, 4)] {
+        if tick == 60 {
+            for day in 31..=59 {
+                assert_eq!(model.step(), Ok(day));
+            }
+            model.take_events();
+        }
+        assert_eq!(model.step(), Ok(tick));
+        let events = model.take_events();
+        assert_eq!(
+            events.iter().filter(|e| e.info.kind == "interest").count(),
+            0,
+            "tick {tick}"
+        );
+        assert_eq!(paid_by(&events, firm, "repay"), vec![repaid], "tick {tick}");
+        assert_eq!(number(model.world(), claim, "principal"), principal, "tick {tick}");
+        assert_eq!(number(model.world(), claim, "remainder"), remainder, "tick {tick}");
+        assert_eq!(number(model.world(), claim, "accrued_since"), tick as i64, "tick {tick}");
+    }
+}
