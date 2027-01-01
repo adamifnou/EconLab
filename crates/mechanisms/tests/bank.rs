@@ -3,7 +3,7 @@
 use econlab_kernel::Value;
 use econlab_mechanisms::accounting::balance_sheet;
 use econlab_mechanisms::catalogue;
-use econlab_model::Model;
+use econlab_model::{EntityGroup, GroupValue, Model, Spread};
 
 mod common;
 use common::bank::bank_world;
@@ -164,4 +164,68 @@ fn a_second_draw_tops_up_the_same_claim_and_carries_the_interest_so_far() {
     assert_eq!(loan("remainder"), 12_000_000);
     let firm = model.world().entity_ids().nth(3).unwrap();
     assert_eq!(number(model.world(), firm, "money"), 1500);
+}
+
+#[test]
+fn interest_is_exact_over_a_year_carrying_the_remainder() {
+    // A claim of 100,000 at 500 bp exists from tick 0 (accrued_since 0, creditor B, debtor F), so
+    // twelve full 30-tick periods fit in 360 ticks (a draw on day 1 would make the first 29).
+    // F holds 10,000 and hires nothing, so it never borrows or tops up; `repay_bp` is 0, so the
+    // principal stays put.
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 10_000, 0);
+    common::set_parameter(&mut manifest, "bank", "repay_bp", Value::Integer(0));
+    let spread = |entity_type: &str, first| {
+        GroupValue::Spread(Spread {
+            entity_type: entity_type.to_string(),
+            first,
+            over: 1,
+        })
+    };
+    manifest.initial.push(EntityGroup {
+        entity_type: "loan".to_string(),
+        count: 1,
+        values: vec![
+            ("creditor".to_string(), spread("lender", 2)),
+            ("debtor".to_string(), spread("firm", 3)),
+            ("principal".to_string(), Value::Integer(100_000).into()),
+            ("rate_bp".to_string(), Value::Integer(500).into()),
+            ("accrued_since".to_string(), Value::Integer(0).into()),
+            ("remainder".to_string(), Value::Integer(0).into()),
+            ("arrears".to_string(), Value::Integer(0).into()),
+        ],
+        stocks: vec![],
+    });
+    let mut model = Model::start(manifest, &catalogue()).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (lender, firm, loan) = (ids[2], ids[3], ids[4]);
+    model.take_events();
+    let mut paid = vec![];
+    for tick in 1..=360 {
+        assert_eq!(model.step(), Ok(tick));
+        for event in model.take_events() {
+            if event.info.kind != "interest" {
+                continue;
+            }
+            assert_eq!(event.info.tick % 30, 0);
+            let changes = common::property_changes(&event);
+            let amount = |id, name: &str| {
+                let change = changes.iter().find(|c| c.0 == id && c.1 == name).unwrap();
+                match (&change.2, &change.3) {
+                    (Value::Integer(before), Value::Integer(after)) => after - before,
+                    other => panic!("{other:?}"),
+                }
+            };
+            let interest = -amount(firm, "money");
+            assert_eq!(amount(lender, "destroyed"), interest);
+            paid.push(interest);
+        }
+    }
+    let expected: Vec<i64> = [416, 417, 417].repeat(4);
+    assert_eq!(paid, expected);
+    assert_eq!(paid.iter().sum::<i64>(), 5000);
+    assert_eq!(number(model.world(), firm, "money"), 5000);
+    assert_eq!(number(model.world(), lender, "destroyed"), 2000 + 5000);
+    assert_eq!(number(model.world(), loan, "principal"), 100_000);
+    assert_eq!(number(model.world(), loan, "remainder"), 0);
 }
