@@ -6,7 +6,7 @@ use econlab_kernel::{Change, EntityId, Invariant, Status, Value, ValueType, Worl
 use econlab_model::{Category, Description, Model, Module};
 
 use crate::{
-    Failure, OVERFLOW, business::lowest_wage, check, integer, optional_text,
+    Failure, OVERFLOW, business::lowest_wage, check, daily, integer, optional_text,
     optional_text_parameter, text, text_parameter, whole, whole_parameter,
 };
 
@@ -74,11 +74,11 @@ pub(crate) fn module() -> Module {
         ],
         description: Description {
             inputs: "The money property and its holder types, and optionally the issuer type, the claim type, the capital resource with its labour need and the worker's wage and labour properties.".to_string(),
-            outputs: "A balance sheet read on demand, with a real assets row last: a money row with one cell per holder and, with an issuer, its liability, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
-            constraints: "Reading changes nothing; the claims check refuses bad changes only. Holdings are whole numbers added with checked arithmetic.".to_string(),
+            outputs: "A balance sheet read on demand and checked at the end of each tick, with a real assets row last: a money row with one cell per holder and, with an issuer, its liability, and a claims row with each creditor's principal and each debtor's debt.".to_string(),
+            constraints: "Reading changes nothing. The check keeps no state between ticks. Holdings are whole numbers added with checked arithmetic.".to_string(),
             information: "Sees every holder's money.".to_string(),
             randomness: "None.".to_string(),
-            failure: "A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends the debtor of a claim whose `principal` or `arrears` is above 0, is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. The checks and flows are not built yet.".to_string(),
+            failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends the debtor of a claim whose `principal` or `arrears` is above 0, is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error. The flows are not built yet.".to_string(),
             rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. An entity's net worth is the sum of its cells.".to_string(),
             source: "EconLab design; ADR 0015.".to_string(),
             concepts: vec![],
@@ -124,6 +124,10 @@ pub(crate) fn module() -> Module {
                     }
                 }
             }
+            let config = Config::read(|name| setup.parameter(name))?;
+            setup.add_process(daily("check", &phase, move |tick| {
+                check_rows(&sheet(tick, &config)?)
+            }));
             Ok(())
         },
     }
@@ -195,6 +199,60 @@ fn claims(world: &World, changes: &[Change], kind: &str) -> Result<(), Failure> 
     Ok(())
 }
 
+/// The module's parameters, read once.
+struct Config {
+    property: String,
+    holders: Vec<String>,
+    issuer: Option<String>,
+    claim: Option<String>,
+    capital: Option<Capital>,
+}
+
+/// What values the capital.
+struct Capital {
+    resource: String,
+    labour_per_capital: i64,
+    worker: String,
+    wage: String,
+    labour: String,
+}
+
+impl Config {
+    /// Reads the parameters through `get`, which gives a value by name.
+    fn read<'a>(get: impl Fn(&str) -> Option<&'a Value>) -> Result<Config, Failure> {
+        let text = |name: &str| match get(name) {
+            Some(Value::String(value)) => Ok(value.clone()),
+            _ => Err(format!("parameter {name} must be text")),
+        };
+        let optional = |name: &str| match get(name) {
+            Some(Value::String(value)) => Some(value.clone()),
+            _ => None,
+        };
+        let capital = match optional("capital") {
+            None => None,
+            Some(resource) => {
+                let Some(Value::Integer(labour_per_capital)) = get("labour_per_capital") else {
+                    return Err("parameter labour_per_capital must be a whole number".into());
+                };
+                Some(Capital {
+                    resource,
+                    labour_per_capital: *labour_per_capital,
+                    worker: text("worker")?,
+                    wage: text("wage")?,
+                    labour: text("labour")?,
+                })
+            }
+        };
+        Ok(Config {
+            property: text("property")?,
+            holders: text("holder")?.split(',').map(str::to_string).collect(),
+            issuer: optional("issuer"),
+            claim: optional("claim"),
+            capital,
+        })
+    }
+}
+
 /// The balance sheet of the model's present state, read with the accounting module's parameters.
 pub fn balance_sheet(model: &Model) -> Result<Sheet, Box<dyn Error>> {
     let used = model
@@ -203,37 +261,35 @@ pub fn balance_sheet(model: &Model) -> Result<Sheet, Box<dyn Error>> {
         .iter()
         .find(|used| used.id == "accounting")
         .ok_or("the model does not use accounting")?;
-    let Some((_, Value::String(holders))) = used.parameters.iter().find(|(n, _)| n == "holder")
-    else {
-        return Err("parameter holder must be text".into());
-    };
-    let Some((_, Value::String(property))) = used.parameters.iter().find(|(n, _)| n == "property")
-    else {
-        return Err("parameter property must be text".into());
-    };
-    let world = model.world();
+    let config = Config::read(|name| {
+        used.parameters
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, value)| value)
+    })?;
+    sheet(model.world(), &config)
+}
+
+/// The rows, in the fixed order `money`, `claims`, `real_assets`.
+fn sheet(world: &World, config: &Config) -> Result<Sheet, Failure> {
+    let holders = || config.holders.iter().flat_map(|kind| world.living(kind));
     let mut cells = Vec::new();
-    for kind in holders.split(',') {
-        for id in world.living(kind) {
-            cells.push((id, integer(world, id, property)?));
+    for id in holders() {
+        cells.push((id, integer(world, id, &config.property)?));
+    }
+    if let Some(issuer) = &config.issuer {
+        for id in world.living(issuer) {
+            let owed = integer(world, id, "issued")?
+                .checked_sub(integer(world, id, "destroyed")?)
+                .ok_or(OVERFLOW)?;
+            cells.push((id, owed.checked_neg().ok_or(OVERFLOW)?));
         }
     }
-    let issuer = used.parameters.iter().find(|(n, _)| n == "issuer");
-    let mut money = {
-        if let Some((_, Value::String(issuer))) = issuer {
-            for id in world.living(issuer) {
-                let owed = integer(world, id, "issued")?
-                    .checked_sub(integer(world, id, "destroyed")?)
-                    .ok_or(OVERFLOW)?;
-                cells.push((id, owed.checked_neg().ok_or(OVERFLOW)?));
-            }
-        }
-        row("money", cells)?
-    };
+    let mut money = row("money", cells)?;
     // Without an issuer, money is not anyone's liability, so the row need not sum to 0.
-    money.exempt = !matches!(issuer, Some((_, Value::String(_))));
+    money.exempt = config.issuer.is_none();
     let mut rows = vec![money];
-    if let Some((_, Value::String(claim))) = used.parameters.iter().find(|(n, _)| n == "claim") {
+    if let Some(claim) = &config.claim {
         let mut cells: Vec<(EntityId, i64)> = Vec::new();
         for id in world.living(claim) {
             let principal = integer(world, id, "principal")?;
@@ -245,40 +301,29 @@ pub fn balance_sheet(model: &Model) -> Result<Sheet, Box<dyn Error>> {
         }
         rows.push(row("claims", cells)?);
     }
-    if let Some((_, Value::String(capital))) = used.parameters.iter().find(|(n, _)| n == "capital")
-    {
-        let text_of = |name: &str| match used.parameters.iter().find(|(n, _)| n == name) {
-            Some((_, Value::String(value))) => Ok(value.as_str()),
-            _ => Err(format!("parameter {name} must be text")),
-        };
-        let Some((_, Value::Integer(labour_per_capital))) = used
-            .parameters
-            .iter()
-            .find(|(n, _)| n == "labour_per_capital")
-        else {
-            return Err("parameter labour_per_capital must be a whole number".into());
-        };
-        let price = lowest_wage(
-            world,
-            text_of("labour")?,
-            text_of("worker")?,
-            text_of("wage")?,
-        )?
-        .unwrap_or(0);
+    if let Some(capital) = &config.capital {
+        let price =
+            lowest_wage(world, &capital.labour, &capital.worker, &capital.wage)?.unwrap_or(0);
         let mut cells = Vec::new();
-        for kind in holders.split(',') {
-            for id in world.living(kind) {
-                let value = i128::from(world.stock(id, capital)?)
-                    * i128::from(*labour_per_capital)
-                    * i128::from(price);
-                cells.push((id, i64::try_from(value).map_err(|_| OVERFLOW)?));
-            }
+        for id in holders() {
+            let value = i128::from(world.stock(id, &capital.resource)?)
+                * i128::from(capital.labour_per_capital)
+                * i128::from(price);
+            cells.push((id, i64::try_from(value).map_err(|_| OVERFLOW)?));
         }
         let mut assets = row("real_assets", cells)?;
         assets.exempt = true;
         rows.push(assets);
     }
     Ok(Sheet { rows })
+}
+
+/// Fails naming the first row, in fixed order, that should sum to 0 and does not.
+fn check_rows(sheet: &Sheet) -> Result<(), Failure> {
+    match sheet.rows.iter().find(|row| !row.exempt && row.total != 0) {
+        Some(row) => Err(format!("row {} sums to {:+}, not 0", row.name, row.total).into()),
+        None => Ok(()),
+    }
 }
 
 /// A row from raw cells: merged per entity in id order, zeros left out, total checked.
