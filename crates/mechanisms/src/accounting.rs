@@ -81,7 +81,7 @@ pub(crate) fn module() -> Module {
             information: "Sees every holder's money.".to_string(),
             randomness: "None.".to_string(),
             failure: "At the end of each tick a row that should sum to 0 but does not stops the run with an error naming the row. A change that leaves a claim without an existing creditor or debtor, or with a negative whole number, or that ends the debtor of a claim whose `principal` or `arrears` is above 0, is refused, which stops the run with an error naming the claim. Refuses to install if `phase` is not the manifest's last phase, or if, with a capital resource, the labour resource, the worker type or its wage is missing or the labour need is not a whole number, or if the issuer type lacks `issued` or `destroyed`, or the claim type is missing or lacks `creditor`, `debtor` or `principal`. A sum that overflows is an error.".to_string(),
-            rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. An entity's net worth is the sum of its cells.".to_string(),
+            rule: "The money row holds each living holder's money and, with an issuer, takes issued less destroyed from each living issuer, so it sums to 0; without one it is exempt from that. With a claim type, the claims row gives each living claim's principal to its creditor and takes it from its debtor, so it sums to 0. With a capital resource, the real assets row (exempt from summing to 0) values each holder's capital units at the labour needed per unit times the lowest wage asked by an active worker holding labour; with no such worker it is 0. Other goods count 0. An entity created during a tick enters the flows at its creation value of money, as a flow of the creating event's kind. An entity's net worth is the sum of its cells.".to_string(),
             source: "EconLab design; ADR 0015.".to_string(),
             concepts: vec![],
         },
@@ -319,6 +319,27 @@ fn flows_in(world: &World, config: &Config, events: &[Event]) -> Result<Flows, F
             let (entity, cell) = match change {
                 Change::Created { entity } => {
                     created.push(*entity);
+                    // Creation values are not recorded: the first later `before`, else now.
+                    let at_creation = |name: &str| -> Result<i64, Failure> {
+                        match first_before(events, *entity, name) {
+                            Some(Value::Integer(value)) => Ok(*value),
+                            _ => integer(world, *entity, name),
+                        }
+                    };
+                    let kind = world.type_name(*entity)?;
+                    let amount = if config.holders.iter().any(|k| k == kind) {
+                        at_creation(&config.property)?
+                    } else if config.issuer.as_deref() == Some(kind) {
+                        (at_creation("destroyed")?)
+                            .checked_sub(at_creation("issued")?)
+                            .ok_or(OVERFLOW)?
+                    } else {
+                        continue;
+                    };
+                    kinds
+                        .entry(&event.info.kind)
+                        .or_default()
+                        .push((*entity, amount));
                     continue;
                 }
                 Change::Property {
@@ -354,7 +375,7 @@ fn flows_in(world: &World, config: &Config, events: &[Event]) -> Result<Flows, F
         .into_iter()
         .map(|(kind, cells)| row(kind, cells))
         .collect::<Result<Vec<_>, _>>()?;
-    // A claim made in these events started at 0.
+    // A claim made in these events started at 0, so its change is its principal now.
     let mut saving: Vec<(EntityId, i64)> = rows.iter().flat_map(|row| row.cells.clone()).collect();
     let mut claim_ids: Vec<EntityId> = claims
         .iter()

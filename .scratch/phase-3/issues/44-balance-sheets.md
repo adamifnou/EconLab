@@ -61,6 +61,7 @@ An optional `accounting` module, outside the kernel, as ADR 0015 decides. Every 
 - [x] 8. Tick-end `check` process in the last phase: each non-exempt row must total 0, else the step stops naming the row; no state kept between ticks.
 - [x] 9. `flows`: rows by event kind (holders' money change, issuer's −Δ(issued − destroyed)), each totalling 0; saving per entity including net claims.
 - [x] 10. `revaluation`: change in each entity's real-asset value over the tick, with tick-start values rebuilt from the events.
+- [x] 10b. Entities created in the tick enter the flows at their creation values, in the creating event's kind.
 
 ## Comments
 
