@@ -498,3 +498,52 @@ fn a_liquidation_sale_of_pledged_units_is_refused_by_the_lien() {
         "{told}"
     );
 }
+
+/// F holds `units`, asks for 5,000, and one worker asks `wage`; the bank's `labour_per_capital`
+/// and `ltv_bp` are as given. Returns the model after a step, and what the step gave.
+fn big_world(units: i64, wage: i64, per_capital: i64, ltv_bp: i64) -> Model {
+    let mut manifest = one_firm(units, &[wage]);
+    firm_wants(&mut manifest, 0, 50);
+    for (name, value) in [("labour_per_capital", per_capital), ("ltv_bp", ltv_bp)] {
+        common::set_parameter(&mut manifest, "bank", name, Value::Integer(value));
+    }
+    Model::start(manifest, &catalogue()).unwrap()
+}
+
+#[test]
+fn a_product_beyond_i64_is_computed_in_i128_and_a_limit_that_fits_is_exact() {
+    // v = 40 x 25,000 = 10^6; 10^12 units x 10^6 x 10,000 = 10^22 needs i128, and the limit
+    // 10^18 fits i64, so F gets its 5,000 and pledges ceil(5,000 x 10^4 / (10^6 x 10^4)) = 1.
+    let mut model = big_world(1_000_000_000_000, 25_000, 40, 10_000);
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(claims(&model), vec![(5_000, 1)]);
+    assert_eq!(money_of_f(&model), 5_000);
+}
+
+#[test]
+fn a_limit_beyond_i64_stops_the_run_with_an_error() {
+    // v = 40 x 25,000,000 = 10^9; 10^12 x 10^9 x 10,000 / 10,000 = 10^21 does not fit i64.
+    let mut model = big_world(1_000_000_000_000, 25_000_000, 40, 10_000);
+    let error = model.step();
+    assert!(
+        matches!(&error, Err(econlab_kernel::StepError::Process { tick: 1, process, .. })
+            if process.starts_with("bank")),
+        "{error:?}"
+    );
+    assert_eq!(claims(&model), vec![]);
+    assert_eq!(money_of_f(&model), 0);
+}
+
+#[test]
+fn a_product_beyond_i128_stops_the_run_with_an_error_not_a_panic() {
+    // v = i64::MAX and 9 x 10^18 units: 9 x 10^18 x 9.2 x 10^18 x 5,000 is about 4 x 10^41,
+    // above i128::MAX (1.7 x 10^38).
+    let mut model = big_world(9_000_000_000_000_000_000, i64::MAX, 1, 5_000);
+    let error = model.step();
+    assert!(
+        matches!(&error, Err(econlab_kernel::StepError::Process { tick: 1, process, .. })
+            if process.starts_with("bank")),
+        "{error:?}"
+    );
+    assert_eq!(claims(&model), vec![]);
+}
