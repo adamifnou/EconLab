@@ -69,3 +69,7 @@ Committed before any run; the pilot's outputs are not inspected.
 6. **The user (2027-01-01):** 24 seeds × 30 years, registered fallback to 12 seeds.
 7. **The user (2027-01-01):** the goal reads "reports closures and stranded capital"; 122 keeps the capital-purchase question.
 8. **The user (2027-01-01):** criteria and seams approved; ready-for-agent.
+
+## Comments
+
+**Economist, review of 109 (2027-01-01):** two outcomes that follow from 109's design, to expect in 124's results, not defects. (a) Capital paid in above `minimum_capital` returns to the owner at the first servicing; 124 sets `capital` = `minimum_capital`, so it does not arise. (b) With one revolving claim and a daily financing gap, each instalment is borrowed back the next day (repay 250 at tick 30, draw 259 at tick 31), so principal does not shrink while hiring holds.
