@@ -759,3 +759,83 @@ fn a_top_up_accrues_at_the_claims_own_rate_not_the_modules() {
     assert_eq!(loan("accrued_since"), 10);
     assert_eq!(loan("remainder"), 6_000_000);
 }
+
+#[test]
+fn a_claim_whose_creditor_is_not_the_bank_is_neither_counted_nor_serviced_nor_topped_up() {
+    // H (a household, id 1) lent F 1,000 itself: creditor H, debtor F, 1,200 bp, from tick 0.
+    // F holds 0 and wants 1,500 from day 10.
+    let mut manifest = bank_world();
+    common::bank::firm_wants(&mut manifest, 0, 0);
+    let spread = |entity_type: &str, first| {
+        GroupValue::Spread(Spread {
+            entity_type: entity_type.to_string(),
+            first,
+            over: 1,
+        })
+    };
+    manifest.initial.push(EntityGroup {
+        entity_type: "loan".to_string(),
+        count: 1,
+        values: vec![
+            ("creditor".to_string(), spread("household", 1)),
+            ("debtor".to_string(), spread("firm", 3)),
+            ("principal".to_string(), Value::Integer(1000).into()),
+            ("rate_bp".to_string(), Value::Integer(1200).into()),
+            ("accrued_since".to_string(), Value::Integer(0).into()),
+            ("remainder".to_string(), Value::Integer(0).into()),
+            ("arrears".to_string(), Value::Integer(0).into()),
+        ],
+        stocks: vec![],
+    });
+    manifest.modules.push(common::uses("raise_hiring_10"));
+    let mut modules = catalogue();
+    modules.push(raise_hiring_on_day_10());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (h, lender, firm, private) = (ids[1], ids[2], ids[3], ids[4]);
+    for day in 1..=9 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    // (a) The bank holds no loans: equity is its 2,000 of capital.
+    assert_eq!(balance_sheet(&model).unwrap().net_worth(lender), 2000);
+
+    // (c) On day 10 F asks for 1,500 and gets a new claim with creditor B, not a top-up of H's.
+    assert_eq!(model.step(), Ok(10));
+    let bank_claims: Vec<_> = model
+        .world()
+        .living("loan")
+        .filter(|l| model.world().property(*l, "creditor") == Ok(Value::Reference(lender)))
+        .collect();
+    assert_eq!(bank_claims.len(), 1, "a new claim of the bank's own");
+    assert_eq!(number(model.world(), bank_claims[0], "principal"), 1500);
+    assert_eq!(number(model.world(), bank_claims[0], "accrued_since"), 10);
+    assert_eq!(number(model.world(), private, "principal"), 1000);
+    assert_eq!(number(model.world(), private, "accrued_since"), 0);
+    assert_eq!(number(model.world(), private, "remainder"), 0);
+    assert_eq!(number(model.world(), lender, "issued"), 1500);
+
+    // (b) Servicing on day 30 takes only the bank's claim: interest 1,500 x 1,200 x 20 /
+    // 3,600,000 = 10 and an instalment ceil(1,500 x 25%) = 375. H's claim is left alone.
+    for day in 11..=29 {
+        assert_eq!(model.step(), Ok(day));
+    }
+    model.take_events();
+    assert_eq!(model.step(), Ok(30));
+    let events = model.take_events();
+    assert_eq!(paid_by(&events, firm, "interest"), vec![10]);
+    assert_eq!(paid_by(&events, firm, "repay"), vec![375]);
+    assert_eq!(number(model.world(), private, "principal"), 1000);
+    assert_eq!(number(model.world(), private, "remainder"), 0);
+    assert_eq!(number(model.world(), private, "arrears"), 0);
+    assert_eq!(number(model.world(), lender, "destroyed"), 2000 + 385);
+
+    // (a) Dividend: loans are 1,125 (H's 1,000 ignored), equity 1,125 + (2,385 - 1,500) = 2,010,
+    // required max(1,000, ceil(800 x 1,125 / 10,000) = 90) = 1,000, so 1,010 is paid to H.
+    assert_eq!(
+        events.iter().filter(|e| e.info.kind == "dividend").count(),
+        1
+    );
+    assert_eq!(number(model.world(), h, "money"), 3000 + 1010);
+    assert_eq!(number(model.world(), lender, "issued"), 1500 + 1010);
+    assert_eq!(balance_sheet(&model).unwrap().net_worth(lender), 1000);
+}
