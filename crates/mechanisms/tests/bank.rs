@@ -956,7 +956,11 @@ fn nothing_due_opens_no_interest_transaction_and_leaves_the_accrual_untouched() 
             paid.push((tick, paid_now));
         }
         if tick < 300 {
-            assert_eq!(number(model.world(), claim, "accrued_since"), 0, "tick {tick}");
+            assert_eq!(
+                number(model.world(), claim, "accrued_since"),
+                0,
+                "tick {tick}"
+            );
             assert_eq!(number(model.world(), claim, "remainder"), 0, "tick {tick}");
         }
     }
@@ -1017,8 +1021,20 @@ fn an_instalment_with_no_interest_due_still_accrues_before_the_principal_changes
             "tick {tick}"
         );
         assert_eq!(paid_by(&events, firm, "repay"), vec![repaid], "tick {tick}");
-        assert_eq!(number(model.world(), claim, "principal"), principal, "tick {tick}");
-        assert_eq!(number(model.world(), claim, "remainder"), remainder, "tick {tick}");
-        assert_eq!(number(model.world(), claim, "accrued_since"), tick as i64, "tick {tick}");
+        assert_eq!(
+            number(model.world(), claim, "principal"),
+            principal,
+            "tick {tick}"
+        );
+        assert_eq!(
+            number(model.world(), claim, "remainder"),
+            remainder,
+            "tick {tick}"
+        );
+        assert_eq!(
+            number(model.world(), claim, "accrued_since"),
+            tick as i64,
+            "tick {tick}"
+        );
     }
 }

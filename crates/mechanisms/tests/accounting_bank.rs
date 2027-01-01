@@ -126,7 +126,11 @@ fn accounting_refuses_an_issuer_type_listed_twice_naming_it() {
         let duplicated = list.rsplit(',').next().unwrap();
         let mut manifest = bank_world();
         manifest.modules.retain(|used| used.id != "bank");
-        for used in manifest.modules.iter_mut().filter(|used| used.id == "accounting") {
+        for used in manifest
+            .modules
+            .iter_mut()
+            .filter(|used| used.id == "accounting")
+        {
             for (name, value) in &mut used.parameters {
                 if name == "issuer" {
                     *value = Value::String(list.to_string());
@@ -141,7 +145,10 @@ fn accounting_refuses_an_issuer_type_listed_twice_naming_it() {
                 assert!(reason.contains(duplicated), "{list}: {reason}");
                 assert!(reason.contains("twice"), "{list}: {reason}");
             }
-            other => panic!("{list}: expected an install refusal, got {:?}", other.map(|_| ())),
+            other => panic!(
+                "{list}: expected an install refusal, got {:?}",
+                other.map(|_| ())
+            ),
         }
     }
 }

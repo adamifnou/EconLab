@@ -227,12 +227,17 @@ fn the_world_starts_and_each_wrong_world_is_refused_naming_the_problem() {
             Err(ManifestError::Install { module, reason }) => (module, reason),
             Err(ManifestError::MissingParameter { module, parameter }) => (module, parameter),
             other => {
-                wrong.push(format!("{case}: expected an install refusal, got {:?}", other.err()));
+                wrong.push(format!(
+                    "{case}: expected an install refusal, got {:?}",
+                    other.err()
+                ));
                 continue;
             }
         };
         if module != *refuser || !said.contains(word) {
-            wrong.push(format!("{case}: {module}: {said:?}, wanted {refuser} naming {word:?}"));
+            wrong.push(format!(
+                "{case}: {module}: {said:?}, wanted {refuser} naming {word:?}"
+            ));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
