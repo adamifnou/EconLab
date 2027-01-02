@@ -30,21 +30,11 @@ Build the credit variant of the flagship village, then run a pre-registered comp
   - An owner option: `public` (the state, default of the study) or `private` (a household). With a private owner who dies, no dividend is paid (109) and equity piles up, raising lending capacity; the report must say so if used.
 - **Lender parameters** (exogenous, stated as such): year 360, `rate_bp` 500, `capital_bp` 800, `repay_bp` 2,500, servicing every 30 days, `ltv_bp` 5,000, `capital` = `minimum_capital` = 25,000 (loans up to floor(25,000 × 10,000 / 800) = 312,500, about the week-one shortfall of 279,000). `per` = `keep_per_hour` (75), so no borrowed money is paid out as dividends. Lending runs in `planning` before the labour market; servicing runs before `business` in their shared phase.
 - **Probe columns:** loans outstanding, amounts lent, interest, repaid and dividends, lender equity, bakeries in arrears, amounts asked and granted, and 110's credit flows.
+- **`asked` (decision 11):** `bank` gains an optional `asked` parameter naming a whole-number borrower property. With it, at each lending tick the bank writes every active borrower's request, max(0, `wants` × `per` − money), before the arrears, collateral and capital-room limits, including on ticks with no room. Without it nothing changes. The village and the credit manifests use it (bakery property `asked`).
 
-## Part 2: the pre-registered run
+## Part 2: moved to 129
 
-Committed before any run; the pilot's outputs are not inspected.
-
-- **Commit:** the build commit of part 1, hash recorded before running.
-- **Scenarios:** base′ and credit (public owner), seeds 1–24, 10,800 days each, 30-day windows, with the probe. Base′ first, then credit, one at a time.
-- **Timing pilot:** credit, seed 1, 360 days; only its time and the absence of errors are looked at. If the projected time for both scenarios is over 110 minutes, run seeds 1–12 instead (fallback registered now). Total under 2 hours (the user's rule until the build is done).
-- **Validity, not findings.** Invalid if 44's check ever stops a run; if the probe's money, bread and capital identities are not 0 in every window; or if base′ does not reproduce `model.json`.
-- **Statistics.** Per seed, the mean over years 10–30 (months 109–360). Paired difference credit − base′, mean over seeds with a 95% Student-t interval (df = n − 1). No end-of-run stocks or per-seed sign tests (path divergence, 46 decision 5).
-- **Primary measures, direction only; no result is a pass or a fail.**
-  - **H1, utilisation:** hours hired ÷ (8 × capital held by bakeries), summed over the period. Base was 4,220 / 5,381 = 0.78. Registered direction: **up**.
-  - **H2, persistence:** monthly hunger per seed minus its own least-squares linear trend over months 109–360; autocorrelation r_k = Σ x_t·x_{t+k} / Σ x_t² at lags 1, 3, 6, 12 and 24; the same for unemployment. Base′ is recomputed with this method, because the flagship report's §4.3 values (0.09 / 0.17 / 0.15 / 0.11 / 0.06) come from no committed script. Registered direction: **up** at lags 1 and 12 (Delli Gatti et al. 2010).
-  - "Up" if the interval's lower bound is above 0; "down" if its upper bound is below 0; otherwise "no detectable change".
-- **Descriptive only:** hunger, unemployment, median wage and price; loans ÷ money stock, share of bakeries in arrears, granted ÷ asked, and whether capital room or collateral bound; interest and dividends per year, lender equity; closures per year and bakeries alive; stranded capital share at year 30, state money share and money Gini; months 1–12 of the collapse; the number of seeds in which no loan was ever granted (if credit never binds, the comparison is null by construction, and the report says so).
+The pre-registered run moved to `129-credit-comparison-in-the-flagship.md` (decision 10).
 
 ## Acceptance criteria
 
@@ -54,9 +44,8 @@ Committed before any run; the pilot's outputs are not inspected.
 - [ ] **Budget.** `--bank` against `--accounting`, one commit: median tick at most +5% at 10,000 and at 300,000 people, written to `docs/benchmarks/after-124.md`. Over budget returns the ticket to the user.
 - [ ] **Manifests are pinned.** `make_model.py` regenerates both manifests byte-identically; hashes pinned as in 106.
 - [ ] **AC-13 and kernel.** `growth_village`, `growth_village_with_accounting`, `model.json` and `check:fingerprint` unchanged byte for byte; kernel diff empty.
-- [ ] **Registration** committed before any run; the runs done as registered, one at a time, within 2 hours; any seeds dropped reported.
-- [ ] **Report** in `docs/research/`: H1 and H2 as up, down or no detectable change with intervals, the descriptive table, the validity checks, and the note on 122.
-- [ ] The economist reviewer passes the report against the registration.
+- [ ] **Asked is recorded.** With `asked` set, each active borrower's property holds its request at every lending tick, also when the bank has no room or the borrower is in arrears or at its collateral limit; without it, behaviour and events are unchanged. The probe reports asked and granted.
+- ~~Registration, report, economist pass on the report~~: moved to 129 (decision 10).
 - [x] The user approves the criteria and seams.
 
 ## Progress
@@ -79,6 +68,9 @@ Committed before any run; the pilot's outputs are not inspected.
 7. **The user (2027-01-01):** the goal reads "reports closures and stranded capital"; 122 keeps the capital-purchase question.
 8. **The user (2027-01-01):** criteria and seams approved; ready-for-agent.
 9. **Master (2027-01-02):** `make_model.py base` no longer reproduces the committed `model.json`, because `examples/varied-village.json` changed after it (114 and later). So the new modes build from the committed `model.json`, not from the example, and base′ is exactly `model.json` plus `accounting`. `model.json` itself is protected by its pinned hash, not by regeneration.
+
+10. **The user (2027-01-02):** split. 124 delivers the build; the registered run moves to 129, blocked until the bank can survive the first-year collapse. Reason (economist, review of the build): in the flagship village bakeries close only at 0 money and collateral is never seized, so the lender's first-year losses (about 230,000 of 312,500 lent, seed 1) leave its equity near −213,000 and it never lends again; the registered comparison would measure a year-1 money injection plus a dead bank. Seed 1's first 360 days of credit outcomes were seen in build verification before any registration; 129 must say so.
+11. **The user (2027-01-02):** record `asked` in the bank, in this ticket, so granted ÷ asked can be computed.
 
 ## Comments
 
