@@ -1,7 +1,7 @@
 //! Ticket 110: a business that closes owing its creditor pays it first, and what it cannot pay
 //! is written off.
 
-use econlab_kernel::{Status, Value};
+use econlab_kernel::{Change, Status, Value};
 use econlab_mechanisms::accounting::balance_sheet;
 use econlab_mechanisms::catalogue;
 use econlab_model::{EntityGroup, GroupValue, Manifest, Model, Spread};
@@ -35,6 +35,19 @@ fn debtor(
     stocks: &[(&str, i64)],
     resolving: bool,
 ) -> Model {
+    let manifest = debtor_manifest(principal, arrears, pledged, stocks, resolving);
+    let mut modules = catalogue();
+    modules.push(common::bank::allocation_stub());
+    Model::start(manifest, &modules).unwrap()
+}
+
+fn debtor_manifest(
+    principal: i64,
+    arrears: i64,
+    pledged: i64,
+    stocks: &[(&str, i64)],
+    resolving: bool,
+) -> Manifest {
     let mut manifest = business_over_the_bank(1);
     firm_wants(&mut manifest, 0, 0);
     for (resource, units) in stocks {
@@ -66,9 +79,7 @@ fn debtor(
         ],
         stocks: vec![],
     });
-    let mut modules = catalogue();
-    modules.push(common::bank::allocation_stub());
-    Model::start(manifest, &modules).unwrap()
+    manifest
 }
 
 #[test]
@@ -155,4 +166,113 @@ fn with_nothing_sold_the_bank_gets_nothing_and_goods_go_to_the_state_not_the_hei
         .map(|e| e.info.kind)
         .collect();
     assert!(kinds.iter().any(|k| k == "write_off"), "{kinds:?}");
+}
+
+/// Gives the first worker (entity 6) one hour of labour each day, so `business` has a price.
+fn offer_labour() -> econlab_model::Module {
+    common::module("offer_labour", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("offer_labour", "demographics", |tick| {
+            let worker = tick.entity_ids().nth(6).unwrap();
+            let mut tx = tick.begin("offer_labour", None, &[], &[])?;
+            tx.add(worker, "labour", 1)?;
+            common::finish(tx)
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn a_sale_pays_the_firm_the_lien_follows_the_units_and_the_shortfall_is_written_off() {
+    // B: F owes 12,000, pledges 10 units and holds 6 (as if wear had taken 4; the claim is built
+    // by hand, since wear is random and a removal stub adds a module for no gain). F has 0 money
+    // and 4 bread. Workers (ids 6 to 8) ask 60, 75 and 90, and worker 6 holds labour, so a unit
+    // sells at 50 x 40 x 60 / 100 = 1,200. Six buyers (ids 9 to 14) each want 1 unit.
+    let mut manifest = debtor_manifest(12_000, 0, 10, &[("capital", 6), ("bread", 4)], true);
+    common::bank::workers_asking(&mut manifest, &[60, 75, 90]);
+    for _ in 0..6 {
+        let mut buyer = common::holders("firm", 1, 1_000_000);
+        buyer
+            .values
+            .push(("hiring".to_string(), Value::Integer(0).into()));
+        buyer.stocks.push(("capital".to_string(), 10));
+        manifest.initial.push(buyer);
+    }
+    let business = manifest.modules.iter_mut().find(|m| m.id == "business");
+    business.unwrap().parameters.extend([
+        ("liquidation".to_string(), Value::Integer(50)),
+        ("worker".to_string(), Value::String("worker".to_string())),
+        ("wage".to_string(), Value::String("wage".to_string())),
+    ]);
+    manifest.modules.push(common::uses("offer_labour"));
+    let mut modules = catalogue();
+    modules.push(common::bank::allocation_stub());
+    modules.push(offer_labour());
+    let mut model = Model::start(manifest, &modules).unwrap();
+
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (bank, firm, heir, state, claim) = (ids[BANK], ids[FIRM], ids[1], ids[4], ids[5]);
+    let buyers = &ids[9..15];
+    let equity = |model: &Model| balance_sheet(model).unwrap().net_worth(bank);
+    let held = |model: &Model, id, what: &str| model.world().stock(id, what).unwrap();
+    let heir_of = |model: &Model| {
+        let world = model.world();
+        let money = number(world, heir, "money");
+        (
+            money,
+            held(model, heir, "bread"),
+            held(model, heir, "labour"),
+        )
+    };
+    let (equity_before, money_before) = (equity(&model), everyones_money(model.world()));
+    let (heir_before, destroyed_before) =
+        (heir_of(&model), number(model.world(), bank, "destroyed"));
+    model.take_events();
+
+    assert_eq!(model.step(), Ok(1), "the lien must not stop the sale");
+
+    // Each sale sets `pledged` to the units F holds after it: 5, 4, 3, 2, 1, 0.
+    let mut pledged = vec![];
+    for event in model
+        .take_events()
+        .iter()
+        .filter(|e| e.info.kind == "liquidate")
+    {
+        for change in &event.changes {
+            if let Change::Property {
+                entity,
+                name,
+                after: Value::Integer(n),
+                ..
+            } = change
+            {
+                if *entity == claim && name == "pledged" {
+                    pledged.push(*n);
+                }
+            }
+        }
+    }
+    assert_eq!(pledged, vec![5, 4, 3, 2, 1, 0]);
+
+    let world = model.world();
+    assert_eq!(number(world, bank, "destroyed"), destroyed_before + 7_200);
+    for name in ["principal", "arrears", "remainder", "pledged"] {
+        assert_eq!(number(world, claim, name), 0, "{name}");
+    }
+    assert_eq!(world.status(claim), Ok(Status::Ended));
+    assert_eq!(world.status(firm), Ok(Status::Ended));
+    assert_eq!(equity(&model), equity_before - 4_800);
+    let after: i64 = everyones_money(model.world()).iter().sum();
+    assert_eq!(after, money_before.iter().sum::<i64>() - 7_200);
+    assert_eq!(
+        heir_of(&model),
+        heir_before,
+        "strict priority: the heir gets nothing"
+    );
+    assert_eq!(held(&model, state, "bread"), 4);
+    assert_eq!(held(&model, state, "labour"), 0);
+    assert_eq!(held(&model, state, "capital"), 0);
+    for buyer in buyers {
+        assert_eq!(held(&model, *buyer, "capital"), 11);
+    }
+    assert_eq!(held(&model, firm, "capital"), 0);
 }
