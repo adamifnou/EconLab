@@ -66,6 +66,11 @@ const REFUSED: &[Row] = &[
     ),
     ("wage is missing", |m| set_bank(m, "wage", None), "wage"),
     (
+        "labour_per_capital is missing",
+        |m| set_bank(m, "labour_per_capital", None),
+        "labour_per_capital",
+    ),
+    (
         "labour_per_capital is 0",
         |m| set_bank(m, "labour_per_capital", whole(0)),
         "labour_per_capital",
@@ -355,6 +360,8 @@ fn capital_room_and_own_limits_combine_without_order_bias() {
 enum Act {
     /// Transfer `amount` of `capital` from the entity at the first position to the second.
     Give(usize, usize, i64),
+    /// Use: transform `amount` of `capital` into as much `idea` (which expires), for the entity at this position.
+    Use(usize, i64),
     /// Wear: remove `amount` of `capital` from the entity at this position.
     Wear(usize, i64),
     /// Set a whole-number property of the entity at this position.
@@ -382,6 +389,7 @@ fn mover() -> econlab_model::Module {
                 let mut tx = tick.begin("mover", None, &[], &[])?;
                 match act {
                     Act::Give(from, to, n) => tx.transfer(ids[from], ids[to], "capital", n)?,
+                    Act::Use(at, n) => tx.transform(ids[at], &[("capital", n)], &[("idea", n)])?,
                     Act::Wear(at, n) => tx.remove(ids[at], "capital", n)?,
                     Act::Set(at, name, n) => tx.set_property(ids[at], name, Value::Integer(n))?,
                 }
@@ -710,4 +718,21 @@ fn a_world_with_pledged_claims_saved_mid_run_matches_an_uninterrupted_run() {
             "events on day {day}"
         );
     }
+}
+
+#[test]
+fn units_used_up_in_a_transformation_are_not_a_transfer_and_are_allowed() {
+    let acts = vec![(2, Act::Use(3, 5)), (3, Act::Give(3, 1, 1))];
+    let mut model = lien_model(acts, 2500);
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(claims(&model), vec![(6_200, 6)]);
+    let claim = model.world().living("loan").next().unwrap();
+    // 10 held, 6 pledged: using 5 leaves 5, below the lien, and is accepted.
+    assert_eq!(model.step(), Ok(2));
+    assert_eq!(outcomes()[0].1, Ok(()));
+    assert_eq!(units(&model, 3), 5);
+    // Giving 1 away is now refused.
+    assert_eq!(model.step(), Ok(3));
+    assert!(names_the_claim(&outcomes()[1].1, claim), "{:?}", outcomes());
+    assert_eq!(units(&model, 3), 5);
 }
