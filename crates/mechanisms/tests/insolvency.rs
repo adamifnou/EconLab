@@ -2,7 +2,7 @@
 //! is written off.
 
 use econlab_kernel::{Change, Status, Value};
-use econlab_mechanisms::accounting::balance_sheet;
+use econlab_mechanisms::accounting::{balance_sheet, flows};
 use econlab_mechanisms::catalogue;
 use econlab_model::{EntityGroup, GroupValue, Manifest, Model, Spread};
 
@@ -453,4 +453,192 @@ fn a_closing_debtor_with_two_creditors_stops_the_run_naming_both_claims() {
     assert_eq!(world.status(banks), Ok(Status::Active));
     assert_eq!(world.status(homes), Ok(Status::Active));
     assert_eq!(world.status(firm), Ok(Status::Active));
+}
+
+/// Gives worker 8 (the first) one hour of labour each day, and from day 150 lowers its wage to
+/// 30 (a wage fall: units are worth half as much to the bank and to buyers).
+fn labour_and_wage_fall() -> econlab_model::Module {
+    common::module("labour_and_wage_fall", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily(
+            "labour_and_wage_fall",
+            "demographics",
+            |tick| {
+                let worker = tick.entity_ids().nth(8).unwrap();
+                let now = tick.number();
+                let mut tx = tick.begin("labour_and_wage_fall", None, &[], &[])?;
+                tx.add(worker, "labour", 1)?;
+                if now == 150 {
+                    tx.set_property(worker, "wage", Value::Integer(30))?;
+                }
+                common::finish(tx)
+            },
+        ));
+        Ok(())
+    })
+}
+
+/// Leaves a firm with less money by handing it to H: firm 0 is emptied on day 10 (closes current),
+/// firm 1 is left 50 on day 29 (misses its servicing, falls into arrears) and emptied on day 40,
+/// firm 2 is emptied on day 200 (after the wage fall). Firm 3 is drained on day 320, when the buyers are no longer topped up (from day 300), so it closes with nothing sold.
+fn drain() -> econlab_model::Module {
+    common::module("drain", vec![], vec![], vec![], |setup| {
+        setup.add_process(common::daily("drain", "demographics", |tick| {
+            let plan = [
+                (10, 0, 10),
+                (29, 1, 50),
+                (40, 1, 10),
+                (200, 2, 10),
+                (320, 3, 10),
+            ];
+            let ids: Vec<_> = tick.entity_ids().collect();
+            let now = tick.number();
+            let active: Vec<_> = ids
+                .iter()
+                .map(|id| tick.status(*id) == Ok(Status::Active))
+                .collect();
+            let mut tx = tick.begin("drain", None, &[], &[])?;
+            let money = |tx: &econlab_kernel::Transaction<'_>, id| match tx.property(id, "money") {
+                Ok(Value::Integer(n)) => n,
+                other => panic!("{other:?}"),
+            };
+            for (day, k, keep) in plan {
+                let firm = ids[3 + k];
+                if now != day || !active[3 + k] {
+                    continue;
+                }
+                let (held, heir) = (money(&tx, firm), money(&tx, ids[1]));
+                let moved = (held - keep).max(0);
+                tx.set_property(firm, "money", Value::Integer(held - moved))?;
+                tx.set_property(ids[1], "money", Value::Integer(heir + moved))?;
+            }
+            // The rich buyers (ids 11, 12) are topped up from the state, which got what they paid out.
+            for buyer in [ids[11], ids[12]].into_iter().filter(|_| now < 300) {
+                let (pot, has) = (money(&tx, ids[7]), money(&tx, buyer));
+                let given = (1_000_000 - has).clamp(0, pot);
+                tx.set_property(ids[7], "money", Value::Integer(pot - given))?;
+                tx.set_property(buyer, "money", Value::Integer(has + given))?;
+            }
+            common::finish(tx)
+        }));
+        Ok(())
+    })
+}
+
+#[test]
+fn the_books_balance_every_tick_of_a_year_with_sales_write_offs_and_a_wage_fall() {
+    // Four firms (ids 3 to 6, 10 units each) borrow through the real bank; `drain` empties some
+    // of them so they close under `close_below` 20: firm 0 before any servicing, firm 1 after a
+    // missed one (arrears), firm 2 after the wage fall. Workers (ids 8 to 10) ask 60, 75, 90 and
+    // worker 8 holds labour; two rich firms (ids 11, 12) and the surviving firms buy. Liquidation
+    // is on, so the closures are sales; the wage fall halves the price. No firm holds labour, so
+    // nothing is built or produced and capital and bread are conserved exactly.
+    let mut manifest = debtor_manifest(1, 0, 0, &[], true);
+    manifest.initial.pop();
+    firm_with_money(&mut manifest, 0);
+    let firms = manifest
+        .initial
+        .iter_mut()
+        .find(|g| g.entity_type == "firm");
+    let firms = firms.unwrap();
+    firms.count = 4;
+    firms.stocks.push(("capital".to_string(), 10));
+    common::bank::workers_asking(&mut manifest, &[60, 75, 90]);
+    for _ in 0..2 {
+        let mut buyer = common::holders("firm", 1, 1_000_000);
+        buyer
+            .values
+            .push(("hiring".to_string(), Value::Integer(0).into()));
+        buyer.stocks.push(("capital".to_string(), 10));
+        manifest.initial.push(buyer);
+    }
+    common::set_parameter(&mut manifest, "business", "close_below", Value::Integer(20));
+    // Nothing is repaid at a servicing (only interest is due), so F6 with its small loan keeps
+    // its money and is still open on day 320.
+    common::set_parameter(&mut manifest, "bank", "repay_bp", Value::Integer(0));
+    let business = manifest.modules.iter_mut().find(|m| m.id == "business");
+    business.unwrap().parameters.extend([
+        ("liquidation".to_string(), Value::Integer(50)),
+        ("worker".to_string(), Value::String("worker".to_string())),
+        ("wage".to_string(), Value::String("wage".to_string())),
+    ]);
+    manifest.modules.push(common::uses("labour_and_wage_fall"));
+    manifest.modules.push(common::uses("drain"));
+    let mut modules = catalogue();
+    modules.push(common::bank::allocation_stub());
+    modules.push(labour_and_wage_fall());
+    modules.push(drain());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let total = |model: &Model, what: &str| -> i64 {
+        let world = model.world();
+        world
+            .entity_ids()
+            .map(|id| world.stock(id, what).unwrap_or(0))
+            .sum()
+    };
+    let last_firm = model.world().entity_ids().nth(6).unwrap();
+    let (capital, bread) = (total(&model, "capital"), total(&model, "bread"));
+    model.take_events();
+
+    let mut seen = std::collections::BTreeMap::<String, usize>::new();
+    let (mut arrears_written_off, mut closed_unsold) = (false, false);
+    for tick in 1..=360 {
+        assert_eq!(model.step(), Ok(tick), "the tick-end check passes");
+        let events = model.take_events();
+        assert_eq!(total(&model, "capital"), capital, "tick {tick}: capital");
+        assert_eq!(total(&model, "bread"), bread, "tick {tick}: bread");
+        for event in &events {
+            *seen.entry(event.info.kind.clone()).or_default() += 1;
+            if tick >= 300 {
+                assert_ne!(event.info.kind, "liquidate", "tick {tick}: nobody can buy");
+                closed_unsold |= event.info.kind == "close"
+                    && event.changes.iter().any(|c| matches!(c, Change::Status { entity, after: Status::Ended, .. } if *entity == last_firm));
+            }
+            let (mut held, mut issued) = (0i64, 0i64);
+            for change in &event.changes {
+                if let Change::Property {
+                    name,
+                    before: Value::Integer(b),
+                    after: Value::Integer(a),
+                    ..
+                } = change
+                {
+                    match name.as_str() {
+                        "money" => held += a - b,
+                        "issued" => issued += a - b,
+                        "destroyed" => issued -= a - b,
+                        _ => {}
+                    }
+                }
+            }
+            assert_eq!(
+                held, issued,
+                "tick {tick}: {} money vs issued",
+                event.info.kind
+            );
+            arrears_written_off |= event.info.kind == "resolve"
+                && event.changes.iter().any(|c| matches!(c, Change::Property { name, before: Value::Integer(n), .. } if name == "arrears" && *n > 0));
+        }
+        for row in &flows(&model, &events).unwrap().rows {
+            assert_eq!(row.total, 0, "tick {tick}: flow {}", row.name);
+        }
+        let sheet = balance_sheet(&model).unwrap();
+        for name in ["money", "reserves", "claims"] {
+            let row = sheet.rows.iter().find(|row| row.name == name).unwrap();
+            assert_eq!(row.total, 0, "tick {tick}: {name}");
+        }
+    }
+    for kind in ["lend", "interest", "liquidate", "resolve", "write_off"] {
+        assert!(
+            seen.contains_key(kind),
+            "a {kind} transaction happened: {seen:?}"
+        );
+    }
+    assert!(
+        closed_unsold,
+        "F6 closed with nothing sold, after the buyers ran dry"
+    );
+    assert!(
+        arrears_written_off,
+        "a debtor in arrears was resolved (its arrears were paid first)"
+    );
 }
