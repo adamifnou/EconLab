@@ -96,6 +96,7 @@ pub(crate) fn module() -> Module {
                 setup.declare_events(&["liquidate"]);
             }
             let claim = optional_text(setup, "claim");
+            let mut pledges = false;
             if let Some(name) = &claim {
                 let Some(found) = setup.world().entity_type(name) else {
                     return Err(format!("claim type {name} does not exist").into());
@@ -105,6 +106,7 @@ pub(crate) fn module() -> Module {
                         return Err(format!("claim type {name} has no property {property}").into());
                     }
                 }
+                pledges = found.properties.iter().any(|p| p.name == "pledged");
             }
             if claim.is_some() {
                 setup.declare_events(&["resolve", "write_off"]);
@@ -130,10 +132,7 @@ pub(crate) fn module() -> Module {
                 idle: None,
                 liquidation: None,
                 entry_price: optional_text(setup, "entry_price"),
-                pledges: claim.as_ref().is_some_and(|name| {
-                    let found = setup.world().entity_type(name);
-                    found.is_some_and(|t| t.properties.iter().any(|p| p.name == "pledged"))
-                }),
+                pledges,
                 claim,
             };
             refuse_unusable(setup, &config, &every)?;
@@ -755,10 +754,11 @@ fn sell(
     tx.transfer(seller, buyer, &config.capital, units)?;
     // The lien follows the units: a claim pledges no more than the seller still holds.
     let left = tx.stock(seller, &config.capital)?;
-    for claim in claims.iter().filter(|_| config.pledges) {
-        let claim = *claim;
-        let pledged = integer(&tx, claim, "pledged")?;
-        set_whole(&mut tx, claim, "pledged", pledged.min(left))?;
+    if config.pledges {
+        for &claim in &claims {
+            let pledged = integer(&tx, claim, "pledged")?;
+            set_whole(&mut tx, claim, "pledged", pledged.min(left))?;
+        }
     }
     let paid = units.checked_mul(price).ok_or(OVERFLOW)?;
     let had = integer(&tx, heir, &config.money)?;
