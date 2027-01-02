@@ -24,8 +24,22 @@ fn set_business(manifest: &mut Manifest, name: &str, value: Value) {
 /// it: B's equity starts at `principal`, and only its fall is tested. `business` has `claim` set
 /// to "loan" when `resolving`.
 fn debtor_with_no_money(principal: i64, resolving: bool) -> Model {
+    debtor(principal, 0, 0, &[], resolving)
+}
+
+/// As above, with `arrears`, `pledged` units and the stocks F holds.
+fn debtor(
+    principal: i64,
+    arrears: i64,
+    pledged: i64,
+    stocks: &[(&str, i64)],
+    resolving: bool,
+) -> Model {
     let mut manifest = business_over_the_bank(1);
     firm_wants(&mut manifest, 0, 0);
+    for (resource, units) in stocks {
+        common::bank::firm_holds(&mut manifest, resource, *units);
+    }
     if resolving {
         set_business(&mut manifest, "claim", Value::String("loan".to_string()));
     }
@@ -47,8 +61,8 @@ fn debtor_with_no_money(principal: i64, resolving: bool) -> Model {
             ("rate_bp".to_string(), Value::Integer(500).into()),
             zero("accrued_since"),
             zero("remainder"),
-            zero("arrears"),
-            zero("pledged"),
+            ("arrears".to_string(), Value::Integer(arrears).into()),
+            ("pledged".to_string(), Value::Integer(pledged).into()),
         ],
         stocks: vec![],
     });
@@ -82,5 +96,52 @@ fn a_current_debtor_with_no_money_closes_and_its_principal_is_written_off() {
         .into_iter()
         .map(|e| e.info.kind)
         .collect();
+    assert!(kinds.iter().any(|k| k == "write_off"), "{kinds:?}");
+}
+
+#[test]
+fn with_nothing_sold_the_bank_gets_nothing_and_goods_go_to_the_state_not_the_heir() {
+    // C and the C part of F: no `liquidation`. F owes 2,000 and arrears 37 (a servicing it could
+    // not pay), pledges 2 of its 3 units, holds 4 bread and 0 money, and closes on day 1. The
+    // claim is built by hand: a real borrow needs F to spend the loan, and a real servicing
+    // needs 30 ticks with F alive, and no module in this world drains F's money.
+    let stocks = [("capital", 3), ("bread", 4)];
+    let mut model = debtor(2_000, 37, 2, &stocks, true);
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (bank, firm, heir, state, claim) = (ids[BANK], ids[FIRM], ids[1], ids[4], ids[5]);
+    let equity = |model: &Model| balance_sheet(model).unwrap().net_worth(bank);
+    let held = |model: &Model, id, what: &str| model.world().stock(id, what).unwrap();
+    let (equity_before, money_before) = (equity(&model), everyones_money(model.world()));
+    let heir_before = (
+        number(model.world(), heir, "money"),
+        held(&model, heir, "bread"),
+        held(&model, heir, "labour"),
+        held(&model, heir, "capital"),
+    );
+    let destroyed_before = number(model.world(), bank, "destroyed");
+    model.take_events();
+
+    assert_eq!(model.step(), Ok(1), "the run must not stop");
+
+    let world = model.world();
+    assert_eq!(number(world, bank, "destroyed"), destroyed_before, "the bank gets 0");
+    for name in ["principal", "arrears", "remainder"] {
+        assert_eq!(number(world, claim, name), 0, "{name}");
+    }
+    assert_eq!(world.status(claim), Ok(Status::Ended));
+    assert_eq!(world.status(firm), Ok(Status::Ended));
+    assert_eq!(equity(&model), equity_before - 2_000);
+    assert_eq!(everyones_money(model.world()), money_before);
+    assert_eq!(held(&model, state, "capital"), 3);
+    assert_eq!(held(&model, state, "bread"), 4);
+    assert_eq!(held(&model, state, "labour"), 0);
+    let heir_after = (
+        number(model.world(), heir, "money"),
+        held(&model, heir, "bread"),
+        held(&model, heir, "labour"),
+        held(&model, heir, "capital"),
+    );
+    assert_eq!(heir_after, heir_before, "strict priority: the heir gets nothing");
+    let kinds: Vec<_> = model.take_events().into_iter().map(|e| e.info.kind).collect();
     assert!(kinds.iter().any(|k| k == "write_off"), "{kinds:?}");
 }
