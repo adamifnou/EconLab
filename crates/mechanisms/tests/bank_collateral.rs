@@ -736,3 +736,19 @@ fn units_used_up_in_a_transformation_are_not_a_transfer_and_are_allowed() {
     assert!(names_the_claim(&outcomes()[1].1, claim), "{:?}", outcomes());
     assert_eq!(units(&model, 3), 5);
 }
+
+#[test]
+fn pledged_never_falls_while_the_claim_is_open_even_when_units_gain_value() {
+    // Day 1: 5,000 at v 2,400 pledges 5. Day 2: the only ask rises to 600, so v = 24,000, and F
+    // wants 1,000 more (6,000 against its 5,000). The draw alone would need 1 unit; 5 stay.
+    let plan = vec![
+        (1, 3, "hiring", 50),
+        (2, 4, "wage", 600),
+        (2, 3, "hiring", 60),
+    ];
+    let mut model = start(one_firm(10, &[60]), plan);
+    assert_eq!(model.step(), Ok(1));
+    assert_eq!(claims(&model), vec![(5_000, 5)]);
+    assert_eq!(model.step(), Ok(2));
+    assert_eq!(claims(&model), vec![(6_000, 5)]);
+}
