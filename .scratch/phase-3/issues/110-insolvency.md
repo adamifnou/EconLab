@@ -13,3 +13,7 @@ A business that cannot pay its debts closes, and its creditors are paid before i
 ## Acceptance criteria
 
 To write at triage.
+
+## Notes from 123
+
+- `pledged` never falls while a claim is open (123, Decision 7), so after wear or transformation it can exceed the units the debtor holds. Resolution should seize at most min(`pledged`, held).

@@ -728,7 +728,7 @@ The claim type needs seven properties. `creditor` and `debtor` are references. `
 | `worker` | the worker type, such as `worker` |
 | `wage` | the wage property of the worker type, such as `wage_ask` |
 
-A unit is worth `labour_per_capital` times the lowest `wage` asked by any active worker, whether or not it holds labour. With no active worker it is worth 0, and nothing is lent against collateral. A borrower may hold a loan up to its units times that value times `ltv_bp` / 10,000, rounded down. At each draw the bank pledges just enough units to secure the principal, rounded up, and records them as `pledged` on the claim. Neither repayment nor a rise in value releases them; the lien ends with the claim. A debtor cannot transfer away units that would leave it holding fewer than its pledged units, but it may wear or transform them. If the value falls, the bank stops new lending and asks nothing back.
+A unit is worth `labour_per_capital` times the lowest `wage` asked by any active worker, whether or not it holds labour. With no active worker it is worth 0, and nothing is lent against collateral. A borrower may hold a loan up to its units times that value times `ltv_bp` / 10,000, rounded down. At each draw the bank pledges just enough units to secure the principal, rounded up, and records them as `pledged` on the claim. Neither repayment nor a rise in value releases them; the lien ends with the claim. A debtor cannot transfer away units that would leave it holding fewer than its pledged units, but it may wear or transform them, so after wear `pledged` can exceed the units held. If the value falls, the bank stops new lending and asks nothing back.
 
 Ticket 110 will decide how pledged units are sold at resolution.
 
