@@ -80,3 +80,5 @@ All examples use 123's world: `ltv_bp` 5,000, `labour_per_capital` 40, `hours_pe
 - [x] 3. With `claim` set, a sale pays the closing firm and each sale sets `pledged` to min(`pledged`, units held after); the shortfall is written off (B, F).
 - [x] 4. A claim paid in full ends with its remainder forgiven; the surplus and the goods go to the heir (A, F). Arrears are paid before principal.
 - [x] 5. A closing debtor whose open claims have more than one creditor stops the run, naming the claims, before anything is committed for it (E).
+- [x] 6. Consistency over 360 ticks with sales, no-sale closures, write-offs and a wage fall; neutrality of event kinds; overflow stops the run. Passed on arrival; kept as protection.
+- [x] 7. Docs: `business` texts, `bank.rs` limits, `docs/creating-worlds.md`, regenerated model docs.
