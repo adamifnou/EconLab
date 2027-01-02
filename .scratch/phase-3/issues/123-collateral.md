@@ -1,6 +1,6 @@
 # 123: Collateral: pledged capital limits lending, and a lien blocks transfers
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (limits on money creation, liquidation)
 **Blocked by:** 109
 **SRS:** 4.5, 6.4, 6.5, 3.2, AC-13; ADR 0015 (amended, decision 4)
@@ -46,18 +46,18 @@ Under B in the flagship: at a wage of 1, a unit is worth 40. A bakery with about
 
 All examples use 109's parameters plus `ltv_bp` 5,000 and `labour_per_capital` 40.
 
-- [ ] **Install.** With `collateral` null, every 109 `bank*.rs` test passes unchanged. With `collateral` set, install is refused, naming the reason, when the claim type lacks `pledged`; `ltv_bp` is missing or outside 1 to 10,000; the resource is unknown or not storable; `worker` or `wage` is missing; `labour_per_capital` is below 1.
-- [ ] **Valuation (rule B).** Active workers ask 60, 75 and 90; an ended worker asks 50. v = 40 × 60 = 2,400, also in a phase where no worker holds labour. With no active worker, v = 0 and nothing is lent against collateral.
-- [ ] **Loan-to-value limit.** F holds 10 units and 0 money and wants 15,000. Limit = 10 × 2,400 × 5,000 / 10,000 = 12,000, so F draws 12,000; `pledged` = ceil(120,000,000 / 12,000,000) = 10.
-- [ ] **Pledged rounds up.** A loan of 5,000 gives `pledged` = ceil(50,000,000 / 12,000,000) = 5. Check: 5 units secure 6,000 ≥ 5,000; 4 secure 4,800 < 5,000.
-- [ ] **Top-up.** Principal 5,000, `pledged` 5, 10 units held, asks 9,000: room 12,000 − 5,000 = 7,000, so F gets 7,000; principal 12,000, `pledged` 10.
-- [ ] **Value falls.** The lowest ask drops to 30: v = 1,200, limit 6,000 < principal 12,000. No new loan, no forced repayment, `pledged` stays 10.
-- [ ] **Limits combine without order bias.** Capital room 500; F1 and F2 each ask 400 with 1,000 of own room: the first in the `lend` draw gets 400, the second 100. If F2's own room is 50, F2 gets 50 whatever the order. (Tested with 40: each unit adds 40 of limit in the test world, so limits move in steps of 40.) Same seed, same result; another creation order, same result by role.
-- [ ] **Lien.** F holds 10 units with `pledged` 6. Transferring 5 to G is refused, naming the claim; transferring 4 is accepted. From 10 again: wear removing 5 is accepted; then transferring 1 is refused. Once principal and arrears reach 0 the claim ends and transferring all units is accepted.
-- [ ] **Inherited.** A `business` liquidation or closure of a debtor with pledged units stops the run, naming the claim; documented, 110 resolves it. `git diff develop...HEAD -- crates/mechanisms/src/business.rs` is empty.
-- [ ] **Arithmetic.** 10^12 units × v 10^9 × 10,000 = 10^25 fits in i128. A limit or `pledged` that does not fit in i64 stops the run with an error, never wraps.
-- [ ] **Stock-flow consistency and checkpoint.** 44's check passes every tick of a 360-tick run with collateral, several firms and a fall in wages. A checkpoint holding `pledged` round-trips and matches an uninterrupted run.
-- [ ] **AC-13 and kernel.** Without `bank`, AC-01, `growth_village`, `growth_village_with_accounting` and `check:fingerprint` are unchanged byte for byte. `git diff develop...HEAD -- crates/kernel` is empty and `check:kernel-deps` passes.
+- [x] **Install.** With `collateral` null, every 109 `bank*.rs` test passes unchanged. With `collateral` set, install is refused, naming the reason, when the claim type lacks `pledged`; `ltv_bp` is missing or outside 1 to 10,000; the resource is unknown or not storable; `worker` or `wage` is missing; `labour_per_capital` is below 1.
+- [x] **Valuation (rule B).** Active workers ask 60, 75 and 90; an ended worker asks 50. v = 40 × 60 = 2,400, also in a phase where no worker holds labour. With no active worker, v = 0 and nothing is lent against collateral.
+- [x] **Loan-to-value limit.** F holds 10 units and 0 money and wants 15,000. Limit = 10 × 2,400 × 5,000 / 10,000 = 12,000, so F draws 12,000; `pledged` = ceil(120,000,000 / 12,000,000) = 10.
+- [x] **Pledged rounds up.** A loan of 5,000 gives `pledged` = ceil(50,000,000 / 12,000,000) = 5. Check: 5 units secure 6,000 ≥ 5,000; 4 secure 4,800 < 5,000.
+- [x] **Top-up.** Principal 5,000, `pledged` 5, 10 units held, asks 9,000: room 12,000 − 5,000 = 7,000, so F gets 7,000; principal 12,000, `pledged` 10.
+- [x] **Value falls.** The lowest ask drops to 30: v = 1,200, limit 6,000 < principal 12,000. No new loan, no forced repayment, `pledged` stays 10.
+- [x] **Limits combine without order bias.** Capital room 500; F1 and F2 each ask 400 with 1,000 of own room: the first in the `lend` draw gets 400, the second 100. If F2's own room is 50, F2 gets 50 whatever the order. (Tested with 40: each unit adds 40 of limit in the test world, so limits move in steps of 40.) Same seed, same result; another creation order, same result by role.
+- [x] **Lien.** F holds 10 units with `pledged` 6. Transferring 5 to G is refused, naming the claim; transferring 4 is accepted. From 10 again: wear removing 5 is accepted; then transferring 1 is refused. Once principal and arrears reach 0 the claim ends and transferring all units is accepted.
+- [x] **Inherited.** A `business` liquidation or closure of a debtor with pledged units stops the run, naming the claim; documented, 110 resolves it. `git diff develop...HEAD -- crates/mechanisms/src/business.rs` is empty.
+- [x] **Arithmetic.** 10^12 units × v 10^9 × 10,000 = 10^25 fits in i128. A limit or `pledged` that does not fit in i64 stops the run with an error, never wraps.
+- [x] **Stock-flow consistency and checkpoint.** 44's check passes every tick of a 360-tick run with collateral, several firms and a fall in wages. A checkpoint holding `pledged` round-trips and matches an uninterrupted run.
+- [x] **AC-13 and kernel.** Without `bank`, AC-01, `growth_village`, `growth_village_with_accounting` and `check:fingerprint` are unchanged byte for byte. `git diff develop...HEAD -- crates/kernel` is empty and `check:kernel-deps` passes.
 - [x] The user approves the criteria and seams.
 
 ## Questions for the user (answered: decisions 1–5)
