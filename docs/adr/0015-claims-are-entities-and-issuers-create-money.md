@@ -152,6 +152,8 @@ Example: 100 among 3 equal claims gives 33, 33, 33. The 1 left over goes to one 
 
 A write-off ends the unpaid claim. The creditor's asset falls, and so does its equity. No deposit changes and no money is destroyed.
 
+Amendment (the user, 2027-01-02, ticket 110): while one bank is the only creditor, 110 pays that creditor from all the closing firm's money and writes off the rest. Pro rata shares and the ranking of secured before unsecured claims move to ticket 126 (several creditors). A closing debtor with open claims from more than one creditor stops the run, naming the claims, until 126 is built.
+
 Debt never vanishes by itself (SRS 6.5). An entity that is the debtor of an open claim cannot end except through resolution.
 
 ## When the check runs

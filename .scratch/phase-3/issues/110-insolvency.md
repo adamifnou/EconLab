@@ -1,6 +1,6 @@
 # 110: Insolvency and debt resolution
 
-**Status:** needs-info
+**Status:** ready-for-agent
 **Level:** Critical (it destroys money, books losses and decides who is paid first)
 **Blocked by:** 109, 123 (both resolved; 46 resolved)
 **SRS:** 6.5, 8.5, 3.2; ADR 0015, "Insolvency (ticket 110)" (amended by the question below)
@@ -32,9 +32,9 @@ Triaged by the economist and dev together (2027-01-02); the economist decided.
 - **Docs.** The `business` module texts; `bank.rs:436` becomes "…stops the run unless `business` has `claim` set"; `docs/creating-worlds.md`. Check the texts pinned by `descriptions.rs` and the docs tests.
 
 **Left to others:**
-- **New ticket, several creditors:** pro rata by largest remainder, secured before unsecured, the bank taking pledged units in kind.
-- **New ticket, default rules:** grace periods, penalty interest, restructuring, bank-forced closure, a balance-sheet trigger.
-- **New ticket, bank insolvency:** a bank with equity below 0 pays no dividend and cannot lend (110 adds nothing to that); recapitalisation.
+- **New ticket 126, several creditors:** pro rata by largest remainder, secured before unsecured, the bank taking pledged units in kind.
+- **New ticket 127, default rules:** grace periods, penalty interest, restructuring, bank-forced closure, a balance-sheet trigger.
+- **New ticket 128, bank insolvency:** a bank with equity below 0 pays no dividend and cannot lend (110 adds nothing to that); recapitalisation.
 - **124:** its flagship has no `liquidation`, so collateral recovers nothing there even though the loan-to-value limit still binds. 124 must say so.
 
 ## Acceptance criteria
@@ -50,9 +50,9 @@ All examples use 123's world: `ltv_bp` 5,000, `labour_per_capital` 40, `hours_pe
 - [ ] **Consistency.** 44's check passes every tick of a 360-tick run with several firms, closures with and without a sale, and a wage fall. `resolve` and `write_off` each net to 0. Capital and bread are conserved. In each transaction the change in money held equals the change in (issued − destroyed).
 - [ ] **Neutrality.** With `claim` null, every `bank*.rs` and `business*.rs` test passes unchanged, `bank_collateral.rs:493` and `:529` included. AC-01, `growth_village`, `growth_village_with_accounting` and `check:fingerprint` are unchanged byte for byte. `git diff develop...HEAD -- crates/kernel` is empty and `check:kernel-deps` passes.
 - [ ] **Arithmetic.** Every sum is checked; an overflow stops the run with an error, never wraps.
-- [ ] The user approves the criteria and seams.
+- [x] The user approves the criteria and seams.
 
-## Questions for the user
+## Questions for the user (answered: decision 7)
 
 1. **Amend ADR 0015's insolvency section?** It gives 110 pro rata shares and secured-before-unsecured ranking. Today neither has a production path: one bank, lending only to firms, is the only creditor, so they could be tested only on hand-built claims.
    - (a) Defer them to the several-creditors ticket. 110 pays the one creditor from all the firm's money and stops the run if there are two. *Recommended:* less code that never runs, and the limitation is loud, not silent.
@@ -65,7 +65,9 @@ All examples use 123's world: `ltv_bp` 5,000, `labour_per_capital` 40, `hours_pe
 3. **Economist (2027-01-02):** with no sale, pledged units go to the recipient with the rest of the capital; the shortfall is written off.
 4. **Economist (2027-01-02):** strict absolute priority. After any write-off, goods and labour go to the recipient, not the heir. An unpaid creditor sees them go to the state; that is the assumption, not a defect.
 5. **Economist (2027-01-02):** interest since the last servicing is forgiven, remainder included; arrears are paid before principal.
-6. **Economist (2027-01-02):** open the tickets several creditors, default rules and bank insolvency.
+6. **Economist (2027-01-02):** open the tickets several creditors (126), default rules (127) and bank insolvency (128).
+7. **The user (2027-01-02):** question 1 (a): defer pro rata and secured ranking to 126; ADR 0015 amended.
+8. **The user (2027-01-02):** criteria and seams approved; ready-for-agent.
 
 ## Notes from 123
 
