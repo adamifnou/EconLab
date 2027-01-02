@@ -1,0 +1,71 @@
+//! The flagship village with credit (ticket 124): a `lender` owned by the state, capitalised at
+//! the start, lending to bakeries for 360 days with 44's check on every tick.
+
+use econlab_bench::growth_village_with_bank;
+use econlab_kernel::{EntityId, Status, Value, World};
+use econlab_mechanisms::accounting::flows;
+use econlab_mechanisms::catalogue;
+use econlab_model::Model;
+
+const CAPITAL: i64 = 25_000;
+
+fn whole(world: &World, id: EntityId, name: &str) -> i64 {
+    match world.property(id, name) {
+        Ok(Value::Integer(n)) => n,
+        other => panic!("{name} of {id:?}: {other:?}"),
+    }
+}
+
+fn of_type(world: &World, name: &str) -> Vec<EntityId> {
+    let all = world.entity_ids();
+    all.filter(|id| world.type_name(*id).is_ok_and(|kind| kind == name))
+        .collect()
+}
+
+/// The lender's equity: its loans less the money it has issued net of what it has destroyed.
+fn equity(world: &World, lender: EntityId) -> i64 {
+    let loans: i64 = of_type(world, "loan")
+        .into_iter()
+        .filter(|id| matches!(world.status(*id), Ok(Status::Active | Status::Created)))
+        .map(|id| whole(world, id, "principal"))
+        .sum();
+    loans - (whole(world, lender, "issued") - whole(world, lender, "destroyed"))
+}
+
+#[test]
+fn the_village_with_a_bank_is_capitalised_by_the_state_and_lends_for_a_year_within_its_books() {
+    let mut model = Model::start(growth_village_with_bank(1_000), &catalogue())
+        .unwrap_or_else(|error| panic!("must start: {error}"));
+    let lender = of_type(model.world(), "lender")[0];
+    let state = of_type(model.world(), "state")[0];
+    assert_eq!(model.world().property(lender, "owner"), Ok(Value::Reference(state)));
+    assert_eq!(whole(model.world(), state, "money"), 0);
+    assert_eq!(whole(model.world(), lender, "destroyed"), CAPITAL);
+    assert_eq!(equity(model.world(), lender), CAPITAL);
+    model.take_events();
+
+    let (mut lent, mut saved) = (0, 0);
+    for day in 1..=360 {
+        let tick = model
+            .step()
+            .unwrap_or_else(|error| panic!("day {day}: {error}"));
+        assert_eq!(tick, day);
+        let events = model.take_events();
+        lent += events.iter().filter(|e| e.info.kind == "lend").count();
+        let tick_flows = flows(&model, &events).unwrap();
+        for row in &tick_flows.rows {
+            assert_eq!(row.total, 0, "day {day}: {} does not net to 0", row.name);
+        }
+        saved += (tick_flows.saving.iter())
+            .find(|(id, _)| *id == lender)
+            .map_or(0, |(_, amount)| *amount);
+        if day % 30 == 0 {
+            assert_eq!(
+                equity(model.world(), lender),
+                CAPITAL + saved,
+                "day {day}: the lender's equity is its capital plus what it has saved"
+            );
+        }
+    }
+    assert!(lent > 0, "no loan was granted in a year");
+}
