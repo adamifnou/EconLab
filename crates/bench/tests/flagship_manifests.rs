@@ -21,13 +21,11 @@ const NEW: &[(&str, &str)] = &[
 
 // Changing a pinned hash needs a stated reason in the commit message, as in
 // crates/experiment/tests/pinned_manifests.rs (ticket 106).
-// PLACEHOLDER: the three new hashes are 0 until the files exist; the Master verifies the real
-// values by hand before they are pinned.
 const PINNED: &[(&str, &str)] = &[
     ("model.json", "08b04b6c2170db03"),
-    ("model-accounting.json", "0000000000000000"),
-    ("model-credit.json", "0000000000000000"),
-    ("model-credit-private.json", "0000000000000000"),
+    ("model-accounting.json", "abfc8013349faec2"),
+    ("model-credit.json", "cadc243043a5e72f"),
+    ("model-credit-private.json", "dc01bd26d714a811"),
 ];
 
 fn committed(file: &str) -> String {

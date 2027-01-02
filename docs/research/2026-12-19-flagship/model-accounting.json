@@ -1,0 +1,1382 @@
+{
+  "format": 1,
+  "name": "flagship village, accounting",
+  "version": 1,
+  "engine": "0.1.0",
+  "modules": [
+    {
+      "id": "random_need",
+      "version": 1,
+      "parameters": [
+        [
+          "household",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "bread"
+          }
+        ],
+        [
+          "reserve",
+          {
+            "String": "reserve_own"
+          }
+        ],
+        [
+          "variation",
+          {
+            "String": "need_swing"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "issued_money",
+      "version": 1,
+      "parameters": [
+        [
+          "property",
+          {
+            "String": "money"
+          }
+        ],
+        [
+          "issuer",
+          {
+            "String": "bank"
+          }
+        ],
+        [
+          "holder",
+          {
+            "String": "bakery"
+          }
+        ],
+        [
+          "amount",
+          {
+            "Integer": 10
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "day"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "recipe",
+      "version": 1,
+      "parameters": [
+        [
+          "producer",
+          {
+            "String": "bakery"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "bread"
+          }
+        ],
+        [
+          "labour_per_batch",
+          {
+            "Integer": 4
+          }
+        ],
+        [
+          "good_per_batch",
+          {
+            "Integer": 3
+          }
+        ]
+      ]
+    },
+    {
+      "id": "adjusting_prices",
+      "version": 1,
+      "parameters": [
+        [
+          "household",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "producer",
+          {
+            "String": "bakery"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "bread"
+          }
+        ],
+        [
+          "money",
+          {
+            "String": "money"
+          }
+        ],
+        [
+          "wage_change",
+          {
+            "String": "wage_change_own"
+          }
+        ],
+        [
+          "price_change",
+          {
+            "String": "price_change_own"
+          }
+        ],
+        [
+          "hiring",
+          {
+            "String": "hiring"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "business",
+      "version": 1,
+      "parameters": [
+        [
+          "producer",
+          {
+            "String": "bakery"
+          }
+        ],
+        [
+          "owner",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "recipient",
+          {
+            "String": "state"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "bread"
+          }
+        ],
+        [
+          "capital",
+          {
+            "String": "capital"
+          }
+        ],
+        [
+          "money",
+          {
+            "String": "money"
+          }
+        ],
+        [
+          "hours_per_capital",
+          {
+            "Integer": 8
+          }
+        ],
+        [
+          "labour_per_capital",
+          {
+            "Integer": 40
+          }
+        ],
+        [
+          "invest",
+          {
+            "Integer": 25
+          }
+        ],
+        [
+          "wear",
+          {
+            "Integer": 100
+          }
+        ],
+        [
+          "keep_per_hour",
+          {
+            "Integer": 75
+          }
+        ],
+        [
+          "close_below",
+          {
+            "Integer": 1
+          }
+        ],
+        [
+          "stake",
+          {
+            "Integer": 750
+          }
+        ],
+        [
+          "founding",
+          {
+            "Integer": 100
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "day"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "population",
+      "version": 1,
+      "parameters": [
+        [
+          "person",
+          {
+            "String": "person"
+          }
+        ],
+        [
+          "household",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "ages",
+          {
+            "String": "ages"
+          }
+        ],
+        [
+          "recipient",
+          {
+            "String": "state"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "bread"
+          }
+        ],
+        [
+          "year",
+          {
+            "String": "year"
+          }
+        ],
+        [
+          "every",
+          {
+            "String": "day"
+          }
+        ],
+        [
+          "adult_age",
+          {
+            "Integer": 20
+          }
+        ],
+        [
+          "money",
+          {
+            "String": "money"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "adaptive_expectations",
+      "version": 1,
+      "parameters": [
+        [
+          "agent",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "observed",
+          {
+            "String": "unmet"
+          }
+        ],
+        [
+          "expected",
+          {
+            "String": "shortfall_expected"
+          }
+        ],
+        [
+          "carry",
+          {
+            "String": "shortfall_carry"
+          }
+        ],
+        [
+          "speed",
+          {
+            "String": "alarm_speed"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "accounting",
+      "version": 1,
+      "parameters": [
+        [
+          "property",
+          {
+            "String": "money"
+          }
+        ],
+        [
+          "holder",
+          {
+            "String": "household,bakery,state"
+          }
+        ],
+        [
+          "issuer",
+          {
+            "String": "bank"
+          }
+        ],
+        [
+          "claim",
+          "Null"
+        ],
+        [
+          "capital",
+          {
+            "String": "capital"
+          }
+        ],
+        [
+          "labour_per_capital",
+          {
+            "Integer": 40
+          }
+        ],
+        [
+          "worker",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "wage",
+          {
+            "String": "wage"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "phase",
+          {
+            "String": "consumption"
+          }
+        ]
+      ]
+    }
+  ],
+  "absent": [
+    "ExternalSector"
+  ],
+  "entity_types": [
+    {
+      "name": "household",
+      "version": 1,
+      "properties": [
+        {
+          "name": "need",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "hours",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "wanted",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "urgent",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "unmet",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "money",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "wage",
+          "value_type": {
+            "Integer": {
+              "min": 1,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 60,
+              "high": 90
+            }
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "need_today",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "need_swing",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": 2
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 0,
+              "high": 2
+            }
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "reserve_own",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": 6
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 0,
+              "high": 3
+            }
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "wage_change_own",
+          "value_type": {
+            "Integer": {
+              "min": 1,
+              "max": 10
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 1,
+              "high": 10
+            }
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "shortfall_expected",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "shortfall_carry",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "alarm_speed",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": 100
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 5,
+              "high": 30
+            }
+          },
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    },
+    {
+      "name": "bakery",
+      "version": 1,
+      "properties": [
+        {
+          "name": "money",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "price",
+          "value_type": {
+            "Integer": {
+              "min": 1,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 120,
+              "high": 180
+            }
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "owner",
+          "value_type": "Reference",
+          "optional": true,
+          "default": "Null",
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "hiring",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "price_change_own",
+          "value_type": {
+            "Integer": {
+              "min": 1,
+              "max": 10
+            }
+          },
+          "optional": false,
+          "default": {
+            "Between": {
+              "low": 1,
+              "high": 10
+            }
+          },
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    },
+    {
+      "name": "bank",
+      "version": 1,
+      "properties": [
+        {
+          "name": "issued",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "destroyed",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    },
+    {
+      "name": "state",
+      "version": 1,
+      "properties": [
+        {
+          "name": "money",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    },
+    {
+      "name": "ages",
+      "version": 1,
+      "properties": [
+        {
+          "name": "from",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "births",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": 100000
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "deaths",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": 100000
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "need",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "hours",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        }
+      ]
+    },
+    {
+      "name": "person",
+      "version": 1,
+      "properties": [
+        {
+          "name": "born",
+          "value_type": {
+            "Integer": {
+              "min": null,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
+          },
+          "unit": null,
+          "mutable": false
+        },
+        {
+          "name": "home",
+          "value_type": "Reference",
+          "optional": true,
+          "default": "Null",
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "parent",
+          "value_type": "Reference",
+          "optional": true,
+          "default": "Null",
+          "unit": null,
+          "mutable": true
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "name": "labour",
+      "unit": "hour",
+      "nature": "Renewable",
+      "storable": false,
+      "transformable": true,
+      "transferable": true,
+      "location_dependent": false
+    },
+    {
+      "name": "bread",
+      "unit": "loaf",
+      "nature": "Consumable",
+      "storable": true,
+      "transformable": true,
+      "transferable": true,
+      "location_dependent": false
+    },
+    {
+      "name": "capital",
+      "unit": "unit",
+      "nature": "Consumable",
+      "storable": true,
+      "transformable": true,
+      "transferable": true,
+      "location_dependent": false
+    }
+  ],
+  "initial": [
+    {
+      "entity_type": "household",
+      "count": 1000,
+      "values": [
+        [
+          "hours",
+          {
+            "Integer": 8
+          }
+        ],
+        [
+          "wanted",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "unmet",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "money",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "wage",
+          {
+            "Between": {
+              "low": 60,
+              "high": 90
+            }
+          }
+        ],
+        [
+          "need",
+          {
+            "Integer": 3
+          }
+        ],
+        [
+          "need_swing",
+          {
+            "Between": {
+              "low": 0,
+              "high": 2
+            }
+          }
+        ],
+        [
+          "reserve_own",
+          {
+            "Between": {
+              "low": 0,
+              "high": 3
+            }
+          }
+        ],
+        [
+          "wage_change_own",
+          {
+            "Between": {
+              "low": 1,
+              "high": 10
+            }
+          }
+        ],
+        [
+          "alarm_speed",
+          {
+            "Between": {
+              "low": 5,
+              "high": 30
+            }
+          }
+        ],
+        [
+          "shortfall_expected",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "shortfall_carry",
+          {
+            "Integer": 0
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "bakery",
+      "count": 10,
+      "values": [
+        [
+          "price",
+          {
+            "Between": {
+              "low": 120,
+              "high": 180
+            }
+          }
+        ],
+        [
+          "money",
+          {
+            "Integer": 45000
+          }
+        ],
+        [
+          "owner",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 0,
+              "over": 10
+            }
+          }
+        ],
+        [
+          "price_change_own",
+          {
+            "Between": {
+              "low": 1,
+              "high": 10
+            }
+          }
+        ]
+      ],
+      "stocks": [
+        [
+          "capital",
+          75
+        ]
+      ]
+    },
+    {
+      "entity_type": "bank",
+      "count": 1,
+      "values": [
+        [
+          "issued",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "destroyed",
+          {
+            "Integer": 0
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "state",
+      "count": 1,
+      "values": [
+        [
+          "money",
+          {
+            "Integer": 0
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "ages",
+      "count": 1,
+      "values": [
+        [
+          "from",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "births",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "deaths",
+          {
+            "Integer": 200
+          }
+        ],
+        [
+          "need",
+          {
+            "Integer": 2
+          }
+        ],
+        [
+          "hours",
+          {
+            "Integer": 0
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "ages",
+      "count": 1,
+      "values": [
+        [
+          "from",
+          {
+            "Integer": 20
+          }
+        ],
+        [
+          "births",
+          {
+            "Integer": 2600
+          }
+        ],
+        [
+          "deaths",
+          {
+            "Integer": 500
+          }
+        ],
+        [
+          "need",
+          {
+            "Integer": 3
+          }
+        ],
+        [
+          "hours",
+          {
+            "Integer": 8
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "ages",
+      "count": 1,
+      "values": [
+        [
+          "from",
+          {
+            "Integer": 65
+          }
+        ],
+        [
+          "births",
+          {
+            "Integer": 0
+          }
+        ],
+        [
+          "deaths",
+          {
+            "Integer": 6000
+          }
+        ],
+        [
+          "need",
+          {
+            "Integer": 2
+          }
+        ],
+        [
+          "hours",
+          {
+            "Integer": 0
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "person",
+      "count": 1000,
+      "values": [
+        [
+          "born",
+          {
+            "Between": {
+              "low": -23400,
+              "high": -7200
+            }
+          }
+        ],
+        [
+          "home",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 0,
+              "over": 1000
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "person",
+      "count": 510,
+      "values": [
+        [
+          "born",
+          {
+            "Between": {
+              "low": -7199,
+              "high": 0
+            }
+          }
+        ],
+        [
+          "home",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 0,
+              "over": 1000
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    },
+    {
+      "entity_type": "person",
+      "count": 330,
+      "values": [
+        [
+          "born",
+          {
+            "Between": {
+              "low": -30600,
+              "high": -23401
+            }
+          }
+        ],
+        [
+          "home",
+          {
+            "Spread": {
+              "entity_type": "household",
+              "first": 500,
+              "over": 500
+            }
+          }
+        ]
+      ],
+      "stocks": []
+    }
+  ],
+  "calendar": {
+    "unit": "day",
+    "periods": [
+      {
+        "name": "month",
+        "ticks": 30
+      },
+      {
+        "name": "year",
+        "ticks": 360
+      }
+    ]
+  },
+  "phases": [
+    "demographics",
+    "policy",
+    "information",
+    "planning",
+    "production",
+    "allocation",
+    "settlement",
+    "insolvency",
+    "consumption"
+  ],
+  "seed": 18,
+  "rules": [
+    {
+      "id": "alarm",
+      "name": "Alarm hoarding",
+      "description": "A household that expects to go short by a loaf a day or more keeps a reserve of 6.",
+      "active": true,
+      "phase": "information",
+      "priority": 1,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "shortfall_expected",
+        "compare": ">=",
+        "value": 100
+      },
+      "then": {
+        "property": "reserve_own",
+        "action": "at_least",
+        "value": 6
+      }
+    },
+    {
+      "id": "calm",
+      "name": "Calm down",
+      "description": "A household that expects to go short by less than a quarter loaf a day keeps a reserve of at most 3.",
+      "active": true,
+      "phase": "information",
+      "priority": 0,
+      "policy": "priority",
+      "entity_type": "household",
+      "when": {
+        "property": "shortfall_expected",
+        "compare": "<",
+        "value": 25
+      },
+      "then": {
+        "property": "reserve_own",
+        "action": "at_most",
+        "value": 3
+      }
+    }
+  ]
+}

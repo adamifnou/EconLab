@@ -1,5 +1,71 @@
-import json, sys, copy
-src = json.load(open(__import__('os').path.join(__import__('os').path.dirname(__file__), '../../../examples/varied-village.json')))
+import json, sys, copy, os
+here = os.path.dirname(__file__)
+
+# accounting, credit, credit=private: the committed model.json plus accounting, and plus a lender
+# (ticket 124, decision 9). They mirror crates/bench/src/scenario.rs growth_village_with_accounting
+# and growth_village_with_bank. bank.issued stays 0: issued_money sets it at install.
+if sys.argv[1] in ('accounting', 'credit', 'credit=private'):
+    mode = sys.argv[1]
+    m = json.load(open(os.path.join(here, 'model.json')))
+    S = lambda v: {'String': v}
+    I = lambda v: {'Integer': v}
+    mods = {x['id']: x for x in m['modules']}
+    params = lambda id_: dict((k, v) for k, v in mods[id_]['parameters'])
+    business = params('business')
+    accounting = {'id': 'accounting', 'version': 1, 'parameters': [
+        ['property', S('money')], ['holder', S('household,bakery,state')], ['issuer', S('bank')],
+        ['claim', 'Null'], ['capital', S('capital')], ['labour_per_capital', business['labour_per_capital']],
+        ['worker', S('household')], ['wage', S('wage')], ['labour', S('labour')], ['phase', S(m['phases'][-1])]]}
+    m['modules'].append(accounting)
+    m['name'] = 'flagship village, accounting'
+    if mode != 'accounting':
+        CAPITAL = 25000
+        ref = lambda n: {'name': n, 'value_type': 'Reference', 'optional': True, 'default': 'Null', 'unit': None, 'mutable': True}
+        whole = lambda n: {'name': n, 'value_type': {'Integer': {'min': 0, 'max': None}}, 'optional': False,
+                           'default': I(0), 'unit': None, 'mutable': True}
+        m['entity_types'] += [
+            {'name': 'lender', 'version': 1, 'properties': [whole('issued'), whole('destroyed'), ref('owner')]},
+            {'name': 'loan', 'version': 1, 'properties': [ref('creditor'), ref('debtor')] + [
+                whole(n) for n in ('principal', 'rate_bp', 'accrued_since', 'remainder', 'arrears', 'pledged')]}]
+        by_type = lambda t: [g for g in m['initial'] if g['entity_type'] == t]
+        state = by_type('state')[0]
+        first_state = sum(g['count'] for g in m['initial'][:m['initial'].index(state)])
+        if mode == 'credit':
+            m['name'] = 'flagship village, credit (public lender)'
+            owner = {'entity_type': 'state', 'first': first_state, 'over': 1}
+            state['values'] = [[k, I(CAPITAL) if k == 'money' else v] for k, v in state['values']]
+        else:
+            # The owner is household 0: it leaves the household group as a group of one, with the
+            # same values but CAPITAL more money, so every other id stays where it was.
+            m['name'] = 'flagship village, credit (private lender)'
+            owner = {'entity_type': 'household', 'first': 0, 'over': 1}
+            rest = by_type('household')[0]
+            rich = copy.deepcopy(rest)
+            rich['count'] = 1
+            rich['values'] = [[k, I(CAPITAL) if k == 'money' else v] for k, v in rich['values']]
+            rest['count'] -= 1
+            m['initial'].insert(m['initial'].index(rest), rich)
+        m['initial'].append({'entity_type': 'lender', 'count': 1, 'values': [
+            ['issued', I(0)], ['destroyed', I(0)], ['owner', {'Spread': owner}]], 'stocks': []})
+        for x in m['modules']:
+            if x['id'] in ('issued_money', 'accounting'):
+                x['parameters'] = [[k, S('bank,lender') if k == 'issuer' else v] for k, v in x['parameters']]
+            if x['id'] == 'accounting':
+                x['parameters'] = [[k, S('loan') if k == 'claim' else v] for k, v in x['parameters']] + [['bank', S('lender')]]
+            if x['id'] == 'business':
+                x['parameters'].append(['claim', S('loan')])
+        lender = {'id': 'bank', 'version': 1, 'parameters': [
+            ['money', S('money')], ['bank', S('lender')], ['claim', S('loan')], ['borrower', S('bakery')],
+            ['wants', S('hiring')], ['per', business['keep_per_hour']], ['year', I(360)], ['rate_bp', I(500)],
+            ['capital_bp', I(800)], ['minimum_capital', I(CAPITAL)], ['repay_bp', I(2500)], ['capital', I(CAPITAL)],
+            ['every', S('month')], ['lend_phase', S('planning')], ['service_phase', S('settlement')],
+            ['collateral', S('capital')], ['ltv_bp', I(5000)], ['labour_per_capital', business['labour_per_capital']],
+            ['worker', S('household')], ['wage', S('wage')]]}
+        m['modules'].insert([x['id'] for x in m['modules']].index('business'), lender)
+    json.dump(m, open(sys.argv[2], 'w'), indent=2)
+    sys.exit()
+
+src = json.load(open(os.path.join(here, '../../../examples/varied-village.json')))
 m = copy.deepcopy(src)
 m['name'] = 'flagship village'
 m['version'] = 1
@@ -85,7 +151,7 @@ m['rules'] = [
 ]
 mode = sys.argv[1]
 if mode != 'base':
-    kind, val = mode.split('=')
+    kind, _, val = mode.partition('=')
     if kind == 'minwage':
         m['name'] = f'flagship village, minimum wage {val}'
         m['rules'].append(rule('minimum-wage', 'Minimum wage', f'No household asks less than {val} an hour.',
