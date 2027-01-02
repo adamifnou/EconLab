@@ -642,3 +642,40 @@ fn the_books_balance_every_tick_of_a_year_with_sales_write_offs_and_a_wage_fall(
         "a debtor in arrears was resolved (its arrears were paid first)"
     );
 }
+
+#[test]
+fn business_declares_resolve_and_write_off_only_when_claim_is_set() {
+    let kinds = |resolving| {
+        let manifest = debtor_manifest(1_000, 0, 0, &[], resolving);
+        let mut modules = catalogue();
+        modules.push(common::bank::allocation_stub());
+        Model::start(manifest, &modules).unwrap().event_kinds()
+    };
+    let (without, with) = (kinds(false), kinds(true));
+    for kind in ["resolve", "write_off"] {
+        assert!(!without.iter().any(|k| k == kind), "{kind} with claim null");
+        assert!(with.iter().any(|k| k == kind), "{kind} with claim set");
+    }
+}
+
+#[test]
+fn an_overflow_while_resolving_stops_the_run_and_never_wraps() {
+    // F (0 money, closes on day 1) owes principal i64::MAX - 5 and arrears 10: their sum is not a
+    // whole number. (The bank's `destroyed` cannot start high: install refuses it.)
+    let big = i64::MAX - 5;
+    let mut model = debtor(big, 10, 0, &[], true);
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (firm, claim) = (ids[FIRM], ids[5]);
+
+    let error = model.step().unwrap_err();
+
+    assert!(
+        matches!(error, econlab_kernel::StepError::Process { tick: 1, .. }),
+        "{error:?}"
+    );
+    let world = model.world();
+    assert_eq!(number(world, claim, "principal"), big, "no wrap");
+    assert_eq!(number(world, claim, "arrears"), 10);
+    assert_eq!(world.status(claim), Ok(Status::Active));
+    assert_eq!(world.status(firm), Ok(Status::Active));
+}
