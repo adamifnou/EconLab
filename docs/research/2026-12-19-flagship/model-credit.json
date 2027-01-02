@@ -113,60 +113,6 @@
       ]
     },
     {
-      "id": "adjusting_prices",
-      "version": 1,
-      "parameters": [
-        [
-          "household",
-          {
-            "String": "household"
-          }
-        ],
-        [
-          "producer",
-          {
-            "String": "bakery"
-          }
-        ],
-        [
-          "labour",
-          {
-            "String": "labour"
-          }
-        ],
-        [
-          "good",
-          {
-            "String": "bread"
-          }
-        ],
-        [
-          "money",
-          {
-            "String": "money"
-          }
-        ],
-        [
-          "wage_change",
-          {
-            "String": "wage_change_own"
-          }
-        ],
-        [
-          "price_change",
-          {
-            "String": "price_change_own"
-          }
-        ],
-        [
-          "hiring",
-          {
-            "String": "hiring"
-          }
-        ]
-      ]
-    },
-    {
       "id": "bank",
       "version": 1,
       "parameters": [
@@ -288,6 +234,60 @@
           "wage",
           {
             "String": "wage"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "adjusting_prices",
+      "version": 1,
+      "parameters": [
+        [
+          "household",
+          {
+            "String": "household"
+          }
+        ],
+        [
+          "producer",
+          {
+            "String": "bakery"
+          }
+        ],
+        [
+          "labour",
+          {
+            "String": "labour"
+          }
+        ],
+        [
+          "good",
+          {
+            "String": "bread"
+          }
+        ],
+        [
+          "money",
+          {
+            "String": "money"
+          }
+        ],
+        [
+          "wage_change",
+          {
+            "String": "wage_change_own"
+          }
+        ],
+        [
+          "price_change",
+          {
+            "String": "price_change_own"
+          }
+        ],
+        [
+          "hiring",
+          {
+            "String": "hiring"
           }
         ]
       ]

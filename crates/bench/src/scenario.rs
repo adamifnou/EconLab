@@ -376,9 +376,9 @@ pub fn growth_village_with_accounting(people: usize) -> Manifest {
 pub const LENDER_CAPITAL: i64 = 25_000;
 
 /// `growth_village_with_accounting` with a `lender` owned by the state: it lends to bakeries
-/// before the labour market and is serviced before `business` in `settlement`. The state starts
-/// with `LENDER_CAPITAL` more money (issued by the bank at install) and pays it in at
-/// once. The lender's parameters are exogenous: a year of `YEAR` days, 5% a year, 8% capital,
+/// before the labour market (listed before `adjusting_prices`) and is serviced before `business`
+/// in `settlement`. The state starts with `LENDER_CAPITAL` money (issued by the bank at install,
+/// where the village's state starts with 0) and pays it in at once. The lender's parameters are exogenous: a year of `YEAR` days, 5% a year, 8% capital,
 /// 25% repaid a month, half the collateral's value, and `per` equal to `BUSINESS`'s `keep_per_hour`
 /// so no borrowed money is paid out as dividends.
 pub fn growth_village_with_bank(people: usize) -> Manifest {
@@ -488,8 +488,8 @@ pub fn growth_village_with_bank(people: usize) -> Manifest {
     let before = manifest
         .modules
         .iter()
-        .position(|m| m.id == "business")
-        .expect("the village has business");
+        .position(|m| m.id == "adjusting_prices")
+        .expect("the village has adjusting_prices");
     manifest.modules.insert(before, bank);
     manifest
 }

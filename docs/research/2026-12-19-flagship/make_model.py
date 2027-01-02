@@ -36,7 +36,7 @@ if sys.argv[1] in ('accounting', 'credit', 'credit=private'):
             state['values'] = [[k, I(CAPITAL) if k == 'money' else v] for k, v in state['values']]
         else:
             # The owner is household 0: it leaves the household group as a group of one, with the
-            # same values but CAPITAL more money, so every other id stays where it was.
+            # same values but money CAPITAL (it was 0), so every other id stays where it was.
             m['name'] = 'flagship village, credit (private lender)'
             owner = {'entity_type': 'household', 'first': 0, 'over': 1}
             rest = by_type('household')[0]
@@ -61,7 +61,7 @@ if sys.argv[1] in ('accounting', 'credit', 'credit=private'):
             ['every', S('month')], ['lend_phase', S('planning')], ['service_phase', S('settlement')],
             ['collateral', S('capital')], ['ltv_bp', I(5000)], ['labour_per_capital', business['labour_per_capital']],
             ['worker', S('household')], ['wage', S('wage')]]}
-        m['modules'].insert([x['id'] for x in m['modules']].index('business'), lender)
+        m['modules'].insert([x['id'] for x in m['modules']].index('adjusting_prices'), lender)  # lends before its labour process
     json.dump(m, open(sys.argv[2], 'w'), indent=2)
     sys.exit()
 
