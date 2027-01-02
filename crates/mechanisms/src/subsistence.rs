@@ -5,7 +5,7 @@ use econlab_model::{Category, Concept, Description, Module, Parameter, Setup};
 
 use crate::{
     Failure, OVERFLOW, Setting, active, check, commit, daily, integer, interface, optional_text,
-    optional_text_parameter, per_agent, set_whole, setting,
+    optional_text_parameter, optional_whole_parameter, per_agent, set_whole, setting,
     share::{optional_whole, plan_draws, plan_ticks, planned_today},
     text, text_parameter, whole_parameter,
 };
@@ -53,10 +53,7 @@ pub(crate) fn plan_parameters() -> [Parameter; 4] {
         optional_text_parameter("fixed_plan"),
         optional_text_parameter("plan_period"),
         // Left null unless set, so the manifests of models without a plan do not change.
-        Parameter {
-            default: Some(Value::Null),
-            ..whole_parameter("plan_scale", 1, None)
-        },
+        optional_whole_parameter("plan_scale", 1),
     ]
 }
 

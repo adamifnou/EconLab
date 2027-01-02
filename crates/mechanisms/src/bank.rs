@@ -10,8 +10,8 @@ use econlab_model::{Category, Concept, Description, Module, Parameter};
 
 use crate::{
     Failure, OVERFLOW, active, check, commit, daily, integer, interface, optional_text,
-    optional_text_parameter, period_offset, set_whole, text, text_parameter, whole,
-    whole_parameter,
+    optional_text_parameter, optional_whole_parameter, period_offset, set_whole, text,
+    text_parameter, whole, whole_parameter,
 };
 
 /// The type has each property as a reference.
@@ -38,14 +38,6 @@ fn bounded(name: &str, min: i64, max: i64) -> Parameter {
             max: Some(max),
         },
         ..whole_parameter(name, min, None)
-    }
-}
-
-/// `parameter` with no value unless the model gives one, for the settings only collateral needs.
-fn unset(parameter: Parameter) -> Parameter {
-    Parameter {
-        default: Some(Value::Null),
-        ..parameter
     }
 }
 
@@ -267,7 +259,7 @@ fn unit_value(world: &World, pledge: &Collateral) -> Result<i64, Failure> {
         lowest = Some(lowest.map_or(wage, |low: i64| low.min(wage)));
     }
     let value = i128::from(pledge.labour_per_capital) * i128::from(lowest.unwrap_or(0));
-    Ok(i64::try_from(value).map_err(|_| OVERFLOW)?)
+    i64::try_from(value).map_err(|_| OVERFLOW.into())
 }
 
 /// Each active borrower short of the money it wants (`wants` times `per`) borrows the gap: the bank
@@ -301,6 +293,10 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
         {
             continue;
         }
+        let owed = match open {
+            Some(claim) => integer(tick, claim, "principal")?,
+            None => 0,
+        };
         let mut gap = gap;
         if let Some(pledge) = &lending.collateral {
             let held = i128::from(tick.stock(firm, &pledge.resource)?);
@@ -309,19 +305,15 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
                 .ok_or(OVERFLOW)?
                 / 10_000;
             let limit = i64::try_from(limit).map_err(|_| OVERFLOW)?;
-            let owed = match open {
-                Some(claim) => integer(tick, claim, "principal")?,
-                None => 0,
-            };
             gap = gap.min(i128::from((limit - owed).max(0)));
             if gap == 0 {
                 continue;
             }
         }
-        requests.push((firm, gap, open));
+        requests.push((firm, gap, open, owed));
     }
     tick.random("lend").shuffle(&mut requests);
-    for (firm, gap, open) in requests {
+    for (firm, gap, open, owed) in requests {
         let granted = gap.min(room);
         if granted == 0 {
             continue;
@@ -332,11 +324,7 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
         // Enough units to secure the principal after this draw, rounded up.
         let pledged = match &lending.collateral {
             Some(pledge) => {
-                let after = match open {
-                    Some(claim) => integer(&tx, claim, "principal")?,
-                    None => 0,
-                };
-                let after = i128::from(after.checked_add(gap).ok_or(OVERFLOW)?);
+                let after = i128::from(owed.checked_add(gap).ok_or(OVERFLOW)?);
                 let per_unit = i128::from(value) * i128::from(pledge.ltv_bp);
                 let needed = i64::try_from((after * 10_000 + per_unit - 1) / per_unit)
                     .map_err(|_| OVERFLOW)?;
@@ -428,10 +416,13 @@ pub(crate) fn module() -> Module {
             text_parameter("every"),
             optional_text_parameter("at"),
             optional_text_parameter("collateral"),
-            unset(bounded("ltv_bp", 1, 10_000)),
+            Parameter {
+                value_type: bounded("ltv_bp", 1, 10_000).value_type,
+                ..optional_whole_parameter("ltv_bp", 1)
+            },
             optional_text_parameter("worker"),
             optional_text_parameter("wage"),
-            unset(whole_parameter("labour_per_capital", 1, None)),
+            optional_whole_parameter("labour_per_capital", 1),
             text_parameter("lend_phase"),
             text_parameter("service_phase"),
         ],
