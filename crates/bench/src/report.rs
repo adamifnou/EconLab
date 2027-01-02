@@ -11,7 +11,7 @@ use crate::clock::Stopwatch;
 use crate::scenario::{
     AGE_ROWS, BAKERY_CAPITAL, BAKERY_MONEY, BUSINESS, CLOSE_BELOW, EACH_EATS, HOURS_PER_CAPITAL,
     ISSUED_PER_DAY, LABOUR_PER_CAPITAL, PEOPLE_PER_BAKERY, PRICE, PRICE_CHANGE, SEED, STAKE, WAGE,
-    WAGE_CHANGE, YEAR, growth_village, growth_village_with_accounting,
+    WAGE_CHANGE, YEAR, growth_village, growth_village_with_accounting, growth_village_with_bank,
 };
 use crate::wear_speedup;
 use crate::{live_bytes, median, peak_bytes, percentile, reset_peak};
@@ -31,6 +31,8 @@ pub struct Plan {
     decades: bool,
     /// Run the village with the `accounting` module loaded.
     accounting: bool,
+    /// Run the village with the `bank` module, which includes `accounting`.
+    bank: bool,
     /// Print progress to stderr.
     pub progress: bool,
 }
@@ -47,6 +49,7 @@ impl Plan {
             ],
             decades: true,
             accounting: false,
+            bank: false,
             progress: true,
         }
     }
@@ -57,6 +60,7 @@ impl Plan {
             tiers: vec![("Scale target", 300_000, YEAR as u64)],
             decades: false,
             accounting: false,
+            bank: false,
             progress: true,
         }
     }
@@ -74,30 +78,41 @@ impl Plan {
         self.accounting
     }
 
+    /// Whether the village runs with `bank` loaded.
+    pub fn bank(&self) -> bool {
+        self.bank
+    }
+
     pub fn quick() -> Self {
         Self {
             tiers: vec![("Development", 100, 30)],
             decades: false,
             accounting: false,
+            bank: false,
             progress: false,
         }
     }
 }
 
 /// Picks the plan and output file from the command-line flags: `--scale`, `--quick`, else full;
-/// `--accounting` loads the accounting module and, with `--scale` or `--quick`, has its own file.
+/// `--accounting` loads the accounting module and `--bank` the bank (over accounting); each has
+/// its own file.
 pub fn choose(args: &[String]) -> (Plan, &'static str) {
     let has = |flag: &str| args.iter().any(|arg| arg == flag);
-    let accounting = has("--accounting");
-    let (mut plan, path) = match (has("--scale"), has("--quick"), accounting) {
-        (true, _, false) => (Plan::scale(), "target/benchmarks/scale.md"),
-        (true, _, true) => (Plan::scale(), "target/benchmarks/scale-accounting.md"),
-        (false, true, false) => (Plan::quick(), "target/benchmarks/quick.md"),
-        (false, true, true) => (Plan::quick(), "target/benchmarks/quick-accounting.md"),
-        (false, false, false) => (Plan::full(), "docs/benchmarks/phase-2.md"),
-        (false, false, true) => (Plan::full(), "docs/benchmarks/phase-2-accounting.md"),
+    let (accounting, bank) = (has("--accounting"), has("--bank"));
+    let (mut plan, path) = match (has("--scale"), has("--quick"), accounting, bank) {
+        (true, _, _, true) => (Plan::scale(), "target/benchmarks/scale-bank.md"),
+        (true, _, true, false) => (Plan::scale(), "target/benchmarks/scale-accounting.md"),
+        (true, _, false, false) => (Plan::scale(), "target/benchmarks/scale.md"),
+        (false, true, _, true) => (Plan::quick(), "target/benchmarks/quick-bank.md"),
+        (false, true, true, false) => (Plan::quick(), "target/benchmarks/quick-accounting.md"),
+        (false, true, false, false) => (Plan::quick(), "target/benchmarks/quick.md"),
+        (false, false, _, true) => (Plan::full(), "docs/benchmarks/phase-2-bank.md"),
+        (false, false, true, false) => (Plan::full(), "docs/benchmarks/phase-2-accounting.md"),
+        (false, false, false, false) => (Plan::full(), "docs/benchmarks/phase-2.md"),
     };
     plan.accounting = accounting;
+    plan.bank = bank;
     (plan, path)
 }
 
@@ -183,17 +198,18 @@ fn step(model: &mut Model) -> Tick {
     }
 }
 
-fn start(people: usize, accounting: bool) -> Model {
-    let manifest = match accounting {
-        true => growth_village_with_accounting(people),
-        false => growth_village(people),
+fn start(people: usize, plan: &Plan) -> Model {
+    let manifest = match (plan.bank, plan.accounting) {
+        (true, _) => growth_village_with_bank(people),
+        (false, true) => growth_village_with_accounting(people),
+        (false, false) => growth_village(people),
     };
     Model::start(manifest, &catalogue()).expect("the scenario starts")
 }
 
-fn run_tier((name, people, days): Tier, accounting: bool) -> TierResult {
+fn run_tier((name, people, days): Tier, plan: &Plan) -> TierResult {
     reset_peak();
-    let mut model = start(people, accounting);
+    let mut model = start(people, plan);
     let micros = (0..days).map(|_| step(&mut model).micros).collect();
     // Read before the checkpoint, so memory consumption is the running model only.
     let peak_heap = peak_bytes();
@@ -218,8 +234,8 @@ fn run_tier((name, people, days): Tier, accounting: bool) -> TierResult {
     }
 }
 
-fn run_decades(progress: bool, accounting: bool) -> Decades {
-    let mut model = start(DECADES_PEOPLE, accounting);
+fn run_decades(plan: &Plan) -> Decades {
+    let mut model = start(DECADES_PEOPLE, plan);
     let mut years = Vec::new();
     for year in 1..=DECADES_YEARS {
         let year_watch = Stopwatch::start();
@@ -249,7 +265,7 @@ fn run_decades(progress: bool, accounting: bool) -> Decades {
             ended,
             events,
         });
-        if progress {
+        if plan.progress {
             eprintln!("decades: year {year} of {DECADES_YEARS} done");
         }
     }
@@ -455,11 +471,9 @@ pub fn render(plan: &Plan) -> String {
             eprintln!("{}: {} people, {} days", tier.0, tier.1, tier.2);
         }
         let sustained = if plan.decades { "see Decades" } else { NOT_RUN };
-        tier_table(&mut out, &run_tier(tier, plan.accounting), sustained);
+        tier_table(&mut out, &run_tier(tier, plan), sustained);
     }
-    let decades = plan
-        .decades
-        .then(|| run_decades(plan.progress, plan.accounting));
+    let decades = plan.decades.then(|| run_decades(plan));
     decades_section(&mut out, decades.as_ref());
     wear_section(&mut out);
     out.push_str(

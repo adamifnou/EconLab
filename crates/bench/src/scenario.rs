@@ -442,22 +442,20 @@ pub fn growth_village_with_bank(people: usize) -> Manifest {
         }),
     ));
     manifest.initial.push(lender);
+    let issuer = || text("issuer", "bank,lender");
     for used in &mut manifest.modules {
+        let parameters = &mut used.parameters;
         match used.id.as_str() {
-            "issued_money" => used.parameters.retain(|(name, _)| name != "issuer"),
-            "accounting" => used
-                .parameters
-                .retain(|(name, _)| name != "issuer" && name != "claim"),
-            "business" => used.parameters.push(text("claim", "loan")),
+            "issued_money" => {
+                parameters.retain(|(name, _)| name != "issuer");
+                parameters.push(issuer());
+            }
+            "accounting" => {
+                parameters.retain(|(name, _)| name != "issuer" && name != "claim");
+                parameters.extend([issuer(), text("claim", "loan"), text("bank", "lender")]);
+            }
+            "business" => parameters.push(text("claim", "loan")),
             _ => {}
-        }
-        match used.id.as_str() {
-            "issued_money" | "accounting" => used.parameters.push(text("issuer", "bank,lender")),
-            _ => {}
-        }
-        if used.id == "accounting" {
-            used.parameters
-                .extend([text("claim", "loan"), text("bank", "lender")]);
         }
     }
     let (_, _, _, keep_per_hour) = BUSINESS;

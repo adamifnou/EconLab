@@ -62,6 +62,7 @@ Committed before any run; the pilot's outputs are not inspected.
 ## Progress
 
 - [x] 1. `growth_village_with_bank(people)`: state-owned `lender`, capitalised from the state's 25,000; 1,000 people × 360 days lends, every flow nets to 0 each tick, equity = capital + saving each month (`crates/bench/tests/bank.rs`).
+- [x] 2. `econlab-bench --bank`: runs `growth_village_with_bank`, writing `scale-bank.md`, `quick-bank.md` or `docs/benchmarks/phase-2-bank.md`.
 
 ## Decisions
 

@@ -3,6 +3,8 @@
 //! `--scale` only the 300,000-person tier for a year to `target/benchmarks/scale.md`. With
 //! `--accounting` the village runs with the `accounting` module loaded and checking every tick,
 //! writing to `scale-accounting.md`, `quick-accounting.md` or `docs/benchmarks/phase-2-accounting.md`.
+//! `--bank` runs `growth_village_with_bank` (accounting included) and writes `scale-bank.md`,
+//! `quick-bank.md` or `docs/benchmarks/phase-2-bank.md`.
 
 use econlab_bench::{Counting, choose, render};
 
