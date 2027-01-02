@@ -76,3 +76,5 @@ All examples use 123's world: `ltv_bp` 5,000, `labour_per_capital` 40, `hours_pe
 ## Progress
 
 - [x] 1. `claim` parameter; a closing debtor pays from its money (arrears first, destroyed) and the rest is written off; strict priority sends the rest to the recipient (D).
+- [x] 2. With nothing sold, the bank gets nothing; goods and capital go to the state, not the heir (C, F). Passed on arrival; kept as protection.
+- [x] 3. With `claim` set, a sale pays the closing firm and each sale sets `pledged` to min(`pledged`, units held after); the shortfall is written off (B, F).

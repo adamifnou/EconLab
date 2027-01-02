@@ -520,18 +520,25 @@ fn close(
     commit(tx)
 }
 
+/// The open claims whose debtor is `id`; none without `claim`.
+fn debts(world: &World, config: &Run, id: EntityId) -> Result<Vec<EntityId>, Failure> {
+    let mut owed = vec![];
+    for claim in config.claim.iter().flat_map(|name| world.living(name)) {
+        if world.property(claim, "debtor")? == Value::Reference(id) {
+            owed.push(claim);
+        }
+    }
+    Ok(owed)
+}
+
 /// Pays each open claim on the closing business from its money, arrears first, destroying what
 /// is paid, then writes off the rest; true if anything was written off.
 fn resolve(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<bool, Failure> {
-    let Some(claim_type) = &config.claim else {
+    if config.claim.is_none() {
         return Ok(false);
-    };
+    }
     let mut written_off = false;
-    let open: Vec<EntityId> = tick.living(claim_type).collect();
-    for claim in open {
-        if tick.property(claim, "debtor")? != Value::Reference(id) {
-            continue;
-        }
+    for claim in debts(tick, config, id)? {
         let Value::Reference(creditor) = tick.property(claim, "creditor")? else {
             return Err("a claim's creditor must be a reference".into());
         };
@@ -701,9 +708,21 @@ fn sell(
     (seller, buyer): (EntityId, EntityId),
     (units, price): (i64, i64),
 ) -> Result<(), Failure> {
-    let heir = heir(tick, config, recipient, seller)?;
-    let mut tx = tick.begin("liquidate", Some(seller), &[buyer, heir], &[])?;
+    // With `claim` set the seller is paid, so `resolve` can pay its creditors from the proceeds.
+    let (heir, claims) = match &config.claim {
+        Some(_) => (seller, debts(tick, config, seller)?),
+        None => (heir(tick, config, recipient, seller)?, vec![]),
+    };
+    let mut related = vec![buyer, heir];
+    related.extend(&claims);
+    let mut tx = tick.begin("liquidate", Some(seller), &related, &[])?;
     tx.transfer(seller, buyer, &config.capital, units)?;
+    // The lien follows the units: a claim pledges no more than the seller still holds.
+    let left = tx.stock(seller, &config.capital)?;
+    for claim in claims {
+        let pledged = integer(&tx, claim, "pledged")?;
+        set_whole(&mut tx, claim, "pledged", pledged.min(left))?;
+    }
     let paid = units.checked_mul(price).ok_or(OVERFLOW)?;
     let had = integer(&tx, heir, &config.money)?;
     set_whole(
