@@ -144,3 +144,57 @@ fn each_new_manifest_runs_60_days() {
         }
     }
 }
+
+/// What the world holds, entity by entity: status, every property of its type, every stock.
+fn snapshot(model: &Model) -> Vec<String> {
+    let (world, manifest) = (model.world(), model.manifest());
+    world
+        .entity_ids()
+        .map(|id| {
+            let kind = world.type_name(id).unwrap();
+            let properties = manifest
+                .entity_types
+                .iter()
+                .find(|t| t.name == kind)
+                .unwrap();
+            let values: Vec<_> = (properties.properties.iter())
+                .map(|p| format!("{}={:?}", p.name, world.property(id, &p.name)))
+                .collect();
+            let stocks: Vec<_> = (manifest.resources.iter())
+                .map(|r| format!("{}={:?}", r.name, world.stock(id, &r.name)))
+                .collect();
+            format!("{id:?} {kind} {:?} {values:?} {stocks:?}", world.status(id))
+        })
+        .collect()
+}
+
+#[test]
+fn loading_accounting_on_the_flagship_changes_nothing_in_a_year() {
+    let load = |file: &str| {
+        let mut manifest = Manifest::from_text(&committed(file)).unwrap();
+        manifest.seed = 1;
+        Model::start(manifest, &catalogue()).unwrap_or_else(|e| panic!("{file}: {e}"))
+    };
+    let (mut base, mut checked) = (load("model.json"), load("model-accounting.json"));
+    for day in 1..=360 {
+        for (model, file) in [
+            (&mut base, "model.json"),
+            (&mut checked, "model-accounting.json"),
+        ] {
+            model
+                .step()
+                .unwrap_or_else(|e| panic!("{file}, day {day}: {e}"));
+            model.take_events();
+        }
+        if day % 30 == 0 {
+            let (a, b) = (snapshot(&base), snapshot(&checked));
+            assert_eq!(a.len(), b.len(), "day {day}: entity counts");
+            if let Some(i) = (0..a.len()).find(|&i| a[i] != b[i]) {
+                panic!(
+                    "day {day}: worlds differ at entity {i}:\n{}\n{}",
+                    a[i], b[i]
+                );
+            }
+        }
+    }
+}

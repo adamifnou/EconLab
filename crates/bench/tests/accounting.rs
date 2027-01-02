@@ -49,3 +49,16 @@ fn the_accounting_flag_picks_the_variant_and_a_distinct_output_file() {
         assert_eq!(path, expected);
     }
 }
+
+// Changing the pinned hash needs a stated reason in the commit message, as in
+// crates/experiment/tests/pinned_manifests.rs (ticket 106). Ticket 124 adds a bank variant and
+// must leave this manifest as it was.
+#[test]
+fn the_accounting_village_manifest_keeps_its_pinned_hash() {
+    let manifest = growth_village_with_accounting(1_000);
+    let actual = format!("{:016x}", econlab_kernel::hash_text(&manifest.to_text()));
+    assert_eq!(
+        actual, "7982bf8cb86bc74b",
+        "growth_village_with_accounting(1_000) changed"
+    );
+}

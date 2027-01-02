@@ -64,6 +64,7 @@ Committed before any run; the pilot's outputs are not inspected.
 - [x] 1. `growth_village_with_bank(people)`: state-owned `lender`, capitalised from the state's 25,000; 1,000 people × 360 days lends, every flow nets to 0 each tick, equity = capital + saving each month (`crates/bench/tests/bank.rs`).
 - [x] 2. `econlab-bench --bank`: runs `growth_village_with_bank`, writing `scale-bank.md`, `quick-bank.md` or `docs/benchmarks/phase-2-bank.md`.
 - [x] 3. Flagship manifests: `make_model.py accounting|credit|credit=private` build from `model.json` (decision 9) and regenerate byte-identically; hashes pinned; starting money adds up (base′ 450,000 issued = held; credit 475,000 issued, 25,000 destroyed, 450,000 held); each runs 60 days. The private variant splits household 0 into its own group, so its draws differ from the public one's. (`crates/bench/tests/flagship_manifests.rs`)
+- [x] 4. Protection (passed at once): base′ and `model.json`, seed 1, equal in every entity's status, properties and stocks at each month for 360 days; `growth_village_with_accounting(1,000)`'s manifest hash pinned at develop's value.
 
 ## Decisions
 
