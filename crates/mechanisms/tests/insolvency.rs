@@ -300,10 +300,10 @@ fn a_sale_pays_the_firm_the_lien_follows_the_units_and_the_shortfall_is_written_
                 after: Value::Integer(n),
                 ..
             } = change
+                && *entity == claim
+                && name == "pledged"
             {
-                if *entity == claim && name == "pledged" {
-                    pledged.push(*n);
-                }
+                pledged.push(*n);
             }
         }
     }
@@ -404,10 +404,9 @@ fn the_firms_money_pays_arrears_before_principal() {
                 after: Value::Integer(n),
                 ..
             } = change
+                && *entity == claim
             {
-                if *entity == claim {
-                    seen.push((name.clone(), *n));
-                }
+                seen.push((name.clone(), *n));
             }
         }
     }
@@ -885,4 +884,38 @@ fn two_creditors_stop_the_run_before_any_sale_is_committed() {
         );
     }
     assert_eq!(money(&model), before, "no money moved");
+}
+
+#[test]
+fn a_debtor_with_an_open_claim_owing_nothing_closes_and_the_claim_ends_without_a_write_off() {
+    // The claim has principal 0 and arrears 0. F holds 20 money (below `close_below` 1,000), so
+    // it closes: the claim ends, the heir gets the 20, and nothing is written off.
+    let mut manifest = debtor_manifest(0, 0, 0, &[], true);
+    firm_with_money(&mut manifest, 20);
+    common::set_parameter(
+        &mut manifest,
+        "business",
+        "close_below",
+        Value::Integer(1_000),
+    );
+    let mut modules = catalogue();
+    modules.push(common::bank::allocation_stub());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (firm, heir, claim) = (ids[FIRM], ids[1], ids[5]);
+    let heir_before = number(model.world(), heir, "money");
+    model.take_events();
+
+    assert_eq!(model.step(), Ok(1), "the run must not stop");
+
+    let world = model.world();
+    assert_eq!(world.status(claim), Ok(Status::Ended));
+    assert_eq!(world.status(firm), Ok(Status::Ended));
+    assert_eq!(number(world, heir, "money"), heir_before + 20);
+    let kinds: Vec<_> = model
+        .take_events()
+        .into_iter()
+        .map(|e| e.info.kind)
+        .collect();
+    assert!(!kinds.iter().any(|k| k == "write_off"), "{kinds:?}");
 }
