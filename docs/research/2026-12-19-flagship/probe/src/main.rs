@@ -41,9 +41,9 @@ const FLOWS: [&str; 28] = [
 /// Columns appended after `FLOWS`: the lender's books over the window (0 with no lender). `equity`
 /// is loans less the lender's issued net of destroyed; `equity_check` is equity less its starting
 /// equity and every change the events account for (interest paid, arrears paid at a closure, less
-/// dividends and written-off principal), so it is 0 if the events tell the whole story. The
-/// amounts *asked* are not in any event (the bank works them out inside its process), so they
-/// are not here.
+/// dividends and written-off principal), so it is 0 if the events tell the whole story. `asked` is
+/// the sum over the window's days of the requests the bank recorded at lending time (the `asked`
+/// property, from `ask` events), so `lent` / `asked` is a daily fill rate.
 const CREDIT: [&str; 12] = [
     "loans", "lent", "interest", "repaid", "dividends_lender", "equity", "equity_check",
     "in_arrears", "resolve_paid", "write_off_principal", "write_off_arrears", "asked",
@@ -107,6 +107,9 @@ fn main() {
         };
         let equity0 = lender_equity(model.world()).map_or(0, |(_, equity)| equity);
         let mut explained = 0i64;
+        // Each bakery's request as the bank last recorded it (from `ask` events); unchanged
+        // bakeries keep it. Entries of ended bakeries go after the tick they were counted in.
+        let mut asked_now: BTreeMap<EntityId, i64> = BTreeMap::new();
         for tick in 1..=days {
             if let Err(e) = model.step() {
                 eprintln!("{label} seed {seed} stopped at tick {tick}: {e}");
@@ -125,6 +128,11 @@ fn main() {
                     _ => {}
                 }
                 for ch in &ev.changes {
+                    if let Change::Property { entity, name, after: Value::Integer(x), .. } = ch {
+                        if kind == "ask" && name == "asked" {
+                            asked_now.insert(*entity, *x);
+                        }
+                    }
                     if let Change::Property { name, before: Value::Integer(b), after: Value::Integer(x), .. } = ch {
                         let k = match (kind, name.as_str()) {
                             ("lend", "money") => "lent",
@@ -195,8 +203,10 @@ fn main() {
                     }
                 }
             }
-            // What bakeries asked the bank for today (0 without `asked`), summed over the window.
-            *flows.entry("asked").or_default() += w.living("bakery").map(|b| int(w, b, "asked")).sum::<i64>();
+            // What bakeries asked the bank for at lending time today, including any that closed
+            // later today (0 without `asked`), summed over the window.
+            *flows.entry("asked").or_default() += asked_now.values().sum::<i64>();
+            asked_now.retain(|&b, _| matches!(w.status(b), Ok(Status::Active)));
             // Daily hunger, read after consumption.
             for id in w.living("household") {
                 let (u, n) = (int(w, id, "unmet"), int(w, id, "need_today"));

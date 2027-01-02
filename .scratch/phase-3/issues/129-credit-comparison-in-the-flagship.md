@@ -11,7 +11,7 @@ Run the pre-registered comparison of the flagship village with and without credi
 
 ## Why it waits
 
-In 124's build, with the ticket's lender parameters, the lender lends its whole room (312,500) in month 1. Bakeries close only at 0 money (`close_below` 1, no liquidation) and collateral only caps lending, so closures pay nothing and about 230,000 is written off in seed 1. Equity falls to about −213,000, room stays 0, and the lender never lends again. Over years 10–30 the comparison would measure a year-1 money injection plus a dead bank, not credit (economist, review of 124). Options named: recapitalisation (128), recovery at closure without liquidation, or lending that starts after the collapse. A larger `capital` only delays the same end.
+In 124's build, with the ticket's lender parameters, the lender lends its whole room (312,500) in month 1. Bakeries close only at 0 money (`close_below` 1, no liquidation) and collateral only caps lending, so closures pay nothing and about 230,000 is written off in seed 1. Equity falls to about −213,000, room stays 0, and the lender never lends again. 110's resolution pays 0 by construction while `close_below` is 1 and there is no liquidation. The written-off deposits are never destroyed: about 230,000, roughly +50% on the 450,000 starting money. Over years 10–30 the comparison would measure a year-1 money injection plus a dead bank, not credit (economist, review of 124). Options named: recapitalisation (128), recovery at closure without liquidation, or lending that starts after the collapse. A larger `capital` only delays the same end.
 
 ## Disclosure to carry into the registration
 
@@ -22,7 +22,8 @@ Seed 1, credit (public owner), 360 days was run twice in 124's build verificatio
 - Replace "the number of seeds in which no loan was ever granted" with months with loans > 0 in months 109–360 and the month lending stops.
 - Note beside the 122 note that `wants` = `hiring` includes investment hours, so borrowed wage money does pay for capital building.
 - With a private owner, household 0 also owns bakery 0 and collects both dividends.
-- Granted ÷ asked uses 124's `asked` property.
+- Granted ÷ asked uses 124's `asked` property. Requests are re-asked daily, as `lent` is re-drawn daily, so `lent` ÷ `asked` over a window is a daily fill rate, not the share of the shortfall financed; define it so in the report.
+- The draft's descriptive list and its "pilot's outputs are not inspected" line must be rewritten before the commit.
 
 ## Registration draft (from 124, to be revised before commit)
 
