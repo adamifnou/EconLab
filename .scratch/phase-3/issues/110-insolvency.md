@@ -1,6 +1,6 @@
 # 110: Insolvency and debt resolution
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Level:** Critical (it destroys money, books losses and decides who is paid first)
 **Blocked by:** 109, 123 (both resolved; 46 resolved)
 **SRS:** 6.5, 8.5, 3.2; ADR 0015, "Insolvency (ticket 110)" (amended by the question below)
@@ -41,15 +41,15 @@ Triaged by the economist and dev together (2027-01-02); the economist decided.
 
 All examples use 123's world: `ltv_bp` 5,000, `labour_per_capital` 40, `hours_per_capital` 8, workers asking 60, 75 and 90; worker 6 holds labour (`offer_labour`). The bank values a unit at 2,400. With `liquidation` 50 the sale price is 50 × 40 × 60 / 100 = 1,200. Each buyer is a firm with no bread, 1,000,000 money and 10 units, so it wants ((80 + max(40, 20)) − 80) / 40 = 1 unit. F's money at closure is set by the world; the figures are one instance of the rule.
 
-- [ ] **A, fully paid, with a surplus.** F owes 5,000 with `pledged` ceil(50,000,000 / 12,000,000) = 5, holds 6 units and 3,000 money, and closes. Six buyers buy 1 unit each for 7,200, paid to F, which then holds 10,200. The bank destroys 5,000; the heir gets 5,200; the claim ends. Bank equity changes by 0; the money supply falls by 5,000. Capital: F −6, buyers +6.
-- [ ] **B, wear leaves a shortfall.** F owes 12,000 with `pledged` 10; wear (or a removal stub) leaves 6 units; F has 0 money. Six buyers pay 7,200. In each sale transaction `pledged` becomes min(`pledged`, units held after), reaching 0 after the last. The bank destroys 7,200 and writes off 4,800. Bank equity −4,800, money supply −7,200, heir 0; bread and labour go to the state.
-- [ ] **C, flagship-like, nothing sold.** No `liquidation`; `close_below` 1. F borrowed 2,000 with `pledged` 2, holds 3 units and 4 bread, and closes at 0 money with arrears a from a servicing it could not pay. The bank gets 0 and writes off 2,000 + a; its equity falls by 2,000 (arrears are not on its balance sheet). The money supply is unchanged. The 3 units and 4 bread go to the state. The run does not stop.
-- [ ] **D, current debtor.** F with arrears 0, principal 1,000 and 0 money closes. It is resolved: 1,000 written off.
-- [ ] **E, one creditor only.** F closes owing the bank and a household (a hand-built claim that moves no money). The run stops, naming both claims.
-- [ ] **F, strict priority.** In B and C the heir's money, bread and labour do not change. In A the heir gets 5,200 and F's bread.
-- [ ] **Consistency.** 44's check passes every tick of a 360-tick run with several firms, closures with and without a sale, and a wage fall. `resolve` and `write_off` each net to 0. Capital and bread are conserved. In each transaction the change in money held equals the change in (issued − destroyed).
-- [ ] **Neutrality.** With `claim` null, every `bank*.rs` and `business*.rs` test passes unchanged, `bank_collateral.rs:493` and `:529` included. AC-01, `growth_village`, `growth_village_with_accounting` and `check:fingerprint` are unchanged byte for byte. `git diff develop...HEAD -- crates/kernel` is empty and `check:kernel-deps` passes.
-- [ ] **Arithmetic.** Every sum is checked; an overflow stops the run with an error, never wraps.
+- [x] **A, fully paid, with a surplus.** F owes 5,000 with `pledged` ceil(50,000,000 / 12,000,000) = 5, holds 6 units and 3,000 money, and closes. Six buyers buy 1 unit each for 7,200, paid to F, which then holds 10,200. The bank destroys 5,000; the heir gets 5,200; the claim ends. Bank equity changes by 0; the money supply falls by 5,000. Capital: F −6, buyers +6.
+- [x] **B, wear leaves a shortfall.** F owes 12,000 with `pledged` 10; wear (or a removal stub) leaves 6 units; F has 0 money. Six buyers pay 7,200. In each sale transaction `pledged` becomes min(`pledged`, units held after), reaching 0 after the last. The bank destroys 7,200 and writes off 4,800. Bank equity −4,800, money supply −7,200, heir 0; bread and labour go to the state.
+- [x] **C, flagship-like, nothing sold.** No `liquidation`; `close_below` 1. F borrowed 2,000 with `pledged` 2, holds 3 units and 4 bread, and closes at 0 money with arrears a from a servicing it could not pay. The bank gets 0 and writes off 2,000 + a; its equity falls by 2,000 (arrears are not on its balance sheet). The money supply is unchanged. The 3 units and 4 bread go to the state. The run does not stop.
+- [x] **D, current debtor.** F with arrears 0, principal 1,000 and 0 money closes. It is resolved: 1,000 written off.
+- [x] **E, one creditor only.** F closes owing the bank and a household (a hand-built claim that moves no money). The run stops, naming both claims.
+- [x] **F, strict priority.** In B and C the heir's money, bread and labour do not change. In A the heir gets 5,200 and F's bread.
+- [x] **Consistency.** 44's check passes every tick of a 360-tick run with several firms, closures with and without a sale, and a wage fall. `resolve` and `write_off` each net to 0. Capital and bread are conserved. In each transaction the change in money held equals the change in (issued − destroyed).
+- [x] **Neutrality.** With `claim` null, every `bank*.rs` and `business*.rs` test passes unchanged, `bank_collateral.rs:493` and `:529` included. AC-01, `growth_village`, `growth_village_with_accounting` and `check:fingerprint` are unchanged byte for byte. `git diff develop...HEAD -- crates/kernel` is empty and `check:kernel-deps` passes.
+- [x] **Arithmetic.** Every sum is checked; an overflow stops the run with an error, never wraps.
 - [x] The user approves the criteria and seams.
 
 ## Questions for the user (answered: decision 7)
@@ -72,3 +72,16 @@ All examples use 123's world: `ltv_bp` 5,000, `labour_per_capital` 40, `hours_pe
 ## Notes from 123
 
 - `pledged` never falls while a claim is open (123, Decision 7), so after wear or transformation it can exceed the units the debtor holds. Resolution seizes at most min(`pledged`, held) (see "The sale" above).
+
+## Progress
+
+- [x] 1. `claim` parameter; a closing debtor pays from its money (arrears first, destroyed) and the rest is written off; strict priority sends the rest to the recipient (D).
+- [x] 2. With nothing sold, the bank gets nothing; goods and capital go to the state, not the heir (C, F). Passed on arrival; kept as protection.
+- [x] 3. With `claim` set, a sale pays the closing firm and each sale sets `pledged` to min(`pledged`, units held after); the shortfall is written off (B, F).
+- [x] 4. A claim paid in full ends with its remainder forgiven; the surplus and the goods go to the heir (A, F). Arrears are paid before principal.
+- [x] 5. A closing debtor whose open claims have more than one creditor stops the run, naming the claims, before anything is committed for it (E).
+- [x] 6. Consistency over 360 ticks with sales, no-sale closures, write-offs and a wage fall; neutrality of event kinds; overflow stops the run. Passed on arrival; kept as protection.
+- [x] 7. Docs: `business` texts, `bank.rs` limits, `docs/creating-worlds.md`, regenerated model docs.
+- [x] 8. Review: a claim type without `pledged` (a bank without collateral) no longer stops a sale.
+- [x] 9. Review: install refuses an unknown claim type or one missing `creditor`, `debtor`, `principal`, `arrears` or `remainder`; remainder forgiveness and two creditors with a sale protected; text typos fixed.
+- Note (review): the write-off is its own `write_off` transaction committed just before `close`, not merged into it, so that `resolve` and `write_off` are separate event kinds as the Consistency criterion requires.

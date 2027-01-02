@@ -54,6 +54,7 @@ pub(crate) fn module() -> Module {
             optional_text_parameter("wage"),
             optional_text_parameter("idle"),
             optional_text_parameter("entry_price"),
+            optional_text_parameter("claim"),
             Parameter {
                 default: Some(Value::Null),
                 ..bounded("idle_days", i64::MAX)
@@ -68,13 +69,13 @@ pub(crate) fn module() -> Module {
             },
         ],
         description: Description {
-            inputs: "Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding. With `idle_days` set, also the wage each worker asks. With `liquidation` set, also `worker` and `wage`. With `entry_price` set, also the founder's value of that property.".to_string(),
-            outputs: "Hiring set for each producer, capital worn out or built, businesses closed and founded, a count of idle runs in a row for each producer, and money paid to owners or the recipient. With `entry_price` set, also the price of each new business.".to_string(),
-            constraints: "Money is conserved; a business closes when its money falls below a threshold, and all it holds goes to its owner or the recipient. With `idle_days` above 0, a business also closes after that many runs in a row with no good and less money than the lowest wage asked by a worker still holding labour; null or 0 means never. With `liquidation` set, a closing business first sells its capital at that percent of replacement cost (`labour_per_capital` times the lowest wage asked by a worker holding labour) to active businesses holding no good. The proceeds go to the heir and the unsold units to the recipient. Capital is conserved. A buyer spends only money above what tomorrow's hiring needed before the purchase, judged before buying, so its money does not go below 0. Nothing is sold if no worker holds labour. A buyer left short of money closes next run at the earliest.".to_string(),
-            information: "A business sees its own capital, money and sales; a household sees only its own money. With `idle_days` set, a business also sees the posted wages of workers holding labour. With `liquidation` set, it sees the same wages. With `entry_price` set, a founder uses only its own value of that property, and no other prices, though that value may itself come from prices the founder has observed.".to_string(),
+            inputs: "Each producer's capital, hiring and money, its owner, and the parameters for wear, hiring, stake, closing and founding. With `idle_days` set, also the wage each worker asks. With `liquidation` set, also `worker` and `wage`. With `entry_price` set, also the founder's value of that property. With `claim` set to a claim type, also the open claims on each business.".to_string(),
+            outputs: "Hiring set for each producer, capital worn out or built, businesses closed and founded, a count of idle runs in a row for each producer, and money paid to owners or the recipient. With `entry_price` set, also the price of each new business. With `claim` set, also the payments of arrears and principal by each closing business to its creditor, and the amounts written off. Their event kinds are `resolve` and `write_off`, declared only with `claim` set.".to_string(),
+            constraints: "Money is conserved, except that with `claim` set the payments to creditors are destroyed; a business closes when its money falls below a threshold, and all it holds goes to its owner or the recipient. With `idle_days` above 0, a business also closes after that many runs in a row with no good and less money than the lowest wage asked by a worker still holding labour; null or 0 means never. With `liquidation` set, a closing business first sells its capital at that percent of replacement cost (`labour_per_capital` times the lowest wage asked by a worker holding labour) to active businesses holding no good. The proceeds go to the heir (with `claim` set, to the business itself) and the unsold units to the recipient. Capital is conserved. A buyer spends only money above what tomorrow's hiring needed before the purchase, judged before buying, so its money does not go below 0. Nothing is sold if no worker holds labour. A buyer left short of money closes next run at the earliest. With `claim` set, a closing business first pays its open claims from its money, arrears first, then principal. Each payment is destroyed, since the creditor is an issuer. What is not paid is written off: the claim ends and the creditor's equity falls, with no money destroyed. Interest accrued since the last servicing is forgiven, remainder included, so a business that closes the day before servicing escapes up to one period's interest (about 20 on 5,000 at 5% over 30 days). With `liquidation` set, each sale lowers each claim's `pledged` to the units still held. If anything is written off, the heir gets no money, good or labour: they go to the recipient. A closing business whose open claims have more than one creditor stops the run, naming the claims, until ticket 126 handles several creditors.".to_string(),
+            information: "A business sees its own capital, money and sales; a household sees only its own money. With `claim` set, a business sees its own open claims and what each still owes. With `idle_days` set, a business also sees the posted wages of workers holding labour. With `liquidation` set, it sees the same wages. With `entry_price` set, a founder uses only its own value of that property, and no other prices, though that value may itself come from prices the founder has observed.".to_string(),
             randomness: "Uses the streams `wear` and `found`, each keyed by the business or household, so results do not depend on visiting order. With `liquidation` set, the stream `liquidation` puts the closing businesses in random order, and the buyers for each in an order keyed by that closing business.".to_string(),
-            failure: "Refuses to install if types or resources clash, a property is missing or not a valid minimum, or there is not exactly one recipient. Stops the run with an error if an amount overflows or no single active recipient exists when one is needed. With `idle_days` above 0, also refuses if `worker`, `wage` or `idle` is missing, the worker type is unknown, `wage` is not a whole property of it, or `idle` is not a changeable whole number from 0 on the producer. With `liquidation` set, also refuses a value outside 1 to 100, or a missing `worker` or `wage`. An `at` that is not `start`, `end` or null is refused. With `entry_price` set, it also refuses if the owner's property is not a required whole number or the producer has no changeable whole-number `price`.".to_string(),
-            rule: "A business hires according to the capital it holds and invests more when it sells out. Each period capital wears out by chance, then (when `idle_days` is set) each idle business counts another run in a row and closes at `idle_days`, a business short of money closes and passes everything on (with `liquidation` set, after selling its capital to businesses that hold no good), it pays out what it holds above what tomorrow's hiring needs, and a rich household may found a new one. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it. It moves only this periodic run (wear, closing, paying out and founding), not the daily plan and build. With `entry_price` set, a new business opens with its `price` at its founder's value of that property, and a founder whose value is 0 or less does not found that period and keeps its money.".to_string(),
+            failure: "Refuses to install if types or resources clash, a property is missing or not a valid minimum, or there is not exactly one recipient. With `claim` set, it also refuses an unknown claim type or one without `creditor`, `debtor`, `principal`, `arrears` or `remainder`. Stops the run with an error if an amount overflows or no single active recipient exists when one is needed. With `claim` set, it stops the run, naming the claims, if a closing business owes more than one creditor, and with an error if a claim's creditor is not a reference. With `idle_days` above 0, also refuses if `worker`, `wage` or `idle` is missing, the worker type is unknown, `wage` is not a whole property of it, or `idle` is not a changeable whole number from 0 on the producer. With `liquidation` set, also refuses a value outside 1 to 100, or a missing `worker` or `wage`. An `at` that is not `start`, `end` or null is refused. With `entry_price` set, it also refuses if the owner's property is not a required whole number or the producer has no changeable whole-number `price`.".to_string(),
+            rule: "A business hires according to the capital it holds and invests more when it sells out. Each period capital wears out by chance, then (when `idle_days` is set) each idle business counts another run in a row and closes at `idle_days`, a business short of money closes and passes everything on (with `liquidation` set, after selling its capital to businesses that hold no good; with `claim` set, after paying its open claims and writing off what they do not cover), it pays out what it holds above what tomorrow's hiring needs, and a rich household may found a new one. `at` picks the tick of each period: `start` the first, `end` (the default, also when `at` is null) the last. A period of one tick ignores it. It moves only this periodic run (wear, closing, paying out and founding), not the daily plan and build. With `entry_price` set, a new business opens with its `price` at its founder's value of that property, and a founder whose value is 0 or less does not found that period and keeps its money.".to_string(),
             source: "EconLab design; no published source.".to_string(),
             concepts: vec![
                 (Concept::DecisionMaking, "A business plans its hiring from its capital and invests when it sells out.".to_string()),
@@ -93,6 +94,22 @@ pub(crate) fn module() -> Module {
             }
             if matches!(setup.parameter("liquidation"), Some(Value::Integer(_))) {
                 setup.declare_events(&["liquidate"]);
+            }
+            let claim = optional_text(setup, "claim");
+            let mut pledges = false;
+            if let Some(name) = &claim {
+                let Some(found) = setup.world().entity_type(name) else {
+                    return Err(format!("claim type {name} does not exist").into());
+                };
+                for property in ["creditor", "debtor", "principal", "arrears", "remainder"] {
+                    if !found.properties.iter().any(|p| p.name == property) {
+                        return Err(format!("claim type {name} has no property {property}").into());
+                    }
+                }
+                pledges = found.properties.iter().any(|p| p.name == "pledged");
+            }
+            if claim.is_some() {
+                setup.declare_events(&["resolve", "write_off"]);
             }
             let offset = period_offset(setup)?;
             let every = text(setup, "every")?;
@@ -115,6 +132,8 @@ pub(crate) fn module() -> Module {
                 idle: None,
                 liquidation: None,
                 entry_price: optional_text(setup, "entry_price"),
+                pledges,
+                claim,
             };
             refuse_unusable(setup, &config, &every)?;
             if idle_days > 0 {
@@ -332,6 +351,10 @@ struct Run {
     liquidation: Option<Liquidation>,
     /// The household property whose value a new business opens its `price` at.
     entry_price: Option<String>,
+    /// The claim type whose open claims on a closing business are paid, then written off.
+    claim: Option<String>,
+    /// Whether the claim type has `pledged`, i.e. a lien the sale must lower.
+    pledges: bool,
 }
 
 /// What closing idle businesses needs: the worker type and its wage property, the producer's
@@ -475,15 +498,19 @@ fn pay(
     commit(tx)
 }
 
-/// Gives money, good and labour to the heir and the capital to the recipient, and ends it.
+/// Gives money, good and labour to the heir and the capital to the recipient, and ends it. With
+/// `claim` set it first resolves the open claims on the business (see `resolve`); if any is
+/// written off, strict priority gives the heir nothing and the recipient takes it all.
 fn close(
     tick: &mut Tick<'_>,
     config: &Run,
     recipient: &Result<EntityId, String>,
     id: EntityId,
 ) -> Result<(), Failure> {
+    let written_off = resolve(tick, config, id)?;
     let heir = heir(tick, config, recipient, id)?;
     let recipient = recipient.clone()?;
+    let heir = if written_off { recipient } else { heir };
     let mut tx = tick.begin("close", Some(id), &[heir, recipient], &[])?;
     let money = integer(&tx, id, &config.money)?;
     if money > 0 {
@@ -508,6 +535,80 @@ fn close(
     }
     tx.set_status(id, Status::Ended)?;
     commit(tx)
+}
+
+/// The open claims whose debtor is `id`; none without `claim`. Refused, naming the claims, if
+/// they have more than one creditor (ticket 126 will share the money among them).
+fn debts(world: &World, config: &Run, id: EntityId) -> Result<Vec<EntityId>, Failure> {
+    let mut owed = vec![];
+    for claim in config.claim.iter().flat_map(|name| world.living(name)) {
+        if world.property(claim, "debtor")? == Value::Reference(id) {
+            owed.push(claim);
+        }
+    }
+    let mut creditors = vec![];
+    for claim in &owed {
+        let creditor = world.property(*claim, "creditor")?;
+        if !creditors.contains(&creditor) {
+            creditors.push(creditor);
+        }
+    }
+    if creditors.len() > 1 {
+        return Err(format!("{id:?} owes several creditors by claims {owed:?}").into());
+    }
+    Ok(owed)
+}
+
+/// Pays each open claim on the closing business from its money, arrears first, destroying what
+/// is paid, then writes off the rest; true if anything was written off.
+fn resolve(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<bool, Failure> {
+    if config.claim.is_none() {
+        return Ok(false);
+    }
+    let mut written_off = false;
+    for claim in debts(tick, config, id)? {
+        let Value::Reference(creditor) = tick.property(claim, "creditor")? else {
+            return Err("a claim's creditor must be a reference".into());
+        };
+        let (arrears, principal) = (
+            integer(tick, claim, "arrears")?,
+            integer(tick, claim, "principal")?,
+        );
+        let money = integer(tick, id, &config.money)?;
+        let to_arrears = money.min(arrears);
+        let to_principal = (money - to_arrears).min(principal);
+        let paid = to_arrears + to_principal;
+        let owed = arrears.checked_add(principal).ok_or(OVERFLOW)? - paid;
+        if paid > 0 || owed == 0 {
+            let mut tx = tick.begin("resolve", Some(id), &[creditor, claim], &[])?;
+            set_whole(&mut tx, id, &config.money, money - paid)?;
+            let destroyed = integer(&tx, creditor, "destroyed")?;
+            set_whole(
+                &mut tx,
+                creditor,
+                "destroyed",
+                destroyed.checked_add(paid).ok_or(OVERFLOW)?,
+            )?;
+            set_whole(&mut tx, claim, "arrears", arrears - to_arrears)?;
+            set_whole(&mut tx, claim, "principal", principal - to_principal)?;
+            if owed == 0 {
+                // Paid in full: the interest accrued since the last servicing is forgiven.
+                set_whole(&mut tx, claim, "remainder", 0)?;
+                tx.set_status(claim, Status::Ended)?;
+            }
+            commit(tx)?;
+        }
+        if owed > 0 {
+            let mut tx = tick.begin("write_off", Some(id), &[creditor, claim], &[])?;
+            for name in ["principal", "arrears", "remainder"] {
+                set_whole(&mut tx, claim, name, 0)?;
+            }
+            tx.set_status(claim, Status::Ended)?;
+            commit(tx)?;
+            written_off = true;
+        }
+    }
+    Ok(written_off)
 }
 
 /// Counts the runs in a row each business has had no good and less money than the lowest wage
@@ -610,6 +711,8 @@ fn liquidate(
     }
     tick.random("liquidation").shuffle(&mut closing);
     for seller in closing {
+        // Refused before any sale is committed.
+        debts(tick, config, seller)?;
         if let Some(price) = price {
             // Back in a fixed order, so the draw depends on this seller alone.
             buyers.sort_by_key(|(id, ..)| *id);
@@ -640,9 +743,23 @@ fn sell(
     (seller, buyer): (EntityId, EntityId),
     (units, price): (i64, i64),
 ) -> Result<(), Failure> {
-    let heir = heir(tick, config, recipient, seller)?;
-    let mut tx = tick.begin("liquidate", Some(seller), &[buyer, heir], &[])?;
+    // With `claim` set the seller is paid, so `resolve` can pay its creditors from the proceeds.
+    let (heir, claims) = match &config.claim {
+        Some(_) => (seller, debts(tick, config, seller)?),
+        None => (heir(tick, config, recipient, seller)?, vec![]),
+    };
+    let mut related = vec![buyer, heir];
+    related.extend(&claims);
+    let mut tx = tick.begin("liquidate", Some(seller), &related, &[])?;
     tx.transfer(seller, buyer, &config.capital, units)?;
+    // The lien follows the units: a claim pledges no more than the seller still holds.
+    let left = tx.stock(seller, &config.capital)?;
+    if config.pledges {
+        for &claim in &claims {
+            let pledged = integer(&tx, claim, "pledged")?;
+            set_whole(&mut tx, claim, "pledged", pledged.min(left))?;
+        }
+    }
     let paid = units.checked_mul(price).ok_or(OVERFLOW)?;
     let had = integer(&tx, heir, &config.money)?;
     set_whole(

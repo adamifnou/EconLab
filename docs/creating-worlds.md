@@ -716,7 +716,7 @@ The claim type needs seven properties. `creditor` and `debtor` are references. `
 
 **Defaults.** No deposit interest. No reserve requirement. Only the borrower type borrows.
 
-**Limits.** If an indebted borrower ends, the run stops with an error until ticket 110 settles such debts. A borrower that ends with pledged units stops the run in the same way.
+**Limits.** If an indebted borrower ends, the run stops with an error unless `business` has `claim` set, which settles such debts. Without `claim`, a borrower that ends with pledged units stops the run in the same way.
 
 **Collateral.** Optional. Set `collateral` to a storable resource, such as `capital`, and the bank lends against the units of it a borrower holds. Set these too:
 
@@ -1035,6 +1035,7 @@ It requires `money`, `production` and `allocation`, so list it after `recipe`, a
 | `keep_per_hour` | money kept per hour the business will hire tomorrow |
 | `close_below` | a business with less money than this at a run closes; from 0 |
 | `stake` | money a household pays to found a business, from 1 |
+| `claim` | optional: the claim type of `bank`, such as `loan`. Null, or left out, means a closing business settles nothing, as before. With it, a closing business pays its open claims from its money, then writes off what is left. See below. |
 | `founding` | from 0 to 100,000: the chance per 100,000 that a household able to pay founds one at a run |
 | `every` | the unit or period after which the run happens |
 | `at` | optional: `start` for the first tick of each `every`, `end` for the last. Left out, or null, it is `end`. A period of one tick ignores it. Only the run moves: the daily plan and build stay daily. |
@@ -1057,11 +1058,13 @@ Capital is made only from labour, so it is never created from nothing. A busines
 Each run, on the last tick of each `every` (the first if `at` is `start`), in the settlement phase:
 
 1. **Wear.** Each unit of capital is drawn once, in order: it wears out if its draw, from 0 to 99,999, is below `wear`. No draws happen when `wear` is 0 or 100,000.
-2. **Close.** A business with less money than `close_below` closes. Its money, its good and its labour go to the owner. Its capital goes to the recipient, so a household holding capital can still be closed by `population`. Then the business ends and holds nothing.
+2. **Close.** A business with less money than `close_below` closes. Its money, its good and its labour go to the owner. Its capital goes to the recipient, so a household holding capital can still be closed by `population`. Then the business ends and holds nothing. With `claim` set, the claims come first (see below), and if anything is written off the owner gets no money, good or labour: they go to the recipient.
 3. **Pay.** Money above `keep_per_hour` times tomorrow's hiring goes to the owner.
 4. **Found.** Each household with at least `stake` money founds a business by chance, `founding` in 100,000. The business starts with its type's default values and `owner` set to the household, and `stake` moves from the household to it.
 
 The owner is the business's `owner` if that is an active household. Otherwise everything goes to the recipient. Each wear, close, payment and founding is one transaction, with the business or the founding household as its source. Their event kinds are `wear`, `close`, `pay` and `found`.
+
+**Claims.** With `claim` set, a closing business pays each open claim on it from its money, arrears first, then principal. Each payment is destroyed, since the creditor is an issuer. What is not paid is written off: the claim ends and the creditor's equity falls, with no money destroyed. Interest accrued since the last servicing is forgiven, remainder included, so a business that closes the day before servicing escapes up to one period's interest. With `liquidation` set, a sale's proceeds go to the closing business so it can pay, and each sale lowers the claim's `pledged` to the units still held. Payments and write-offs are the events `resolve` and `write_off`, declared only with `claim` set. A closing business whose open claims have more than one creditor stops the run, naming the claims.
 
 Installing the module refuses the world, with the reason, if:
 
