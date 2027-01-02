@@ -65,6 +65,7 @@ Committed before any run; the pilot's outputs are not inspected.
 - [x] 2. `econlab-bench --bank`: runs `growth_village_with_bank`, writing `scale-bank.md`, `quick-bank.md` or `docs/benchmarks/phase-2-bank.md`.
 - [x] 3. Flagship manifests: `make_model.py accounting|credit|credit=private` build from `model.json` (decision 9) and regenerate byte-identically; hashes pinned; starting money adds up (base′ 450,000 issued = held; credit 475,000 issued, 25,000 destroyed, 450,000 held); each runs 60 days. The private variant splits household 0 into its own group, so its draws differ from the public one's. (`crates/bench/tests/flagship_manifests.rs`)
 - [x] 4. Protection (passed at once): base′ and `model.json`, seed 1, equal in every entity's status, properties and stocks at each month for 360 days; `growth_village_with_accounting(1,000)`'s manifest hash pinned at develop's value.
+- [x] 5. Probe columns appended (loans, lent, interest, repaid, dividends_lender, equity, equity_check, in_arrears, resolve_paid, write_off_principal, write_off_arrears); `money_check` sums bank and lender. Research tooling with no test harness, verified by running: seed 1, 360 days, money/equity/bread/capital checks 0 in every row on credit and base′; base′ rows byte-identical to `model.json`'s. `asked` is not observable without changing `bank` (no event carries it), so granted = lent only.
 
 ## Decisions
 

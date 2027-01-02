@@ -38,6 +38,17 @@ const FLOWS: [&str; 28] = [
     "unmet_noworker", "need_noworker",
 ];
 
+/// Columns appended after `FLOWS`: the lender's books over the window (0 with no lender). `equity`
+/// is loans less the lender's issued net of destroyed; `equity_check` is equity less its starting
+/// equity and every change the events account for (interest paid, arrears paid at a closure, less
+/// dividends and written-off principal), so it is 0 if the events tell the whole story. The
+/// amounts *asked* are not in any event (the bank works them out inside its process), so they
+/// are not here.
+const CREDIT: [&str; 11] = [
+    "loans", "lent", "interest", "repaid", "dividends_lender", "equity", "equity_check",
+    "in_arrears", "resolve_paid", "write_off_principal", "write_off_arrears",
+];
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let text = std::fs::read_to_string(&a[1]).expect("manifest");
@@ -69,6 +80,7 @@ fn main() {
         "capital_gini",
     ];
     header.extend(FLOWS);
+    header.extend(CREDIT);
     println!("{}", header.join(","));
     for seed in s0..=s1 {
         let mut manifest = Manifest::from_text(&text).expect("manifest text");
@@ -88,6 +100,13 @@ fn main() {
         let mut flows: BTreeMap<&str, i64> = BTreeMap::new();
         let (mut bread0, mut capital0) = (stock_of(model.world(), "bread"), stock_of(model.world(), "capital"));
         let year = 360i64;
+        let lender_equity = |w: &World| {
+            let lender = w.living("lender").next()?;
+            let loans: i64 = w.living("loan").map(|c| int(w, c, "principal")).sum();
+            Some((loans, loans - (int(w, lender, "issued") - int(w, lender, "destroyed"))))
+        };
+        let equity0 = lender_equity(model.world()).map_or(0, |(_, equity)| equity);
+        let mut explained = 0i64;
         for tick in 1..=days {
             if let Err(e) = model.step() {
                 eprintln!("{label} seed {seed} stopped at tick {tick}: {e}");
@@ -106,6 +125,23 @@ fn main() {
                     _ => {}
                 }
                 for ch in &ev.changes {
+                    if let Change::Property { name, before: Value::Integer(b), after: Value::Integer(x), .. } = ch {
+                        let k = match (kind, name.as_str()) {
+                            ("lend", "money") => "lent",
+                            ("interest", "money") => "interest",
+                            ("repay", "money") => "repaid",
+                            ("dividend", "money") => "dividends_lender",
+                            ("resolve", "money") => "resolve_paid",
+                            ("resolve", "arrears") => "resolve_arrears",
+                            ("write_off", "principal") => "write_off_principal",
+                            ("write_off", "arrears") => "write_off_arrears",
+                            _ => "",
+                        };
+                        // Money paid by a borrower falls; what the lender pays out or lends rises.
+                        if !k.is_empty() {
+                            *flows.entry(k).or_default() += if k == "lent" || k == "dividends_lender" { x - b } else { b - x };
+                        }
+                    }
                     match ch {
                         Change::Added { entity, resource, amount } if resource == "labour" && ty(*entity) == "household" => {
                             *flows.entry("labour_supplied").or_default() += amount;
@@ -194,6 +230,8 @@ fn main() {
             let stock_sum = |ids: &[EntityId], r: &str| ids.iter().map(|&i| w.stock(i, r).unwrap()).sum::<i64>();
             let (mh, mb, ms) = (sum(&hh, "money"), sum(&bk, "money"), int(w, state, "money"));
             let (iss, des) = (int(w, bank, "issued"), int(w, bank, "destroyed"));
+            // With credit the lender issues and destroys money too.
+            let (lender_iss, lender_des) = w.living("lender").next().map_or((0, 0), |l| (int(w, l, "issued"), int(w, l, "destroyed")));
             let mut wages: Vec<i64> = hh.iter().map(|&i| int(w, i, "wage")).collect();
             wages.sort_unstable();
             let mut prices: Vec<i64> = bk.iter().map(|&i| int(w, i, "price")).collect();
@@ -224,7 +262,7 @@ fn main() {
                 bread1.to_string(), stock_sum(&hh, "bread").to_string(), stock_sum(&bk, "bread").to_string(),
                 capital1.to_string(), w.stock(state, "capital").unwrap().to_string(),
                 mh.to_string(), mb.to_string(), ms.to_string(), iss.to_string(), des.to_string(),
-                (mh + mb + ms - (iss - des)).to_string(),
+                (mh + mb + ms - (iss + lender_iss - des - lender_des)).to_string(),
                 format!("{:.2}", mean(&wages)), pct(&wages, 10).to_string(), pct(&wages, 50).to_string(), pct(&wages, 90).to_string(),
                 format!("{:.2}", pm), prices.first().copied().unwrap_or(0).to_string(), pct(&prices, 50).to_string(),
                 prices.last().copied().unwrap_or(0).to_string(), format!("{:.2}", psd),
@@ -235,6 +273,15 @@ fn main() {
                 format!("{:.4}", cg),
             ];
             row.extend(FLOWS.iter().map(|k| f(k).to_string()));
+            explained += f("interest") + f("resolve_arrears") - f("dividends_lender") - f("write_off_principal");
+            let (loans, equity) = lender_equity(w).unwrap_or((0, 0));
+            let in_arrears = w.living("loan").filter(|&c| int(w, c, "arrears") > 0).count();
+            let credit = [
+                loans, f("lent"), f("interest"), f("repaid"), f("dividends_lender"), equity,
+                equity - equity0 - explained, in_arrears as i64, f("resolve_paid"),
+                f("write_off_principal"), f("write_off_arrears"),
+            ];
+            row.extend(credit.iter().map(|n| n.to_string()));
             println!("{}", row.join(","));
             flows.clear();
             bread0 = bread1;
