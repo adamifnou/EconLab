@@ -14,6 +14,24 @@ use common::{everyones_money, number};
 const BANK: usize = 2;
 const FIRM: usize = 3;
 
+/// F starts with `money` and hiring 0. `firm_wants` replaces F's values, so F's `owner` (the
+/// heir H) is put back; without it F has no heir and everything goes to the recipient.
+fn firm_with_money(manifest: &mut Manifest, money: i64) {
+    firm_wants(manifest, money, 0);
+    let firm = manifest
+        .initial
+        .iter_mut()
+        .find(|g| g.entity_type == "firm");
+    firm.unwrap().values.push((
+        "owner".to_string(),
+        GroupValue::Spread(Spread {
+            entity_type: "household".to_string(),
+            first: 1,
+            over: 1,
+        }),
+    ));
+}
+
 fn set_business(manifest: &mut Manifest, name: &str, value: Value) {
     let business = manifest.modules.iter_mut().find(|m| m.id == "business");
     business.unwrap().parameters.push((name.to_string(), value));
@@ -49,7 +67,7 @@ fn debtor_manifest(
     resolving: bool,
 ) -> Manifest {
     let mut manifest = business_over_the_bank(1);
-    firm_wants(&mut manifest, 0, 0);
+    firm_with_money(&mut manifest, 0);
     for (resource, units) in stocks {
         common::bank::firm_holds(&mut manifest, resource, *units);
     }
@@ -181,13 +199,26 @@ fn offer_labour() -> econlab_model::Module {
     })
 }
 
-#[test]
-fn a_sale_pays_the_firm_the_lien_follows_the_units_and_the_shortfall_is_written_off() {
-    // B: F owes 12,000, pledges 10 units and holds 6 (as if wear had taken 4; the claim is built
-    // by hand, since wear is random and a removal stub adds a module for no gain). F has 0 money
-    // and 4 bread. Workers (ids 6 to 8) ask 60, 75 and 90, and worker 6 holds labour, so a unit
-    // sells at 50 x 40 x 60 / 100 = 1,200. Six buyers (ids 9 to 14) each want 1 unit.
-    let mut manifest = debtor_manifest(12_000, 0, 10, &[("capital", 6), ("bread", 4)], true);
+/// `debtor_manifest` with `liquidation` 50, workers asking 60, 75 and 90 (ids 6 to 8, worker 6
+/// holding labour), and six buyers (ids 9 to 14) each wanting 1 unit at 1,200. F holds `money`.
+fn selling_debtor(
+    principal: i64,
+    arrears: i64,
+    pledged: i64,
+    money: i64,
+    close_below: i64,
+    stocks: &[(&str, i64)],
+) -> Model {
+    let mut manifest = debtor_manifest(principal, arrears, pledged, stocks, true);
+    firm_with_money(&mut manifest, money);
+    common::set_parameter(
+        &mut manifest,
+        "business",
+        "close_below",
+        Value::Integer(close_below),
+    );
+    // `per` 0 means F's hiring wants no money, so the bank never tops its loan up on day 1.
+    common::set_parameter(&mut manifest, "bank", "per", Value::Integer(0));
     common::bank::workers_asking(&mut manifest, &[60, 75, 90]);
     for _ in 0..6 {
         let mut buyer = common::holders("firm", 1, 1_000_000);
@@ -207,7 +238,16 @@ fn a_sale_pays_the_firm_the_lien_follows_the_units_and_the_shortfall_is_written_
     let mut modules = catalogue();
     modules.push(common::bank::allocation_stub());
     modules.push(offer_labour());
-    let mut model = Model::start(manifest, &modules).unwrap();
+    Model::start(manifest, &modules).unwrap()
+}
+
+#[test]
+fn a_sale_pays_the_firm_the_lien_follows_the_units_and_the_shortfall_is_written_off() {
+    // B: F owes 12,000, pledges 10 units and holds 6 (as if wear had taken 4; the claim is built
+    // by hand, since wear is random and a removal stub adds a module for no gain). F has 0 money
+    // and 4 bread. Workers (ids 6 to 8) ask 60, 75 and 90, and worker 6 holds labour, so a unit
+    // sells at 50 x 40 x 60 / 100 = 1,200. Six buyers (ids 9 to 14) each want 1 unit.
+    let mut model = selling_debtor(12_000, 0, 10, 0, 1, &[("capital", 6), ("bread", 4)]);
 
     let ids: Vec<_> = model.world().entity_ids().collect();
     let (bank, firm, heir, state, claim) = (ids[BANK], ids[FIRM], ids[1], ids[4], ids[5]);
@@ -275,4 +315,89 @@ fn a_sale_pays_the_firm_the_lien_follows_the_units_and_the_shortfall_is_written_
         assert_eq!(held(&model, *buyer, "capital"), 11);
     }
     assert_eq!(held(&model, firm, "capital"), 0);
+}
+
+#[test]
+fn a_sale_that_covers_the_debt_pays_the_creditor_and_the_surplus_goes_to_the_heir() {
+    // A: F owes 5,000 (pledged 5, no arrears), holds 6 units, 4 bread and 3,000 money, and
+    // closes (its money is below 4,000). Six sales at 1,200 pay F 7,200, so it holds 10,200: the
+    // bank destroys 5,000 and the heir gets the other 5,200 and F's bread.
+    let stocks = [("capital", 6), ("bread", 4)];
+    let mut model = selling_debtor(5_000, 0, 5, 3_000, 4_000, &stocks);
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (bank, firm, heir, state, claim) = (ids[BANK], ids[FIRM], ids[1], ids[4], ids[5]);
+    let buyers = &ids[9..15];
+    let equity = |model: &Model| balance_sheet(model).unwrap().net_worth(bank);
+    let held = |model: &Model, id, what: &str| model.world().stock(id, what).unwrap();
+    let sum = |model: &Model| everyones_money(model.world()).iter().sum::<i64>();
+    let (equity_before, money_before) = (equity(&model), sum(&model));
+    let heir_money = number(model.world(), heir, "money");
+    let destroyed_before = number(model.world(), bank, "destroyed");
+    model.take_events();
+
+    assert_eq!(model.step(), Ok(1), "the run must not stop");
+
+    let world = model.world();
+    assert_eq!(number(world, bank, "destroyed"), destroyed_before + 5_000);
+    assert_eq!(number(world, heir, "money"), heir_money + 5_200);
+    assert_eq!(held(&model, heir, "bread"), 4);
+    for name in ["principal", "arrears", "remainder", "pledged"] {
+        assert_eq!(number(world, claim, name), 0, "{name}");
+    }
+    assert_eq!(world.status(claim), Ok(Status::Ended));
+    assert_eq!(world.status(firm), Ok(Status::Ended));
+    assert_eq!(equity(&model), equity_before);
+    assert_eq!(sum(&model), money_before - 5_000);
+    assert_eq!(held(&model, firm, "capital"), 0);
+    assert_eq!(held(&model, state, "capital"), 0);
+    for buyer in buyers {
+        assert_eq!(held(&model, *buyer, "capital"), 11);
+    }
+}
+
+#[test]
+fn the_firms_money_pays_arrears_before_principal() {
+    // F (money 300, below 1,000) owes principal 1,000 and arrears 200, with nothing to sell. The
+    // 300 is destroyed: 200 of arrears first, then 100 of principal, and 900 is written off.
+    let mut manifest = debtor_manifest(1_000, 200, 0, &[], true);
+    firm_with_money(&mut manifest, 300);
+    common::set_parameter(
+        &mut manifest,
+        "business",
+        "close_below",
+        Value::Integer(1_000),
+    );
+    let mut modules = catalogue();
+    modules.push(common::bank::allocation_stub());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let claim = model.world().entity_ids().nth(5).unwrap();
+    model.take_events();
+
+    assert_eq!(model.step(), Ok(1), "the run must not stop");
+
+    let mut seen = vec![];
+    for event in model
+        .take_events()
+        .iter()
+        .filter(|e| e.info.kind == "resolve")
+    {
+        for change in &event.changes {
+            if let Change::Property {
+                entity,
+                name,
+                after: Value::Integer(n),
+                ..
+            } = change
+            {
+                if *entity == claim {
+                    seen.push((name.clone(), *n));
+                }
+            }
+        }
+    }
+    seen.sort();
+    assert_eq!(
+        seen,
+        vec![("arrears".to_string(), 0), ("principal".to_string(), 900)]
+    );
 }
