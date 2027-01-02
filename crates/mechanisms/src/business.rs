@@ -120,6 +120,10 @@ pub(crate) fn module() -> Module {
                 idle: None,
                 liquidation: None,
                 entry_price: optional_text(setup, "entry_price"),
+                pledges: claim.as_ref().is_some_and(|name| {
+                    let found = setup.world().entity_type(name);
+                    found.is_some_and(|t| t.properties.iter().any(|p| p.name == "pledged"))
+                }),
                 claim,
             };
             refuse_unusable(setup, &config, &every)?;
@@ -340,6 +344,8 @@ struct Run {
     entry_price: Option<String>,
     /// The claim type whose open claims on a closing business are paid, then written off.
     claim: Option<String>,
+    /// Whether the claim type has `pledged`, i.e. a lien the sale must lower.
+    pledges: bool,
 }
 
 /// What closing idle businesses needs: the worker type and its wage property, the producer's
@@ -737,7 +743,8 @@ fn sell(
     tx.transfer(seller, buyer, &config.capital, units)?;
     // The lien follows the units: a claim pledges no more than the seller still holds.
     let left = tx.stock(seller, &config.capital)?;
-    for claim in claims {
+    for claim in claims.iter().filter(|_| config.pledges) {
+        let claim = *claim;
         let pledged = integer(&tx, claim, "pledged")?;
         set_whole(&mut tx, claim, "pledged", pledged.min(left))?;
     }
