@@ -742,8 +742,6 @@ fn a_bank_without_collateral_is_paid_from_a_sale_and_the_run_goes_on() {
     assert_eq!(world.status(firm), Ok(Status::Ended));
 }
 
-// ---- RED: install refuses a `claim` type that business cannot use ----
-
 #[test]
 fn business_refuses_a_claim_type_that_is_unknown_or_lacks_a_property() {
     let mut cases: Vec<(String, Manifest, &str)> = vec![];
@@ -794,9 +792,6 @@ fn business_refuses_a_claim_type_that_is_unknown_or_lacks_a_property() {
     }
 }
 
-// ---- Protection tests (commit separately) ----
-
-// (a) remainder forgiveness
 /// The claim (entity kind "loan") starts with this `remainder`.
 fn with_remainder(manifest: &mut Manifest, remainder: i64) {
     let claim = manifest
@@ -834,7 +829,6 @@ fn a_remainder_is_forgiven_whether_the_claim_is_paid_in_full_or_written_off() {
     }
 }
 
-// (b) E with liquidation
 #[test]
 fn two_creditors_stop_the_run_before_any_sale_is_committed() {
     // F owes the bank 1,000 and the household 500, holds 6 units and 0 money, and could sell to
