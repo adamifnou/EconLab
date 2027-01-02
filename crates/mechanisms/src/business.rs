@@ -550,7 +550,8 @@ fn resolve(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<bool, Fail
         let to_arrears = money.min(arrears);
         let to_principal = (money - to_arrears).min(principal);
         let paid = to_arrears + to_principal;
-        if paid > 0 {
+        let owed = arrears.checked_add(principal).ok_or(OVERFLOW)? - paid;
+        if paid > 0 || owed == 0 {
             let mut tx = tick.begin("resolve", Some(id), &[creditor, claim], &[])?;
             set_whole(&mut tx, id, &config.money, money - paid)?;
             let destroyed = integer(&tx, creditor, "destroyed")?;
@@ -562,9 +563,13 @@ fn resolve(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<bool, Fail
             )?;
             set_whole(&mut tx, claim, "arrears", arrears - to_arrears)?;
             set_whole(&mut tx, claim, "principal", principal - to_principal)?;
+            if owed == 0 {
+                // Paid in full: the interest accrued since the last servicing is forgiven.
+                set_whole(&mut tx, claim, "remainder", 0)?;
+                tx.set_status(claim, Status::Ended)?;
+            }
             commit(tx)?;
         }
-        let owed = arrears.checked_add(principal).ok_or(OVERFLOW)? - paid;
         if owed > 0 {
             let mut tx = tick.begin("write_off", Some(id), &[creditor, claim], &[])?;
             for name in ["principal", "arrears", "remainder"] {
