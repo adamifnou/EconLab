@@ -328,6 +328,7 @@ None beyond the manifest.
 - wage = null
 - idle = null
 - entry_price = null
+- claim = null
 - idle_days = null
 - liquidation = null
 

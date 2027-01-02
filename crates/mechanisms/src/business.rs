@@ -54,6 +54,7 @@ pub(crate) fn module() -> Module {
             optional_text_parameter("wage"),
             optional_text_parameter("idle"),
             optional_text_parameter("entry_price"),
+            optional_text_parameter("claim"),
             Parameter {
                 default: Some(Value::Null),
                 ..bounded("idle_days", i64::MAX)
@@ -94,6 +95,10 @@ pub(crate) fn module() -> Module {
             if matches!(setup.parameter("liquidation"), Some(Value::Integer(_))) {
                 setup.declare_events(&["liquidate"]);
             }
+            let claim = optional_text(setup, "claim");
+            if claim.is_some() {
+                setup.declare_events(&["resolve", "write_off"]);
+            }
             let offset = period_offset(setup)?;
             let every = text(setup, "every")?;
             let mut config = Run {
@@ -115,6 +120,7 @@ pub(crate) fn module() -> Module {
                 idle: None,
                 liquidation: None,
                 entry_price: optional_text(setup, "entry_price"),
+                claim,
             };
             refuse_unusable(setup, &config, &every)?;
             if idle_days > 0 {
@@ -332,6 +338,8 @@ struct Run {
     liquidation: Option<Liquidation>,
     /// The household property whose value a new business opens its `price` at.
     entry_price: Option<String>,
+    /// The claim type whose open claims on a closing business are paid, then written off.
+    claim: Option<String>,
 }
 
 /// What closing idle businesses needs: the worker type and its wage property, the producer's
@@ -482,8 +490,10 @@ fn close(
     recipient: &Result<EntityId, String>,
     id: EntityId,
 ) -> Result<(), Failure> {
+    let written_off = resolve(tick, config, id)?;
     let heir = heir(tick, config, recipient, id)?;
     let recipient = recipient.clone()?;
+    let heir = if written_off { recipient } else { heir };
     let mut tx = tick.begin("close", Some(id), &[heir, recipient], &[])?;
     let money = integer(&tx, id, &config.money)?;
     if money > 0 {
@@ -508,6 +518,57 @@ fn close(
     }
     tx.set_status(id, Status::Ended)?;
     commit(tx)
+}
+
+/// Pays each open claim on the closing business from its money, arrears first, destroying what
+/// is paid, then writes off the rest; true if anything was written off.
+fn resolve(tick: &mut Tick<'_>, config: &Run, id: EntityId) -> Result<bool, Failure> {
+    let Some(claim_type) = &config.claim else {
+        return Ok(false);
+    };
+    let mut written_off = false;
+    let open: Vec<EntityId> = tick.living(claim_type).collect();
+    for claim in open {
+        if tick.property(claim, "debtor")? != Value::Reference(id) {
+            continue;
+        }
+        let Value::Reference(creditor) = tick.property(claim, "creditor")? else {
+            return Err("a claim's creditor must be a reference".into());
+        };
+        let (arrears, principal) = (
+            integer(tick, claim, "arrears")?,
+            integer(tick, claim, "principal")?,
+        );
+        let money = integer(tick, id, &config.money)?;
+        let to_arrears = money.min(arrears);
+        let to_principal = (money - to_arrears).min(principal);
+        let paid = to_arrears + to_principal;
+        if paid > 0 {
+            let mut tx = tick.begin("resolve", Some(id), &[creditor, claim], &[])?;
+            set_whole(&mut tx, id, &config.money, money - paid)?;
+            let destroyed = integer(&tx, creditor, "destroyed")?;
+            set_whole(
+                &mut tx,
+                creditor,
+                "destroyed",
+                destroyed.checked_add(paid).ok_or(OVERFLOW)?,
+            )?;
+            set_whole(&mut tx, claim, "arrears", arrears - to_arrears)?;
+            set_whole(&mut tx, claim, "principal", principal - to_principal)?;
+            commit(tx)?;
+        }
+        let owed = arrears.checked_add(principal).ok_or(OVERFLOW)? - paid;
+        if owed > 0 {
+            let mut tx = tick.begin("write_off", Some(id), &[creditor, claim], &[])?;
+            for name in ["principal", "arrears", "remainder"] {
+                set_whole(&mut tx, claim, name, 0)?;
+            }
+            tx.set_status(claim, Status::Ended)?;
+            commit(tx)?;
+            written_off = true;
+        }
+    }
+    Ok(written_off)
 }
 
 /// Counts the runs in a row each business has had no good and less money than the lowest wage

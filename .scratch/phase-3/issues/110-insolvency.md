@@ -72,3 +72,7 @@ All examples use 123's world: `ltv_bp` 5,000, `labour_per_capital` 40, `hours_pe
 ## Notes from 123
 
 - `pledged` never falls while a claim is open (123, Decision 7), so after wear or transformation it can exceed the units the debtor holds. Resolution seizes at most min(`pledged`, held) (see "The sale" above).
+
+## Progress
+
+- [x] 1. `claim` parameter; a closing debtor pays from its money (arrears first, destroyed) and the rest is written off; strict priority sends the rest to the recipient (D).

@@ -404,6 +404,7 @@ None beyond the manifest.
 - wage = wage
 - idle = idle
 - entry_price = mean_price
+- claim = null
 - idle_days = 30
 - liquidation = null
 
