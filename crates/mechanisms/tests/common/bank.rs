@@ -351,3 +351,26 @@ pub fn allocation_stub() -> econlab_model::Module {
         |_| Ok(()),
     )
 }
+
+/// The firm type gains a whole `asked` (0 by default), the firm F starts with `asked` at
+/// `initial`, and `bank` is given `asked`. Call it after `firm_wants`, which replaces F's values.
+pub fn with_asked(manifest: &mut Manifest, initial: i64) {
+    manifest
+        .entity_types
+        .iter_mut()
+        .find(|entity| entity.name == "firm")
+        .unwrap()
+        .properties
+        .push(whole("asked"));
+    manifest
+        .initial
+        .iter_mut()
+        .find(|group| group.entity_type == "firm")
+        .unwrap()
+        .values
+        .push(("asked".to_string(), Value::Integer(initial).into()));
+    let bank = manifest.modules.iter_mut().find(|m| m.id == "bank");
+    bank.unwrap()
+        .parameters
+        .push(("asked".to_string(), text("asked")));
+}
