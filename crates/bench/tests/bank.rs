@@ -2,7 +2,7 @@
 //! the start, lending to bakeries for 360 days with 44's check on every tick.
 
 use econlab_bench::{choose, growth_village_with_bank};
-use econlab_kernel::{EntityId, Status, Value, World};
+use econlab_kernel::{Change, EntityId, Event, Status, Value, World};
 use econlab_mechanisms::accounting::flows;
 use econlab_mechanisms::catalogue;
 use econlab_model::Model;
@@ -32,6 +32,52 @@ fn equity(world: &World, lender: EntityId) -> i64 {
     loans - (whole(world, lender, "issued") - whole(world, lender, "destroyed"))
 }
 
+/// What the events say the lender's equity changed by: interest paid, arrears paid at a closure,
+/// less dividends and principal written off. Money paid by a borrower falls by what it pays.
+fn explained(events: &[Event]) -> i64 {
+    let mut sum = 0;
+    for event in events {
+        for change in &event.changes {
+            let Change::Property {
+                name,
+                before: Value::Integer(before),
+                after: Value::Integer(after),
+                ..
+            } = change
+            else {
+                continue;
+            };
+            sum += match (event.info.kind.as_str(), name.as_str()) {
+                ("interest", "money") | ("resolve", "arrears") => before - after,
+                ("dividend", "money") => before - after,
+                ("write_off", "principal") => after - before,
+                _ => 0,
+            };
+        }
+    }
+    sum
+}
+
+/// Whether the process `first` runs before `second` in the tick.
+fn runs_before(processes: &[(String, String)], first: &str, second: &str) -> bool {
+    let at = |name: &str| processes.iter().position(|(_, n)| n == name).unwrap();
+    at(first) < at(second)
+}
+
+#[test]
+fn the_bank_lends_before_the_labour_market_and_is_serviced_before_business() {
+    let model = Model::start(growth_village_with_bank(100), &catalogue()).unwrap();
+    let processes = model.processes();
+    assert!(
+        runs_before(&processes, "bank/lend", "adjusting_prices/labour"),
+        "{processes:?}"
+    );
+    assert!(
+        runs_before(&processes, "bank/service", "business/run"),
+        "{processes:?}"
+    );
+}
+
 #[test]
 fn the_village_with_a_bank_is_capitalised_by_the_state_and_lends_for_a_year_within_its_books() {
     let mut model = Model::start(growth_village_with_bank(1_000), &catalogue())
@@ -47,7 +93,7 @@ fn the_village_with_a_bank_is_capitalised_by_the_state_and_lends_for_a_year_with
     assert_eq!(equity(model.world(), lender), CAPITAL);
     model.take_events();
 
-    let (mut lent, mut saved) = (0, 0);
+    let (mut lent, mut saved, mut told) = (0, 0, 0);
     for day in 1..=360 {
         let tick = model
             .step()
@@ -59,6 +105,7 @@ fn the_village_with_a_bank_is_capitalised_by_the_state_and_lends_for_a_year_with
         for row in &tick_flows.rows {
             assert_eq!(row.total, 0, "day {day}: {} does not net to 0", row.name);
         }
+        told += explained(&events);
         saved += (tick_flows.saving.iter())
             .find(|(id, _)| *id == lender)
             .map_or(0, |(_, amount)| *amount);
@@ -67,6 +114,11 @@ fn the_village_with_a_bank_is_capitalised_by_the_state_and_lends_for_a_year_with
                 equity(model.world(), lender),
                 CAPITAL + saved,
                 "day {day}: the lender's equity is its capital plus what it has saved"
+            );
+            assert_eq!(
+                equity(model.world(), lender) - CAPITAL,
+                told,
+                "day {day}: the events explain the change in the lender's equity"
             );
         }
     }

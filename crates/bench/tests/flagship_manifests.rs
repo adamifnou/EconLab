@@ -2,6 +2,7 @@
 //! `make_model.py`, pinned by hash, start with money that adds up, and run.
 
 use econlab_kernel::{EntityId, Value, World, hash_text};
+use econlab_mechanisms::accounting::flows;
 use econlab_mechanisms::catalogue;
 use econlab_model::{Manifest, Model};
 use std::path::PathBuf;
@@ -197,4 +198,42 @@ fn loading_accounting_on_the_flagship_changes_nothing_in_a_year() {
             }
         }
     }
+}
+
+#[test]
+fn in_the_credit_manifests_the_bank_lends_before_the_labour_market_and_is_serviced_before_business()
+{
+    for file in ["model-credit.json", "model-credit-private.json"] {
+        let processes = start(file).processes();
+        let at = |name: &str| processes.iter().position(|(_, n)| n == name).unwrap();
+        assert!(
+            at("bank/lend") < at("adjusting_prices/labour"),
+            "{file}: {processes:?}"
+        );
+        assert!(
+            at("bank/service") < at("business/run"),
+            "{file}: {processes:?}"
+        );
+    }
+}
+
+#[test]
+fn a_household_owned_lender_lends_for_a_year_and_every_flow_nets_to_zero() {
+    let mut model = start("model-credit-private.json");
+    let lender = of_type(model.world(), "lender")[0];
+    let Ok(Value::Reference(owner)) = model.world().property(lender, "owner") else {
+        panic!("the lender has no owner");
+    };
+    assert_eq!(model.world().type_name(owner), Ok("household"));
+    model.take_events();
+    let mut lent = 0;
+    for day in 1..=360 {
+        model.step().unwrap_or_else(|e| panic!("day {day}: {e}"));
+        let events = model.take_events();
+        lent += events.iter().filter(|e| e.info.kind == "lend").count();
+        for row in flows(&model, &events).unwrap().rows {
+            assert_eq!(row.total, 0, "day {day}: {} does not net to 0", row.name);
+        }
+    }
+    assert!(lent > 0, "no loan was granted in a year");
 }
