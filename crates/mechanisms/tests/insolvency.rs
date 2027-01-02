@@ -401,3 +401,56 @@ fn the_firms_money_pays_arrears_before_principal() {
         vec![("arrears".to_string(), 0), ("principal".to_string(), 900)]
     );
 }
+
+#[test]
+fn a_closing_debtor_with_two_creditors_stops_the_run_naming_both_claims() {
+    // E: F (0 money, closes on day 1) owes the bank B 1,000 and the household H 500, the second
+    // by a hand-built claim of the same type that moved no money.
+    let mut manifest = debtor_manifest(1_000, 0, 0, &[], true);
+    firm_with_money(&mut manifest, 0);
+    let spread = |entity_type: &str, first| {
+        GroupValue::Spread(Spread {
+            entity_type: entity_type.to_string(),
+            first,
+            over: 1,
+        })
+    };
+    let zero = |name: &str| (name.to_string(), Value::Integer(0).into());
+    manifest.initial.push(EntityGroup {
+        entity_type: "loan".to_string(),
+        count: 1,
+        values: vec![
+            ("creditor".to_string(), spread("household", 1)),
+            ("debtor".to_string(), spread("firm", FIRM as u64)),
+            ("principal".to_string(), Value::Integer(500).into()),
+            ("rate_bp".to_string(), Value::Integer(500).into()),
+            zero("accrued_since"),
+            zero("remainder"),
+            zero("arrears"),
+            zero("pledged"),
+        ],
+        stocks: vec![],
+    });
+    let mut modules = catalogue();
+    modules.push(common::bank::allocation_stub());
+    let mut model = Model::start(manifest, &modules).unwrap();
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (firm, banks, homes) = (ids[FIRM], ids[5], ids[6]);
+
+    let error = model.step().unwrap_err();
+
+    let told = format!("{error:?}");
+    assert!(
+        matches!(error, econlab_kernel::StepError::Process { tick: 1, .. })
+            && told.contains(&format!("{banks:?}"))
+            && told.contains(&format!("{homes:?}")),
+        "{told}"
+    );
+    // Nothing was paid or written off for either claim.
+    let world = model.world();
+    assert_eq!(number(world, banks, "principal"), 1_000);
+    assert_eq!(number(world, homes, "principal"), 500);
+    assert_eq!(world.status(banks), Ok(Status::Active));
+    assert_eq!(world.status(homes), Ok(Status::Active));
+    assert_eq!(world.status(firm), Ok(Status::Active));
+}
