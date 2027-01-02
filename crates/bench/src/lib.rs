@@ -105,7 +105,7 @@ pub fn reset_peak() {
 }
 
 mod scenario;
-pub use scenario::{growth_village, growth_village_with_accounting};
+pub use scenario::{growth_village, growth_village_with_accounting, growth_village_with_bank};
 
 mod clock;
 mod report;

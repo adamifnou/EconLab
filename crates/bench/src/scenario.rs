@@ -371,3 +371,127 @@ pub fn growth_village_with_accounting(people: usize) -> Manifest {
         .retain(|category| *category != Category::Finance);
     manifest
 }
+
+/// What the state pays into the lender at the start, and the lender's capital.
+pub const LENDER_CAPITAL: i64 = 25_000;
+
+/// `growth_village_with_accounting` with a `lender` owned by the state: it lends to bakeries
+/// before the labour market and is serviced before `business` in `settlement`. The state starts
+/// with `LENDER_CAPITAL` more money (issued by the bank at install) and pays it in at
+/// once. The lender's parameters are exogenous: a year of `YEAR` days, 5% a year, 8% capital,
+/// 25% repaid a month, half the collateral's value, and `per` equal to `BUSINESS`'s `keep_per_hour`
+/// so no borrowed money is paid out as dividends.
+pub fn growth_village_with_bank(people: usize) -> Manifest {
+    let mut manifest = growth_village_with_accounting(people);
+    let reference = |name: &str| Property {
+        optional: true,
+        default: Value::Null.into(),
+        value_type: ValueType::Reference,
+        ..property(name, None, true)
+    };
+    let claim_whole = [
+        "principal",
+        "rate_bp",
+        "accrued_since",
+        "remainder",
+        "arrears",
+        "pledged",
+    ];
+    manifest.entity_types.extend([
+        EntityType {
+            name: "lender".to_string(),
+            version: 1,
+            properties: vec![
+                property("issued", Some(0), true),
+                property("destroyed", Some(0), true),
+                reference("owner"),
+            ],
+        },
+        EntityType {
+            name: "loan".to_string(),
+            version: 1,
+            properties: [reference("creditor"), reference("debtor")]
+                .into_iter()
+                .chain(claim_whole.map(|name| property(name, Some(0), true)))
+                .collect(),
+        },
+    ]);
+    let state = manifest
+        .initial
+        .iter_mut()
+        .find(|g| g.entity_type == "state")
+        .expect("the village has a state");
+    state.values.retain(|(name, _)| name != "money");
+    state.values.push(plain(whole("money", LENDER_CAPITAL)));
+    let state = manifest
+        .initial
+        .iter()
+        .position(|g| g.entity_type == "state")
+        .expect("the village has a state");
+    let first = manifest.initial[..state]
+        .iter()
+        .map(|g| u64::from(g.count))
+        .sum::<u64>();
+    let mut lender = group("lender", vec![whole("issued", 0), whole("destroyed", 0)]);
+    lender.values.push((
+        "owner".to_string(),
+        GroupValue::Spread(Spread {
+            entity_type: "state".to_string(),
+            first,
+            over: 1,
+        }),
+    ));
+    manifest.initial.push(lender);
+    for used in &mut manifest.modules {
+        match used.id.as_str() {
+            "issued_money" => used.parameters.retain(|(name, _)| name != "issuer"),
+            "accounting" => used
+                .parameters
+                .retain(|(name, _)| name != "issuer" && name != "claim"),
+            "business" => used.parameters.push(text("claim", "loan")),
+            _ => {}
+        }
+        match used.id.as_str() {
+            "issued_money" | "accounting" => used.parameters.push(text("issuer", "bank,lender")),
+            _ => {}
+        }
+        if used.id == "accounting" {
+            used.parameters
+                .extend([text("claim", "loan"), text("bank", "lender")]);
+        }
+    }
+    let (_, _, _, keep_per_hour) = BUSINESS;
+    let bank = ModuleUse {
+        id: "bank".to_string(),
+        version: 1,
+        parameters: vec![
+            text("money", "money"),
+            text("bank", "lender"),
+            text("claim", "loan"),
+            text("borrower", "bakery"),
+            text("wants", "hiring"),
+            whole("per", keep_per_hour),
+            whole("year", YEAR),
+            whole("rate_bp", 500),
+            whole("capital_bp", 800),
+            whole("minimum_capital", LENDER_CAPITAL),
+            whole("repay_bp", 2500),
+            whole("capital", LENDER_CAPITAL),
+            text("every", "month"),
+            text("lend_phase", "planning"),
+            text("service_phase", "settlement"),
+            text("collateral", "capital"),
+            whole("ltv_bp", 5000),
+            whole("labour_per_capital", LABOUR_PER_CAPITAL),
+            text("worker", "household"),
+            text("wage", "wage"),
+        ],
+    };
+    let before = manifest
+        .modules
+        .iter()
+        .position(|m| m.id == "business")
+        .expect("the village has business");
+    manifest.modules.insert(before, bank);
+    manifest
+}

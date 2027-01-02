@@ -59,6 +59,10 @@ Committed before any run; the pilot's outputs are not inspected.
 - [ ] The economist reviewer passes the report against the registration.
 - [x] The user approves the criteria and seams.
 
+## Progress
+
+- [x] 1. `growth_village_with_bank(people)`: state-owned `lender`, capitalised from the state's 25,000; 1,000 people × 360 days lends, every flow nets to 0 each tick, equity = capital + saving each month (`crates/bench/tests/bank.rs`).
+
 ## Decisions
 
 1. **Economist triage on the user's delegation (2027-01-01).**
