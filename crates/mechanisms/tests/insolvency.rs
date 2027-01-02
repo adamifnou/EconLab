@@ -124,7 +124,11 @@ fn with_nothing_sold_the_bank_gets_nothing_and_goods_go_to_the_state_not_the_hei
     assert_eq!(model.step(), Ok(1), "the run must not stop");
 
     let world = model.world();
-    assert_eq!(number(world, bank, "destroyed"), destroyed_before, "the bank gets 0");
+    assert_eq!(
+        number(world, bank, "destroyed"),
+        destroyed_before,
+        "the bank gets 0"
+    );
     for name in ["principal", "arrears", "remainder"] {
         assert_eq!(number(world, claim, name), 0, "{name}");
     }
@@ -141,7 +145,14 @@ fn with_nothing_sold_the_bank_gets_nothing_and_goods_go_to_the_state_not_the_hei
         held(&model, heir, "labour"),
         held(&model, heir, "capital"),
     );
-    assert_eq!(heir_after, heir_before, "strict priority: the heir gets nothing");
-    let kinds: Vec<_> = model.take_events().into_iter().map(|e| e.info.kind).collect();
+    assert_eq!(
+        heir_after, heir_before,
+        "strict priority: the heir gets nothing"
+    );
+    let kinds: Vec<_> = model
+        .take_events()
+        .into_iter()
+        .map(|e| e.info.kind)
+        .collect();
     assert!(kinds.iter().any(|k| k == "write_off"), "{kinds:?}");
 }
