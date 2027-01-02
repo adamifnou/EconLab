@@ -338,10 +338,14 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
                 };
                 let after = i128::from(after.checked_add(gap).ok_or(OVERFLOW)?);
                 let per_unit = i128::from(value) * i128::from(pledge.ltv_bp);
-                Some(
-                    i64::try_from((after * 10_000 + per_unit - 1) / per_unit)
-                        .map_err(|_| OVERFLOW)?,
-                )
+                let needed = i64::try_from((after * 10_000 + per_unit - 1) / per_unit)
+                    .map_err(|_| OVERFLOW)?;
+                // A rise in the unit's value does not free units while the claim is open.
+                let held = match open {
+                    Some(claim) => integer(&tx, claim, "pledged")?,
+                    None => 0,
+                };
+                Some(needed.max(held))
             }
             None => None,
         };

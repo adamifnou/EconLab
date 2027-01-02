@@ -83,3 +83,4 @@ All examples use 109's parameters plus `ltv_bp` 5,000 and `labour_per_capital` 4
 - [x] Inherited: business closure and liquidation sale of pledged units stop the run.
 - [x] Arithmetic: i128 products checked; limits beyond i64 or i128 stop the run.
 - [x] Stock-flow consistency over 360 ticks with a wage fall; checkpoint round-trip with `pledged`.
+- [x] Pledged never falls while the claim is open (Decision 7).
