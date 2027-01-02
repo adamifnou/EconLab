@@ -74,6 +74,7 @@ Committed before any run; the pilot's outputs are not inspected.
 6. **The user (2027-01-01):** 24 seeds × 30 years, registered fallback to 12 seeds.
 7. **The user (2027-01-01):** the goal reads "reports closures and stranded capital"; 122 keeps the capital-purchase question.
 8. **The user (2027-01-01):** criteria and seams approved; ready-for-agent.
+9. **Master (2027-01-02):** `make_model.py base` no longer reproduces the committed `model.json`, because `examples/varied-village.json` changed after it (114 and later). So the new modes build from the committed `model.json`, not from the example, and base′ is exactly `model.json` plus `accounting`. `model.json` itself is protected by its pinned hash, not by regeneration.
 
 ## Comments
 
