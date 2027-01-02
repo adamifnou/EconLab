@@ -1,7 +1,7 @@
 //! The flagship village with credit (ticket 124): a `lender` owned by the state, capitalised at
 //! the start, lending to bakeries for 360 days with 44's check on every tick.
 
-use econlab_bench::growth_village_with_bank;
+use econlab_bench::{choose, growth_village_with_bank};
 use econlab_kernel::{EntityId, Status, Value, World};
 use econlab_mechanisms::accounting::flows;
 use econlab_mechanisms::catalogue;
@@ -38,7 +38,10 @@ fn the_village_with_a_bank_is_capitalised_by_the_state_and_lends_for_a_year_with
         .unwrap_or_else(|error| panic!("must start: {error}"));
     let lender = of_type(model.world(), "lender")[0];
     let state = of_type(model.world(), "state")[0];
-    assert_eq!(model.world().property(lender, "owner"), Ok(Value::Reference(state)));
+    assert_eq!(
+        model.world().property(lender, "owner"),
+        Ok(Value::Reference(state))
+    );
     assert_eq!(whole(model.world(), state, "money"), 0);
     assert_eq!(whole(model.world(), lender, "destroyed"), CAPITAL);
     assert_eq!(equity(model.world(), lender), CAPITAL);
@@ -68,4 +71,38 @@ fn the_village_with_a_bank_is_capitalised_by_the_state_and_lends_for_a_year_with
         }
     }
     assert!(lent > 0, "no loan was granted in a year");
+}
+
+#[test]
+fn the_bank_flag_picks_the_variant_and_a_distinct_output_file() {
+    let args = |flags: &[&str]| -> Vec<String> { flags.iter().map(|s| s.to_string()).collect() };
+
+    let (plan, path) = choose(&args(&["--scale", "--bank"]));
+    assert_eq!(plan.tiers(), [("Scale target", 300_000, 360)]);
+    assert!(plan.bank());
+    assert_eq!(path, "target/benchmarks/scale-bank.md");
+
+    let (plan, path) = choose(&args(&["--quick", "--bank"]));
+    assert_eq!(plan.tiers(), [("Development", 100, 30)]);
+    assert!(plan.bank());
+    assert_eq!(path, "target/benchmarks/quick-bank.md");
+
+    let (plan, path) = choose(&args(&["--bank"]));
+    assert!(plan.bank());
+    assert_eq!(path, "docs/benchmarks/phase-2-bank.md");
+
+    // Without the flag nothing changes.
+    for (flags, expected) in [
+        (&["--scale"][..], "target/benchmarks/scale.md"),
+        (&["--quick"][..], "target/benchmarks/quick.md"),
+        (
+            &["--scale", "--accounting"][..],
+            "target/benchmarks/scale-accounting.md",
+        ),
+        (&[][..], "docs/benchmarks/phase-2.md"),
+    ] {
+        let (plan, path) = choose(&args(flags));
+        assert!(!plan.bank());
+        assert_eq!(path, expected);
+    }
 }
