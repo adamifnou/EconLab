@@ -9,7 +9,7 @@ use econlab_model::{Category, Description, Model, Module};
 
 use crate::{
     Failure, OVERFLOW, business::lowest_wage, check, daily, integer, optional_text,
-    optional_text_parameter, text, text_parameter, whole, whole_parameter,
+    optional_text_parameter, optional_whole_parameter, text, text_parameter, whole,
 };
 
 /// One kind of holding across the economy.
@@ -60,14 +60,6 @@ impl Sheet {
     }
 }
 
-/// A whole-number parameter that may be left null.
-fn null_whole(name: &str) -> econlab_model::Parameter {
-    econlab_model::Parameter {
-        default: Some(Value::Null),
-        ..whole_parameter(name, 1, None)
-    }
-}
-
 pub(crate) fn module() -> Module {
     Module {
         id: "accounting".to_string(),
@@ -83,7 +75,7 @@ pub(crate) fn module() -> Module {
             optional_text_parameter("bank"),
             optional_text_parameter("claim"),
             optional_text_parameter("capital"),
-            null_whole("labour_per_capital"),
+            optional_whole_parameter("labour_per_capital", 1),
             optional_text_parameter("worker"),
             optional_text_parameter("wage"),
             optional_text_parameter("labour"),

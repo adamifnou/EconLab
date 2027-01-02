@@ -102,6 +102,14 @@ fn optional_text_parameter(name: &str) -> Parameter {
     }
 }
 
+/// A whole number from `min` that may be left null.
+fn optional_whole_parameter(name: &str, min: i64) -> Parameter {
+    Parameter {
+        default: Some(Value::Null),
+        ..whole_parameter(name, min, None)
+    }
+}
+
 /// A whole number from `min`, with no default unless one is given.
 fn whole_parameter(name: &str, min: i64, default: Option<i64>) -> Parameter {
     Parameter {
