@@ -77,6 +77,10 @@ fn a_current_debtor_with_no_money_closes_and_its_principal_is_written_off() {
     assert_eq!(world.status(firm), Ok(Status::Ended), "the firm ends");
     assert_eq!(equity(&model), equity_before - 1_000);
     assert_eq!(everyones_money(model.world()), money_before);
-    let kinds: Vec<_> = model.take_events().into_iter().map(|e| e.info.kind).collect();
+    let kinds: Vec<_> = model
+        .take_events()
+        .into_iter()
+        .map(|e| e.info.kind)
+        .collect();
     assert!(kinds.iter().any(|k| k == "write_off"), "{kinds:?}");
 }
