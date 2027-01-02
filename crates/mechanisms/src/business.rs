@@ -520,13 +520,24 @@ fn close(
     commit(tx)
 }
 
-/// The open claims whose debtor is `id`; none without `claim`.
+/// The open claims whose debtor is `id`; none without `claim`. Refused, naming the claims, if
+/// they have more than one creditor (ticket 126 will share the money among them).
 fn debts(world: &World, config: &Run, id: EntityId) -> Result<Vec<EntityId>, Failure> {
     let mut owed = vec![];
     for claim in config.claim.iter().flat_map(|name| world.living(name)) {
         if world.property(claim, "debtor")? == Value::Reference(id) {
             owed.push(claim);
         }
+    }
+    let mut creditors = vec![];
+    for claim in &owed {
+        let creditor = world.property(*claim, "creditor")?;
+        if !creditors.contains(&creditor) {
+            creditors.push(creditor);
+        }
+    }
+    if creditors.len() > 1 {
+        return Err(format!("{id:?} owes several creditors by claims {owed:?}").into());
     }
     Ok(owed)
 }
@@ -683,6 +694,8 @@ fn liquidate(
     }
     tick.random("liquidation").shuffle(&mut closing);
     for seller in closing {
+        // Refused before any sale is committed.
+        debts(tick, config, seller)?;
         if let Some(price) = price {
             // Back in a fixed order, so the draw depends on this seller alone.
             buyers.sort_by_key(|(id, ..)| *id);
