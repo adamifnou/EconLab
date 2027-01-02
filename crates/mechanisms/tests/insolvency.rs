@@ -209,6 +209,25 @@ fn selling_debtor(
     close_below: i64,
     stocks: &[(&str, i64)],
 ) -> Model {
+    let manifest = selling_manifest(principal, arrears, pledged, money, close_below, stocks);
+    start_selling(manifest)
+}
+
+fn start_selling(manifest: Manifest) -> Model {
+    let mut modules = catalogue();
+    modules.push(common::bank::allocation_stub());
+    modules.push(offer_labour());
+    Model::start(manifest, &modules).unwrap()
+}
+
+fn selling_manifest(
+    principal: i64,
+    arrears: i64,
+    pledged: i64,
+    money: i64,
+    close_below: i64,
+    stocks: &[(&str, i64)],
+) -> Manifest {
     let mut manifest = debtor_manifest(principal, arrears, pledged, stocks, true);
     firm_with_money(&mut manifest, money);
     common::set_parameter(
@@ -235,10 +254,7 @@ fn selling_debtor(
         ("wage".to_string(), Value::String("wage".to_string())),
     ]);
     manifest.modules.push(common::uses("offer_labour"));
-    let mut modules = catalogue();
-    modules.push(common::bank::allocation_stub());
-    modules.push(offer_labour());
-    Model::start(manifest, &modules).unwrap()
+    manifest
 }
 
 #[test]
@@ -678,4 +694,50 @@ fn an_overflow_while_resolving_stops_the_run_and_never_wraps() {
     assert_eq!(number(world, claim, "arrears"), 10);
     assert_eq!(world.status(claim), Ok(Status::Active));
     assert_eq!(world.status(firm), Ok(Status::Active));
+}
+
+#[test]
+fn a_bank_without_collateral_is_paid_from_a_sale_and_the_run_goes_on() {
+    // The bank has no `collateral`, so the claim type has no `pledged`. F owes 5,000, holds 6
+    // units and 0 money, and closes; six buyers pay 1,200 each (7,200) to F, which pays the bank
+    // 5,000 and leaves 2,200 for the heir. No lien exists, so nothing reads `pledged`.
+    let mut manifest = selling_manifest(5_000, 0, 0, 0, 1, &[("capital", 6)]);
+    common::without_property(&mut manifest, "loan", "pledged");
+    let claim_group = manifest
+        .initial
+        .iter_mut()
+        .find(|g| g.entity_type == "loan");
+    claim_group
+        .unwrap()
+        .values
+        .retain(|(name, _)| name != "pledged");
+    let bank = manifest
+        .modules
+        .iter_mut()
+        .find(|m| m.id == "bank")
+        .unwrap();
+    let collateral = [
+        "collateral",
+        "ltv_bp",
+        "worker",
+        "wage",
+        "labour_per_capital",
+    ];
+    bank.parameters
+        .retain(|(name, _)| !collateral.contains(&name.as_str()));
+    let mut model = start_selling(manifest);
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (bank, firm, heir, claim) = (ids[BANK], ids[FIRM], ids[1], ids[5]);
+    let destroyed_before = number(model.world(), bank, "destroyed");
+    let heir_before = number(model.world(), heir, "money");
+    model.take_events();
+
+    assert_eq!(model.step(), Ok(1), "the run must not stop");
+
+    let world = model.world();
+    assert_eq!(number(world, bank, "destroyed"), destroyed_before + 5_000);
+    assert_eq!(number(world, heir, "money"), heir_before + 2_200);
+    assert_eq!(number(world, claim, "principal"), 0);
+    assert_eq!(world.status(claim), Ok(Status::Ended));
+    assert_eq!(world.status(firm), Ok(Status::Ended));
 }
