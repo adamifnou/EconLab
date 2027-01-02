@@ -596,7 +596,7 @@ fn the_books_balance_every_tick_of_a_year_with_sales_write_offs_and_a_wage_fall(
     model.take_events();
 
     let mut seen = std::collections::BTreeMap::<String, usize>::new();
-    let (mut arrears_written_off, mut closed_unsold) = (false, false);
+    let (mut arrears_paid_first, mut closed_unsold) = (false, false);
     for tick in 1..=360 {
         assert_eq!(model.step(), Ok(tick), "the tick-end check passes");
         let events = model.take_events();
@@ -631,7 +631,7 @@ fn the_books_balance_every_tick_of_a_year_with_sales_write_offs_and_a_wage_fall(
                 "tick {tick}: {} money vs issued",
                 event.info.kind
             );
-            arrears_written_off |= event.info.kind == "resolve"
+            arrears_paid_first |= event.info.kind == "resolve"
                 && event.changes.iter().any(|c| matches!(c, Change::Property { name, before: Value::Integer(n), .. } if name == "arrears" && *n > 0));
         }
         for row in &flows(&model, &events).unwrap().rows {
@@ -654,7 +654,7 @@ fn the_books_balance_every_tick_of_a_year_with_sales_write_offs_and_a_wage_fall(
         "F6 closed with nothing sold, after the buyers ran dry"
     );
     assert!(
-        arrears_written_off,
+        arrears_paid_first,
         "a debtor in arrears was resolved (its arrears were paid first)"
     );
 }
@@ -740,4 +740,155 @@ fn a_bank_without_collateral_is_paid_from_a_sale_and_the_run_goes_on() {
     assert_eq!(number(world, claim, "principal"), 0);
     assert_eq!(world.status(claim), Ok(Status::Ended));
     assert_eq!(world.status(firm), Ok(Status::Ended));
+}
+
+// ---- RED: install refuses a `claim` type that business cannot use ----
+
+#[test]
+fn business_refuses_a_claim_type_that_is_unknown_or_lacks_a_property() {
+    let mut cases: Vec<(String, Manifest, &str)> = vec![];
+    let mut unknown = debtor_manifest(1_000, 0, 0, &[], true);
+    common::set_parameter(
+        &mut unknown,
+        "business",
+        "claim",
+        Value::String("loans".into()),
+    );
+    cases.push(("an unknown type".to_string(), unknown, "loans"));
+    for missing in ["creditor", "debtor", "principal", "arrears", "remainder"] {
+        // A second type, "debt", is the claim type minus one property; the bank keeps using "loan".
+        let mut manifest = debtor_manifest(1_000, 0, 0, &[], true);
+        let mut debt = manifest
+            .entity_types
+            .iter()
+            .find(|t| t.name == "loan")
+            .unwrap()
+            .clone();
+        debt.name = "debt".to_string();
+        debt.properties.retain(|p| p.name != missing);
+        manifest.entity_types.push(debt);
+        common::set_parameter(
+            &mut manifest,
+            "business",
+            "claim",
+            Value::String("debt".into()),
+        );
+        cases.push((format!("a claim type without {missing}"), manifest, missing));
+    }
+    for (case, manifest, mentions) in cases {
+        let mut modules = catalogue();
+        modules.push(common::bank::allocation_stub());
+        match Model::start(manifest, &modules) {
+            Err(econlab_model::ManifestError::Install { module, reason }) => {
+                assert_eq!(module, "business", "{case}: {reason}");
+                assert!(
+                    reason.contains(mentions),
+                    "{case}: {reason:?} lacks {mentions:?}"
+                );
+            }
+            other => panic!(
+                "{case}: expected a refusal by business, got {:?}",
+                other.map(|_| ())
+            ),
+        }
+    }
+}
+
+// ---- Protection tests (commit separately) ----
+
+// (a) remainder forgiveness
+/// The claim (entity kind "loan") starts with this `remainder`.
+fn with_remainder(manifest: &mut Manifest, remainder: i64) {
+    let claim = manifest
+        .initial
+        .iter_mut()
+        .find(|g| g.entity_type == "loan");
+    let value = claim
+        .unwrap()
+        .values
+        .iter_mut()
+        .find(|(n, _)| n == "remainder");
+    value.unwrap().1 = Value::Integer(remainder).into();
+}
+
+#[test]
+fn a_remainder_is_forgiven_whether_the_claim_is_paid_in_full_or_written_off() {
+    // Paid in full: F owes 5,000 and a sale covers it. Written off: F owes 1,000 and has nothing.
+    let mut paid = selling_manifest(5_000, 0, 5, 3_000, 4_000, &[("capital", 6)]);
+    with_remainder(&mut paid, 2_400_000);
+    let mut written = debtor_manifest(1_000, 0, 0, &[], true);
+    with_remainder(&mut written, 7);
+    for (case, manifest, plain) in [("paid", paid, false), ("written off", written, true)] {
+        let mut model = if plain {
+            let mut modules = catalogue();
+            modules.push(common::bank::allocation_stub());
+            Model::start(manifest, &modules).unwrap()
+        } else {
+            start_selling(manifest)
+        };
+        let claim = model.world().entity_ids().nth(5).unwrap();
+        assert_eq!(model.step(), Ok(1), "{case}");
+        assert_eq!(number(model.world(), claim, "remainder"), 0, "{case}");
+        assert_eq!(number(model.world(), claim, "principal"), 0, "{case}");
+        assert_eq!(model.world().status(claim), Ok(Status::Ended), "{case}");
+    }
+}
+
+// (b) E with liquidation
+#[test]
+fn two_creditors_stop_the_run_before_any_sale_is_committed() {
+    // F owes the bank 1,000 and the household 500, holds 6 units and 0 money, and could sell to
+    // six buyers while worker 6 holds labour. The run stops and no sale happened.
+    let mut manifest = selling_manifest(1_000, 0, 0, 0, 1, &[("capital", 6)]);
+    let zero = |name: &str| (name.to_string(), Value::Integer(0).into());
+    let spread = |entity_type: &str, first| {
+        GroupValue::Spread(Spread {
+            entity_type: entity_type.to_string(),
+            first,
+            over: 1,
+        })
+    };
+    manifest.initial.push(EntityGroup {
+        entity_type: "loan".to_string(),
+        count: 1,
+        values: vec![
+            ("creditor".to_string(), spread("household", 1)),
+            ("debtor".to_string(), spread("firm", FIRM as u64)),
+            ("principal".to_string(), Value::Integer(500).into()),
+            ("rate_bp".to_string(), Value::Integer(500).into()),
+            zero("accrued_since"),
+            zero("remainder"),
+            zero("arrears"),
+            zero("pledged"),
+        ],
+        stocks: vec![],
+    });
+    let mut model = start_selling(manifest);
+    let ids: Vec<_> = model.world().entity_ids().collect();
+    let (firm, buyers, banks, homes) = (ids[FIRM], &ids[9..15], ids[5], ids[15]);
+    let money = |model: &Model| everyones_money(model.world());
+    let before = money(&model);
+
+    let error = model.step().unwrap_err();
+
+    let told = format!("{error:?}");
+    assert!(
+        matches!(error, econlab_kernel::StepError::Process { tick: 1, .. })
+            && told.contains(&format!("{banks:?}"))
+            && told.contains(&format!("{homes:?}")),
+        "{told}"
+    );
+    assert_eq!(
+        model.world().stock(firm, "capital"),
+        Ok(6),
+        "F kept its units"
+    );
+    for buyer in buyers {
+        assert_eq!(
+            model.world().stock(*buyer, "capital"),
+            Ok(10),
+            "no buyer bought"
+        );
+    }
+    assert_eq!(money(&model), before, "no money moved");
 }
