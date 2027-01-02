@@ -83,3 +83,5 @@ All examples use 123's world: `ltv_bp` 5,000, `labour_per_capital` 40, `hours_pe
 - [x] 6. Consistency over 360 ticks with sales, no-sale closures, write-offs and a wage fall; neutrality of event kinds; overflow stops the run. Passed on arrival; kept as protection.
 - [x] 7. Docs: `business` texts, `bank.rs` limits, `docs/creating-worlds.md`, regenerated model docs.
 - [x] 8. Review: a claim type without `pledged` (a bank without collateral) no longer stops a sale.
+- [x] 9. Review: install refuses an unknown claim type or one missing `creditor`, `debtor`, `principal`, `arrears` or `remainder`; remainder forgiveness and two creditors with a sale protected; text typos fixed.
+- Note (review): the write-off is its own `write_off` transaction committed just before `close`, not merged into it, so that `resolve` and `write_off` are separate event kinds as the Consistency criterion requires.
