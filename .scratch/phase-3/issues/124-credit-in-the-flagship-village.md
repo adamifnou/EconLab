@@ -44,7 +44,7 @@ The pre-registered run moved to `129-credit-comparison-in-the-flagship.md` (deci
 - [ ] **Budget.** `--bank` against `--accounting`, one commit: median tick at most +5% at 10,000 and at 300,000 people, written to `docs/benchmarks/after-124.md`. Over budget returns the ticket to the user.
 - [ ] **Manifests are pinned.** `make_model.py` regenerates both manifests byte-identically; hashes pinned as in 106.
 - [ ] **AC-13 and kernel.** `growth_village`, `growth_village_with_accounting`, `model.json` and `check:fingerprint` unchanged byte for byte; kernel diff empty.
-- [ ] **Asked is recorded.** With `asked` set, each active borrower's property holds its request at every lending tick, also when the bank has no room or the borrower is in arrears or at its collateral limit; without it, behaviour and events are unchanged. The probe reports asked and granted.
+- [x] **Asked is recorded.** With `asked` set, each active borrower's property holds its request at every lending tick, also when the bank has no room or the borrower is in arrears or at its collateral limit; without it, behaviour and events are unchanged. The probe reports asked and granted.
 - ~~Registration, report, economist pass on the report~~: moved to 129 (decision 10).
 - [x] The user approves the criteria and seams.
 
@@ -56,6 +56,7 @@ The pre-registered run moved to `129-credit-comparison-in-the-flagship.md` (deci
 - [x] 4. Protection (passed at once): base′ and `model.json`, seed 1, equal in every entity's status, properties and stocks at each month for 360 days; `growth_village_with_accounting(1,000)`'s manifest hash pinned at develop's value.
 - [x] 5. Probe columns appended (loans, lent, interest, repaid, dividends_lender, equity, equity_check, in_arrears, resolve_paid, write_off_principal, write_off_arrears); `money_check` sums bank and lender. Research tooling with no test harness, verified by running: seed 1, 360 days, money/equity/bread/capital checks 0 in every row on credit and base′; base′ rows byte-identical to `model.json`'s. `asked` is not observable without changing `bank` (no event carries it), so granted = lent only.
 - [x] 6. Review fix: `bank` is listed before `adjusting_prices`, so lending runs in `planning` before the labour market (it ran after it); servicing still before `business` in `settlement`. Tests check the process order, equity against events (interest + arrears paid at resolve − dividends − principal written off), and the private owner lending with every flow netting to 0. Credit manifest hashes re-pinned for this reason.
+- [x] 7. `asked` (decision 11): optional `bank` parameter; each lending tick the bank writes every active borrower's request before any limit, also with no room, in one `ask` transaction when a value changes; `ask` is declared only with `asked`. The village and both credit manifests use it (hashes re-pinned for this reason); the probe's `asked` column sums the requests over each window, so granted ÷ asked = `lent` ÷ `asked` (`crates/mechanisms/tests/bank_asked.rs`).
 
 ## Decisions
 

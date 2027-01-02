@@ -58,6 +58,8 @@ struct Lending {
     claim: String,
     borrower: String,
     wants: String,
+    /// The borrower property that records each request, if any.
+    asked: Option<String>,
     money: String,
     per: i64,
     rate: i64,
@@ -262,12 +264,43 @@ fn unit_value(world: &World, pledge: &Collateral) -> Result<i64, Failure> {
     i64::try_from(value).map_err(|_| OVERFLOW.into())
 }
 
+/// What the borrower wants (`wants` times `per`) less what it holds: its request if positive.
+fn shortfall(world: &World, lending: &Lending, firm: EntityId) -> Result<i128, Failure> {
+    let want = i128::from(integer(world, firm, &lending.wants)?) * i128::from(lending.per);
+    Ok(want - i128::from(integer(world, firm, &lending.money)?))
+}
+
+/// Writes each active borrower's request into its `asked`, in one `ask` transaction if any
+/// value changes.
+fn record_requests(tick: &mut Tick<'_>, lending: &Lending, asked: &str) -> Result<(), Failure> {
+    let mut changed = Vec::new();
+    for firm in active(tick, &lending.borrower) {
+        let request =
+            i64::try_from(shortfall(tick, lending, firm)?.max(0)).map_err(|_| OVERFLOW)?;
+        if integer(tick, firm, asked)? != request {
+            changed.push((firm, request));
+        }
+    }
+    if changed.is_empty() {
+        return Ok(());
+    }
+    let firms: Vec<EntityId> = changed.iter().map(|(firm, _)| *firm).collect();
+    let mut tx = tick.begin("ask", Some(lending.bank), &firms, &[])?;
+    for (firm, request) in changed {
+        set_whole(&mut tx, firm, asked, request)?;
+    }
+    commit(tx)
+}
+
 /// Each active borrower short of the money it wants (`wants` times `per`) borrows the gap: the bank
 /// creates a claim and the matching money.
 fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
     let now = i64::try_from(tick.number())?;
     let (loans, equity) = standing(tick, lending)?;
     let mut room = (equity * 10_000 / i128::from(lending.capital_bp) - loans).max(0);
+    if let Some(asked) = &lending.asked {
+        record_requests(tick, lending, asked)?;
+    }
     if room == 0 {
         return Ok(());
     }
@@ -281,8 +314,7 @@ fn lend(tick: &mut Tick<'_>, lending: &Lending) -> Result<(), Failure> {
     };
     let mut requests = Vec::new();
     for firm in active(tick, &lending.borrower) {
-        let want = i128::from(integer(tick, firm, &lending.wants)?) * i128::from(lending.per);
-        let gap = want - i128::from(integer(tick, firm, &lending.money)?);
+        let gap = shortfall(tick, lending, firm)?;
         if gap <= 0 {
             continue;
         }
@@ -415,6 +447,7 @@ pub(crate) fn module() -> Module {
             whole_parameter("capital", 0, None),
             text_parameter("every"),
             optional_text_parameter("at"),
+            optional_text_parameter("asked"),
             optional_text_parameter("collateral"),
             Parameter {
                 default: Some(Value::Null),
@@ -427,8 +460,8 @@ pub(crate) fn module() -> Module {
             text_parameter("service_phase"),
         ],
         description: Description {
-            inputs: "The money property, the bank type (with `issued`, `destroyed` and an `owner`), the claim type, the borrower type and its whole-number `wants` property; `per`, the money wanted for each unit of `wants` (in `business` models equal to `keep_per_hour`); the length of a `year` in ticks; the interest `rate_bp`; the capital requirement `capital_bp`; the floor `minimum_capital`; the share `repay_bp` of principal repaid each period; the `capital` the owner pays in; the servicing period `every`, with `at` (`start`, `end` or null; null means `end`) picking the tick of each period; and the phases of lending and of servicing. None has a default. Optional collateral: a storable resource `collateral` (default null); with it, `ltv_bp` (the loan-to-value limit, from 1 to 10,000; no default), `labour_per_capital` (from 1; no default), and `worker` and `wage`, the worker type and its wage property, which set the value of a unit.".to_string(),
-            outputs: "Loans, as claims and matching deposits created by the bank; interest and repayments; and dividends to the bank's owner. With collateral, `pledged` on each claim: the units of `collateral` that secure its principal. Events: `capitalise`, `lend`, `interest`, `repay` and `dividend`.".to_string(),
+            inputs: "The money property, the bank type (with `issued`, `destroyed` and an `owner`), the claim type, the borrower type and its whole-number `wants` property; `per`, the money wanted for each unit of `wants` (in `business` models equal to `keep_per_hour`); the length of a `year` in ticks; the interest `rate_bp`; the capital requirement `capital_bp`; the floor `minimum_capital`; the share `repay_bp` of principal repaid each period; the `capital` the owner pays in; the servicing period `every`, with `at` (`start`, `end` or null; null means `end`) picking the tick of each period; and the phases of lending and of servicing. None has a default. Optionally `asked`, a whole-number property of the borrower type (mutable, at least 0, no maximum) in which the bank records each active borrower's request, `wants` times `per` less its money and at least 0, every day before any limit applies, even when the bank has no room. Optional collateral: a storable resource `collateral` (default null); with it, `ltv_bp` (the loan-to-value limit, from 1 to 10,000; no default), `labour_per_capital` (from 1; no default), and `worker` and `wage`, the worker type and its wage property, which set the value of a unit.".to_string(),
+            outputs: "Loans, as claims and matching deposits created by the bank; interest and repayments; and dividends to the bank's owner. With collateral, `pledged` on each claim: the units of `collateral` that secure its principal. Events: `capitalise`, `lend`, `interest`, `repay` and `dividend`, and with `asked`, `ask`.".to_string(),
             constraints: "Only the bank moves its totals and its claims. Lending is capped by the capital requirement. Money never goes below 0, and no amount wraps. With collateral, a debtor's transfer of the collateral is refused if it would leave the debtor holding fewer units than its open claims pledge (the lien); wear and transformation are allowed.".to_string(),
             information: "A borrower sees its own money and what it wants; the bank sees every request, its claims and its equity.".to_string(),
             randomness: "Uses the stream `lend` to serve requests in random order.".to_string(),
@@ -458,6 +491,12 @@ pub(crate) fn module() -> Module {
             references(world, &claim, &["creditor", "debtor"])?;
             let counts = ["principal", "rate_bp", "accrued_since", "remainder", "arrears"];
             check::entity_type(world, &claim, &counts, &[])?;
+            let asked = optional_text(setup, "asked");
+            if let Some(asked) = &asked {
+                setup.declare_events(&["ask"]);
+                let borrower = text(setup, "borrower")?;
+                check::entity_type(setup.world(), &borrower, &[asked], &[asked])?;
+            }
             let mut collateral = None;
             if let Some(resource) = optional_text(setup, "collateral") {
                 check::entity_type(setup.world(), &claim, &["pledged"], &[])?;
@@ -539,6 +578,7 @@ pub(crate) fn module() -> Module {
                 claim,
                 borrower: text(setup, "borrower")?,
                 wants: text(setup, "wants")?,
+                asked,
                 money,
                 per: whole(setup, "per")?,
                 rate: whole(setup, "rate_bp")?,

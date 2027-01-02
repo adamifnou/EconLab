@@ -690,6 +690,7 @@ It replaces `fixed_money`: they can't both be listed. It also needs `issued_mone
 | `claim` | the type of the claim. See below. |
 | `borrower` | the type that borrows, such as `firm` |
 | `wants` | a whole-number property of the borrower that says how many units of `per` it wants, such as `hiring` |
+| `asked` | optional. A whole-number property of the borrower (mutable, 0 or more, no maximum) where the bank writes each active borrower's request, its `wants` times `per` less its money, or 0 if it is not short. It is written every lending tick before any limit applies, also when the bank has no room, in an `ask` event (only when a value changes). Without it no `ask` event runs. |
 | `per` | money wanted for each unit of `wants`, a whole number, 0 or more. In a `business` model, set it to `keep_per_hour`. |
 | `year` | the length of a year in ticks, 1 or more, such as 360. No default. |
 | `rate_bp` | the interest rate per year, in basis points (100 bp is 1%), 0 or more. No default. |

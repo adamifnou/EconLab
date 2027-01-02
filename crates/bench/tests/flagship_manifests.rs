@@ -25,8 +25,8 @@ const NEW: &[(&str, &str)] = &[
 const PINNED: &[(&str, &str)] = &[
     ("model.json", "08b04b6c2170db03"),
     ("model-accounting.json", "abfc8013349faec2"),
-    ("model-credit.json", "c33786a558ec88cb"),
-    ("model-credit-private.json", "a8743a2d0aa7c4ac"),
+    ("model-credit.json", "ef5225c75986f661"),
+    ("model-credit-private.json", "b2102bbc32d2bd98"),
 ];
 
 fn committed(file: &str) -> String {

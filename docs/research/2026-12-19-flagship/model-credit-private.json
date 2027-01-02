@@ -147,6 +147,12 @@
           }
         ],
         [
+          "asked",
+          {
+            "String": "asked"
+          }
+        ],
+        [
           "per",
           {
             "Integer": 75
@@ -878,6 +884,21 @@
               "low": 1,
               "high": 10
             }
+          },
+          "unit": null,
+          "mutable": true
+        },
+        {
+          "name": "asked",
+          "value_type": {
+            "Integer": {
+              "min": 0,
+              "max": null
+            }
+          },
+          "optional": false,
+          "default": {
+            "Integer": 0
           },
           "unit": null,
           "mutable": true

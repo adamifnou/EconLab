@@ -23,6 +23,7 @@ if sys.argv[1] in ('accounting', 'credit', 'credit=private'):
         ref = lambda n: {'name': n, 'value_type': 'Reference', 'optional': True, 'default': 'Null', 'unit': None, 'mutable': True}
         whole = lambda n: {'name': n, 'value_type': {'Integer': {'min': 0, 'max': None}}, 'optional': False,
                            'default': I(0), 'unit': None, 'mutable': True}
+        next(t for t in m['entity_types'] if t['name'] == 'bakery')['properties'].append(whole('asked'))
         m['entity_types'] += [
             {'name': 'lender', 'version': 1, 'properties': [whole('issued'), whole('destroyed'), ref('owner')]},
             {'name': 'loan', 'version': 1, 'properties': [ref('creditor'), ref('debtor')] + [
@@ -56,7 +57,7 @@ if sys.argv[1] in ('accounting', 'credit', 'credit=private'):
                 x['parameters'].append(['claim', S('loan')])
         lender = {'id': 'bank', 'version': 1, 'parameters': [
             ['money', S('money')], ['bank', S('lender')], ['claim', S('loan')], ['borrower', S('bakery')],
-            ['wants', S('hiring')], ['per', business['keep_per_hour']], ['year', I(360)], ['rate_bp', I(500)],
+            ['wants', S('hiring')], ['asked', S('asked')], ['per', business['keep_per_hour']], ['year', I(360)], ['rate_bp', I(500)],
             ['capital_bp', I(800)], ['minimum_capital', I(CAPITAL)], ['repay_bp', I(2500)], ['capital', I(CAPITAL)],
             ['every', S('month')], ['lend_phase', S('planning')], ['service_phase', S('settlement')],
             ['collateral', S('capital')], ['ltv_bp', I(5000)], ['labour_per_capital', business['labour_per_capital']],

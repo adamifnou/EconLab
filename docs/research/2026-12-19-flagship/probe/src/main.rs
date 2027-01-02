@@ -44,9 +44,9 @@ const FLOWS: [&str; 28] = [
 /// dividends and written-off principal), so it is 0 if the events tell the whole story. The
 /// amounts *asked* are not in any event (the bank works them out inside its process), so they
 /// are not here.
-const CREDIT: [&str; 11] = [
+const CREDIT: [&str; 12] = [
     "loans", "lent", "interest", "repaid", "dividends_lender", "equity", "equity_check",
-    "in_arrears", "resolve_paid", "write_off_principal", "write_off_arrears",
+    "in_arrears", "resolve_paid", "write_off_principal", "write_off_arrears", "asked",
 ];
 
 fn main() {
@@ -195,6 +195,8 @@ fn main() {
                     }
                 }
             }
+            // What bakeries asked the bank for today (0 without `asked`), summed over the window.
+            *flows.entry("asked").or_default() += w.living("bakery").map(|b| int(w, b, "asked")).sum::<i64>();
             // Daily hunger, read after consumption.
             for id in w.living("household") {
                 let (u, n) = (int(w, id, "unmet"), int(w, id, "need_today"));
@@ -279,7 +281,7 @@ fn main() {
             let credit = [
                 loans, f("lent"), f("interest"), f("repaid"), f("dividends_lender"), equity,
                 equity - equity0 - explained, in_arrears as i64, f("resolve_paid"),
-                f("write_off_principal"), f("write_off_arrears"),
+                f("write_off_principal"), f("write_off_arrears"), f("asked"),
             ];
             row.extend(credit.iter().map(|n| n.to_string()));
             println!("{}", row.join(","));

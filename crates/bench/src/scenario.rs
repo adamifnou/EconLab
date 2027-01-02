@@ -397,6 +397,10 @@ pub fn growth_village_with_bank(people: usize) -> Manifest {
         "arrears",
         "pledged",
     ];
+    // Where the bank records each bakery's request (starts 0 by default).
+    entity_type(&mut manifest, "bakery")
+        .properties
+        .push(property("asked", Some(0), true));
     manifest.entity_types.extend([
         EntityType {
             name: "lender".to_string(),
@@ -468,6 +472,7 @@ pub fn growth_village_with_bank(people: usize) -> Manifest {
             text("claim", "loan"),
             text("borrower", "bakery"),
             text("wants", "hiring"),
+            text("asked", "asked"),
             whole("per", keep_per_hour),
             whole("year", YEAR),
             whole("rate_bp", 500),
